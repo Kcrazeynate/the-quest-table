@@ -3691,7 +3691,7 @@
       var label = achievementTierLabel(b.def, b.tier);
       var sub = label === b.def.name ? "" : '<span class="achievement-badge-tier">' + escapeHtml(label) + '</span>';
       return '<button type="button" class="achievement-badge-card" data-achievement-index="' + i + '">' +
-        '<img src="assets/achievements/' + b.def.image + '.webp" alt="' + escapeHtml(b.def.name) + ' badge" loading="lazy">' +
+        '<img src="assets/achievements/' + b.def.image + '.webp?v=267" alt="' + escapeHtml(b.def.name) + ' badge" loading="lazy">' +
         '<span class="achievement-badge-name">' + escapeHtml(b.def.name) + '</span>' + sub + '</button>';
     }).join("") + '</div>';
     box.querySelectorAll("[data-achievement-index]").forEach(function (btn) {
