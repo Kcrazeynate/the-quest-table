@@ -1454,6 +1454,7 @@
       var modal = $("app-dialog-modal");
       var title = $("app-dialog-title");
       var text = $("app-dialog-text");
+      var image = $("app-dialog-image");
       var input = $("app-dialog-input");
       var okBtn = $("app-dialog-ok");
       var cancelBtn = $("app-dialog-cancel");
@@ -1465,6 +1466,17 @@
       appDialogOpen = true;
       if (title) title.textContent = opts.title || "The Quest Table";
       if (text) text.textContent = opts.text || "";
+      if (image) {
+        if (opts.image) {
+          image.src = opts.image;
+          image.alt = opts.imageAlt || "";
+          image.classList.remove("hidden");
+        } else {
+          image.removeAttribute("src");
+          image.alt = "";
+          image.classList.add("hidden");
+        }
+      }
       if (input) {
         if (opts.showInput) {
           input.classList.remove("hidden");
@@ -3606,77 +3618,98 @@
     });
   }
 
-  // Achievements starter set (Nathan, 2026-12-04). Tiered keys award
-  // at 1, then every 5 up to 100; the two play keys are single-tier.
-  var ACHIEVEMENT_TIERS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
+  // Achievements (Nathan, 2026-12-04/05). Earned badges only:
+  // unearned achievements are never listed. Tapping an earned badge
+  // opens a popup saying how it was earned. Tiered keys award at 1,
+  // then every 5 up to 100, except Seasoned Adventurer (levels 5,
+  // 10, 15, 20). Keys the database does not award yet simply never
+  // appear until their tracking lands.
   var ACHIEVEMENT_DEFS = [
-    { key: "campaign_created", name: "Campaign Creator", unit: "campaigns created" },
-    { key: "campaign_completed", name: "Campaign Completer", unit: "campaigns completed" },
-    { key: "campaign_dm", name: "Dungeon Master", unit: "campaigns DM'd" },
-    { key: "friends", name: "Friend Maker", unit: "friends" },
-    { key: "played_with_friend", name: "Playing with Friends", unit: "played in a campaign with a friend" },
-    { key: "played_full_party_friends", name: "Full Party of Friends", unit: "played in a campaign where every other member is a friend" }
+    { key: "campaign_created", name: "Campaign Creator", image: "campaign-created", unit: "campaigns created", how: "Create a campaign with at least one other member." },
+    { key: "campaign_completed", name: "Campaign Completer", image: "campaign-completed", unit: "campaigns completed", how: "Complete a campaign with at least one other member." },
+    { key: "campaign_dm", name: "Dungeon Master", image: "dungeon-master", unit: "campaigns DM'd", how: "Complete a campaign as its DM, with at least one other member." },
+    { key: "campaign_hosted", name: "Campaign Hosted", image: "campaign-hosted", unit: "campaigns hosted", how: "Host a campaign through to completion." },
+    { key: "friends", name: "Friend Maker", image: "first-friend", unit: "friends", how: "Make friends on the Quest Table." },
+    { key: "played_with_friend", name: "Playing with Friends", image: "campaign-with-friend", how: "Play in a campaign with a friend." },
+    { key: "played_full_party_friends", name: "Full Party of Friends", image: "full-party-friends", how: "Play in a campaign where every other member is your friend." },
+    { key: "first_character", name: "First Character", image: "first-character", how: "Create your first character." },
+    { key: "seasoned_adventurer", name: "Seasoned Adventurer", image: "seasoned-adventurer", unit: "level", how: "Get a character to level 5. Higher tiers land at levels 10, 15, and 20." },
+    { key: "published_storyteller", name: "Published Storyteller", image: "published-storyteller", how: "Publish a story to the Mission Board." },
+    { key: "both_sides_of_the_screen", name: "Both Sides of the Screen", image: "both-sides-of-the-screen", how: "Complete one campaign as a player and one as the DM." },
+    { key: "the_story_continues", name: "The Story Continues", image: "the-story-continues", how: "Finish a story, then start the next story at the same table with the same party." },
+    { key: "welcoming_table", name: "Welcoming Table", image: "welcoming-table", how: "Invite someone who joins your table." },
+    { key: "natural_20", name: "Natural 20", image: "natural-20", how: "Roll a natural 20." },
+    { key: "first_spell", name: "First Spell", image: "first-spell", how: "Cast your first spell." },
+    { key: "questing", name: "Questing", image: "questing", unit: "quests completed", how: "Complete quests." },
+    { key: "boss_slayer", name: "Boss Slayer", image: "boss-slayer", how: "Defeat a boss." },
+    { key: "treasure_hunter", name: "Treasure Hunter", image: "treasure-hunter", how: "Find or earn a major treasure." },
+    { key: "lifesaver", name: "Lifesaver", image: "lifesaver", how: "Heal or revive a downed party member." },
+    { key: "flawless_victory", name: "Flawless Victory", image: "flawless-victory", how: "Win a combat without anyone dropping to 0 HP." },
+    { key: "first_review", name: "First Review", image: "first-review", how: "Rate a campaign you played." },
+    { key: "five_star_story", name: "Five-Star Story", image: "five-star-story", how: "Receive a five-star rating on a story you published." },
+    { key: "a_story_worth_playing", name: "A Story Worth Playing", image: "a-story-worth-playing", how: "Have other people start your published story." },
+    { key: "new_tables_new_friends", name: "New Tables, New Friends", image: "new-tables-new-friends", how: "Play at five different tables." },
+    { key: "table_regular", name: "Table Regular", image: "table-regular", how: "Complete multiple stories with the same party." },
+    { key: "character_for_every_occasion", name: "Character for Every Occasion", image: "character-for-every-occasion", how: "Create characters from several different classes." },
+    { key: "natural_1", name: "It Could Have Gone Better", image: "natural-1", how: "Roll a natural 1." },
+    { key: "back_from_the_brink", name: "Back from the Brink", image: "back-from-the-brink", how: "Survive death saving throws." },
+    { key: "last_one_standing", name: "Last One Standing", image: "last-one-standing", how: "Be the only party member still conscious at the end of a fight." }
   ];
 
   function achievementTierLabel(def, tier) {
+    if (def.key === "seasoned_adventurer") return "Level " + tier;
     if (tier === 1) {
       if (def.key === "campaign_created") return "First campaign created";
       if (def.key === "campaign_completed") return "First campaign completed";
       if (def.key === "campaign_dm") return "First campaign DM'd";
+      if (def.key === "campaign_hosted") return "First campaign hosted";
       if (def.key === "friends") return "First friend";
+      if (def.key === "questing") return "First quest completed";
       return def.name;
     }
-    return tier + " " + def.unit;
+    return tier + " " + (def.unit || "");
   }
 
-  // Progress counts for the Achievements tab. Only your own counts
-  // are computable here; another player's tab shows what they earned
-  // and what is still locked, without numbers.
-  async function scorecardProgress() {
-    var counts = { campaign_created: 0, campaign_completed: 0, campaign_dm: 0, friends: 0 };
-    if (!currentUser) return counts;
-    myCampaigns.forEach(function (c) {
-      if (c.owner_id === currentUser.id) counts.campaign_created++;
-      if (c.owner_id === currentUser.id || (c.party_id && isPartyDm(c.party_id))) counts.campaign_dm++;
-    });
-    if (scorecardData) counts.campaign_completed = (scorecardData.completed_campaigns || []).length;
-    try {
-      var res = await db.from("friendships").select("friend_id").eq("user_id", currentUser.id);
-      if (!res.error && res.data) counts.friends = res.data.length;
-    } catch (e) {}
-    return counts;
-  }
-
-  async function renderScorecardAchievements() {
+  function renderScorecardAchievements() {
     var box = $("scorecard-achievements");
     if (!box || !scorecardData) return;
     var earned = {};
     (scorecardData.achievements || []).forEach(function (a) {
       (earned[a.key] = earned[a.key] || []).push(a.tier);
     });
-    var own = !viewedProfileId;
-    var counts = own ? await scorecardProgress() : null;
-    box.innerHTML = ACHIEVEMENT_DEFS.map(function (def) {
-      var tiers = (earned[def.key] || []).slice().sort(function (a, b) { return a - b; });
-      var tiered = def.key !== "played_with_friend" && def.key !== "played_full_party_friends";
-      var allTiers = tiered ? ACHIEVEMENT_TIERS : [1];
-      var next = null;
-      allTiers.forEach(function (t) { if (next === null && tiers.indexOf(t) === -1) next = t; });
-      var earnedHtml = tiers.length
-        ? tiers.map(function (t) { return '<span class="ach-badge">' + escapeHtml(achievementTierLabel(def, t)) + '</span>'; }).join(" ")
-        : '<span class="meta">Not earned yet</span>';
-      var nextHtml = next === null
-        ? '<span class="meta">All tiers earned</span>'
-        : '<span class="meta">Next: ' + escapeHtml(achievementTierLabel(def, next)) + '</span>';
-      var progressHtml = "";
-      if (own && counts && tiered && next !== null) {
-        progressHtml = ' <span class="meta">' + counts[def.key] + ' / ' + next + '</span>';
-      }
-      return '<div class="card"><p class="title">' + escapeHtml(def.name) + '</p>' +
-        '<p>' + escapeHtml(def.unit) + '</p>' +
-        '<p>' + earnedHtml + '</p>' +
-        '<p>' + nextHtml + progressHtml + '</p></div>';
-    }).join("");
+    var badges = [];
+    ACHIEVEMENT_DEFS.forEach(function (def) {
+      (earned[def.key] || []).slice().sort(function (a, b) { return a - b; }).forEach(function (tier) {
+        badges.push({ def: def, tier: tier });
+      });
+    });
+    if (!badges.length) {
+      box.innerHTML = '<p class="empty">No achievements yet. Earned badges will appear here.</p>';
+      return;
+    }
+    box.innerHTML = '<div class="achievement-grid">' + badges.map(function (b, i) {
+      var label = achievementTierLabel(b.def, b.tier);
+      var sub = label === b.def.name ? "" : '<span class="achievement-badge-tier">' + escapeHtml(label) + '</span>';
+      return '<button type="button" class="achievement-badge-card" data-achievement-index="' + i + '">' +
+        '<img src="assets/achievements/' + b.def.image + '.webp" alt="' + escapeHtml(b.def.name) + ' badge" loading="lazy">' +
+        '<span class="achievement-badge-name">' + escapeHtml(b.def.name) + '</span>' + sub + '</button>';
+    }).join("") + '</div>';
+    box.querySelectorAll("[data-achievement-index]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var b = badges[Number(btn.dataset.achievementIndex)];
+        if (!b) return;
+        showAppDialog({
+          title: b.def.name,
+          text: achievementTierLabel(b.def, b.tier) + ". " + b.def.how,
+          image: "assets/achievements/" + b.def.image + ".webp",
+          imageAlt: b.def.name + " badge",
+          showCancel: false,
+          okLabel: "Close",
+          okValue: undefined,
+          cancelValue: undefined
+        });
+      });
+    });
   }
 
   function renderScorecardCompleted() {
