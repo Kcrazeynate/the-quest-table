@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=176">
+<link rel="stylesheet" href="styles.css?v=177">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -312,12 +312,15 @@
         <div class="row home-title-row">
           <h2 id="home-campaign-name">Home</h2>
         </div>
-        <div class="row home-actions-row" id="home-actions-row">
-          <button type="button" id="home-back-profile-btn">Back to profile</button>
-          <button type="button" id="home-share-btn">Share this campaign</button>
-          <button type="button" id="home-settings-btn">Campaign settings</button>
+        <div class="row profile-tabs home-tabs" id="home-actions-row">
+          <button type="button" class="profile-tab" id="home-back-profile-btn">Back to profile</button>
+          <button type="button" class="profile-tab" id="home-settings-btn">Campaign settings</button>
         </div>
         <div id="home-campaign-picker"></div>
+        <div class="row home-share-next-row" id="home-share-next-row">
+          <button type="button" id="home-share-btn">Share this campaign</button>
+          <span id="home-next-campaign-slot"></span>
+        </div>
         <div id="home-next-campaign-row"></div>
         <h3>Your party</h3>
         <div id="home-party" class="list"></div>
@@ -1814,6 +1817,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=266"></script>
+<script src="app.js?v=267"></script>
 </body>
 </html>
