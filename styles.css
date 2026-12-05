@@ -4596,14 +4596,25 @@ body.store #home .card .meta {
   align-items: center;
   margin-bottom: 0.5rem;
 }
-/* Campaign actions in one row below the name: Back to profile,
-   Share this campaign, Campaign settings. The buttons share the
-   row and wrap, so the group stays tidy on a narrow phone. */
-.home-actions-row {
+/* Home tabs (v268, Nathan 2026-12-05): Back to profile and
+   Campaign settings are a folder-tab row like the Settings tabs,
+   switching in place. Share is not a tab; it stays a button and
+   sits beside Next campaign in the row below. */
+.home-tabs {
+  border-bottom: 1px solid #57503f;
   margin-bottom: 0.75rem;
 }
-#home-actions-row button {
+body.light .home-tabs {
+  border-bottom-color: #cbb98e;
+}
+.home-share-next-row {
+  margin-bottom: 0.75rem;
+}
+.home-share-next-row button {
   flex: 1 1 auto;
+}
+#home-next-campaign-slot {
+  display: contents;
 }
 .home-title-row h2 {
   margin: 0;
