@@ -2844,16 +2844,26 @@
         var pid = nc ? nc.party_id : currentCampaign.party_id;
         if (doneAt && pid) { showNext = true; nextPartyId = pid; }
       }
+      var nextSlot = $("home-next-campaign-slot");
+      var shareNextRow = $("home-share-next-row");
       if (showNext) {
-        nextRow.innerHTML = '<div class="row"><button type="button" id="home-next-campaign-btn">Next campaign</button></div>' +
-          '<p class="hint">This campaign is complete. Pick the next story from the Mission Board and it starts with this party.</p>';
+        if (nextSlot) nextSlot.innerHTML = '<button type="button" id="home-next-campaign-btn">Next campaign</button>';
+        nextRow.innerHTML = '<p class="hint">This campaign is complete. Pick the next story from the Mission Board and it starts with this party.</p>';
         var nextBtn = $("home-next-campaign-btn");
         if (nextBtn) nextBtn.addEventListener("click", function () {
           nextCampaignPartyId = nextPartyId;
           switchTab("mission");
         });
       } else {
+        if (nextSlot) nextSlot.innerHTML = "";
         nextRow.innerHTML = "";
+      }
+      // Share sits beside Next campaign; on an active campaign it
+      // sits alone in the row, and for a player with no Share
+      // button and no Next campaign the row hides entirely.
+      if (shareNextRow) {
+        var shareHidden = !shareBtn || shareBtn.classList.contains("hidden");
+        shareNextRow.classList.toggle("hidden", shareHidden && !showNext);
       }
     }
     loadHomeGlance();
