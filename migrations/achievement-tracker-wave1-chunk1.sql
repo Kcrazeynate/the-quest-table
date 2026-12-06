@@ -1,0 +1,1591 @@
+-- ============================================================================
+-- Achievement Tracker — Wave 1, chunk 1
+-- ============================================================================
+-- Status: DRAFT for Nathan + reviewer review. DO NOT RUN ON PRODUCTION.
+-- Clone-test first, per the Phase B rule. Backfill is a separate file:
+--   migrations/achievement-backfill-wave1.sql (dry-run counts, then run)
+--
+-- What this does
+--   * achievement_events: append-only server-written event log.
+--   * achievement_definitions: 22 badge rules as data (15 wave-1 active,
+--     7 wave-2 inactive until wave 2 lands). Adding a badge later is one
+--     INSERT here (+ art + one app display line), not a code change.
+--   * record_achievement_event() / evaluate_achievements(): one generic
+--     evaluator dispatched on rule_type. No `if key = ...` branches.
+--   * recheck_achievements(): safety net the app calls after
+--     check_achievements(); re-evaluates the caller's recent events.
+--   * Triggers emit events at the point the thing already happens, so NO
+--     existing RPC body is rewritten in this chunk. (That is deliberate:
+--     rewriting spend_spell_slot / respond_campaign_invite /
+--     create_party_campaign by hand-copying their bodies would drift.)
+--
+-- Locked decisions (Nathan, 2026-12-06, see
+-- achievement-tracker-design.md)
+--   Q1 Treasure Hunter: CURRENT gold on hand, tiered every 500 GP
+--      (500, 1000, 1500, ... capped at 10,000 GP / 20 tiers). Not lifetime
+--      earned, not a single gain. Awards are permanent once earned.
+--   Q2 Questing tiers 1, then every 5 to 100.
+--   Q3 Table Regular: 3 completed stories at the same table.
+--   Q4 The Story Continues: same table + at least 2 of the same players.
+--   Q5 rolls.natural column: wave 2 (not this chunk).
+--   Q6 First Review: a story rating OR a campaign rating counts.
+--   Q7 Back from the Brink: wave 2.
+--   Q8 Boss flag: wave 2.
+--   Q9 Waves: wave 1 = these 15, wave 2 = 7 combat/rolls badges.
+--
+-- Wave 1 (15, active): first_character, seasoned_adventurer,
+--   published_storyteller, both_sides_of_the_screen, the_story_continues,
+--   welcoming_table, first_spell, questing, treasure_hunter, first_review,
+--   five_star_story, a_story_worth_playing, new_tables_new_friends,
+--   table_regular, character_for_every_occasion.
+-- Wave 2 (7, active = false here): natural_20, natural_1, boss_slayer,
+--   flawless_victory, lifesaver, back_from_the_brink, last_one_standing.
+--
+-- Reviewer assumptions — RESOLVED (2026-12-06, verified against live
+-- prod schema/code; see the review notes in the design doc)
+--   A1 character_for_every_occasion: 3 distinct classes. LOCKED by the
+--      backfill expectation: Nathan has 4 distinct classes, so the
+--      backfill awards him this badge.
+--   A2 Treasure Hunter tier cap 10,000 GP (20 tiers). Unbounded tiers
+--      would mint a new user_achievements row per 500 GP forever.
+--   A3/A4 story_continues overlap is SNAPSHOT-based, not read from
+--      current membership: the story_started trigger records the
+--      predecessor roster and the new roster in the event payload at
+--      trigger time, and the evaluator reads only that payload. The
+--      backfill does NOT backfill the_story_continues — surviving data
+--      cannot prove start sequence / roster (see the backfill file).
+--      quest_done / campaign_completed backfill awards CURRENT campaign
+--      members (fail-closed: members who left are not credited);
+--      documented as an approximation in the backfill file. Live
+--      triggers fire at the real moment, so live awards are exact.
+--   A5 check_achievements() (the old 7) is NOT touched in this chunk.
+--      The app keeps calling it; recheck_achievements() is called
+--      alongside it (see achievement-tracker-wave1-app-diff.md).
+--
+-- Safety notes
+--   * Events are server-written only: no INSERT/UPDATE/DELETE grants on
+--     achievement_events to anon/authenticated; only security-definer
+--     functions write it. Reads: own rows only.
+--   * Trigger functions are SECURITY DEFINER (they must read
+--     campaign_members / party_members regardless of the caller's RLS)
+--     with search_path = '' and fully qualified public.* names.
+--   * Triggers only INSERT into achievement_events / user_achievements
+--     and read source tables. They take no locks on parties, campaigns,
+--     characters, or quests, so they cannot deadlock against the
+--     party-first lock order in Phase B. record_achievement_event()
+--     additionally takes a per-user advisory lock
+--     (pg_advisory_xact_lock on 'achievement:<user_id>') so concurrent
+--     events for one user serialize; it is per-user only and takes no
+--     source-table locks.
+--   * Idempotency keys make every emission re-runnable: a trigger firing
+--     twice, or the backfill running twice, cannot double-award.
+--     user_achievements (user_id, key, tier) PK is the second layer.
+-- ============================================================================
+
+set local lock_timeout = '5s';
+
+-- ============================================================================
+-- 1. Tables
+-- ============================================================================
+
+create table if not exists public.achievement_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  event_type text not null,
+  campaign_id uuid references public.campaigns(id) on delete set null,
+  party_id uuid references public.parties(id) on delete set null,
+  character_id uuid references public.characters(id) on delete set null,
+  payload jsonb not null default '{}'::jsonb,
+  idempotency_key text,
+  origin text not null default 'live'
+    check (origin in ('live', 'backfill')),
+  created_at timestamptz not null default now()
+);
+
+-- Unique idempotency key where present; NULL keys (manual / legacy rows)
+-- are allowed more than once, hence a partial unique index, not a
+-- table constraint.
+create unique index if not exists achievement_events_idempotency_key
+  on public.achievement_events (idempotency_key)
+  where idempotency_key is not null;
+
+create index if not exists achievement_events_user_type_created
+  on public.achievement_events (user_id, event_type, created_at);
+
+create table if not exists public.achievement_definitions (
+  key text primary key,
+  name text not null,
+  image text not null,
+  how text not null,
+  rule_type text not null check (rule_type in
+    ('first_event', 'count_events', 'count_distinct', 'threshold',
+     'event_flag', 'state_check')),
+  event_type text,
+  threshold integer,
+  tier_steps integer[],
+  tier_step integer,
+  tier_cap integer,
+  distinct_field text,
+  value_field text,
+  value_source text not null default 'payload'
+    check (value_source in ('payload', 'max_gold_on_hand')),
+  payload_filter jsonb,
+  flag_field text,
+  state_rule text check (state_rule in
+    ('both_sides', 'story_continues', 'table_regular',
+     'story_worth_playing')),
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- ============================================================================
+-- 2. Rule registry — all 22 definitions (wave 2 inactive until wave 2)
+-- ============================================================================
+-- Re-runnable: ON CONFLICT refreshes name/image/how/rule columns so a
+-- re-run picks up wording fixes without duplicating rows.
+
+insert into public.achievement_definitions
+  (key, name, image, how, rule_type, event_type, threshold, tier_steps,
+   tier_step, tier_cap, distinct_field, value_field, value_source,
+   payload_filter, flag_field, state_rule, active)
+values
+  ('first_character', 'First Character', 'first-character',
+   'Create your first character.',
+   'first_event', 'character_created',
+   null, null, null, null, null, null, 'payload', null, null, null, true),
+
+  ('seasoned_adventurer', 'Seasoned Adventurer', 'seasoned-adventurer',
+   'Get a character to level 5. Higher tiers land at levels 10, 15, and 20.',
+   'threshold', 'level_changed',
+   5, array[5, 10, 15, 20], null, null, null, 'level_to', 'payload',
+   null, null, null, true),
+
+  ('published_storyteller', 'Published Storyteller', 'published-storyteller',
+   'Publish a story to the Mission Board.',
+   'first_event', 'story_published',
+   null, null, null, null, null, null, 'payload', null, null, null, true),
+
+  ('both_sides_of_the_screen', 'Both Sides of the Screen', 'both-sides-of-the-screen',
+   'Complete one campaign as a player and one as the DM.',
+   'state_check', 'campaign_completed',
+   null, null, null, null, null, null, 'payload', null, null,
+   'both_sides', true),
+
+  ('the_story_continues', 'The Story Continues', 'the-story-continues',
+   'Finish a story, then start the next story at the same table with at least 2 of the same players.',
+   'state_check', 'story_started',
+   null, null, null, null, null, null, 'payload', null, null,
+   'story_continues', true),
+
+  ('welcoming_table', 'Welcoming Table', 'welcoming-table',
+   'Invite someone who joins your table.',
+   'first_event', 'invite_accepted',
+   null, null, null, null, null, null, 'payload', null, null, null, true),
+
+  ('first_spell', 'First Spell', 'first-spell',
+   'Cast your first spell.',
+   'first_event', 'spell_cast',
+   null, null, null, null, null, null, 'payload', null, null, null, true),
+
+  ('questing', 'Questing', 'questing',
+   'Complete quests.',
+   'count_events', 'quest_done',
+   null, array[1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70,
+               75, 80, 85, 90, 95, 100],
+   null, null, null, null, 'payload', null, null, null, true),
+
+  ('treasure_hunter', 'Treasure Hunter', 'treasure-hunter',
+   'Save up 500 gold on one character. Higher tiers land every 500 gold.',
+   'threshold', 'gold_gained',
+   500, null, 500, 10000, null, null, 'max_gold_on_hand',
+   null, null, null, true),
+
+  ('first_review', 'First Review', 'first-review',
+   'Rate a story or campaign you played.',
+   'first_event', 'review_submitted',
+   null, null, null, null, null, null, 'payload', null, null, null, true),
+
+  ('five_star_story', 'Five-Star Story', 'five-star-story',
+   'Receive a five-star rating on a story you published.',
+   'first_event', 'rating_received',
+   null, null, null, null, null, null, 'payload',
+   '{"rating": 5}'::jsonb, null, null, true),
+
+  ('a_story_worth_playing', 'A Story Worth Playing', 'a-story-worth-playing',
+   'Have other people start your published story.',
+   'state_check', 'story_started',
+   null, null, null, null, null, null, 'payload', null, null,
+   'story_worth_playing', true),
+
+  ('new_tables_new_friends', 'New Tables, New Friends', 'new-tables-new-friends',
+   'Play at five different tables.',
+   'count_distinct', 'table_joined',
+   null, array[5], null, null, 'party_id', null, 'payload',
+   null, null, null, true),
+
+  ('table_regular', 'Table Regular', 'table-regular',
+   'Complete 3 stories at the same table.',
+   'state_check', 'campaign_completed',
+   null, null, null, null, null, null, 'payload', null, null,
+   'table_regular', true),
+
+  ('character_for_every_occasion', 'Character for Every Occasion', 'character-for-every-occasion',
+   'Create characters from 3 different classes.',
+   'count_distinct', 'character_created',
+   null, array[3], null, null, 'class', null, 'payload',
+   null, null, null, true),
+
+  -- Wave 2: inactive until chunk 2 (rolls.natural, combatants.is_boss,
+  -- record_combat_outcome) lands. Evaluator ignores inactive rows.
+  ('natural_20', 'Natural 20', 'natural-20',
+   'Roll a natural 20.',
+   'first_event', 'roll',
+   null, null, null, null, null, null, 'payload',
+   '{"natural": 20}'::jsonb, null, null, false),
+
+  ('natural_1', 'It Could Have Gone Better', 'natural-1',
+   'Roll a natural 1.',
+   'first_event', 'roll',
+   null, null, null, null, null, null, 'payload',
+   '{"natural": 1}'::jsonb, null, null, false),
+
+  ('boss_slayer', 'Boss Slayer', 'boss-slayer',
+   'Defeat a boss.',
+   'event_flag', 'combat_ended',
+   null, null, null, null, null, null, 'payload',
+   null, 'boss_defeated', null, false),
+
+  ('flawless_victory', 'Flawless Victory', 'flawless-victory',
+   'Win a combat without anyone dropping to 0 HP.',
+   'event_flag', 'combat_ended',
+   null, null, null, null, null, null, 'payload',
+   null, 'flawless', null, false),
+
+  ('lifesaver', 'Lifesaver', 'lifesaver',
+   'Heal or revive a downed party member.',
+   'event_flag', 'heal',
+   null, null, null, null, null, null, 'payload',
+   null, 'target_was_down', null, false),
+
+  ('back_from_the_brink', 'Back from the Brink', 'back-from-the-brink',
+   'Survive death saving throws: 3 successes after at least 1 failure.',
+   'event_flag', 'death_save',
+   null, null, null, null, null, null, 'payload',
+   null, 'stabilized', null, false),
+
+  ('last_one_standing', 'Last One Standing', 'last-one-standing',
+   'Be the only party member still conscious at the end of a fight.',
+   'event_flag', 'combat_ended',
+   null, null, null, null, null, null, 'payload',
+   null, 'last_one_standing', null, false)
+on conflict (key) do update set
+  name = excluded.name,
+  image = excluded.image,
+  how = excluded.how,
+  rule_type = excluded.rule_type,
+  event_type = excluded.event_type,
+  threshold = excluded.threshold,
+  tier_steps = excluded.tier_steps,
+  tier_step = excluded.tier_step,
+  tier_cap = excluded.tier_cap,
+  distinct_field = excluded.distinct_field,
+  value_field = excluded.value_field,
+  value_source = excluded.value_source,
+  payload_filter = excluded.payload_filter,
+  flag_field = excluded.flag_field,
+  state_rule = excluded.state_rule,
+  active = excluded.active;
+
+-- ============================================================================
+-- 3. Evaluator
+-- ============================================================================
+
+-- Award one (key, tier) if not already earned; append to v_new when it
+-- is a genuinely new award (ON CONFLICT DO NOTHING ... RETURNING only
+-- returns a row on insert).
+create or replace function public.evaluate_achievements(p_event_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_ev record;
+  v_def record;
+  v_new jsonb := '[]'::jsonb;
+  v_count integer;
+  v_value integer;
+  v_max_tier integer;
+  v_tier integer;
+  v_rk text;
+  v_rt integer;
+  v_ok boolean;
+begin
+  select id, user_id, event_type, campaign_id, party_id, character_id,
+         payload, created_at
+    into v_ev
+    from public.achievement_events where id = p_event_id;
+  if not found then
+    raise exception 'evaluate_achievements: event % not found.', p_event_id;
+  end if;
+
+  for v_def in
+    select *
+      from public.achievement_definitions
+     where active is true
+       and event_type = v_ev.event_type
+     order by key
+  loop
+    v_ok := false;
+    v_count := null;
+    v_value := null;
+
+    if v_def.rule_type = 'first_event' then
+      -- Current event included: count >= 1 means "has happened".
+      select count(*)::integer into v_count
+        from public.achievement_events e
+       where e.user_id = v_ev.user_id
+         and e.event_type = v_def.event_type
+         and (v_def.payload_filter is null
+              or e.payload @> v_def.payload_filter);
+      if v_count >= 1 then
+        insert into public.user_achievements (user_id, key, tier)
+        values (v_ev.user_id, v_def.key, 1)
+        on conflict do nothing
+        returning key, tier into v_rk, v_rt;
+        if found then
+          v_new := v_new || jsonb_build_object('key', v_rk, 'tier', v_rt);
+        end if;
+      end if;
+
+    elsif v_def.rule_type = 'count_events' then
+      select count(*)::integer into v_count
+        from public.achievement_events e
+       where e.user_id = v_ev.user_id
+         and e.event_type = v_def.event_type
+         and (v_def.payload_filter is null
+              or e.payload @> v_def.payload_filter);
+      if v_def.tier_steps is not null then
+        foreach v_tier in array v_def.tier_steps loop
+          if v_count >= v_tier then
+            insert into public.user_achievements (user_id, key, tier)
+            values (v_ev.user_id, v_def.key, v_tier)
+            on conflict do nothing
+            returning key, tier into v_rk, v_rt;
+            if found then
+              v_new := v_new || jsonb_build_object('key', v_rk, 'tier', v_rt);
+            end if;
+          end if;
+        end loop;
+      end if;
+
+    elsif v_def.rule_type = 'count_distinct' then
+      select count(distinct (e.payload ->> v_def.distinct_field))::integer
+        into v_count
+        from public.achievement_events e
+       where e.user_id = v_ev.user_id
+         and e.event_type = v_def.event_type
+         and (v_def.payload_filter is null
+              or e.payload @> v_def.payload_filter)
+         and nullif(e.payload ->> v_def.distinct_field, '') is not null;
+      if v_def.tier_steps is not null then
+        foreach v_tier in array v_def.tier_steps loop
+          if v_count >= v_tier then
+            insert into public.user_achievements (user_id, key, tier)
+            values (v_ev.user_id, v_def.key, v_tier)
+            on conflict do nothing
+            returning key, tier into v_rk, v_rt;
+            if found then
+              v_new := v_new || jsonb_build_object('key', v_rk, 'tier', v_rt);
+            end if;
+          end if;
+        end loop;
+      end if;
+
+    elsif v_def.rule_type = 'threshold' then
+      if v_def.value_source = 'max_gold_on_hand' then
+        -- Q1 LOCKED: current gold on hand, richest non-companion,
+        -- non-dismissed character. Spending afterwards never revokes.
+        select coalesce(max(coalesce(gold, 0)), 0)::integer into v_value
+          from public.characters
+         where user_id = v_ev.user_id
+           and coalesce(dismissed, false) = false
+           and left(coalesce(player, ''), 4) <> 'npc_';
+      elsif v_def.value_field is not null then
+        v_value := (v_ev.payload ->> v_def.value_field)::integer;
+      else
+        -- No usable value in this event's payload: skip it. A bad
+        -- payload must not fail the gameplay transaction that emitted
+        -- the event. Malformed definitions are caught at migration
+        -- time by validate_achievement_definitions(), not here.
+        v_value := null;
+      end if;
+      if v_value is not null then
+        if v_def.tier_steps is not null then
+          foreach v_tier in array v_def.tier_steps loop
+            if v_value >= v_tier then
+              insert into public.user_achievements (user_id, key, tier)
+              values (v_ev.user_id, v_def.key, v_tier)
+              on conflict do nothing
+              returning key, tier into v_rk, v_rt;
+              if found then
+                v_new := v_new || jsonb_build_object('key', v_rk, 'tier', v_rt);
+              end if;
+            end if;
+          end loop;
+        elsif v_def.tier_step is not null then
+          -- Every multiple of tier_step up to tier_cap (treasure: 500s).
+          v_max_tier := least(
+            (v_value / v_def.tier_step) * v_def.tier_step,
+            coalesce(v_def.tier_cap, 2147483647));
+          for v_tier in
+            select generate_series(v_def.tier_step, v_max_tier, v_def.tier_step)
+          loop
+            insert into public.user_achievements (user_id, key, tier)
+            values (v_ev.user_id, v_def.key, v_tier)
+            on conflict do nothing
+            returning key, tier into v_rk, v_rt;
+            if found then
+              v_new := v_new || jsonb_build_object('key', v_rk, 'tier', v_rt);
+            end if;
+          end loop;
+        end if;
+      end if;
+
+    elsif v_def.rule_type = 'event_flag' then
+      if (v_ev.payload ->> v_def.flag_field)::boolean is true then
+        insert into public.user_achievements (user_id, key, tier)
+        values (v_ev.user_id, v_def.key, 1)
+        on conflict do nothing
+        returning key, tier into v_rk, v_rt;
+        if found then
+          v_new := v_new || jsonb_build_object('key', v_rk, 'tier', v_rt);
+        end if;
+      end if;
+
+    elsif v_def.rule_type = 'state_check' then
+      v_ok := false;
+      if v_def.state_rule = 'both_sides' then
+        -- One completed campaign as player, a different one as DM/owner.
+        -- Roles come from the campaign_completed events' payloads,
+        -- snapshotted from campaign_members.role at completion time.
+        v_ok := exists (
+          select 1 from public.achievement_events e
+           where e.user_id = v_ev.user_id
+             and e.event_type = 'campaign_completed'
+             and e.payload ->> 'role' in ('dm', 'owner'))
+          and exists (
+          select 1 from public.achievement_events e
+           where e.user_id = v_ev.user_id
+             and e.event_type = 'campaign_completed'
+             and e.payload ->> 'role' = 'player'
+             and e.payload ->> 'campaign_id' not in (
+               select x.payload ->> 'campaign_id'
+                 from public.achievement_events x
+                where x.user_id = v_ev.user_id
+                  and x.event_type = 'campaign_completed'
+                  and x.payload ->> 'role' in ('dm', 'owner')));
+      elsif v_def.state_rule = 'table_regular' then
+        -- 3 completed campaigns at this table (Q3 LOCKED), with the
+        -- promised two-member gate: only completions whose snapshot
+        -- member_count was >= 2 count. member_count is snapshotted
+        -- into the campaign_completed payload at trigger time.
+        select count(distinct (e.payload ->> 'campaign_id'))::integer
+          into v_count
+          from public.achievement_events e
+         where e.user_id = v_ev.user_id
+           and e.event_type = 'campaign_completed'
+           and e.payload ->> 'party_id' = v_ev.payload ->> 'party_id'
+           and coalesce((e.payload ->> 'member_count')::integer, 0) >= 2;
+        v_ok := v_count >= 3;
+      elsif v_def.state_rule = 'story_continues' then
+        -- Q4 LOCKED, snapshot-based: everything comes from this
+        -- story_started event's own payload (predecessor roster and
+        -- new roster snapshotted at trigger time). No live reads of
+        -- campaigns / campaign_members here.
+        -- "Players" means people at the table, DM included: a duo of
+        -- player + DM must be able to earn it.
+        v_ok := (v_ev.payload ->> 'predecessor_campaign_id') is not null
+          and coalesce((v_ev.payload ->> 'overlap')::integer, 0) >= 2
+          and (v_ev.payload -> 'predecessor_members') ? v_ev.user_id::text
+          and (v_ev.payload -> 'new_members') ? v_ev.user_id::text;
+      elsif v_def.state_rule = 'story_worth_playing' then
+        -- Another player started one of my published stories.
+        select count(distinct (e.payload ->> 'campaign_id'))::integer
+          into v_count
+          from public.achievement_events e
+         where e.user_id = v_ev.user_id
+           and e.event_type = 'story_started'
+           and e.payload ->> 'author_id' = v_ev.user_id::text
+           and e.payload ->> 'starter_id' is distinct from v_ev.user_id::text;
+        v_ok := v_count >= 1;
+      else
+        raise exception 'unknown state_rule % for %.',
+          v_def.state_rule, v_def.key;
+      end if;
+      if v_ok then
+        insert into public.user_achievements (user_id, key, tier)
+        values (v_ev.user_id, v_def.key, 1)
+        on conflict do nothing
+        returning key, tier into v_rk, v_rt;
+        if found then
+          v_new := v_new || jsonb_build_object('key', v_rk, 'tier', v_rt);
+        end if;
+      end if;
+
+    else
+      raise exception 'unknown rule_type % for %.',
+        v_def.rule_type, v_def.key;
+    end if;
+  end loop;
+
+  return v_new;
+end;
+$function$;
+
+-- Single entry point for emitters (triggers + backfill). Inserts the
+-- event (idempotent on the key), evaluates it in the same transaction,
+-- and returns newly earned [{key, tier}] so a future toast can use it.
+-- p_origin is 'live' for trigger emissions and 'backfill' for the
+-- backfill run. An explicit NULL p_created_at falls back to now()
+-- (it must not override the default with NULL).
+create or replace function public.record_achievement_event(
+  p_user_id uuid,
+  p_event_type text,
+  p_campaign_id uuid,
+  p_party_id uuid,
+  p_character_id uuid,
+  p_payload jsonb,
+  p_idempotency_key text,
+  p_created_at timestamptz default now(),
+  p_origin text default 'live')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_event_id uuid;
+  v_new jsonb := '[]'::jsonb;
+begin
+  if p_user_id is null then
+    return v_new;
+  end if;
+  if p_event_type is null or btrim(p_event_type) = '' then
+    raise exception 'record_achievement_event requires an event_type.';
+  end if;
+  -- Per-user serialization: concurrent events for one user cannot both
+  -- miss a tier count (e.g. two quests finishing at once). Transaction
+  -- scoped (released at commit/rollback); per-user only, no
+  -- source-table locks.
+  perform pg_advisory_xact_lock(hashtext('achievement:' || p_user_id::text));
+  insert into public.achievement_events
+    (user_id, event_type, campaign_id, party_id, character_id, payload,
+     idempotency_key, created_at, origin)
+  values
+    (p_user_id, p_event_type, p_campaign_id, p_party_id, p_character_id,
+     coalesce(p_payload, '{}'::jsonb), p_idempotency_key,
+     coalesce(p_created_at, now()), coalesce(p_origin, 'live'))
+  -- Partial unique index: the arbiter must name its predicate, or
+  -- Postgres rejects the ON CONFLICT clause outright.
+  on conflict (idempotency_key) where idempotency_key is not null do nothing
+  returning id into v_event_id;
+  if not found then
+    -- Duplicate key: this moment was already recorded. No re-evaluation;
+    -- the first recording already awarded anything due.
+    return v_new;
+  end if;
+  v_new := public.evaluate_achievements(v_event_id);
+  return v_new;
+end;
+$function$;
+
+-- Safety net: re-evaluate the caller's own recent events (e.g. after a
+-- missed insert-time evaluation). Idempotent: awards use ON CONFLICT
+-- DO NOTHING, so re-running never double-awards. p_days is clamped
+-- to 1..30 (default 7) so a caller cannot ask for an unbounded scan.
+create or replace function public.recheck_achievements(
+  p_days integer default 7)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_ev record;
+  v_new jsonb := '[]'::jsonb;
+  v_one jsonb;
+  v_days integer := greatest(least(coalesce(p_days, 7), 30), 1);
+begin
+  if auth.uid() is null then
+    raise exception 'recheck_achievements requires a signed-in user.';
+  end if;
+  for v_ev in
+    select id from public.achievement_events
+     where user_id = auth.uid()
+       and created_at >= now() - make_interval(days => v_days)
+     order by created_at asc
+  loop
+    v_one := public.evaluate_achievements(v_ev.id);
+    v_new := v_new || v_one;
+  end loop;
+  return v_new;
+end;
+$function$;
+
+-- Full self-heal for one player: re-evaluates ALL of the caller's
+-- events (all time, oldest first), then derives any awards the event
+-- log cannot prove directly from the source tables. Awards are
+-- ON CONFLICT DO NOTHING, so re-running never double-awards.
+-- NOT derived here (event/snapshot-only, by design): both_sides,
+-- table_regular and the_story_continues depend on payload snapshots
+-- taken at the moment (completion role, member_count, predecessor /
+-- new rosters). The source tables today cannot reconstruct who was
+-- in what role at completion time, so a current-membership read
+-- would misstate history; those three earn only from live events
+-- (and, for both_sides / table_regular, from backfilled events).
+-- questing is derived from quests the caller is a CURRENT member of:
+-- approximate (a quest finished before they joined, or after they
+-- left, miscounts either way) and labelled as such.
+create or replace function public.reconcile_achievements()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_ev record;
+  v_derived record;
+  v_new jsonb := '[]'::jsonb;
+  v_one jsonb;
+  v_uid uuid;
+  v_rk text;
+  v_rt integer;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'reconcile_achievements requires a signed-in user.';
+  end if;
+
+  -- (a) Re-evaluate all of the caller's events, oldest first.
+  for v_ev in
+    select id from public.achievement_events
+     where user_id = v_uid
+     order by created_at asc
+  loop
+    v_one := public.evaluate_achievements(v_ev.id);
+    v_new := v_new || v_one;
+  end loop;
+
+  -- (b) Derive missing awards directly from source tables.
+  for v_derived in
+    -- first_character: any non-companion, non-dismissed character.
+    select 'first_character'::text as key, 1 as tier
+     where exists (
+       select 1 from public.characters c
+        where c.user_id = v_uid
+          and coalesce(c.dismissed, false) = false
+          and left(coalesce(c.player, ''), 4) <> 'npc_')
+    union all
+    -- seasoned_adventurer: tiers from the richest max level on hand.
+    select 'seasoned_adventurer'::text, s.t
+      from (values (5), (10), (15), (20)) as s(t)
+     where (select coalesce(max(coalesce(level, 1)), 0)
+              from public.characters c
+             where c.user_id = v_uid
+               and coalesce(c.dismissed, false) = false
+               and left(coalesce(c.player, ''), 4) <> 'npc_') >= s.t
+    union all
+    -- treasure_hunter: tiers from the max current gold on hand
+    -- (500s, capped at 10,000 — the locked Q1 rule).
+    select 'treasure_hunter'::text, t
+      from generate_series(
+             500,
+             least(
+               (select coalesce(max(coalesce(gold, 0)), 0)
+                  from public.characters c
+                 where c.user_id = v_uid
+                   and coalesce(c.dismissed, false) = false
+                   and left(coalesce(c.player, ''), 4) <> 'npc_')
+               / 500 * 500,
+               10000),
+             500) as t
+    union all
+    -- new_tables_new_friends: distinct tables (party_members).
+    select 'new_tables_new_friends'::text, 5
+     where (select count(distinct party_id)
+              from public.party_members where user_id = v_uid) >= 5
+    union all
+    -- character_for_every_occasion: distinct classes.
+    select 'character_for_every_occasion'::text, 3
+     where (select count(distinct class)
+              from public.characters c
+             where c.user_id = v_uid
+               and coalesce(c.dismissed, false) = false
+               and left(coalesce(c.player, ''), 4) <> 'npc_'
+               and nullif(class, '') is not null) >= 3
+    union all
+    -- published_storyteller: any shared story.
+    select 'published_storyteller'::text, 1
+     where exists (
+       select 1 from public.stories s
+        where s.owner_id = v_uid and s.shared is true)
+    union all
+    -- questing: distinct Done quests in campaigns where the caller is
+    -- a CURRENT member (approximate — see the comment above).
+    select 'questing'::text, 1
+     where (select count(distinct q.id)
+              from public.quests q
+              join public.campaign_members cm
+                on cm.campaign_id = q.campaign_id
+               and cm.user_id = v_uid
+             where q.status = 'Done') >= 1
+    union all
+    select 'questing'::text, t
+      from generate_series(5, 100, 5) as t
+     where (select count(distinct q.id)
+              from public.quests q
+              join public.campaign_members cm
+                on cm.campaign_id = q.campaign_id
+               and cm.user_id = v_uid
+             where q.status = 'Done') >= t
+    union all
+    -- first_review: any campaign rating or story rating.
+    select 'first_review'::text, 1
+     where exists (select 1 from public.campaign_ratings r
+                    where r.user_id = v_uid)
+        or exists (select 1 from public.story_ratings r
+                    where r.user_id = v_uid)
+    union all
+    -- five_star_story: a 5-star rating on a story the caller owns,
+    -- from someone else.
+    select 'five_star_story'::text, 1
+     where exists (
+       select 1 from public.story_ratings r
+         join public.stories s on s.id = r.story_id
+        where s.owner_id = v_uid
+          and r.user_id <> v_uid
+          and r.rating = 5)
+    union all
+    -- welcoming_table: any accepted invite sent by the caller
+    -- (self-invites excluded, matching the live trigger).
+    select 'welcoming_table'::text, 1
+     where exists (
+       select 1 from public.campaign_invites i
+        where i.from_user_id = v_uid
+          and i.status = 'accepted'
+          and i.from_user_id <> i.to_user_id)
+  loop
+    insert into public.user_achievements (user_id, key, tier)
+    values (v_uid, v_derived.key, v_derived.tier)
+    on conflict do nothing
+    returning key, tier into v_rk, v_rt;
+    if found then
+      v_new := v_new || jsonb_build_object('key', v_rk, 'tier', v_rt);
+    end if;
+  end loop;
+  return v_new;
+end;
+$function$;
+
+-- Migration-time validation for the rule registry. Raises on any
+-- definition row (active or not) that the evaluator cannot run
+-- honestly. This runs at migration time (see the post-check DO
+-- block), NOT per event — so a malformed definition can never abort
+-- a gameplay write; the migration fails instead, before any event
+-- is recorded. evaluate_achievements itself only raises for an
+-- unknown rule_type / state_rule.
+create or replace function public.validate_achievement_definitions()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_def record;
+  v_step integer;
+  v_prev integer;
+begin
+  for v_def in select * from public.achievement_definitions loop
+    if v_def.rule_type in ('first_event', 'event_flag')
+       and (v_def.event_type is null or btrim(v_def.event_type) = '') then
+      raise exception 'achievement definition % (%): event_type is required.',
+        v_def.key, v_def.rule_type;
+    end if;
+
+    if v_def.tier_steps is not null then
+      -- tier_steps values must be integers >= 1 (integer[] by type).
+      foreach v_step in array v_def.tier_steps loop
+        if v_step < 1 then
+          raise exception 'achievement definition %: tier_steps must be >= 1 (got %).',
+            v_def.key, v_step;
+        end if;
+      end loop;
+    end if;
+
+    if v_def.rule_type in ('count_events', 'count_distinct') then
+      if v_def.tier_steps is null or cardinality(v_def.tier_steps) = 0 then
+        raise exception 'achievement definition % (%): tier_steps must be non-empty.',
+          v_def.key, v_def.rule_type;
+      end if;
+      v_prev := null;
+      foreach v_step in array v_def.tier_steps loop
+        if v_step <= 0 then
+          raise exception 'achievement definition %: tier_steps must be > 0 (got %).',
+            v_def.key, v_step;
+        end if;
+        if v_prev is not null and v_step <= v_prev then
+          raise exception 'achievement definition %: tier_steps must be strictly ascending.',
+            v_def.key;
+        end if;
+        v_prev := v_step;
+      end loop;
+    end if;
+
+    if v_def.rule_type = 'threshold' then
+      if v_def.threshold is null
+         and v_def.tier_steps is null
+         and v_def.tier_step is null then
+        raise exception 'achievement definition % (threshold): needs threshold, tier_steps, or tier_step.',
+          v_def.key;
+      end if;
+      if v_def.tier_step is not null and v_def.tier_step <= 0 then
+        raise exception 'achievement definition %: tier_step must be > 0 (got %).',
+          v_def.key, v_def.tier_step;
+      end if;
+      if v_def.tier_cap is not null
+         and v_def.tier_step is not null
+         and v_def.tier_cap < v_def.tier_step then
+        raise exception 'achievement definition %: tier_cap (%) must be >= tier_step (%).',
+          v_def.key, v_def.tier_cap, v_def.tier_step;
+      end if;
+      if v_def.value_field is null
+         and v_def.value_source is distinct from 'max_gold_on_hand' then
+        raise exception 'achievement definition % (threshold): needs value_field or value_source = ''max_gold_on_hand''.',
+          v_def.key;
+      end if;
+    end if;
+
+    if v_def.rule_type = 'state_check'
+       and (v_def.state_rule is null or btrim(v_def.state_rule) = '') then
+      raise exception 'achievement definition % (state_check): state_rule is required.',
+        v_def.key;
+    end if;
+
+    if v_def.payload_filter is not null
+       and jsonb_typeof(v_def.payload_filter) <> 'object' then
+      raise exception 'achievement definition %: payload_filter must be a JSON object.',
+        v_def.key;
+    end if;
+  end loop;
+end;
+$function$;
+
+-- ============================================================================
+-- 4. RLS + grants (Phase B style: explicit revokes, exact grants)
+-- ============================================================================
+
+alter table public.achievement_events enable row level security;
+alter table public.achievement_definitions enable row level security;
+
+drop policy if exists "Own events read" on public.achievement_events;
+create policy "Own events read" on public.achievement_events
+  for select using (user_id = auth.uid());
+
+drop policy if exists "Definitions read" on public.achievement_definitions;
+create policy "Definitions read" on public.achievement_definitions
+  for select using (auth.uid() is not null);
+
+-- No INSERT / UPDATE / DELETE policies on either table: only
+-- security-definer functions write them.
+revoke all on public.achievement_events from public, anon, authenticated;
+revoke all on public.achievement_definitions from public, anon, authenticated;
+grant select on public.achievement_events to authenticated;
+grant select on public.achievement_definitions to authenticated;
+
+revoke all on function public.record_achievement_event(
+  uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)
+  from public, anon, authenticated;
+revoke all on function public.evaluate_achievements(uuid)
+  from public, anon, authenticated;
+revoke all on function public.recheck_achievements(integer)
+  from public, anon;
+grant execute on function public.recheck_achievements(integer)
+  to authenticated;
+revoke all on function public.reconcile_achievements()
+  from public, anon;
+grant execute on function public.reconcile_achievements()
+  to authenticated;
+
+-- ============================================================================
+-- 5. Emitters — triggers on the tables where the thing already happens
+-- ============================================================================
+
+-- --- Characters -----------------------------------------------------------
+-- One INSERT trigger covers both creation paths: vault creation (direct
+-- browser INSERT, the only browser INSERT Phase B allows) and seated
+-- creation (create_character_at_table RPC). Companions (no owner, or
+-- player slot npc_*) never earn player achievements.
+create or replace function public.trg_achievement_character_created()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.user_id is null then
+    return new;
+  end if;
+  if left(coalesce(new.player, ''), 4) = 'npc_' then
+    return new;
+  end if;
+  perform public.record_achievement_event(
+    new.user_id, 'character_created',
+    new.campaign_id, new.party_id, new.id,
+    jsonb_build_object(
+      'class', new.class, 'gold', coalesce(new.gold, 0),
+      'level', coalesce(new.level, 1)),
+    'character:' || new.id::text);
+  if coalesce(new.gold, 0) >= 500 then
+    -- Created already holding 500+ GP: the gold balance counts from now.
+    perform public.record_achievement_event(
+      new.user_id, 'gold_gained',
+      new.campaign_id, new.party_id, new.id,
+      jsonb_build_object(
+        'amount', new.gold, 'gold_from', 0, 'gold_to', new.gold),
+      'character-gold:' || new.id::text);
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_character_created
+  on public.characters;
+create trigger achievements_character_created
+  after insert on public.characters
+  for each row execute function public.trg_achievement_character_created();
+
+-- Level / gold changes arrive through apply_character_change (seated)
+-- and through direct sheet UPDATEs (vault). One UPDATE trigger sees
+-- both. Gold only fires on an increase; the evaluator reads the live
+-- balance anyway (Q1: current gold on hand).
+-- Keys must NOT depend on revision: a direct sheet UPDATE may not
+-- bump it, so the level/gold keys carry the from/to values instead.
+-- Eligibility flips are covered too: when a character stops being
+-- dismissed, or stops being an npc_* companion, a zero-amount gold
+-- event is emitted so a character already holding 500+ GP gets
+-- evaluated the moment it becomes eligible.
+create or replace function public.trg_achievement_character_stats()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.user_id is null then
+    return new;
+  end if;
+  if left(coalesce(new.player, ''), 4) = 'npc_' then
+    return new;
+  end if;
+  if new.level is distinct from old.level then
+    perform public.record_achievement_event(
+      new.user_id, 'level_changed',
+      new.campaign_id, new.party_id, new.id,
+      jsonb_build_object(
+        'level_from', old.level, 'level_to', new.level),
+      'level:' || new.id::text
+        || ':' || coalesce(old.level, 0)::text
+        || ':' || coalesce(new.level, 0)::text);
+  end if;
+  if coalesce(new.gold, 0) > coalesce(old.gold, 0) then
+    perform public.record_achievement_event(
+      new.user_id, 'gold_gained',
+      new.campaign_id, new.party_id, new.id,
+      jsonb_build_object(
+        'amount', coalesce(new.gold, 0) - coalesce(old.gold, 0),
+        'gold_from', coalesce(old.gold, 0),
+        'gold_to', coalesce(new.gold, 0)),
+      'gold:' || new.id::text
+        || ':' || coalesce(old.gold, 0)::text
+        || ':' || coalesce(new.gold, 0)::text);
+  end if;
+  if (coalesce(old.dismissed, false) is true
+        and coalesce(new.dismissed, false) is false)
+     or (left(coalesce(old.player, ''), 4) = 'npc_'
+        and left(coalesce(new.player, ''), 4) <> 'npc_') then
+    -- Became eligible while possibly already holding 500+ GP.
+    -- Starting gold counts: it is gold on hand.
+    perform public.record_achievement_event(
+      new.user_id, 'gold_gained',
+      new.campaign_id, new.party_id, new.id,
+      jsonb_build_object(
+        'amount', 0,
+        'gold_from', coalesce(new.gold, 0),
+        'gold_to', coalesce(new.gold, 0),
+        'snapshot', true),
+      'gold-eligibility:' || new.id::text
+        || ':' || coalesce(new.revision, 0)::text);
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_character_stats
+  on public.characters;
+create trigger achievements_character_stats
+  after update of level, gold, dismissed, player on public.characters
+  for each row execute function public.trg_achievement_character_stats();
+
+-- --- Spells ----------------------------------------------------------------
+-- spend_spell_slot / log_cantrip_cast / log_ritual_cast all log a
+-- character_changes row (kinds slot / cantrip / ritual). One trigger
+-- on that log sees all three, so no RPC body is rewritten.
+create or replace function public.trg_achievement_spell_cast()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_user uuid;
+  v_player text;
+begin
+  if new.kind not in ('slot', 'cantrip', 'ritual') then
+    return new;
+  end if;
+  select user_id, player into v_user, v_player
+    from public.characters where id = new.character_id;
+  if v_user is null then
+    return new;
+  end if;
+  if left(coalesce(v_player, ''), 4) = 'npc_' then
+    return new;
+  end if;
+  perform public.record_achievement_event(
+    v_user, 'spell_cast',
+    new.campaign_id, null, new.character_id,
+    jsonb_build_object(
+      'spell', new.meta ->> 'spell',
+      'kind', case new.kind when 'slot' then 'slot'
+               when 'cantrip' then 'cantrip' else 'ritual' end,
+      'level', new.amount),
+    'change:' || new.id::text);
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_spell_cast
+  on public.character_changes;
+create trigger achievements_spell_cast
+  after insert on public.character_changes
+  for each row execute function public.trg_achievement_spell_cast();
+
+-- --- Quests ----------------------------------------------------------------
+-- set_quest_status is the only writer (direct writes are guarded), and
+-- maybe_auto_complete_campaign fires on the same status change. The
+-- trigger awards every current campaign member (see A3/A4: live awards
+-- are exact; only backfill history is approximate).
+-- Reopen decision: a quest re-completed after reopening credits the
+-- members present at re-completion — but the same user + quest can
+-- never count twice, because the idempotency key is
+-- 'quest-done:<quest>:<user>' and the second recording is a no-op.
+create or replace function public.trg_achievement_quest_done()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_member record;
+begin
+  if new.status is distinct from 'Done' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and old.status is not distinct from 'Done' then
+    return new;
+  end if;
+  for v_member in
+    select user_id from public.campaign_members
+     where campaign_id = new.campaign_id
+  loop
+    perform public.record_achievement_event(
+      v_member.user_id, 'quest_done',
+      new.campaign_id, null, null,
+      jsonb_build_object('quest_id', new.id, 'title', new.title),
+      'quest-done:' || new.id::text || ':' || v_member.user_id::text);
+  end loop;
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_quest_done on public.quests;
+create trigger achievements_quest_done
+  after insert or update of status on public.quests
+  for each row execute function public.trg_achievement_quest_done();
+
+-- --- Campaign completion ---------------------------------------------------
+-- Fires on completed_at being set, whether by auto-complete
+-- (maybe_auto_complete_campaign) or manual set_campaign_complete.
+-- One event per member; role comes from that member's
+-- campaign_members.role at completion time ('owner'/'dm' -> 'dm',
+-- 'player' -> 'player') — never from campaigns.owner_id or the
+-- current party_members role, both of which can misstate who ran it.
+-- member_count is snapshotted here for the table_regular two-member gate.
+create or replace function public.trg_achievement_campaign_completed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_member record;
+  v_role text;
+  v_member_count integer;
+begin
+  if old.completed_at is not null or new.completed_at is null then
+    return new;
+  end if;
+  select count(*)::integer into v_member_count
+    from public.campaign_members where campaign_id = new.id;
+  for v_member in
+    select user_id, role from public.campaign_members
+     where campaign_id = new.id
+  loop
+    if v_member.role in ('owner', 'dm') then
+      v_role := 'dm';
+    else
+      v_role := 'player';
+    end if;
+    perform public.record_achievement_event(
+      v_member.user_id, 'campaign_completed',
+      new.id, new.party_id, null,
+      jsonb_build_object(
+        'campaign_id', new.id, 'party_id', new.party_id, 'role', v_role,
+        'member_count', v_member_count),
+      'campaign-completed:' || new.id::text || ':' || v_member.user_id::text);
+  end loop;
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_campaign_completed
+  on public.campaigns;
+create trigger achievements_campaign_completed
+  after update of completed_at on public.campaigns
+  for each row execute function public.trg_achievement_campaign_completed();
+
+-- --- Stories: publish + copy ----------------------------------------------
+create or replace function public.trg_achievement_story_published()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.shared is not true or coalesce(old.shared, false) is true then
+    return new;
+  end if;
+  perform public.record_achievement_event(
+    new.owner_id, 'story_published',
+    new.campaign_id, null, null,
+    jsonb_build_object('story_id', new.id),
+    'story-published:' || new.id::text);
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_story_published on public.stories;
+create trigger achievements_story_published
+  after update of shared on public.stories
+  for each row execute function public.trg_achievement_story_published();
+
+-- copy_shared_story inserts a stories row with source_story_id set.
+-- The earner is the SOURCE author (not the starter); the starter is
+-- recorded so story_worth_playing can exclude self-starts.
+create or replace function public.trg_achievement_story_copied()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_author uuid;
+begin
+  if new.source_story_id is null then
+    return new;
+  end if;
+  select owner_id into v_author
+    from public.stories where id = new.source_story_id;
+  if v_author is null or v_author = new.owner_id then
+    return new;
+  end if;
+  perform public.record_achievement_event(
+    v_author, 'story_started',
+    new.campaign_id, null, null,
+    jsonb_build_object(
+      'author_id', v_author::text,
+      'starter_id', new.owner_id::text,
+      'source_story_id', new.source_story_id,
+      'campaign_id', new.campaign_id),
+    'story-copy:' || new.source_story_id::text
+      || ':' || new.campaign_id::text);
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_story_copied on public.stories;
+create trigger achievements_story_copied
+  after insert on public.stories
+  for each row execute function public.trg_achievement_story_copied();
+
+-- --- Story started at a table ----------------------------------------------
+-- Both start paths end by pointing the party at the new active story:
+-- create_party_campaign (new campaign) and set_party_active_campaign
+-- (switch to a saved one). They do NOT agree on ordering:
+-- create_party_campaign inserts campaign_members BEFORE updating
+-- parties.active_campaign_id, but set_party_active_campaign updates
+-- parties.active_campaign_id BEFORE inserting campaign_members. So a
+-- trigger on parties.active_campaign_id CANNOT see the new
+-- campaign_members on the switch path — the roster snapshot here
+-- comes from party_members (the current roster), which is correct
+-- on both start paths.
+-- The payload is a SNAPSHOT taken at trigger time: the predecessor
+-- (latest completed campaign at this party before now, other than
+-- the new one), its member roster, the new roster, and their
+-- overlap. The evaluator reads only this payload — it never re-reads
+-- campaigns / campaign_members, so later membership changes cannot
+-- rewrite history. campaigns.starter_id is a catalog id, kept as-is;
+-- it is NOT a user id.
+create or replace function public.trg_achievement_story_started()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_member record;
+  v_starter text;
+  v_source uuid;
+  v_author uuid;
+  v_pred uuid;
+  v_pred_members jsonb;
+  v_new_members jsonb;
+  v_overlap integer;
+begin
+  if new.active_campaign_id is null then
+    return new;
+  end if;
+  if old.active_campaign_id is not distinct from new.active_campaign_id then
+    return new;
+  end if;
+  select starter_id into v_starter
+    from public.campaigns where id = new.active_campaign_id;
+  select source_story_id into v_source
+    from public.stories
+   where campaign_id = new.active_campaign_id
+     and source_story_id is not null
+   limit 1;
+  -- author_id is the SOURCE story's author, not the snapshot row's
+  -- owner (the snapshot owner is the person who started it). Null
+  -- when this is not a copy, so a table start can never feed
+  -- story_worth_playing for its own starter.
+  if v_source is not null then
+    select owner_id into v_author
+      from public.stories where id = v_source;
+  else
+    v_author := null;
+  end if;
+  -- No completed_at < now() guard here: in the 'end' flow the old
+  -- campaign's completed_at is set to now() in this same transaction
+  -- (now() is the transaction start), so completed_at = now() and a
+  -- strict < would never find the predecessor. Excluding the new
+  -- campaign and requiring completed_at is enough.
+  select id into v_pred
+    from public.campaigns
+   where party_id = new.id
+     and completed_at is not null
+     and id <> new.active_campaign_id
+   order by completed_at desc
+   limit 1;
+  select coalesce(jsonb_agg(user_id), '[]'::jsonb)
+    into v_pred_members
+    from public.campaign_members
+   where campaign_id = v_pred;
+  select coalesce(jsonb_agg(user_id), '[]'::jsonb)
+    into v_new_members
+    from public.party_members
+   where party_id = new.id;
+  select count(*)::integer into v_overlap
+    from public.campaign_members cm
+   where cm.campaign_id = v_pred
+     and cm.user_id in (
+       select user_id from public.party_members where party_id = new.id);
+  for v_member in
+    select user_id from public.party_members
+     where party_id = new.id
+  loop
+    perform public.record_achievement_event(
+      v_member.user_id, 'story_started',
+      new.active_campaign_id, new.id, null,
+      jsonb_build_object(
+        'campaign_id', new.active_campaign_id,
+        'party_id', new.id,
+        'predecessor_campaign_id', v_pred,
+        'predecessor_members', v_pred_members,
+        'new_members', v_new_members,
+        'overlap', v_overlap,
+        'starter_id', v_starter,
+        'author_id', v_author::text,
+        'source_story_id', v_source),
+      'story-start:' || new.id::text
+        || ':' || new.active_campaign_id::text
+        || ':' || v_member.user_id::text);
+  end loop;
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_story_started on public.parties;
+create trigger achievements_story_started
+  after update of active_campaign_id on public.parties
+  for each row execute function public.trg_achievement_story_started();
+
+-- --- Table joins -------------------------------------------------------------
+create or replace function public.trg_achievement_table_joined()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  perform public.record_achievement_event(
+    new.user_id, 'table_joined',
+    null, new.party_id, null,
+    jsonb_build_object('party_id', new.party_id),
+    'table-joined:' || new.party_id::text || ':' || new.user_id::text);
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_table_joined on public.party_members;
+create trigger achievements_table_joined
+  after insert on public.party_members
+  for each row execute function public.trg_achievement_table_joined();
+
+-- --- Invites -----------------------------------------------------------------
+-- Earner is the INVITER (from_user_id); the joiner is in the payload.
+-- Join-code joins have no inviter and correctly earn nobody this badge.
+create or replace function public.trg_achievement_invite_accepted()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_party uuid;
+begin
+  if new.status is distinct from 'accepted' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and old.status is not distinct from 'accepted' then
+    return new;
+  end if;
+  if new.from_user_id = new.to_user_id then
+    return new;
+  end if;
+  select party_id into v_party
+    from public.campaigns where id = new.campaign_id;
+  -- Membership proof: respond_campaign_invite inserts campaign_members
+  -- + party_members BEFORE setting status = 'accepted', so a
+  -- party_members row for the joiner must exist by the time this
+  -- trigger fires. No row, no award (fail closed).
+  if v_party is null
+     or not exists (
+       select 1 from public.party_members pm
+        where pm.party_id = v_party
+          and pm.user_id = new.to_user_id) then
+    return new;
+  end if;
+  perform public.record_achievement_event(
+    new.from_user_id, 'invite_accepted',
+    new.campaign_id, v_party, null,
+    jsonb_build_object(
+      'joiner_id', new.to_user_id::text,
+      'campaign_id', new.campaign_id,
+      'party_id', v_party),
+    'invite-accepted:' || new.id::text);
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_invite_accepted
+  on public.campaign_invites;
+create trigger achievements_invite_accepted
+  after insert or update of status on public.campaign_invites
+  for each row execute function public.trg_achievement_invite_accepted();
+
+-- --- Ratings / reviews -------------------------------------------------------
+-- campaign_ratings: review only (five_star_story is about stories).
+-- story_ratings: review for the rater + rating_received for the author,
+-- emitted ONLY for a first QUALIFYING five-star (rating = 5). A rating
+-- later lowered 5 -> 4 does NOT retract the award: awards are
+-- permanent. Played / non-author enforcement lives at the write path
+-- (the rate_story RPC + can_rate_story); the trigger inherits it and
+-- does not re-check it here.
+create or replace function public.trg_achievement_campaign_rating()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  perform public.record_achievement_event(
+    new.user_id, 'review_submitted',
+    new.campaign_id, null, null,
+    jsonb_build_object('campaign_id', new.campaign_id, 'rating', new.rating),
+    'review-campaign:' || new.campaign_id::text || ':' || new.user_id::text);
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_campaign_rating
+  on public.campaign_ratings;
+create trigger achievements_campaign_rating
+  after insert on public.campaign_ratings
+  for each row execute function public.trg_achievement_campaign_rating();
+
+create or replace function public.trg_achievement_story_rating()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_author uuid;
+begin
+  perform public.record_achievement_event(
+    new.user_id, 'review_submitted',
+    null, null, null,
+    jsonb_build_object('story_id', new.story_id, 'rating', new.rating),
+    'review-story:' || new.story_id::text || ':' || new.user_id::text);
+  -- rating_received only for a five-star. The insert consumed no
+  -- five-star key when the rating was not 5, so a later 4 -> 5
+  -- upgrade is caught by the UPDATE trigger below with the same key.
+  if new.rating = 5 then
+    select owner_id into v_author
+      from public.stories where id = new.story_id;
+    if v_author is not null and v_author <> new.user_id then
+      perform public.record_achievement_event(
+        v_author, 'rating_received',
+        null, null, null,
+        jsonb_build_object('story_id', new.story_id, 'rating', new.rating,
+                           'rater_id', new.user_id::text),
+        'rating-story-5:' || new.story_id::text || ':' || new.user_id::text);
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_story_rating
+  on public.story_ratings;
+create trigger achievements_story_rating
+  after insert on public.story_ratings
+  for each row execute function public.trg_achievement_story_rating();
+
+-- A 4 -> 5 upgrade earns five_star_story (same idempotency key as the
+-- insert path, so it can only ever fire once per story + rater).
+-- review_submitted stays insert-only: any rating counts for
+-- first_review, and it was already recorded at insert time.
+create or replace function public.trg_achievement_story_rating_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_author uuid;
+begin
+  if new.rating = 5 and old.rating is distinct from 5 then
+    select owner_id into v_author
+      from public.stories where id = new.story_id;
+    if v_author is not null and v_author <> new.user_id then
+      perform public.record_achievement_event(
+        v_author, 'rating_received',
+        null, null, null,
+        jsonb_build_object('story_id', new.story_id, 'rating', new.rating,
+                           'rater_id', new.user_id::text),
+        'rating-story-5:' || new.story_id::text || ':' || new.user_id::text);
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists achievements_story_rating_update
+  on public.story_ratings;
+create trigger achievements_story_rating_update
+  after update of rating on public.story_ratings
+  for each row execute function public.trg_achievement_story_rating_update();
+
+-- ============================================================================
+-- 6. Post-checks (fail the migration if the registry is wrong)
+-- ============================================================================
+
+do $do$
+declare
+  v_total integer;
+  v_active integer;
+begin
+  -- Registry validation runs at migration time, not per event: a
+  -- malformed definition fails this migration before any event is
+  -- recorded, so it can never abort a gameplay write.
+  perform public.validate_achievement_definitions();
+  select count(*), count(*) filter (where active)
+    into v_total, v_active
+    from public.achievement_definitions;
+  if v_total <> 22 then
+    raise exception 'achievement_definitions has % rows, expected 22.', v_total;
+  end if;
+  if v_active <> 15 then
+    raise exception 'achievement_definitions has % active rows, expected 15 (wave 1).', v_active;
+  end if;
+  if not exists (
+    select 1 from public.achievement_definitions
+     where key = 'treasure_hunter'
+       and rule_type = 'threshold'
+       and value_source = 'max_gold_on_hand'
+       and threshold = 500 and tier_step = 500 and tier_cap = 10000) then
+    raise exception 'treasure_hunter rule is not the locked 500 GP tiered rule.';
+  end if;
+  -- Privilege asserts: the server-only entry points must not be
+  -- callable by authenticated users; the self-heal entry points must be.
+  if has_function_privilege('authenticated',
+       'public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)',
+       'execute') then
+    raise exception 'record_achievement_event must be revoked from authenticated.';
+  end if;
+  if has_function_privilege('authenticated',
+       'public.evaluate_achievements(uuid)', 'execute') then
+    raise exception 'evaluate_achievements must be revoked from authenticated.';
+  end if;
+  if not has_function_privilege('authenticated',
+       'public.recheck_achievements(integer)', 'execute') then
+    raise exception 'recheck_achievements must be granted to authenticated.';
+  end if;
+  if not has_function_privilege('authenticated',
+       'public.reconcile_achievements()', 'execute') then
+    raise exception 'reconcile_achievements must be granted to authenticated.';
+  end if;
+end
+$do$;
+
+-- Verification queries (run by hand after the migration, clone first):
+--   select key, rule_type, event_type, active
+--     from public.achievement_definitions order by key;
+--   select count(*) from public.achievement_events;  -- 0 before backfill
+--   -- RLS: as anon, select from achievement_events must return 0 rows
+--   -- (no policy grants anon anything); as a signed-in user, only own rows.
+--   -- Grants: select grantee, privilege_type from information_schema...
+--   -- See achievement-tracker-wave1-app-diff.md § Clone test plan.
