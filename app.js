@@ -5910,18 +5910,34 @@
     storyMapsLoaded = true;
     var ids = myCampaigns.map(function (c) { return c.id; });
     if (!ids.length && currentCampaign) ids = [currentCampaign.id];
-    if (!ids.length) { storyMaps = []; return; }
-    var res = await db.from("maps").select("id,name,image_url,campaign_id").in("campaign_id", ids).order("name");
-    if (res.error) { storyMaps = []; return; }
-    var names = {};
-    myCampaigns.forEach(function (c) { names[c.id] = c.name; });
-    storyMaps = (res.data || []).map(function (m) {
-      return { id: m.id, name: m.name, image_url: m.image_url, campaign_id: m.campaign_id, campaign_name: names[m.campaign_id] || "" };
+    storyMaps = [];
+    if (ids.length) {
+      var res = await db.from("maps").select("id,name,image_url,campaign_id").in("campaign_id", ids).order("name");
+      if (!res.error) {
+        var names = {};
+        myCampaigns.forEach(function (c) { names[c.id] = c.name; });
+        storyMaps = (res.data || []).map(function (m) {
+          return { id: m.id, name: m.name, image_url: m.image_url, campaign_id: m.campaign_id, campaign_name: names[m.campaign_id] || "" };
+        });
+      }
+    }
+    // The eight worlds are always pickable in the location picker
+    // (v288), even before any of them has a map row in a campaign:
+    // a world with no real row yet gets a virtual entry
+    // ("world:<id>") that the picker can show, preview, and pick
+    // regions on. Picking one materializes it into a real map row
+    // (see the [data-story-map] change handler); a story saved
+    // before that still resolves at start (see
+    // resolveVirtualWorldMapsInStory).
+    WORLD_MAPS.forEach(function (w) {
+      var hasReal = storyMaps.some(function (m) { return storyWorldMapId(m) === w.id; });
+      if (!hasReal) storyMaps.push({ id: "world:" + w.id, name: w.name + " (world map)", image_url: w.file, campaign_id: "", campaign_name: "", virtual_world: w.id });
     });
   }
 
   async function loadStoryMapMarkers(mapId) {
     if (!mapId) return [];
+    if (String(mapId).indexOf("world:") === 0) return [];
     if (storyMapMarkersCache[mapId]) return storyMapMarkersCache[mapId];
     var res = await db.from("map_markers").select("id,label,x,y,kind").eq("map_id", mapId).order("label");
     var rows = (!res.error && res.data) ? res.data : [];
@@ -5988,9 +6004,11 @@
     await loadAiConnection();
     // Warm the marker cache for every map already linked from a
     // location, so the editor renders with previews in place.
+    // Virtual world picks ("world:<id>") have no markers yet;
+    // they get a real row when picked, so skip the lookup.
     var locs = currentStory.fields.locations || [];
     for (var i = 0; i < locs.length; i++) {
-      if (locs[i].map_id) await loadStoryMapMarkers(locs[i].map_id);
+      if (locs[i].map_id && String(locs[i].map_id).indexOf("world:") !== 0) await loadStoryMapMarkers(locs[i].map_id);
     }
     renderStoryEditor();
   }
@@ -6306,6 +6324,44 @@
       return !ins.error && !!ins.data;
     } catch (e) { return false; }
   }
+  // Resolve virtual world picks ("world:<id>") in a story's
+  // locations to real map rows in the new campaign (v288). A
+  // location can point at a world the DM picked in the location
+  // picker before any campaign existed, so the pick was saved
+  // virtual; at start the campaign gets a real row for that world
+  // and the location is re-pointed at it. Returns true when any
+  // location was re-pointed; the caller writes the changed fields
+  // back. Markers and the picked section are untouched: sections
+  // are region ids or marker ids, and region ids are per-world,
+  // so a section picked on that world stays valid on its row.
+  async function resolveVirtualWorldMapsInStory(campaignId, storyObj) {
+    if (!campaignId || !storyObj || !storyObj.fields) return false;
+    var locs = storyObj.fields.locations || [];
+    var worlds = [];
+    locs.forEach(function (loc) {
+      if (loc && typeof loc.map_id === "string" && loc.map_id.indexOf("world:") === 0) {
+        var wid = loc.map_id.slice(6);
+        if (worlds.indexOf(wid) === -1) worlds.push(wid);
+      }
+    });
+    if (!worlds.length) return false;
+    var changed = false;
+    for (var i = 0; i < worlds.length; i++) {
+      var w = worldMapById(worlds[i]);
+      var rows = await db.from("maps").select("id,image_url").eq("campaign_id", campaignId);
+      var realId = null;
+      if (!rows.error && rows.data) rows.data.forEach(function (m) { if (storyWorldMapId(m) === w.id) realId = m.id; });
+      if (!realId) {
+        var ins = await db.from("maps").insert({ campaign_id: campaignId, name: w.name, image_url: w.file }).select("id").single();
+        if (!ins.error && ins.data) realId = ins.data.id;
+      }
+      if (!realId) continue;
+      locs.forEach(function (loc) {
+        if (loc && loc.map_id === "world:" + w.id) { loc.map_id = realId; changed = true; }
+      });
+    }
+    return changed;
+  }
   // The world picker in a start review. `story` is the story (or
   // shared story) being started; its saved pick is the default,
   // Valenor when it has none.
@@ -6353,18 +6409,24 @@
         return '<option value="' + escapeHtml(o[0]) + '"' + (String(value) === String(o[0]) ? " selected" : "") + '>' + escapeHtml(o[1]) + '</option>';
       }).join("") + '</select>';
     } else if (f.type === "map") {
+      // Worlds first, as their own group, so all eight are
+      // visible in the picker (v288) instead of only the worlds
+      // that already have a map row in a campaign; your own
+      // uploaded/area maps follow in a second group.
+      var worldOpts = "";
+      var ownOpts = "";
+      storyMaps.forEach(function (m) {
+        var wid = storyWorldMapId(m);
+        var label = wid ? (wid === "valenor" ? "Valenor — Quest Table map" : worldMapById(wid).name + " (world map)") : (m.name + (m.campaign_name ? " (" + m.campaign_name + ")" : ""));
+        var opt = '<option value="' + m.id + '"' + (String(value) === String(m.id) ? " selected" : "") + '>' + escapeHtml(label) + '</option>';
+        if (wid) worldOpts += opt; else ownOpts += opt;
+      });
       html += '<select data-f="map_id" data-story-map>' +
         '<option value="">No map linked</option>' +
-        storyMaps.map(function (m) {
-          // A world map reads as its world: Valenor keeps the
-          // "Quest Table map" name it has always had, the new
-          // worlds read as their world name plus "world map".
-          var wid = storyWorldMapId(m);
-          var label = wid ? (wid === "valenor" ? "Valenor — Quest Table map" : worldMapById(wid).name + " (world map)") : (m.name + (m.campaign_name ? " (" + m.campaign_name + ")" : ""));
-          return '<option value="' + m.id + '"' + (String(value) === String(m.id) ? " selected" : "") + '>' + escapeHtml(label) + '</option>';
-        }).join("") + '</select>';
-      html += '<p class="hint">Importing a story does not choose a map or section. Pick the map and section yourself, or upload a map.</p>';
-      if (!storyMaps.length) html += '<p class="hint">No maps in your campaigns yet.</p>';
+        '<optgroup label="World maps">' + worldOpts + '</optgroup>' +
+        (ownOpts ? '<optgroup label="Your maps">' + ownOpts + '</optgroup>' : '') +
+        '</select>';
+      html += '<p class="hint">Pick a world map or one of your maps, then pick the section below. A world you pick is added to your current campaign, so its regions and markers stay with it.</p>';
       // Uploading a map is the primary path in the picker
       // (fix-batch #19): most DMs will use their own map, so the
       // upload sits here, not buried in the Maps tab.
@@ -6904,6 +6966,36 @@
       sel.addEventListener("change", async function () {
         collectStoryForm();
         var mapId = sel.value;
+        // Picking a world that has no map row yet (v288): add it
+        // to the current campaign (or the first campaign) right
+        // now, so the location points at a real map row and its
+        // regions/markers live somewhere. With no campaign at all
+        // the virtual pick stays saved and resolves at start.
+        if (mapId && mapId.indexOf("world:") === 0) {
+          var rowEl = sel.closest(".story-list-row");
+          var idx = rowEl ? parseInt(rowEl.getAttribute("data-idx"), 10) : NaN;
+          var w = worldMapById(mapId.slice(6));
+          var campId = currentCampaign ? currentCampaign.id : (myCampaigns[0] && myCampaigns[0].id);
+          var real = null;
+          storyMaps.forEach(function (m) { if (storyWorldMapId(m) === w.id && String(m.id).indexOf("world:") !== 0) real = m; });
+          if (!real && campId) {
+            var ins = await db.from("maps").insert({ campaign_id: campId, name: w.name, image_url: w.file }).select("id").single();
+            if (!ins.error && ins.data) {
+              real = { id: ins.data.id, name: w.name, image_url: w.file, campaign_id: campId, campaign_name: "" };
+              myCampaigns.forEach(function (c) { if (c.id === campId) real.campaign_name = c.name; });
+              storyMaps = storyMaps.filter(function (m) { return m.id !== mapId; });
+              storyMaps.push(real);
+            }
+          }
+          if (real && !isNaN(idx) && currentStory.fields.locations && currentStory.fields.locations[idx]) {
+            currentStory.fields.locations[idx].map_id = real.id;
+            mapId = real.id;
+          } else if (!real && campId) {
+            var note = rowEl ? rowEl.querySelector("[data-story-map-note]") : null;
+            if (note) { note.className = "error"; note.textContent = "Could not add the world map to the campaign. Check the connection and try again."; }
+          }
+          storyMarkDirty();
+        }
         if (mapId) await loadStoryMapMarkers(mapId);
         renderStoryEditor();
       });
@@ -7601,6 +7693,11 @@
     // already has a world map keeps it.
     var startWorldSel = $("story-start-world_map");
     await ensureCampaignWorldMap(newCampaignId, startWorldSel ? startWorldSel.value : ((storyStartSnapshot.fields && storyStartSnapshot.fields.world_map) || "valenor"));
+    // A location picked on a world before any campaign existed
+    // was saved virtual ("world:<id>"); re-point it at the real
+    // row in this campaign (v288), and carry the fix back to the
+    // original story so the next start is already clean.
+    var startResolved = await resolveVirtualWorldMapsInStory(newCampaignId, storyStartSnapshot);
     // The host's role in this campaign (v257): Player or Dungeon
     // Master, picked in the start review. Saved before the switch,
     // so the mode derives from the pick, not from ownership.
@@ -7627,7 +7724,7 @@
       storyShowStartFailed(startPublicFailed);
       return;
     }
-    await db.from("stories").update({ campaign_id: newCampaignId }).eq("id", storyStartSnapshot.id);
+    await db.from("stories").update(startResolved ? { campaign_id: newCampaignId, fields: storyStartSnapshot.fields } : { campaign_id: newCampaignId }).eq("id", storyStartSnapshot.id);
     storyClearDirty();
     setActiveCampaign(newCampaignId);
     await switchCampaignInPlace(newCampaignId);
@@ -7856,7 +7953,13 @@
     }
     var copyId = copy.data;
     var fetched = await db.from("stories").select("*").eq("id", copyId).single();
-    if (!fetched.error && fetched.data) storyStartSnapshot = fetched.data;
+    if (!fetched.error && fetched.data) {
+      storyStartSnapshot = fetched.data;
+      // Virtual world picks in the copied framework (v288).
+      if (await resolveVirtualWorldMapsInStory(newCampaignId, storyStartSnapshot)) {
+        await db.from("stories").update({ fields: storyStartSnapshot.fields }).eq("id", copyId);
+      }
+    }
     storyClearDirty();
     setActiveCampaign(newCampaignId);
     await switchCampaignInPlace(newCampaignId);
