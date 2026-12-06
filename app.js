@@ -57,6 +57,32 @@
     return currentCampaign ? currentCampaign.id : COUPLES_CAMPAIGN_ID;
   }
 
+  // Table model (Phase B): characters live on the table (party),
+  // the campaign is the story on it. Character reads scope by
+  // party_id; story content stays on campaign_id.
+  function tableId() {
+    if (currentParty && currentParty.id) return currentParty.id;
+    if (currentCampaign && currentCampaign.party_id) return currentCampaign.party_id;
+    return null;
+  }
+
+  // Gate errors (Phase B pre-request hook) share code 42501 with
+  // ordinary permission errors; distinguish by detail.
+  function gateErrorKind(error) {
+    if (!error) return null;
+    var detail = String(error.details || error.detail || "");
+    var msg = String(error.message || "");
+    if (detail.indexOf("quest_gate:stale_client") !== -1 || msg.indexOf("quest_gate:stale_client") !== -1) return "stale_client";
+    if (detail.indexOf("quest_gate:maintenance") !== -1 || msg.indexOf("quest_gate:maintenance") !== -1) return "maintenance";
+    return null;
+  }
+  function gateErrorMessage(error) {
+    var kind = gateErrorKind(error);
+    if (kind === "stale_client") return "This copy of the app is out of date. Refresh the page to load the new version, then try again.";
+    if (kind === "maintenance") return "The Quest Table is paused for a short update. Your work is safe; try again in a few minutes.";
+    return null;
+  }
+
   function isDm() {
     return currentRole === "owner" || currentRole === "dm";
   }
@@ -83,19 +109,29 @@
   // can never force a Player back into DM controls.
   var hubMode = "view";
   var ROLE_CHOICE_PREFIX = "hub-role-";
-  function myRoleChoice(cid) {
+  function myRoleChoice() {
     if (!currentUser) return null;
-    var id = cid || campaignId();
-    if (!id) return null;
     try {
-      var v = localStorage.getItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + id);
-      return (v === "player" || v === "dm") ? v : null;
+      var tid = tableId();
+      if (tid) {
+        var v = localStorage.getItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + tid);
+        if (v === "player" || v === "dm") return v;
+      }
+      // One-time fallback to the old per-campaign key.
+      var cid = campaignId();
+      if (cid) {
+        var old = localStorage.getItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + cid);
+        if (old === "player" || old === "dm") return old;
+      }
+      return null;
     } catch (e) { return null; }
   }
-  function setMyRoleChoice(role, campaignId) {
-    if (!currentUser || !campaignId) return;
+  function setMyRoleChoice(role, partyId) {
+    if (!currentUser) return;
+    var id = partyId || tableId();
+    if (!id) return;
     if (role !== "player" && role !== "dm") return;
-    try { localStorage.setItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + campaignId, role); } catch (e) {}
+    try { localStorage.setItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + id, role); } catch (e) {}
   }
   // The role picker's value in a start modal (story-start-role or
   // starter-start-role). Player is the default: the AI runs the game
@@ -157,7 +193,7 @@
   // loader has fetched the characters yet.
   async function refreshHubMode() {
     if (!configured || !db || !currentUser || !currentCampaign) return;
-    var res = await db.from("characters").select("id, player, user_id, join_mode, dismissed").eq("campaign_id", campaignId());
+    var res = await db.from("characters").select("id, player, user_id, join_mode, dismissed").eq("party_id", tableId());
     if (res.error) return;
     applyDerivedMode(res.data || []);
   }
@@ -935,7 +971,7 @@
       if (oldCampaign && !oldCampaign.completed_at) {
         var choice = await askPartySwitchChoice(oldCampaign.name);
         if (!choice) return;
-        var res = await db.rpc("set_party_active_campaign", { p_party_id: partyId, p_campaign_id: newCampaignId, p_old_action: choice });
+        var res = await db.rpc("set_party_active_campaign", { p_party_id: partyId, p_campaign_id: newCampaignId, p_old_action: choice, p_expected_active_id: oldId });
         if (res.error) {
           appAlert("Could not switch the campaign: " + (res.error.message || "try again."));
           return;
@@ -990,7 +1026,7 @@
     // The host's role in this campaign (v257), picked when starting
     // it. Saved before the switch, so the mode derives from the
     // pick, not from ownership.
-    if (role) setMyRoleChoice(role, res.data);
+    if (role) setMyRoleChoice(role, partyId);
     await switchCampaignInPlace(res.data);
   }
 
@@ -1616,7 +1652,7 @@
   // a move button for later.
   async function promptFirstCharacter() {
     if (!currentUser) return;
-    var res = await db.from("characters").select("id, player, user_id").eq("campaign_id", campaignId());
+    var res = await db.from("characters").select("id, player, user_id").eq("party_id", tableId());
     if (res.error || !res.data) return;
     var mine = myPlayerKey();
     var hasHere = res.data.some(function (c) {
@@ -1625,10 +1661,10 @@
     });
     if (hasHere) return;
     // No character here. What do they have elsewhere, and in the vault?
-    var all = await db.from("characters").select("id, name, player, campaign_id").eq("user_id", currentUser.id);
+    var all = await db.from("characters").select("id, name, player, campaign_id, party_id").eq("user_id", currentUser.id);
     var rows = all.data || [];
-    var vault = rows.filter(function (c) { return !c.campaign_id; });
-    var elsewhere = rows.filter(function (c) { return c.campaign_id && c.campaign_id !== campaignId(); });
+    var vault = rows.filter(function (c) { return !c.party_id; });
+    var elsewhere = rows.filter(function (c) { return c.party_id && c.party_id !== tableId(); });
     if (isActingDm() && !vault.length && !elsewhere.length) return;
     var rule = "A character can only be in one campaign at a time, so your characters in other campaigns stay where they are. ";
     if (vault.length) {
@@ -1639,7 +1675,7 @@
         }).concat([{ label: "Make a new character", value: { action: "new" } }])
       );
       if (choice && choice.action === "bring") {
-        if (await bringVaultCharacter(choice.charId, campaignId())) location.reload();
+        if (await bringVaultCharacter(choice.charId, tableId())) location.reload();
         return;
       }
       if (choice && choice.action === "new") {
@@ -1652,7 +1688,7 @@
     if (elsewhere.length === 1 && rows.length === 1) {
       var only = elsewhere[0];
       var oldName = "your other campaign";
-      var cn = await db.from("campaigns").select("name").eq("id", only.campaign_id).single();
+      var cn = await db.from("parties").select("name").eq("id", only.party_id).single();
       if (!cn.error && cn.data && cn.data.name) oldName = cn.data.name;
       var onlyName = only.name || "your character";
       var moveChoice = await askCharacterChoice(
@@ -1691,17 +1727,9 @@
   async function offerCharacterMove(char, confirmText) {
     if (!char || !currentCampaign) return;
     var oldName = "your old campaign";
-    var cn = await db.from("campaigns").select("name").eq("id", char.campaign_id).single();
+    var cn = await db.from("parties").select("name").eq("id", char.party_id).single();
     if (!cn.error && cn.data && cn.data.name) oldName = cn.data.name;
-    // Which party the old campaign belongs to, when the Phase 4
-    // columns exist. A move inside the same party does not leave the
-    // party, so the question reads differently. A failed read just
-    // means the old wording is used.
-    var oldParty = null;
-    try {
-      var cp = await db.from("campaigns").select("party_id").eq("id", char.campaign_id).single();
-      if (!cp.error && cp.data) oldParty = cp.data.party_id || null;
-    } catch (e) {}
+    var oldParty = char.party_id || null;
     var sameParty = !!oldParty && !!currentCampaign.party_id && oldParty === currentCampaign.party_id;
     var q = await db.from("quests").select("id").eq("campaign_id", campaignId()).eq("status", "Active").limit(1);
     if (q.error) return;
@@ -1714,7 +1742,7 @@
       ? "You have " + label + " in " + oldName + ". Move it here? It will no longer be part of that story, and its story progress there will be left behind. Its XP, gold, and items stay with it. You stay in the party. The DM will approve it."
       : "You have " + label + " in " + oldName + ". Move it here? It will no longer be part of that story, and its story progress there will be left behind. Its XP, gold, and items stay with it. This leaves your party in " + oldName + ". The new DM will approve it.");
     if (!(await appConfirm(ask))) return;
-    var res = await db.rpc("move_character", { p_character_id: char.id, p_target_campaign_id: campaignId() });
+    var res = await db.rpc("move_character", { p_character_id: char.id, p_target_party_id: tableId() });
     if (res.error) {
       appAlert("Could not move your character: " + (res.error.message || "try again."));
       return;
@@ -1738,6 +1766,18 @@
       return;
     }
     await appAlert(label + " is out of " + currentCampaign.name + " and back in their vault.");
+    location.reload();
+  }
+
+  // Leave the table (Phase B): owner-only, any time, character
+  // goes back to the vault. No mission guard.
+  async function leaveTableCharacter(charId, charName) {
+    if (!charId) return;
+    var label = charName || "this character";
+    if (!(await appConfirm("Leave the table with " + label + "? They go back to your vault and leave this party's story."))) return;
+    var res = await db.rpc("leave_table_character", { p_character_id: charId });
+    if (res.error) { appAlert(gateErrorMessage(res.error) || ("Could not leave the table: " + (res.error.message || "try again."))); return; }
+    await appAlert(label + " left the table and is back in your vault.");
     location.reload();
   }
 
@@ -2443,8 +2483,11 @@
   // Share the current campaign: copy its invite link, and briefly
   // confirm on the button that was tapped, so the user knows it worked.
   async function shareCampaign(btn) {
-    if (!currentCampaign) return;
-    var link = inviteLink(currentCampaign.id);
+    // Share this table: hand out the party invite link (?join-party=),
+    // which lands on the existing party join path with its join code.
+    var tid = tableId();
+    if (!tid) return;
+    var link = INVITE_BASE_URL + "?join-party=" + encodeURIComponent(tid);
     var ok = false;
     try { ok = await copyText(link); } catch (e) { ok = false; }
     if (!btn) return;
@@ -2824,7 +2867,7 @@
         picker.innerHTML = "";
       }
     }
-    // Next campaign (v257): once this campaign is complete, the DM
+    // Next story (v257, renamed Phase B): once this campaign is complete, the DM
     // gets a button to start the next one with the same party. The
     // button only opens the Mission Board; the story is picked there,
     // and the party is fixed to this campaign's party. The completed
@@ -2847,8 +2890,8 @@
       var nextSlot = $("home-next-campaign-slot");
       var shareNextRow = $("home-share-next-row");
       if (showNext) {
-        if (nextSlot) nextSlot.innerHTML = '<button type="button" id="home-next-campaign-btn">Next campaign</button>';
-        nextRow.innerHTML = '<p class="hint">This campaign is complete. Pick the next story from the Mission Board and it starts with this party.</p>';
+        if (nextSlot) nextSlot.innerHTML = '<button type="button" id="home-next-campaign-btn">Next story</button>';
+        nextRow.innerHTML = '<p class="hint">This story is complete. Pick the next story from the Mission Board and it starts at this table, with the same party seated.</p>';
         var nextBtn = $("home-next-campaign-btn");
         if (nextBtn) nextBtn.addEventListener("click", function () {
           nextCampaignPartyId = nextPartyId;
@@ -2858,9 +2901,9 @@
         if (nextSlot) nextSlot.innerHTML = "";
         nextRow.innerHTML = "";
       }
-      // Share sits beside Next campaign; on an active campaign it
+      // Share sits beside Next story; on an active campaign it
       // sits alone in the row, and for a player with no Share
-      // button and no Next campaign the row hides entirely.
+      // button and no Next story the row hides entirely.
       if (shareNextRow) {
         var shareHidden = !shareBtn || shareBtn.classList.contains("hidden");
         shareNextRow.classList.toggle("hidden", shareHidden && !showNext);
@@ -2887,8 +2930,10 @@
   var DM_AI_CHAT_PREFIX = "hub-dm-ai-chat-";
 
   function dmAiChatKey() {
-    if (!currentUser || !currentCampaign) return null;
-    return DM_AI_CHAT_PREFIX + currentUser.id + ":" + currentCampaign.id;
+    if (!currentUser) return null;
+    var tid = tableId();
+    if (!tid && !currentCampaign) return null;
+    return DM_AI_CHAT_PREFIX + currentUser.id + ":" + (tid || currentCampaign.id);
   }
   function loadDmAiChat() {
     dmAiChat = [];
@@ -3059,7 +3104,7 @@
     var dmView = $("home-dm-view");
     if (!dmView || dmView.classList.contains("hidden")) return;
     if (!isActingDm() || !configured || !currentCampaign) return;
-    var cRes = await db.from("characters").select("*").eq("campaign_id", campaignId());
+    var cRes = await db.from("characters").select("*").eq("party_id", tableId());
     var chars = (!cRes.error && cRes.data) ? cRes.data : [];
     dmScreenData.chars = chars;
     // The mode follows the host's chosen role (v257). Derive it from
@@ -3213,7 +3258,7 @@
     }
     // The full row, not the compact columns: charCard needs the
     // whole sheet (AC, stats, spells, inventory) for my card.
-    var res = await db.from("characters").select("*").eq("campaign_id", campaignId());
+    var res = await db.from("characters").select("*").eq("party_id", tableId());
     if (res.error) {
       list.innerHTML = '<p class="error">Could not load the party.</p>';
       return;
@@ -3782,7 +3827,7 @@
     list.innerHTML = '<p class="empty">Loading...</p>';
     var res;
     try {
-      res = await db.from("characters").select("*").eq("user_id", currentUser.id).is("campaign_id", null).order("name", { ascending: true });
+      res = await db.from("characters").select("*").eq("user_id", currentUser.id).is("party_id", null).order("name", { ascending: true });
     } catch (e) {
       res = { error: e };
     }
@@ -3795,17 +3840,17 @@
       list.innerHTML = '<p class="empty">No characters in your vault yet. Build one above.</p>';
       return;
     }
-    var campaignOptions = myCampaigns.map(function (c) {
-      return '<option value="' + escapeHtml(c.id) + '"' + (currentCampaign && c.id === currentCampaign.id ? " selected" : "") + '>' + escapeHtml(c.name) + '</option>';
+    var campaignOptions = myParties.map(function (c) {
+      return '<option value="' + escapeHtml(c.id) + '"' + (tableId() && c.id === tableId() ? " selected" : "") + '>' + escapeHtml(c.name) + '</option>';
     }).join("");
     list.innerHTML = rows.map(function (c) {
       var pic = c.image_url
         ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
         : '<div class="npc-pic npc-pic-fallback">' + escapeHtml((c.class || "?").charAt(0)) + '</div>';
-      var bring = myCampaigns.length
-        ? '<div data-mode="interact"><label>Bring into a campaign</label><div class="row"><select data-vault-target="' + escapeHtml(c.id) + '">' + campaignOptions + '</select>' +
+      var bring = myParties.length
+        ? '<div data-mode="interact"><label>Bring to a table</label><div class="row"><select data-vault-target="' + escapeHtml(c.id) + '">' + campaignOptions + '</select>' +
           '<button type="button" data-vault-bring="' + escapeHtml(c.id) + '">Bring in</button></div></div>'
-        : '<p class="hint">Join a campaign to bring this character in.</p>';
+        : '<p class="hint">Join a table to bring this character in.</p>';
       return '<div class="card"><div class="npc-summary">' + pic +
         '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
         '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
@@ -3882,12 +3927,12 @@
     loadVaultList();
   }
 
-  async function bringVaultCharacter(charId, targetCampaignId) {
+  async function bringVaultCharacter(charId, targetPartyId) {
     if (!configured) { setupNeeded(); return false; }
-    if (!targetCampaignId) return false;
+    if (!targetPartyId) return false;
     var res;
     try {
-      res = await db.rpc("bring_vault_character", { p_character_id: charId, p_target_campaign_id: targetCampaignId });
+      res = await db.rpc("bring_vault_character", { p_character_id: charId, p_target_party_id: targetPartyId });
     } catch (e) {
       res = { error: e };
     }
@@ -3902,10 +3947,8 @@
     }
     // A DM bringing their own vault character into their own campaign is
     // auto-approved by the database; anyone else goes pending for the DM.
-    var myRole = null;
-    myMemberships.forEach(function (m) { if (m.campaign_id === targetCampaignId) myRole = m.role; });
-    if (myRole === "owner" || myRole === "dm") {
-      appAlert("Character is in the campaign.");
+    if (isPartyDm(targetPartyId)) {
+      appAlert("Character is at the table.");
     } else {
       appAlert("Character submitted. The DM needs to approve it before it can play.");
     }
@@ -4281,7 +4324,7 @@
       return;
     }
     configured = true;
-    db = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+    db = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { global: { headers: { "x-quest-client-contract": "table-model-1" } } });
   }
 
   // ---------- Mission Board ----------
@@ -7189,7 +7232,7 @@
     // The host's role in this campaign (v257): Player or Dungeon
     // Master, picked in the start review. Saved before the switch,
     // so the mode derives from the pick, not from ownership.
-    setMyRoleChoice(startRoleChoice("story-start-role"), newCampaignId);
+    setMyRoleChoice(startRoleChoice("story-start-role"), partyId);
     // The public/private choice from the review. A new campaign is
     // private by default, so only a public pick needs a write, and
     // the Owner update policy lets the owner make it.
@@ -7269,7 +7312,7 @@
     storyStartIsDone = true;
   }
 
-  // Next campaign (v257): the party the "Next campaign" button on a
+  // Next story (v257, renamed Phase B): the party the "Next story" button on a
   // completed campaign's Home page was tapped in. While it is set,
   // the Mission Board start flows (shared story and starter) skip
   // the party picker and start the picked story with this party
@@ -7311,7 +7354,7 @@
     await loadMyParties();
     await loadAiConnection();
     storyStartDmParties = myParties.filter(function (p) { return p.role === "dm"; });
-    // Next campaign (v257): the party is already fixed, so there is
+    // Next story (v257, renamed Phase B): the party is already fixed, so there is
     // no picker. The picked story starts with this party.
     var nextParty = nextCampaignPartyId && isPartyDm(nextCampaignPartyId) ? partyById(nextCampaignPartyId) : null;
     var missing = sharedStoryMissingChecklist(story);
@@ -7364,7 +7407,7 @@
     if (!sharedStoryStart || !currentUser) return;
     var partyId = null;
     if (nextCampaignPartyId && isPartyDm(nextCampaignPartyId)) {
-      // Next campaign (v257): the party was fixed when the button
+      // Next story (v257, renamed Phase B): the party was fixed when the button
       // was tapped on the completed campaign's Home page.
       partyId = nextCampaignPartyId;
     } else {
@@ -7407,7 +7450,7 @@
     // The host's role in this campaign (v257): Player or Dungeon
     // Master, picked in the start review. Saved before the switch,
     // so the mode derives from the pick, not from ownership.
-    setMyRoleChoice(startRoleChoice("story-start-role"), newCampaignId);
+    setMyRoleChoice(startRoleChoice("story-start-role"), partyId);
     // The campaign is started, so the next-campaign pick is done.
     nextCampaignPartyId = null;
     var copy;
@@ -7525,7 +7568,7 @@
     await loadMyParties();
     await loadAiConnection();
     starterStartDmParties = myParties.filter(function (p) { return p.role === "dm"; });
-    // Next campaign (v257): the party is already fixed, so there is
+    // Next story (v257, renamed Phase B): the party is already fixed, so there is
     // no picker and no fresh-party option. The picked starter starts
     // with this party.
     var nextParty = nextCampaignPartyId && isPartyDm(nextCampaignPartyId) ? partyById(nextCampaignPartyId) : null;
@@ -7583,7 +7626,7 @@
     if (!starterStartStarter || !currentUser) return;
     var starter = starterStartStarter;
     var sel = $("starter-start-party");
-    // Next campaign (v257): the party was fixed when the button was
+    // Next story (v257, renamed Phase B): the party was fixed when the button was
     // tapped on the completed campaign's Home page.
     var choice = nextCampaignPartyId && isPartyDm(nextCampaignPartyId)
       ? nextCampaignPartyId
@@ -7643,7 +7686,7 @@
     // The host's role in this campaign (v257): Player or Dungeon
     // Master, picked in the start review. Saved before the switch,
     // so the mode derives from the pick, not from ownership.
-    setMyRoleChoice(startRoleChoice("starter-start-role"), newCampaignId);
+    setMyRoleChoice(startRoleChoice("starter-start-role"), partyId);
     // The campaign is started, so the next-campaign pick is done.
     nextCampaignPartyId = null;
     setActiveCampaign(newCampaignId);
@@ -10127,7 +10170,7 @@
       var ok = await appConfirm(problems.join("\n\n") + "\n\nMove anyway?");
       if (!ok) { renderAreaTokens(); return; }
     }
-    var res = await db.from("combatants").update({ grid_x: toFX, grid_y: toFY }).eq("campaign_id", campaignId()).eq("id", c.id);
+    var res = await combatRetry(function () { return db.from("combatants").update({ grid_x: toFX, grid_y: toFY }).eq("campaign_id", campaignId()).eq("id", c.id); });
     if (res.error) {
       appAlert("Could not move the token. Check the connection and try again.");
       renderAreaTokens();
@@ -10471,7 +10514,7 @@
       list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
       return;
     }
-    var res = await db.from("characters").select("*").eq("campaign_id", campaignId());
+    var res = await db.from("characters").select("*").eq("party_id", tableId());
     if (res.error) {
       list.innerHTML = '<p class="error">Could not load characters.</p>';
       return;
@@ -10547,16 +10590,16 @@
     if (mine && charByPlayer[mine]) return;
     var all = null;
     try {
-      var res = await db.from("characters").select("id, name, player, campaign_id").eq("user_id", currentUser.id);
+      var res = await db.from("characters").select("id, name, player, campaign_id, party_id").eq("user_id", currentUser.id);
       if (res.error || !res.data) return;
       all = res.data;
     } catch (e) { return; }
-    var elsewhere = (all || []).filter(function (c) { return c.campaign_id !== campaignId(); });
+    var elsewhere = (all || []).filter(function (c) { return c.party_id && c.party_id !== tableId(); });
     if (!elsewhere.length) return;
     var char = elsewhere[0];
     var oldName = "another campaign";
     try {
-      var cn = await db.from("campaigns").select("name").eq("id", char.campaign_id).single();
+      var cn = await db.from("parties").select("name").eq("id", char.party_id).single();
       if (!cn.error && cn.data && cn.data.name) oldName = cn.data.name;
     } catch (e) {}
     var label = char.name ? char.name + " (" + playerLabel(char.player) + ")" : playerLabel(char.player);
@@ -10635,7 +10678,7 @@
 
   async function approvePendingCharacter(player) {
     if (!isActingDm()) return;
-    var res = await db.from("characters").update({ join_mode: null }).eq("campaign_id", campaignId()).eq("player", player);
+    var res = await db.from("characters").update({ join_mode: null, status: "approved" }).eq("party_id", tableId()).eq("player", player);
     if (res.error) {
       appAlert("Could not approve. Check the connection and try again.");
       return;
@@ -10646,8 +10689,11 @@
 
   async function rejectPendingCharacter(player) {
     if (!isActingDm()) return;
-    if (!(await appConfirm("Reject this character? It will be deleted."))) return;
-    await db.from("characters").delete().eq("campaign_id", campaignId()).eq("player", player);
+    if (!(await appConfirm("Reject this character? It goes back to its owner's vault."))) return;
+    var rowRes = await db.from("characters").select("id").eq("party_id", tableId()).eq("player", player).single();
+    if (rowRes.error || !rowRes.data) { appAlert("Could not reject. Check the connection and try again."); return; }
+    var res = await db.rpc("kick_character", { p_character_id: rowRes.data.id });
+    if (res.error) { appAlert(gateErrorMessage(res.error) || "Could not reject. Check the connection and try again."); return; }
     loadCharacters();
     loadHomeParty();
   }
@@ -10660,7 +10706,7 @@
       list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
       return;
     }
-    var res = await db.from("characters").select("*").eq("campaign_id", campaignId());
+    var res = await db.from("characters").select("*").eq("party_id", tableId());
     if (res.error) {
       list.innerHTML = '<p class="error">Could not load companions.</p>';
       return;
@@ -10742,7 +10788,7 @@
     if (!isActingDm()) {
       action = '<p class="meta">Only the DM can recruit or dismiss companions.</p>';
     } else if (dismissed) {
-      action = '<p class="meta">Dismissed. Gone for this campaign.</p>';
+      action = '<p class="meta">Dismissed. Recruit again to bring them back to the table.</p>';
     } else if (recruited) {
       action = '<p class="meta">In the party · ' + escapeHtml(joinModeLabel(row.join_mode)) + '</p>' +
         '<div class="actions"><button type="button" data-mode="interact" data-dismiss-npc="' + entry.key + '">Dismiss</button></div>';
@@ -10795,15 +10841,20 @@
     if (!isActingDm()) return; // companions are recruited by the DM
     var sel = document.querySelector('[data-join-mode="' + key + '"]');
     var mode = sel ? sel.value : "story";
-    var res = await db.from("characters").select("*").eq("campaign_id", campaignId());
+    var res = await db.from("characters").select("*").eq("party_id", tableId());
     var rows = (res.data || []);
     var counts = partyCounts(rows);
     if (counts.real + counts.npcs >= 6) { appAlert("The party is full (6)."); return; }
     if (await recruitmentLocked()) { appAlert("Recruitment is closed. The campaign has started."); loadCompanions(); return; }
     var targetLevel = npcTargetLevel(rows);
     var maxHp = npcMaxHp(entry, targetLevel);
+    var existing = rows.filter(function (c) { return c.player === "npc_" + key; })[0];
+    if (existing && existing.dismissed) {
+      var re = await db.from("characters").update({ dismissed: false, join_mode: mode, updated_at: new Date().toISOString() }).eq("id", existing.id);
+      if (re.error) { appAlert(gateErrorMessage(re.error) || ("Could not recruit " + entry.name + ".")); return; }
+      loadCompanions(); loadCharacters(); return;
+    }
     var insert = {
-      campaign_id: campaignId(),
       player: "npc_" + key,
       name: entry.name, race: entry.race, class: entry.class, background: entry.background,
       level: targetLevel, hp: maxHp, max_hp: maxHp, temp_hp: 0, ac: entry.ac,
@@ -10813,8 +10864,8 @@
       hit_dice_used: 0, death_save_successes: 0, death_save_failures: 0,
       updated_at: new Date().toISOString()
     };
-    var ins = await db.from("characters").insert(insert);
-    if (ins.error) { appAlert("Could not recruit " + entry.name + "."); return; }
+    var ins = await db.rpc("create_character_at_table", { p_party_id: tableId(), p_row: insert });
+    if (ins.error) { appAlert(gateErrorMessage(ins.error) || ("Could not recruit " + entry.name + ".")); return; }
     loadCompanions();
     loadCharacters();
   }
@@ -10823,8 +10874,8 @@
     var entry = npcRosterByKey(key);
     if (!entry) return;
     if (!isActingDm()) return; // companions are dismissed by the DM
-    if (!(await appConfirm("Dismiss " + entry.name + "? They leave the party and cannot come back until a new campaign."))) return;
-    await db.from("characters").update({ dismissed: true, updated_at: new Date().toISOString() }).eq("campaign_id", campaignId()).eq("player", "npc_" + key);
+    if (!(await appConfirm("Dismiss " + entry.name + "? They leave the table until recruited again."))) return;
+    await db.from("characters").update({ dismissed: true, updated_at: new Date().toISOString() }).eq("party_id", tableId()).eq("player", "npc_" + key);
     loadCompanions();
     loadCharacters();
   }
@@ -11635,8 +11686,8 @@
     if (!cid) return;
     if (!charChangeLastSeen) charChangeLastSeen = new Date().toISOString();
     var res = await db.from("character_changes")
-      .select("id,character_id,kind,amount,detail,meta,created_at")
-      .eq("campaign_id", cid)
+      .select("id,character_id,kind,amount,detail,meta,created_at,campaign_id,party_id")
+      .or("campaign_id.eq." + cid + (tableId() ? ",and(party_id.eq." + tableId() + ",campaign_id.is.null)" : ""))
       .gte("created_at", charChangeLastSeen)
       .order("created_at", { ascending: true })
       .limit(25);
@@ -12001,7 +12052,7 @@
   async function loadCharChanges() {
     charChangesById = {};
     if (!configured) return;
-    var res = await db.from("character_changes").select("*").eq("campaign_id", campaignId()).order("created_at", { ascending: false }).limit(100);
+    var res = await db.from("character_changes").select("*").or("campaign_id.eq." + campaignId() + (tableId() ? ",and(party_id.eq." + tableId() + ",campaign_id.is.null)" : "")).order("created_at", { ascending: false }).limit(100);
     if (res.error || !res.data) return;
     res.data.forEach(function (ch) {
       if (!charChangesById[ch.character_id]) charChangesById[ch.character_id] = [];
@@ -12025,7 +12076,7 @@
   // Re-read one character row fresh, right before an RPC call, so the
   // values and the revision are never based on a stale render.
   async function readCharRow(player) {
-    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name").eq("campaign_id", campaignId()).eq("player", player).single();
+    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name").eq("party_id", tableId()).eq("player", player).single();
     if (res.error || !res.data) return null;
     return res.data;
   }
@@ -12263,7 +12314,7 @@
   async function snapshotBattleBaseline() {
     battleBaseline = {};
     if (!configured) return;
-    var res = await db.from("characters").select("player, hp, temp_hp").eq("campaign_id", campaignId());
+    var res = await db.from("characters").select("player, hp, temp_hp").eq("party_id", tableId());
     if (res.error || !res.data) return;
     res.data.forEach(function (c) {
       if (isNpcPlayer(c.player)) return;
@@ -12331,7 +12382,7 @@
   // resolved (written or kept); false aborts the clear and keeps the
   // combatants in place.
   async function writeBackBattle() {
-    var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("campaign_id", campaignId());
+    var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("party_id", tableId());
     var rows = (!rowsRes.error && rowsRes.data) ? rowsRes.data.filter(function (r) { return r.join_mode !== "pending" && !r.dismissed; }) : [];
     var seen = {};
     var list = [];
@@ -12354,7 +12405,7 @@
   // Write back one combatant's HP (used when the last fighter is
   // removed by hand). Returns false when the removal must be aborted.
   async function writeBackSingle(cb) {
-    var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("campaign_id", campaignId());
+    var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("party_id", tableId());
     var rows = (!rowsRes.error && rowsRes.data) ? rowsRes.data.filter(function (r) { return r.join_mode !== "pending" && !r.dismissed; }) : [];
     var ch = matchCharForCombatant(cb.name, rows);
     if (!ch || isNpcPlayer(ch.player)) return true;
@@ -12462,7 +12513,7 @@
       var newHp = (r.hp || 0) + (newMax - (r.max_hp || 0));
       if (newHp < 0) newHp = 0;
       if (newHp > newMax) newHp = newMax;
-      await db.from("characters").update({ level: target, max_hp: newMax, hp: newHp, updated_at: new Date().toISOString() }).eq("campaign_id", campaignId()).eq("player", r.player);
+      await db.from("characters").update({ level: target, max_hp: newMax, hp: newHp, updated_at: new Date().toISOString() }).eq("party_id", tableId()).eq("player", r.player);
       r.level = target;
       r.max_hp = newMax;
       r.hp = newHp;
@@ -12481,7 +12532,13 @@
   }
 
   async function recruitmentLocked() {
-    var res = await db.from("log_entries").select("id").eq("campaign_id", campaignId()).or("is_mechanics.is.null,is_mechanics.eq.false").limit(1);
+    // Locked once the table has a companion or any of its stories
+    // has a non-mechanics log entry.
+    var comp = await db.from("characters").select("id").eq("party_id", tableId()).like("player", "npc_%").limit(1);
+    if (!comp.error && comp.data && comp.data.length) return true;
+    var camps = await db.from("campaigns").select("id").eq("party_id", tableId());
+    var ids = (!camps.error && camps.data && camps.data.length) ? camps.data.map(function (c) { return c.id; }) : [campaignId()];
+    var res = await db.from("log_entries").select("id").in("campaign_id", ids).or("is_mechanics.is.null,is_mechanics.eq.false").limit(1);
     if (res.error) return true;
     return !!(res.data && res.data.length);
   }
@@ -12723,7 +12780,7 @@
       (isNpc ? '' : '<p>Gold: ' + (c.gold === null || c.gold === undefined ? "-" : c.gold) + '</p>') +
       '<p><strong>Inventory</strong></p>' + invHtml + changesHtml +
       (c.notes ? '<p><strong>Notes</strong></p><p>' + escapeHtml(c.notes) + '</p>' : '') +
-      (canEdit ? '<div class="actions"><button type="button" data-mode="interact" data-edit="' + p.player + '">Edit</button>' + (isActingDm() && !isNpc ? ' <button type="button" data-mode="interact" data-kick-character="' + c.id + '" data-kick-name="' + escapeHtml(c.name || "this character") + '">Kick out</button>' : '') + '</div>' : '');
+      (canEdit ? '<div class="actions"><button type="button" data-mode="interact" data-edit="' + p.player + '">Edit</button>' + (!isNpc && c.user_id && currentUser && c.user_id === currentUser.id && c.party_id ? ' <button type="button" data-mode="interact" data-leave-table="' + c.id + '" data-leave-name="' + escapeHtml(c.name || "this character") + '">Leave the table</button>' : '') + (isActingDm() && !isNpc ? ' <button type="button" data-mode="interact" data-kick-character="' + c.id + '" data-kick-name="' + escapeHtml(c.name || "this character") + '">Kick out</button>' : '') + '</div>' : '');
     if (!isNpc) {
       var picHtml = c.image_url
         ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
@@ -12802,6 +12859,9 @@
     });
     root.querySelectorAll("[data-kick-character]").forEach(function (btn) {
       btn.addEventListener("click", function () { kickCharacter(btn.dataset.kickCharacter, btn.dataset.kickName); });
+    });
+    root.querySelectorAll("[data-leave-table]").forEach(function (btn) {
+      btn.addEventListener("click", function () { leaveTableCharacter(btn.dataset.leaveTable, btn.dataset.leaveName); });
     });
     root.querySelectorAll("[data-hp-delta]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -12908,14 +12968,14 @@
   async function changeHitDice(player, delta) {
     if (!configured) return setupNeeded();
     if (!isActingDm()) return; // hit dice are DM-only (see PHASE-1-DESIGN.md, Security)
-    var res = await db.from("characters").select("level, hit_dice_used").eq("campaign_id", campaignId()).eq("player", player).single();
+    var res = await db.from("characters").select("level, hit_dice_used").eq("party_id", tableId()).eq("player", player).single();
     if (res.error || !res.data) return;
     var total = res.data.level || 1;
     var used = res.data.hit_dice_used || 0;
     var left = total - used + delta;
     if (left < 0) left = 0;
     if (left > total) left = total;
-    await db.from("characters").update({ hit_dice_used: total - left, updated_at: new Date().toISOString() }).eq("campaign_id", campaignId()).eq("player", player);
+    await db.from("characters").update({ hit_dice_used: total - left, updated_at: new Date().toISOString() }).eq("party_id", tableId()).eq("player", player);
     loadCharacters();
   }
 
@@ -12923,13 +12983,13 @@
     if (!configured) return setupNeeded();
     if (!isActingDm()) return; // death saves are DM-only (see PHASE-1-DESIGN.md, Security)
     var col = kind === "success" ? "death_save_successes" : "death_save_failures";
-    var res = await db.from("characters").select(col).eq("campaign_id", campaignId()).eq("player", player).single();
+    var res = await db.from("characters").select(col).eq("party_id", tableId()).eq("player", player).single();
     if (res.error || !res.data) return;
     var current = res.data[col] || 0;
     var next = current === n ? n - 1 : n;
     var patch = { updated_at: new Date().toISOString() };
     patch[col] = next;
-    await db.from("characters").update(patch).eq("campaign_id", campaignId()).eq("player", player);
+    await db.from("characters").update(patch).eq("party_id", tableId()).eq("player", player);
     loadCharacters();
   }
 
@@ -12968,7 +13028,7 @@
     if (!configured) return setupNeeded();
     var c = existing;
     if (!c && !vault) {
-      var res = await db.from("characters").select("*").eq("campaign_id", campaignId()).eq("player", player).single();
+      var res = await db.from("characters").select("*").eq("party_id", tableId()).eq("player", player).single();
       if (!res.error && res.data) c = res.data;
     }
     // Players may open only their own sheet (the DM may open any).
@@ -13199,7 +13259,8 @@
     if (!configured) return setupNeeded();
     var playerKey = $("char-player").value;
     var row = {
-      campaign_id: charModalVault ? null : campaignId(),
+      campaign_id: null,
+      party_id: null,
       user_id: currentUser.id,
       player: playerKey,
       name: $("char-name").value.trim() || null,
@@ -13256,17 +13317,24 @@
       row.join_mode = "pending";
     }
     var res;
-    if (charModalVault && charModalRowId) {
-      // Editing a vault character: update by row id, so it does not
-      // duplicate. A NULL campaign_id never conflicts on the
-      // (campaign_id, player) pair, so that pair is only for new rows.
-      row.id = charModalRowId;
-      res = await db.from("characters").upsert(row, { onConflict: "id" });
+    if (charModalRowId && !isNew) {
+      // Editing (vault or seated): UPDATE by row id, never upsert.
+      // Seat/mirror fields are not sent, so an edit cannot move a
+      // character or break the active-story mirror.
+      delete row.campaign_id; delete row.party_id; delete row.user_id;
+      res = await db.from("characters").update(row).eq("id", charModalRowId);
+    } else if (charModalVault) {
+      // Vault creation: direct insert, party/campaign null (the only
+      // browser INSERT the Phase B policy allows).
+      res = await db.from("characters").insert(row);
     } else {
-      res = await db.from("characters").upsert(row, { onConflict: "campaign_id,player" });
+      // Seated creation goes through the RPC, which derives the
+      // mirror from the table's active story and sets pending.
+      delete row.campaign_id; delete row.party_id; delete row.user_id; delete row.join_mode;
+      res = await db.rpc("create_character_at_table", { p_party_id: tableId(), p_row: row });
     }
     if (res.error) {
-      appAlert("Could not save the character. Check the connection and try again.");
+      appAlert(gateErrorMessage(res.error) || "Could not save the character. Check the connection and try again.");
       return;
     }
     if (isNew && !isNpcPlayer(playerKey) && !charModalVault) {
@@ -13324,7 +13392,8 @@
       btn.addEventListener("click", async function () {
         if (!isActingDm()) return; // quests are DM-only
         var next = btn.dataset.status === "Done" ? "Active" : "Done";
-        await db.from("quests").update({ status: next }).eq("campaign_id", campaignId()).eq("id", btn.dataset.questToggle);
+        var qres = await db.rpc("set_quest_status", { p_quest_id: btn.dataset.questToggle, p_status: next });
+        if (qres.error) appAlert(gateErrorMessage(qres.error) || "Could not update the quest.");
         loadQuests();
       });
     });
@@ -13345,7 +13414,7 @@
     var title = $("quest-title").value.trim();
     var description = $("quest-description").value.trim();
     if (!title) return;
-    var res = await db.from("quests").insert({ campaign_id: campaignId(),  title: title, description: description, status: "Active" });
+    var res = await db.rpc("create_quest", { p_campaign_id: campaignId(), p_title: title, p_description: description });
     if (res.error) {
       appAlert("Could not add the quest. Check the connection and try again.");
       return;
@@ -13487,7 +13556,7 @@
       if (!res.data || !res.data.length) return null;
       var label = String(res.data[0].label || "").toLowerCase();
       if (!label) return null;
-      var chars = await db.from("characters").select("player, name, join_mode").eq("campaign_id", campaignId());
+      var chars = await db.from("characters").select("player, name, join_mode").eq("party_id", tableId());
       if (chars.error || !chars.data) return null;
       for (var i = 0; i < chars.data.length; i++) {
         if (chars.data[i].join_mode === "pending") continue;
@@ -13507,7 +13576,7 @@
     var sel = $("dice-roller");
     if (!sel || !configured) return;
     var names = [];
-    var res = await db.from("characters").select("name, join_mode").eq("campaign_id", campaignId()).eq("dismissed", false);
+    var res = await db.from("characters").select("name, join_mode").eq("party_id", tableId()).eq("dismissed", false);
     if (!res.error && res.data) {
       res.data.forEach(function (c) {
         if (c.join_mode === "pending") return;
@@ -13591,7 +13660,7 @@
     if (!sel) return;
     var rows = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; });
     if (!rows.length) {
-      var res = await db.from("characters").select("*").eq("campaign_id", campaignId()).eq("dismissed", false);
+      var res = await db.from("characters").select("*").eq("party_id", tableId()).eq("dismissed", false);
       if (!res.error && res.data) rows = res.data.filter(function (r) { return r.join_mode !== "pending"; });
     }
     var roller = $("dice-roller") ? $("dice-roller").value : "";
@@ -13643,7 +13712,7 @@
     var roller = $("dice-roller") ? $("dice-roller").value : "";
     var rows = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; });
     if (!rows.length) {
-      var res = await db.from("characters").select("*").eq("campaign_id", campaignId()).eq("dismissed", false);
+      var res = await db.from("characters").select("*").eq("party_id", tableId()).eq("dismissed", false);
       if (!res.error && res.data) rows = res.data.filter(function (r) { return r.join_mode !== "pending"; });
     }
     var c = charForRoller(roller, rows);
@@ -13840,9 +13909,20 @@
     battleStateReady = true;
   }
 
+  // Deadlock retry (Phase B): on 40P01 re-read current state and
+  // retry the whole operation once; never replay a partial write.
+  async function combatRetry(op) {
+    var res = await op();
+    if (res && res.error && res.error.code === "40P01") {
+      await loadCombatants();
+      res = await op();
+    }
+    return res;
+  }
+
   async function saveBattleState() {
-    if (!battleStateReady) return;
-    await db.from("battle_state").update({
+    if (!battleStateReady) return { error: null };
+    return db.from("battle_state").update({
       current_combatant_id: battleState.current_combatant_id,
       round: battleState.round,
       updated_at: new Date().toISOString()
@@ -13982,7 +14062,7 @@
           var ok = await writeBackSingle(target);
           if (!ok) return;
         }
-        await db.from("combatants").delete().eq("campaign_id", campaignId()).eq("id", id);
+        await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).eq("id", id); });
         loadCombatants();
       });
     });
@@ -14017,7 +14097,7 @@
     }
     var fx = sx * TOKEN_FINE + Math.floor(TOKEN_FINE / 2);
     var fy = sy * TOKEN_FINE + Math.floor(TOKEN_FINE / 2);
-    var res = await db.from("combatants").update({ grid_x: fx, grid_y: fy }).eq("campaign_id", campaignId()).eq("id", id);
+    var res = await combatRetry(function () { return db.from("combatants").update({ grid_x: fx, grid_y: fy }).eq("campaign_id", campaignId()).eq("id", id); });
     if (res.error) {
       appAlert("Could not place the token. Check the connection and try again.");
       return;
@@ -14027,12 +14107,15 @@
 
   async function changeCombatantHp(id, delta) {
     if (!isActingDm()) return; // combat state is DM-only
-    var c = combatants.find(function (x) { return x.id === id; });
-    if (!c) return;
-    var hp = c.hp + delta;
-    if (hp < 0) hp = 0;
-    if (hp > c.max_hp) hp = c.max_hp;
-    await db.from("combatants").update({ hp: hp }).eq("campaign_id", campaignId()).eq("id", id);
+    var res = await combatRetry(async function () {
+      var c = combatants.find(function (x) { return x.id === id; });
+      if (!c) return { error: null };
+      var hp = c.hp + delta;
+      if (hp < 0) hp = 0;
+      if (hp > c.max_hp) hp = c.max_hp;
+      return db.from("combatants").update({ hp: hp }).eq("campaign_id", campaignId()).eq("id", id);
+    });
+    if (res && res.error) appAlert(gateErrorMessage(res.error) || "Could not update HP. Check the connection and try again.");
     loadCombatants();
   }
 
@@ -14189,7 +14272,7 @@
     // collide. Enemies, NPCs, and ambiguous names leave it null.
     var pc = findPlayerCharUnique(name);
     if (pc) row.character_id = pc.id;
-    var res = await db.from("combatants").insert(row);
+    var res = await combatRetry(function () { return db.from("combatants").insert(row); });
     if (res.error) {
       appAlert("Could not add the combatant. Check the connection and try again.");
       return;
@@ -14203,11 +14286,29 @@
   async function nextTurn() {
     if (!isActingDm()) return; // combat state is DM-only
     if (!combatants.length) return;
-    var next = (currentTurn + 1) % combatants.length;
-    if (next === 0) battleState.round += 1;
-    currentTurn = next;
-    battleState.current_combatant_id = combatants[currentTurn].id;
-    await saveBattleState();
+    var startId = battleState.current_combatant_id;
+    var startRound = battleState.round;
+    var advance = async function () {
+      // Recompute from the freshest loaded state each attempt, so a
+      // 40P01 retry advances exactly once from the re-read turn.
+      var idx = combatants.findIndex(function (c) { return c.id === battleState.current_combatant_id; });
+      var cur = idx >= 0 ? idx : currentTurn;
+      var next = (cur + 1) % combatants.length;
+      if (next === 0) battleState.round += 1;
+      currentTurn = next;
+      battleState.current_combatant_id = combatants[currentTurn].id;
+      return saveBattleState();
+    };
+    var res = await advance();
+    if (res && res.error && res.error.code === "40P01") {
+      await loadCombatants();
+      // If the re-read shows the turn already moved past start, the
+      // advance landed elsewhere; do not advance twice.
+      if (battleState.current_combatant_id === startId && battleState.round === startRound) {
+        res = await advance();
+      }
+    }
+    if (res && res.error) appAlert(gateErrorMessage(res.error) || "Could not advance the turn. Check the connection and try again.");
     renderCombatants();
     // v231: the turn highlight fires here, not only when the tracker
     // reloads. nextTurn used to just re-render, so advancing the turn
@@ -14257,10 +14358,10 @@
     // a write-back cannot be resolved, the combatants stay put.
     var ok = await writeBackBattle();
     if (!ok) return;
-    await db.from("combatants").delete().eq("campaign_id", campaignId()).neq("id", "00000000-0000-0000-0000-000000000000");
+    await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).neq("id", "00000000-0000-0000-0000-000000000000"); });
     currentTurn = 0;
     battleState = { round: 1, current_combatant_id: null };
-    await saveBattleState();
+    await combatRetry(function () { return saveBattleState(); });
     loadCombatants();
   }
 
@@ -16318,7 +16419,7 @@
     // never mine, so it does not appear here at all.
     var mySel = $("my-character-select");
     if (mySel) {
-      var ownRes = await db.from("characters").select("player, name, user_id, join_mode").eq("campaign_id", campaignId()).eq("dismissed", false);
+      var ownRes = await db.from("characters").select("player, name, user_id, join_mode").eq("party_id", tableId()).eq("dismissed", false);
       var players = [];
       var queryFailed = false;
       if (!ownRes.error && ownRes.data) {
@@ -16400,9 +16501,19 @@
         // not reload our data (see PHASE-1-DESIGN.md, Step 2). The
         // payload is passed through so the DM-controls handlers can
         // animate the exact row that just arrived (v225).
-        liveChannel.on("postgres_changes", { event: event, schema: "public", table: table, filter: "campaign_id=eq." + campaignId() }, function (payload) {
+        var filter = (table === "characters")
+          ? "party_id=eq." + tableId()
+          : "campaign_id=eq." + campaignId();
+        liveChannel.on("postgres_changes", { event: event, schema: "public", table: table, filter: filter }, function (payload) {
           tables[table](payload);
         });
+        if (table === "character_changes" && tableId()) {
+          // Between-story rows carry party_id and no campaign_id.
+          liveChannel.on("postgres_changes", { event: event, schema: "public", table: table, filter: "party_id=eq." + tableId() }, function (payload) {
+            if (payload && payload.new && payload.new.campaign_id) return; // story row already delivered
+            tables[table](payload);
+          });
+        }
       });
     });
     liveChannel.subscribe(function (status) {
