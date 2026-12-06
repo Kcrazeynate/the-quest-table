@@ -6028,3 +6028,6 @@ body.light .story-page {
 .profile-avatar-row{align-items:center;gap:10px}
 
 @media (max-width:760px){.notif-bell-btn{width:36px;height:36px}.notif-bell-btn svg{width:20px;height:20px}.profile-avatar-btn{font-size:12px;max-width:150px}}
+
+.profile-avatar-btn:focus,.profile-avatar-btn:active{background:#342f27;color:#f0c96a;outline:none}
+.profile-avatar-btn:focus-visible{outline:2px solid #d9a441;outline-offset:2px}
