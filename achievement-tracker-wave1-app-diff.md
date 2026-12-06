@@ -13,9 +13,14 @@ Wave 1 emission is **trigger-based**: the migration adds triggers on
 `parties`, `party_members`, `campaign_invites`, `campaign_ratings`,
 and `story_ratings`. Those triggers call the security-definer
 `record_achievement_event()`, which inserts the event and evaluates
-it in the same transaction. No existing RPC body is rewritten, so
-there is no hand-copied `spend_spell_slot` / `respond_campaign_invite`
-/ `create_party_campaign` to drift out of sync.
+it in the same transaction. Exactly ONE existing RPC body is
+rewritten: `respond_campaign_invite` (chunk-1 §5b, fourth hold
+review, 2026-12-06) — a verbatim copy of `profile-friends.sql`
+plus the `membership_created` flag and the upfront sorted
+advisory locks, with a re-diff warning in the migration. No OTHER
+RPC body is rewritten (`spend_spell_slot`,
+`create_party_campaign` untouched), so there is no other
+hand-copied body to drift out of sync.
 
 That leaves exactly two app changes:
 
@@ -61,7 +66,7 @@ review, 2026-12-06).
 #### Profile load — render first, stale-guarded, own-profile-only refresh
 
 `loadProfileRecord()` is split: the scorecard fetch + render moves
-into a new `refreshProfileScorecard(target, gen, sessionId)` that NEVER calls
+into a new `refreshProfileScorecard(target, gen, auth, myId)` that NEVER calls
 `check_achievements()` or `recheck_achievements()`. That split is
 the non-recursion guarantee — the old draft called a
 `loadProfileScorecard()` that does not exist in `app.js` (only
@@ -89,15 +94,47 @@ Fourth hold review (2026-12-06) changes, all in this subsection:
   hold's generation + target checks are NOT enough on their own:
   a caller-ID check after `await` in `loadProfileRecord` is too
   late, because the helper (`refreshProfileScorecard`) writes
-  first. `refreshProfileScorecard(target, gen, sessionId)` now
-  takes the signed-in session captured at load start
-  (`currentUser.id`) and checks it INSIDE the helper, after the
-  `await` and BEFORE any DOM write or `scorecardData` assignment
-  — including before the error placeholder. A load started as
-  user A that resolves after user B signs in writes nothing.
-  `signOut()` bumps `profileLoadGen` as a belt (its reload kills
-  in-flight loads anyway); the session check is what actually
-  covers a sign-in that replaces `currentUser` without a reload.
+  first. `refreshProfileScorecard(target, gen, authGen, myId)` now
+  takes the AUTH GENERATION captured at load start and checks it
+  INSIDE the helper, after the `await` and BEFORE any DOM write or
+  `scorecardData` assignment — including before the error
+  placeholder. A load started as user A that resolves after user
+  B signs in writes nothing. `signOut()` bumps `profileLoadGen`
+  as a belt (its reload kills in-flight loads anyway); the
+  auth-generation check is what actually covers a sign-in that
+  replaces `currentUser` without a reload.
+
+Fifth hold review (2026-12-06) changes, all in this subsection:
+- **The session id is a REAL auth generation, not the user id.**
+  The fourth hold passed `currentUser.id` as `sessionId` — that
+  is an ACCOUNT id, not a session: the same account signing in
+  again (a replacement session, e.g. after `refreshSession()` or
+  a token refresh) keeps the same id, so a response from the OLD
+  session still passed. The fix is a counter, `authGen`, owned
+  by ONE listener, `db.auth.onAuthStateChange`, registered once
+  in `initDb()` right after `createClient` (before any session
+  restore runs in `initApp`). It bumps on `SIGNED_IN`,
+  `SIGNED_OUT`, `TOKEN_REFRESHED`, `USER_UPDATED`, and
+  `PASSWORD_RECOVERY` — every event that replaces the session —
+  and on each bump it also bumps `profileLoadGen`, so pending
+  profile loads go stale at the same moment. It does NOT bump
+  on `INITIAL_SESSION`: that event is the session loads start
+  from, captured at load time. The counter is the generation;
+  NO token string is ever stored, compared, or logged — the
+  access token is never used as an identifier. `loadProfileRecord`
+  captures `authGen` at load start and passes it (with the user
+  id, kept as a second, account-level check) to
+  `refreshProfileScorecard`, which checks BOTH inside the helper
+  after its await, and the caller re-checks both after every
+  achievement await before continuing. A `TOKEN_REFRESHED` bump
+  can also fire on the hourly automatic refresh with no user
+  action: that only makes an in-flight load stale and the next
+  load re-renders — fail-closed, never a wrong paint.
+- **Preserve the first render is keyed to the auth generation
+  too.** `goodScorecardAuth` (and `goodScorecardUser`) record
+  the generation + account that rendered; a failed optional
+  refresh for a DIFFERENT generation never counts as "already
+  rendered for this session".
 - **Preserve the first successful render.** An OPTIONAL refresh
   (the post-recheck refetch) must never replace a good scorecard
   with an error placeholder: if the scorecard already rendered
@@ -137,49 +174,86 @@ Fourth hold review (2026-12-06) changes, all in this subsection:
 // has navigated to another profile or signed out — and is dropped.
 // profileLoadGen is ALSO bumped in signOut() (fourth hold review,
 // 2026-12-06) as a belt; the reload there kills in-flight loads
-// anyway. The session check below is the load-bearing guard.
+// anyway. The auth-generation check below is the load-bearing guard.
 var profileLoadGen = 0;
 
-// Last target + session that rendered successfully. A failed
-// OPTIONAL refresh (post-recheck refetch) must not clobber it —
-// see the error branch below (fourth hold review, 2026-12-06).
+// AUTH GENERATION (fifth hold review, 2026-12-06). NOT the user id:
+// the same account re-signing in keeps its id, so an id cannot tell
+// an old session's response from a new session's. authGen is a
+// counter bumped by ONE onAuthStateChange listener (registered in
+// initDb(), right after createClient, before initApp's session
+// restore) on every event that replaces the session: SIGNED_IN,
+// SIGNED_OUT, TOKEN_REFRESHED, USER_UPDATED, PASSWORD_RECOVERY.
+// It does NOT bump on INITIAL_SESSION — that is the session loads
+// start from. No token string is ever stored, compared, or logged.
+// Each bump also bumps profileLoadGen, so pending profile loads go
+// stale at the same moment the session changes.
+var authGen = 0;
+function initAuthGenListener() {
+  if (!db || !db.auth || typeof db.auth.onAuthStateChange !== "function") return;
+  db.auth.onAuthStateChange(function (event, session) {
+    if (event === "SIGNED_IN" || event === "SIGNED_OUT"
+        || event === "TOKEN_REFRESHED" || event === "USER_UPDATED"
+        || event === "PASSWORD_RECOVERY") {
+      authGen++;
+      profileLoadGen++; // invalidate pending profile loads, same moment
+      if (session && session.user) currentUser = session.user;
+      else if (event === "SIGNED_OUT") currentUser = null;
+    }
+  });
+}
+// Call once, in initDb() right after createClient:
+//   initAuthGenListener();
+// initDb() already returns early if db exists, so the listener is
+// registered exactly once even if initDb() is re-entered.
+
+// Last target + auth generation + account that rendered
+// successfully. A failed OPTIONAL refresh (post-recheck refetch)
+// must not clobber it — see the error branch below (fourth hold
+// review, 2026-12-06; keyed to the auth generation by the fifth,
+// 2026-12-06, so a different session never inherits "rendered").
 var goodScorecardTarget = null;
-var goodScorecardSession = null;
+var goodScorecardAuth = null;
+var goodScorecardUser = null;
 
 // Scorecard-only fetch + render. No achievement calls in here, so
 // calling it again after a recheck cannot loop back into the check.
 // STALE GUARD (third hold review, 2026-12-06; session check added
-// by the fourth, 2026-12-06): before rendering AND before writing
-// the error placeholder, it checks that this call's generation is
-// still current, that the SIGNED-IN SESSION is still the one that
-// started this load (sessionId, captured in loadProfileRecord),
-// AND that target is still the profile being viewed. The session
-// check must live HERE, inside the helper: a caller-side check
-// after `await` in loadProfileRecord is too late, because this
-// helper is the thing that writes — a load started as A that
-// resolves after B signs in must write nothing, even if the
+// by the fourth, 2026-12-06; REAL auth generation by the fifth,
+// 2026-12-06): before rendering AND before writing the error
+// placeholder, it checks that this call's generation is still
+// current, that the AUTH GENERATION is still the one that started
+// this load (auth, captured in loadProfileRecord), that the account
+// is still the one that started it (myId), AND that target is still
+// the profile being viewed. The checks must live HERE, inside the
+// helper: a caller-side check after `await` in loadProfileRecord
+// is too late, because this helper is the thing that writes — a
+// load started as A that resolves after B signs in, or after A
+// gets a replacement session, must write nothing, even if the
 // generation was never bumped.
-async function refreshProfileScorecard(target, gen, sessionId) {
+async function refreshProfileScorecard(target, gen, auth, myId) {
   var res;
   try {
     res = await db.rpc("get_profile_scorecard", { p_user_id: target });
   } catch (e) { res = { error: e }; }
   if (gen !== profileLoadGen) return; // stale: a newer load started
+  if (auth !== authGen) return; // stale: session replaced (sign-out, switch, refresh)
   // Session boundary: the user who started this load is no longer
   // signed in (signed out, or another account signed in). Never
   // write another session's profile data — or its error box — into
   // this DOM. This check runs before ANY write below.
-  if (!currentUser || currentUser.id !== sessionId) return;
+  if (!currentUser || currentUser.id !== myId) return;
   if (target !== (viewedProfileId || currentUser.id)) return; // viewing someone else now
   if (res.error || !res.data) {
     // Preserve the first successful render (fourth hold review,
-    // 2026-12-06): if this target already rendered for this
-    // session, a failed OPTIONAL refresh keeps the good scorecard
-    // on screen and writes nothing. The error placeholder is only
-    // for an INITIAL load failure, when there is nothing good to
+    // 2026-12-06; keyed to auth generation by the fifth): if this
+    // target already rendered for THIS session and account, a
+    // failed OPTIONAL refresh keeps the good scorecard on screen
+    // and writes nothing. The error placeholder is only for an
+    // INITIAL load failure, when there is nothing good to
     // preserve — and it is neutral, not a claim about a database
     // update that may or may not have happened.
-    if (goodScorecardTarget === target && goodScorecardSession === sessionId) return;
+    if (goodScorecardTarget === target && goodScorecardAuth === auth && goodScorecardUser === myId) return;
     ["achievements", "completed", "levels", "characters"].forEach(function (n) {
       var box = $("scorecard-" + n);
       if (box) box.innerHTML = '<p class="empty">Could not load the game record. Try again later.</p>';
@@ -188,7 +262,8 @@ async function refreshProfileScorecard(target, gen, sessionId) {
   }
   scorecardData = res.data;
   goodScorecardTarget = target;
-  goodScorecardSession = sessionId;
+  goodScorecardAuth = auth;
+  goodScorecardUser = myId;
   if (viewedProfileId) {
     var nameEl = $("home-profile-name");
     if (nameEl) nameEl.textContent = scorecardData.display_name || "Profile";
@@ -209,21 +284,24 @@ async function loadProfileRecord() {
   var target = viewedProfileId || currentUser.id;
   var myId = currentUser.id;
   var gen = ++profileLoadGen;
+  var auth = authGen; // REAL auth generation (fifth hold review,
+  // 2026-12-06): NOT the user id — a replacement session for the
+  // same account bumps authGen via onAuthStateChange, so an old
+  // session's response can no longer pass. Passed to the helper,
+  // which checks it inside, after its await, before any write.
   // RENDER FIRST (third hold review, 2026-12-06): the scorecard
   // fetch + render does not wait on check/recheck. Recovery runs
   // after the render, in the background — a slow or failing
   // achievement call must never delay or block the profile.
-  // sessionId = myId (fourth hold review, 2026-12-06): the helper
-  // checks it inside, after its await, before any write.
-  await refreshProfileScorecard(target, gen, myId);
-  if (gen !== profileLoadGen || !currentUser || currentUser.id !== myId) return;
+  await refreshProfileScorecard(target, gen, auth, myId);
+  if (gen !== profileLoadGen || auth !== authGen || !currentUser || currentUser.id !== myId) return;
   // Returned RPC error vs thrown exception are different things:
   // db.rpc resolves with { error } on a PostgREST error and throws
   // only on a transport failure. Both mean "no new awards" here,
   // and neither blocks anything — the scorecard already rendered.
   var chk;
   try { chk = await db.rpc("check_achievements"); } catch (e) { chk = { error: e }; }
-  if (gen !== profileLoadGen || !currentUser || currentUser.id !== myId) return;
+  if (gen !== profileLoadGen || auth !== authGen || !currentUser || currentUser.id !== myId) return;
   // Recheck AFTER the first fetch: it can award from recent events
   // the first fetch predates.
   var re = null;
@@ -232,7 +310,8 @@ async function loadProfileRecord() {
   // review, 2026-12-06): re-read the scorecard AT MOST ONCE per
   // profile load, and ONLY when EITHER call actually returned a
   // new award AND the profile on screen is the caller's own AND
-  // the generation and session are still this load's. The legacy
+  // the generation, auth generation, and account are still this
+  // load's. The legacy
   // check's return is a reliable signal — check_achievements
   // returns the same newly-awarded [{key, tier}] array as recheck
   // (verified in profile-friends.sql) — so a legacy badge earned
@@ -243,14 +322,15 @@ async function loadProfileRecord() {
   // nothing chains the refresh onto a second call's success. The
   // refresh goes through refreshProfileScorecard, which never calls
   // an achievement RPC, so it cannot recurse; the generation +
-  // session checks inside it drop the refresh if the user
-  // navigated away or switched accounts while the calls ran.
+  // auth-generation + account checks inside it drop the refresh if
+  // the user navigated away, switched accounts, or got a
+  // replacement session while the calls ran.
   var chkAwarded = !chk.error && Array.isArray(chk.data) && chk.data.length > 0;
   var reAwarded = !re.error && Array.isArray(re.data) && re.data.length > 0;
   if ((chkAwarded || reAwarded)
       && currentUser && target === currentUser.id
-      && gen === profileLoadGen && currentUser.id === myId) {
-    await refreshProfileScorecard(target, gen, myId);
+      && gen === profileLoadGen && auth === authGen && currentUser.id === myId) {
+    await refreshProfileScorecard(target, gen, auth, myId);
   }
 }
 ```
@@ -300,12 +380,18 @@ function noteAchievements() {
 }
 ```
 
-`signOut()` invalidation (fourth hold review, 2026-12-06): bump
-the generation before signing out, so any profile load still in
-flight is stale by the time it resolves. The reload that follows
-kills in-flight loads anyway; this is a belt. The session-id
-check inside `refreshProfileScorecard` is the load-bearing guard
-for a sign-in that replaces `currentUser` without a reload.
+`signOut()` invalidation (fourth hold review, 2026-12-06; auth
+generation by the fifth, 2026-12-06): bump the generation before
+signing out, so any profile load still in flight is stale by the
+time it resolves. The reload that follows kills in-flight loads
+anyway; this is a belt. The auth-generation check inside
+`refreshProfileScorecard` is the load-bearing guard for a sign-in
+that replaces `currentUser` without a reload — and `authGen`
+itself is bumped by the `onAuthStateChange` listener on
+`SIGNED_OUT`, NOT by hand in `signOut()`: the listener is the
+single owner of the generation, so a sign-out that never reaches
+the listener (or a session replaced by a token refresh) still
+invalidates pending loads.
 
 ```js
 async function signOut() {
@@ -361,7 +447,15 @@ badges keep their exact current behaviour.
    `trg_achievement_campaign_completed`, and
    `trg_achievement_story_started`, plus the story-rating trigger's
    rater + author pair, sorted by `user_id` — third hold review,
-   2026-12-06). Quest completion nests campaign completion: the
+   2026-12-06). The story_started trigger emits the roster AND an
+   off-roster author in ONE ascending pass over roster ∪ {author}
+   (fifth hold review, 2026-12-06): the author event is emitted in
+   its sorted position inside the loop, never after it — the old
+   post-loop author event took the author's lock out of order
+   whenever the author sorted before a roster member. The
+   copy-second path (`trg_achievement_story_copied`) emits for
+   the author alone, so it takes one lock and has no ordering to
+   break. Quest completion nests campaign completion: the
    quest trigger locks the quest's members (sorted), then
    `maybe_auto_complete_campaign` sets `completed_at` and the
    campaign-completed trigger re-locks the SAME members in the SAME
@@ -453,17 +547,27 @@ badges keep their exact current behaviour.
    set AND the starter a member of it AND the campaign created
    after launch (`created_at >= launched_at`).
 6h. **Session guard lives inside the helper (fourth hold review,
-   2026-12-06).** `refreshProfileScorecard(target, gen, sessionId)`
-   checks the captured session id after its await and BEFORE any
-   DOM write or `scorecardData` assignment — including before the
-   error placeholder. A caller-side check in `loadProfileRecord`
-   alone is not enough. `signOut()` bumps `profileLoadGen`.
+   2026-12-06; REAL auth generation by the fifth, 2026-12-06).**
+   `refreshProfileScorecard(target, gen, auth, myId)` checks the
+   captured AUTH GENERATION after its await and BEFORE any DOM
+   write or `scorecardData` assignment — including before the
+   error placeholder. `auth` is NOT the user id: it is the
+   `authGen` counter, bumped by the single `onAuthStateChange`
+   listener on SIGNED_IN / SIGNED_OUT / TOKEN_REFRESHED /
+   USER_UPDATED / PASSWORD_RECOVERY, so a replacement session
+   for the SAME account invalidates a pending load. No token
+   string is stored, compared, or logged. A caller-side check in
+   `loadProfileRecord` alone is not enough. `signOut()` bumps
+   `profileLoadGen`; `authGen` is bumped by the listener only.
 6i. **Preserve the first successful render (fourth hold review,
+   2026-12-06; keyed to the auth generation by the fifth,
    2026-12-06).** A failed OPTIONAL refresh keeps the rendered
    scorecard; the error placeholder appears only on an initial
    load failure, and it is neutral ("Could not load the game
    record. Try again later."), not a claim about a database
-   update.
+   update. The "already rendered" key is target + auth
+   generation + account, so a different session never inherits
+   another session's rendered scorecard.
 6j. **Legacy badges are same-visit (fourth hold review,
    2026-12-06).** The refresh is driven by EITHER
    `check_achievements` or `recheck_achievements` returning a new
@@ -505,6 +609,17 @@ badges keep their exact current behaviour.
    refuses without the freeze seal row and processes rows in
    `ORDER BY user_id, source_created_at` (recipient lock order),
    not source timestamp order.
+6o. **Fifth hold review fixes (2026-12-06).** (a) The session
+   guard uses a real auth generation (`authGen`, bumped by the
+   single `onAuthStateChange` listener on session-replacing
+   events), not the user id — see 6h. (b) The story_started
+   trigger emits roster + off-roster author in ONE ascending
+   pass — see checklist item 4. (c) The "no RPC body is
+   rewritten" claim is REMOVED: chunk 1 rewrites exactly one
+   RPC, `respond_campaign_invite` (§5b); see §1. (d) Step 4's
+   refresh wording is "when EITHER RPC returned a new award",
+   with legacy-only / replay-only / both / neither /
+   one-success-one-error cases.
 6e. **Overloads.** `record_achievement_event()` has defaults, so it
    is callable with fewer than 9 arguments, and an earlier draft
    may have left a shorter overload behind. The migration revokes
@@ -912,11 +1027,16 @@ clone stays clean for the next rehearsal.
 - Confirm `recheck_achievements` is called without errors in the
   console, that a returned `error` (not just a thrown exception)
   is handled, and that the scorecard re-fetches AT MOST ONCE and
-  ONLY when recheck actually returned a new award AND the profile
+  ONLY when EITHER achievement RPC actually returned a new award
+  (`check_achievements` OR `recheck_achievements`) AND the profile
   on screen is the caller's own — through the scorecard-only path
   (`refreshProfileScorecard`), never through a call that re-runs
-  `check_achievements()`. With no new award, there must be no
-  second fetch. Viewing ANOTHER player's profile must never
+  `check_achievements()`. With no new award from either call,
+  there must be no second fetch. Cover all five cases (fifth hold
+  review, 2026-12-06): legacy-only award, replay-only award,
+  both, neither, and one-success/one-error — expected fetch count
+  is ONE optional fetch for a qualifying own-profile load,
+  otherwise NONE. Viewing ANOTHER player's profile must never
   trigger a refetch of their scorecard from the caller's recheck
   award. Confirm no `reconcile_achievements` call exists anywhere
   in the app. Also confirm the coalesced refresh: a LEGACY badge
@@ -931,28 +1051,49 @@ clone stays clean for the next rehearsal.
   profile. The generation token + target check in
   `refreshProfileScorecard` is what stops it.
 - STALE SESSION / DELAYED RESPONSE (fourth hold review,
-  2026-12-06): keep the SAME target profile open and switch
-  ACCOUNTS mid-load. In the clone-pointed app, open another
-  player's profile (target = that player) as user A; while the
-  scorecard RPC is in flight, sign in as user B in the same page
-  (console: `db.auth.signInWithPassword(...)`, which replaces
-  `currentUser` without a reload — the sign-out button reloads,
-  so it cannot produce this interleaving on its own); let the
-  first load resolve. Assert the first load wrote NOTHING — no
+  2026-12-06; REAL auth generation by the fifth, 2026-12-06):
+  keep the SAME target profile open and switch ACCOUNTS mid-load.
+  In the clone-pointed app, open another player's profile (target
+  = that player) as user A; while the scorecard RPC is in flight,
+  sign in as user B in the same page (console:
+  `db.auth.signInWithPassword(...)`, which replaces `currentUser`
+  without a reload — the sign-out button reloads, so it cannot
+  produce this interleaving on its own); let the first load
+  resolve. Assert the first load wrote NOTHING — no
   `scorecardData` change, no DOM paint, no error placeholder —
   for B's session. Repeat with the target as your OWN profile
   (A's own profile open, switch to B): the stale load must not
-  paint A's scorecard over B's view. The captured session id
-  checked inside `refreshProfileScorecard` is what stops it;
-  the generation alone would not.
-- PRESERVE FIRST RENDER (fourth hold review, 2026-12-06): with
-  a good scorecard on screen for your own profile, force the
-  refetch to fail (e.g. revoke the session mid-load, or block
-  the scorecard RPC in devtools) after a recheck award — the
-  rendered scorecard must STAY, with no error placeholder
-  replacing it. Then reload with the scorecard RPC blocked from
-  the start: the INITIAL load failure DOES show the neutral
-  "Could not load the game record. Try again later." placeholder.
+  paint A's scorecard over B's view. The captured AUTH
+  GENERATION checked inside `refreshProfileScorecard` is what
+  stops it; the generation alone would not.
+  - SIGN-OUT MID-LOAD (fifth hold review, 2026-12-06): same
+    setup, target held open, sign out while the scorecard RPC is
+    in flight (console `db.auth.signOut()` WITHOUT the reload
+    the button does, so the page stays alive): the load must
+    write nothing — no paint, no error placeholder — and
+    `goodScorecardAuth` must not record the signed-out load.
+  - SAME ACCOUNT, NEW SESSION (fifth hold review, 2026-12-06):
+    the case the user-id check could NOT catch. Same setup,
+    target held open, NO new profile load: while the scorecard
+    RPC is in flight, replace A's session in place (console
+    `db.auth.refreshSession()` — fires TOKEN_REFRESHED and bumps
+    `authGen`; the user id is unchanged). Assert the first load
+    wrote NOTHING for the new session. Then load the profile
+    fresh under the new session and confirm it renders normally
+    — the bump must invalidate the stale load, not the next one.
+- PRESERVE FIRST RENDER (fourth hold review, 2026-12-06; split
+  by the fifth, 2026-12-06, so the two branches are tested
+  separately): (a) REFRESH FAILURE WITH A VALID SESSION: with a
+  good scorecard on screen for your own profile and the session
+  still valid, force the refetch to fail WITHOUT touching the
+  session (block the scorecard RPC in devtools — do NOT revoke
+  the session, which would exercise the stale-session guard
+  instead of this branch) after a recheck award — the rendered
+  scorecard must STAY, with no error placeholder replacing it.
+  (b) INITIAL FAILURE, NO GOOD SCORECARD: reload with the
+  scorecard RPC blocked from the start: the INITIAL load failure
+  DOES show the neutral "Could not load the game record. Try
+  again later." placeholder.
 - RENDER FIRST + FIRE-AND-FORGET: the scorecard renders before the
   achievement calls return — a slow `check_achievements` must not
   delay the profile appearing. `noteAchievements` returns
