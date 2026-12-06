@@ -6022,7 +6022,7 @@ body.light .story-page {
 
 /* Profile avatar button beside the bell (v273). */
 .profile-avatar-btn{position:fixed;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));z-index:41;height:36px;border-radius:999px;background:#342f27;border:1px solid #d9a441;box-shadow:0 12px 32px rgba(0,0,0,.5);cursor:pointer;display:flex;align-items:center;gap:6px;padding:2px 10px 2px 2px;color:#f0c96a;font-size:13px;max-width:180px}
-.profile-avatar-btn img{width:30px;height:30px}.profile-avatar-preview{width:38px;height:38px;border-radius:50%;object-fit:cover}
+.profile-avatar-btn img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:center;overflow:hidden;flex:0 0 auto;display:block}.profile-avatar-preview{width:38px;height:38px;border-radius:50%;object-fit:cover}
 #profile-avatar-initial{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#57452a;font-weight:700}
 #profile-avatar-tag{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .profile-avatar-row{align-items:center;gap:10px}
@@ -6036,6 +6036,6 @@ body.light .story-page {
 .char-editor-tabs,.char-sheet-tabs{margin-top:.5rem}
 .char-tab-panel{padding-top:.5rem}
 .profile-avatar-btn{left:max(12px,env(safe-area-inset-left),calc(50% - 348px));height:32px;font-size:12px;max-width:160px;padding:2px 9px 2px 2px}
-.profile-avatar-btn img,#profile-avatar-initial{width:26px;height:26px}
+.profile-avatar-btn img,#profile-avatar-initial{width:26px;height:26px;border-radius:50%;object-fit:cover;object-position:center;overflow:hidden;flex:0 0 auto}
 .notif-bell-btn{right:max(12px,env(safe-area-inset-right),calc(50% - 348px));width:36px;height:36px}
 .notif-bell-btn svg{width:20px;height:20px}
