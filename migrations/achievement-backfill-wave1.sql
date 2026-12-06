@@ -6,6 +6,32 @@
 -- file calls). This file is intentionally separate from the migration:
 -- it is run once, by hand, after the dry-run counts below are reviewed.
 --
+-- Fourth hold review (2026-12-06 ~11:54 PT) — what changed in this file:
+--   * INVITES: the proof is campaign_invites.membership_created
+--     (set by respond_campaign_invite from the party_members
+--     INSERT's actual row count — chunk-1 §5b), not a timestamp
+--     comparison. The freeze requires membership_created IS TRUE.
+--     Historical invites answered before that column existed have
+--     NULL and are omitted as unprovable — a timestamp can be
+--     equal by coincidence; the row count is the insert result.
+--   * STORY COPIES: a copy's campaign must have been created AFTER
+--     launch (created_at >= achievement_tracker_launch.launched_at)
+--     as well as activated (first_started_at set) and started by
+--     a campaign member. A §7 mark on a pre-launch campaign is
+--     pre-launch evidence only — it does not prove this copy's
+--     story started at a table after launch — so pre-launch
+--     copies are omitted as unsupported historical candidates.
+--   * RUNNER ORDER + SEAL: run_backfill_section processes a
+--     section's rows in RECIPIENT lock order (ORDER BY user_id,
+--     then source_created_at) instead of source timestamp order,
+--     so its advisory-lock order matches live emitters, and it
+--     REFUSES to run unless the freeze seal row exists — staged
+--     rows are never consumed from an unsealed set.
+--   * RERUN PASS CRITERIA (see Part 1): a rerun passes when THAT
+--     run inserts 0 events and awards 0 new awards. Skipped
+--     (already recorded) may be nonzero — that is the expected
+--     idempotency signal, not a failure.
+--
 -- Third hold review (2026-12-06 ~11:39 PT) — what changed in this file:
 --   * STAGING IS OPERATOR-ONLY. achievement_backfill_candidates,
 --     achievement_backfill_runs, and achievement_backfill_freeze
@@ -100,7 +126,12 @@
 --      learned of it), NOT the historical event time — never read it
 --      as history. Each block reports inserted events vs new awards
 --      vs skipped (already recorded); re-running Part 1 must report
---      0 inserted and 0 new awards everywhere.
+--      0 inserted and 0 new awards FOR THAT RUN in every section
+--      (fourth hold review, 2026-12-06) — skipped (already
+--      recorded) MAY be nonzero on a rerun; that is the expected
+--      idempotency signal, not a failure. Judge the rerun by the
+--      run row it writes to achievement_backfill_runs, not by
+--      skipped being zero.
 --   3. Run PART 2 (report) and compare against Part 0 and the
 --      snapshot checks.
 --
@@ -152,17 +183,24 @@
 --   * a_story_worth_playing is PARTIAL: only copies whose campaign
 --     exists AND was actually activated (first_started_at is not
 --     null, per chunk-1 §7 / the live trigger) AND whose starter
---     is a campaign member of it (the starter sat at the table).
---     A copy row alone — let alone one with campaign_id NULL — does
---     not prove the story was started at a table, and a current
---     member row alone does not prove the starter started it
+--     is a campaign member of it (the starter sat at the table)
+--     AND whose campaign was created AFTER launch (created_at >=
+--     achievement_tracker_launch.launched_at — fourth hold review,
+--     2026-12-06: a pre-launch campaign's activation is ambiguous
+--     even when §7 marked it started, so pre-launch copies are
+--     omitted as unsupported historical candidates). A copy row
+--     alone — let alone one with campaign_id NULL — does not prove
+--     the story was started at a table, and a current member row
+--     alone does not prove the starter started it
 --     (third hold review, 2026-12-06).
 --   * welcoming_table is PARTIAL: only invites that went through
---     campaign_invites with status 'accepted' AND whose joiner has
---     a party_members row in the invite's party with joined_at at
---     or after the invite's responded_at (the membership the
---     acceptance created — a member from before the invite, or a
---     member who joined by code and then accepted, earns nothing).
+--     campaign_invites with status 'accepted' AND whose acceptance
+--     provably created the membership — campaign_invites.
+--     membership_created IS TRUE, the flag respond_campaign_invite
+--     sets from the party_members INSERT's actual row count
+--     (chunk-1 §5b; fourth hold review, 2026-12-06). A timestamp
+--     comparison is not proof. Invites answered before the flag
+--     existed (membership_created NULL) are omitted as unprovable.
 --     Join-code joins have no inviter and cannot be recovered.
 --     An invite with responded_at null has no proof and is omitted.
 -- ============================================================================
@@ -380,15 +418,18 @@ begin
 
   -- 5. invite_accepted (partial — invite-table accepts only, AND
   --    only where the acceptance provably created the membership:
-  --    the joiner must have a party_members row in the invite's
-  --    party whose joined_at is at or after the invite's
-  --    responded_at — the same proof the live trigger requires
-  --    (third hold review, 2026-12-06: joined_at >= created_at
-  --    wrongly credited a joiner who joined by code after the
-  --    invite was sent and then accepted). A member from before
-  --    the invite earns nothing, and an accepted row with no
-  --    membership behind it earns nothing. responded_at null =
-  --    no proof = omitted.
+  --    campaign_invites.membership_created IS TRUE — the flag
+  --    respond_campaign_invite sets from the party_members INSERT's
+  --    actual row count (chunk-1 §5b; fourth hold review,
+  --    2026-12-06). A timestamp comparison (joined_at >=
+  --    responded_at) is NOT proof: two timestamps can be equal by
+  --    coincidence or by a manual write, and the trigger cannot
+  --    tell that from a real insert. Historical invites answered
+  --    before the flag existed have membership_created NULL and
+  --    are omitted — unprovable, never awarded on a guess. A
+  --    member from before the invite, or a member who joined by
+  --    code and then accepted, has membership_created FALSE and
+  --    earns nothing.
   insert into public.achievement_backfill_candidates
     (section, idempotency_key, user_id, event_type, campaign_id,
      party_id, character_id, payload, source_created_at, frozen_at)
@@ -406,11 +447,7 @@ begin
    where i.status = 'accepted'
      and i.from_user_id <> i.to_user_id
      and i.responded_at is not null
-     and exists (
-       select 1 from public.party_members pm
-        where pm.party_id = c.party_id
-          and pm.user_id = i.to_user_id
-          and pm.joined_at >= i.responded_at)
+     and i.membership_created is true
   on conflict (idempotency_key) do nothing;
 
   -- 6. Reviews (both tables) + 5-star rating_received for story
@@ -460,19 +497,29 @@ begin
 
   -- 7. story_started — board copies ONLY (author-side events, for
   --    a_story_worth_playing). Stronger proof required (second hold
-  --    review; tightened by the third, 2026-12-06): the copy's
-  --    campaign_id must be non-null AND the campaign must have been
-  --    actually activated (first_started_at is not null, per
-  --    chunk-1 §7 / the live trigger — a copy + a current member
-  --    does NOT prove a qualifying start: the campaign may never
-  --    have been activated at a table) AND the starter must be a
-  --    campaign member of it (the starter sat at the table — a
-  --    member row for someone else does not prove the starter
-  --    started it). A copy row alone does not prove the story was
-  --    started at a table — prod has a copy with campaign_id NULL,
-  --    which this excludes. Self-starts excluded. There is NO
-  --    generic per-campaign story_started candidate: the_story_continues
-  --    is NOT backfilled.
+  --    review; tightened by the third, 2026-12-06, and the fourth,
+  --    2026-12-06): the copy's campaign_id must be non-null AND the
+  --    campaign must have been actually activated (first_started_at
+  --    is not null, per chunk-1 §7 / the live trigger — a copy + a
+  --    current member does NOT prove a qualifying start: the
+  --    campaign may never have been activated at a table) AND the
+  --    starter must be a campaign member of it (the starter sat at
+  --    the table — a member row for someone else does not prove the
+  --    starter started it) AND the campaign must have been created
+  --    AFTER launch (created_at >= achievement_tracker_launch.
+  --    launched_at). The last gate is the fourth hold review's:
+  --    a pre-launch campaign's activation is ambiguous even when
+  --    §7 marked it started — the mark is pre-launch evidence
+  --    (completed_at / character updated_at / created_at), not
+  --    proof this copy's story started at a table after launch —
+  --    so pre-launch copies are omitted as unsupported historical
+  --    candidates. If the launch marker is missing, the comparison
+  --    is NULL and no copy qualifies (fail closed). A copy row
+  --    alone does not prove the story was started at a table —
+  --    prod has a copy with campaign_id NULL, which this excludes.
+  --    Self-starts excluded. There is NO generic per-campaign
+  --    story_started candidate: the_story_continues is NOT
+  --    backfilled.
   insert into public.achievement_backfill_candidates
     (section, idempotency_key, user_id, event_type, campaign_id,
      party_id, character_id, payload, source_created_at, frozen_at)
@@ -494,6 +541,9 @@ begin
      and src.owner_id is not null
      and src.owner_id <> s.owner_id
      and c.first_started_at is not null
+     and c.created_at >= (select launched_at
+                            from public.achievement_tracker_launch
+                           where id = 1)
      and exists (
        select 1 from public.campaign_members cm
         where cm.campaign_id = s.campaign_id
@@ -557,24 +607,19 @@ select 'skip_self_starts' as source, count(*) as rows
    and s.owner_id = (select owner_id from public.stories
                       where id = s.source_story_id);
 
--- Accepted invites whose joiner has NO membership row in the
--- invite's party, whose membership PREDATES the invite's
--- responded_at (they already belonged, or they joined by code and
--- then accepted — the acceptance created nothing), or whose
--- responded_at is null (no proof at all): no candidate (second hold
--- review, 2026-12-06; tightened by the third, 2026-12-06, to
--- joined_at >= responded_at).
+-- Accepted invites whose acceptance did NOT create the membership
+-- (membership_created is false — the joiner was already a member,
+-- or joined by code first — or NULL: answered before the flag
+-- existed, or answered by a path that bypassed the RPC): no
+-- candidate (fourth hold review, 2026-12-06: the proof is the
+-- INSERT result flag, not a timestamp comparison).
 select 'skip_invites_no_membership' as source, count(*) as rows
   from public.campaign_invites i
   join public.campaigns c on c.id = i.campaign_id
  where i.status = 'accepted'
    and i.from_user_id <> i.to_user_id
    and (i.responded_at is null
-        or not exists (
-     select 1 from public.party_members pm
-      where pm.party_id = c.party_id
-        and pm.user_id = i.to_user_id
-        and pm.joined_at >= i.responded_at));
+        or i.membership_created is not true);
 
 -- Story copies with no campaign behind them, or a campaign that was
 -- never activated, or a starter who never sat at it: the copy alone
@@ -591,6 +636,21 @@ select 'skip_copies_never_started' as source, count(*) as rows
  where s.source_story_id is not null
    and s.campaign_id is not null
    and c.first_started_at is null;
+
+-- Story copies whose campaign was created BEFORE launch: the
+-- activation is ambiguous even when §7 marked the campaign
+-- started (fourth hold review, 2026-12-06) — a pre-launch mark
+-- is pre-launch evidence, not proof this copy's story started at
+-- a table after launch. Omitted as unsupported historical
+-- candidates.
+select 'skip_copies_prelaunch_ambiguous' as source, count(*) as rows
+  from public.stories s
+  join public.campaigns c on c.id = s.campaign_id
+ where s.source_story_id is not null
+   and s.campaign_id is not null
+   and c.created_at < (select launched_at
+                         from public.achievement_tracker_launch
+                        where id = 1);
 
 select 'skip_copies_starter_not_member' as source, count(*) as rows
   from public.stories s
@@ -649,10 +709,15 @@ select section, count(*) as already_recorded
 -- numbers are persisted in achievement_backfill_runs. "Skipped
 -- (already recorded)" is idempotency information only, never the
 -- headline.
--- Re-running Part 1 must report 0 inserted and 0 new awards in
--- every section: the same frozen set, the same keys, all already
--- recorded. If any call fails, fix it and re-run: finished sections
--- insert nothing the second time.
+-- Re-running Part 1 must report 0 inserted and 0 new awards FOR
+-- THAT RUN in every section (fourth hold review, 2026-12-06):
+-- judge it by the run row it writes to
+-- achievement_backfill_runs — inserted_events = 0 AND new_awards
+-- = 0. Skipped (already recorded) MAY be nonzero on a rerun; that
+-- is the expected idempotency signal, not a failure. If any call
+-- fails, fix it and re-run: finished sections insert nothing the
+-- second time. A call before the freeze seal exists raises
+-- instead of running (run_backfill_section requires the seal).
 
 -- Backfill-only tooling. Security definer (it writes events), but
 -- NOT granted to any role: only the database owner running this file
@@ -671,10 +736,27 @@ declare
   v_new_awards integer := 0;
   v_skipped integer := 0;
 begin
+  -- SEAL REQUIRED (fourth hold review, 2026-12-06): never consume
+  -- staged rows from an unsealed set. Part 1 runs only after Part
+  -- 0a froze the candidates and wrote the seal row; a call before
+  -- the freeze (or against a candidates table built by hand)
+  -- raises instead of awarding from an unfrozen set.
+  if not exists (select 1 from public.achievement_backfill_freeze where id = 1) then
+    raise exception 'backfill %: no freeze seal row — run PART 0a (FREEZE) before PART 1.', p_section;
+  end if;
+  -- RECIPIENT LOCK ORDER (fourth hold review, 2026-12-06): rows are
+  -- processed in ascending user_id order (then source time within
+  -- a user), NOT in source timestamp order. record_achievement_event
+  -- takes a per-user advisory lock, and live emitters take those
+  -- locks in ascending user_id order for the whole transaction —
+  -- the backfill runner must take them in the same order, so a
+  -- backfill running alongside live play cannot deadlock against
+  -- it. source_created_at is only the tiebreak within one user,
+  -- where order cannot deadlock (one lock, re-entrant).
   for v_c in
     select * from public.achievement_backfill_candidates
      where section = p_section
-     order by source_created_at
+     order by user_id, source_created_at, idempotency_key
   loop
     -- Inserted-ness comes from the recorder's own return value
     -- (third hold review, 2026-12-06), NOT from before/after
@@ -788,7 +870,10 @@ select key, tier, count(*) as players
 --     campaign behind it), one pointing at Rick's d322193f whose
 --     single campaign member is Rick himself (SKIPPED: it is Rick
 --     starting his OWN story cff7db3a — starter = source author, a
---     self-start; verified 2026-12-06, third hold review). So
+--     self-start; verified 2026-12-06, third hold review — and
+--     d322193f was created 2026-12-03, BEFORE launch, so it is
+--     also excluded as an ambiguous pre-launch activation by the
+--     fourth hold review's created_at >= launched_at gate). So
 --     a_story_worth_playing earns NOBODY from backfill on prod.
 --
 -- Expected from the frozen set IF it matches the snapshot:
@@ -804,6 +889,8 @@ select key, tier, count(*) as players
 --     at all), five_star_story (0 five-star ratings),
 --     new_tables_new_friends (most tables per user is 2),
 --     a_story_worth_playing (both copies excluded — one has no
---     campaign, one is a self-start).
+--     campaign, one is a self-start on a pre-launch campaign,
+--     so it is also ambiguous under the fourth hold review's
+--     post-launch gate).
 --   If the report shows anything else, stop and read the events
 --   before telling Nathan the backfill is done.
