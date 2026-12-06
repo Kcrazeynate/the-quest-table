@@ -61,7 +61,7 @@ review, 2026-12-06).
 #### Profile load — render first, stale-guarded, own-profile-only refresh
 
 `loadProfileRecord()` is split: the scorecard fetch + render moves
-into a new `refreshProfileScorecard(target, gen)` that NEVER calls
+into a new `refreshProfileScorecard(target, gen, sessionId)` that NEVER calls
 `check_achievements()` or `recheck_achievements()`. That split is
 the non-recursion guarantee — the old draft called a
 `loadProfileScorecard()` that does not exist in `app.js` (only
@@ -84,37 +84,111 @@ Third hold review (2026-12-06) changes, all in this subsection:
   the caller, so a new award cannot change someone else's
   scorecard.
 
+Fourth hold review (2026-12-06) changes, all in this subsection:
+- **Session-boundary guard (the load-bearing fix).** The third
+  hold's generation + target checks are NOT enough on their own:
+  a caller-ID check after `await` in `loadProfileRecord` is too
+  late, because the helper (`refreshProfileScorecard`) writes
+  first. `refreshProfileScorecard(target, gen, sessionId)` now
+  takes the signed-in session captured at load start
+  (`currentUser.id`) and checks it INSIDE the helper, after the
+  `await` and BEFORE any DOM write or `scorecardData` assignment
+  — including before the error placeholder. A load started as
+  user A that resolves after user B signs in writes nothing.
+  `signOut()` bumps `profileLoadGen` as a belt (its reload kills
+  in-flight loads anyway); the session check is what actually
+  covers a sign-in that replaces `currentUser` without a reload.
+- **Preserve the first successful render.** An OPTIONAL refresh
+  (the post-recheck refetch) must never replace a good scorecard
+  with an error placeholder: if the scorecard already rendered
+  for this target + session and the refetch fails, the helper
+  returns silently and the rendered scorecard stays. The error
+  placeholder is written ONLY when the INITIAL load fails — and
+  it is neutral ("Could not load the game record. Try again
+  later."), not a claim about a database update.
+- **Legacy badges are same-visit, not next-visit (decided).**
+  `check_achievements()` was ignored (`chk` never read), so a
+  legacy badge it awarded on this load only appeared on the NEXT
+  visit. That is fixed, not documented away: `check_achievements`
+  returns the same shape as `recheck_achievements` — a jsonb
+  array of newly awarded `[{key, tier}]` (verified in
+  `migrations/profile-friends.sql`: it builds `v_new` from
+  `ON CONFLICT DO NOTHING ... RETURNING`, exactly like the
+  evaluator) — so its return IS a reliable completion signal.
+  The two signals are coalesced into ONE guarded own-profile
+  refresh after both calls finish, instead of two refetches.
+  (The campaign-event path still has no refresh — no scorecard
+  is visible there — so a badge earned mid-campaign appears on
+  the next profile load. That is the only next-visit case left,
+  and it is documented here, not hidden.)
+- **Call sites inspected (fourth hold review).** `loadProfileRecord`
+  has exactly ONE call site, `showProfilePanel()` (`app.js`
+  line 3419), which does NOT await it — the profile path is
+  already effectively background from the caller's perspective,
+  so there is no call site to change. The `await`s inside
+  `loadProfileRecord` only gate the conditional refresh, never
+  the render (render-first). Do NOT detach it further: the
+  gen/session guards belong to the same invocation's checks.
+
 ```js
 // One generation counter for profile loads. Every loadProfileRecord()
 // call bumps it; every async step afterwards checks it. A render (or
 // an error placeholder) from an older generation is stale — the user
 // has navigated to another profile or signed out — and is dropped.
+// profileLoadGen is ALSO bumped in signOut() (fourth hold review,
+// 2026-12-06) as a belt; the reload there kills in-flight loads
+// anyway. The session check below is the load-bearing guard.
 var profileLoadGen = 0;
+
+// Last target + session that rendered successfully. A failed
+// OPTIONAL refresh (post-recheck refetch) must not clobber it —
+// see the error branch below (fourth hold review, 2026-12-06).
+var goodScorecardTarget = null;
+var goodScorecardSession = null;
 
 // Scorecard-only fetch + render. No achievement calls in here, so
 // calling it again after a recheck cannot loop back into the check.
-// STALE GUARD (third hold review, 2026-12-06): before rendering AND
-// before writing the error placeholder, it checks that this call's
-// generation is still current AND that target is still the profile
-// being viewed. A load that finished after the user moved on must
-// not paint the old profile's scorecard — or its error box — over
-// the new one.
-async function refreshProfileScorecard(target, gen) {
+// STALE GUARD (third hold review, 2026-12-06; session check added
+// by the fourth, 2026-12-06): before rendering AND before writing
+// the error placeholder, it checks that this call's generation is
+// still current, that the SIGNED-IN SESSION is still the one that
+// started this load (sessionId, captured in loadProfileRecord),
+// AND that target is still the profile being viewed. The session
+// check must live HERE, inside the helper: a caller-side check
+// after `await` in loadProfileRecord is too late, because this
+// helper is the thing that writes — a load started as A that
+// resolves after B signs in must write nothing, even if the
+// generation was never bumped.
+async function refreshProfileScorecard(target, gen, sessionId) {
   var res;
   try {
     res = await db.rpc("get_profile_scorecard", { p_user_id: target });
   } catch (e) { res = { error: e }; }
   if (gen !== profileLoadGen) return; // stale: a newer load started
-  if (!currentUser) return;
+  // Session boundary: the user who started this load is no longer
+  // signed in (signed out, or another account signed in). Never
+  // write another session's profile data — or its error box — into
+  // this DOM. This check runs before ANY write below.
+  if (!currentUser || currentUser.id !== sessionId) return;
   if (target !== (viewedProfileId || currentUser.id)) return; // viewing someone else now
   if (res.error || !res.data) {
+    // Preserve the first successful render (fourth hold review,
+    // 2026-12-06): if this target already rendered for this
+    // session, a failed OPTIONAL refresh keeps the good scorecard
+    // on screen and writes nothing. The error placeholder is only
+    // for an INITIAL load failure, when there is nothing good to
+    // preserve — and it is neutral, not a claim about a database
+    // update that may or may not have happened.
+    if (goodScorecardTarget === target && goodScorecardSession === sessionId) return;
     ["achievements", "completed", "levels", "characters"].forEach(function (n) {
       var box = $("scorecard-" + n);
-      if (box) box.innerHTML = '<p class="empty">Could not load the game record. The database update has not run yet.</p>';
+      if (box) box.innerHTML = '<p class="empty">Could not load the game record. Try again later.</p>';
     });
     return;
   }
   scorecardData = res.data;
+  goodScorecardTarget = target;
+  goodScorecardSession = sessionId;
   if (viewedProfileId) {
     var nameEl = $("home-profile-name");
     if (nameEl) nameEl.textContent = scorecardData.display_name || "Profile";
@@ -139,7 +213,9 @@ async function loadProfileRecord() {
   // fetch + render does not wait on check/recheck. Recovery runs
   // after the render, in the background — a slow or failing
   // achievement call must never delay or block the profile.
-  await refreshProfileScorecard(target, gen);
+  // sessionId = myId (fourth hold review, 2026-12-06): the helper
+  // checks it inside, after its await, before any write.
+  await refreshProfileScorecard(target, gen, myId);
   if (gen !== profileLoadGen || !currentUser || currentUser.id !== myId) return;
   // Returned RPC error vs thrown exception are different things:
   // db.rpc resolves with { error } on a PostgREST error and throws
@@ -152,22 +228,29 @@ async function loadProfileRecord() {
   // the first fetch predates.
   var re = null;
   try { re = await db.rpc("recheck_achievements"); } catch (e) { re = { error: e }; }
-  // Conditional, single, non-recursive, OWN-PROFILE-ONLY refresh:
-  // re-read the scorecard AT MOST ONCE per profile load, and ONLY
-  // when recheck actually returned a new award AND the profile on
-  // screen is the caller's own — recheck awards the CALLER, so a new
-  // award cannot change someone else's scorecard, and refetching
-  // theirs would be a wasted (and possibly stale) render. A recheck
-  // award is honoured even if check_achievements above returned an
-  // error — the two calls are independent, and nothing chains the
-  // refresh onto a second call's success. The refresh goes through
-  // refreshProfileScorecard, which never calls an achievement RPC,
-  // so it cannot recurse; the generation check inside it drops the
-  // refresh if the user navigated away while recheck was running.
-  if (!re.error && Array.isArray(re.data) && re.data.length
+  // ONE coalesced, guarded, own-profile-only refresh (fourth hold
+  // review, 2026-12-06): re-read the scorecard AT MOST ONCE per
+  // profile load, and ONLY when EITHER call actually returned a
+  // new award AND the profile on screen is the caller's own AND
+  // the generation and session are still this load's. The legacy
+  // check's return is a reliable signal — check_achievements
+  // returns the same newly-awarded [{key, tier}] array as recheck
+  // (verified in profile-friends.sql) — so a legacy badge earned
+  // on this load refreshes in the same visit instead of waiting
+  // for the next one; the old code ignored chk entirely. A recheck
+  // award is honoured even if check_achievements above returned
+  // an error, and vice versa — the two calls are independent, and
+  // nothing chains the refresh onto a second call's success. The
+  // refresh goes through refreshProfileScorecard, which never calls
+  // an achievement RPC, so it cannot recurse; the generation +
+  // session checks inside it drop the refresh if the user
+  // navigated away or switched accounts while the calls ran.
+  var chkAwarded = !chk.error && Array.isArray(chk.data) && chk.data.length > 0;
+  var reAwarded = !re.error && Array.isArray(re.data) && re.data.length > 0;
+  if ((chkAwarded || reAwarded)
       && currentUser && target === currentUser.id
-      && gen === profileLoadGen) {
-    await refreshProfileScorecard(target, gen);
+      && gen === profileLoadGen && currentUser.id === myId) {
+    await refreshProfileScorecard(target, gen, myId);
   }
 }
 ```
@@ -183,17 +266,52 @@ on the campaign screens, so there is nothing to refresh here — the
 refresh lives only in the profile path above. The two RPCs run
 concurrently; they are independent (the old-7 state scan vs
 recent-event replay) and both are idempotent, so ordering between
-them does not matter.
+them does not matter. No call site depends on the check having
+completed before proceeding (verified: the sites await it and then
+move on to navigation / notification reloads, none of which reads
+awards), so fire-and-forget loses nothing.
+
+`.catch()` dispatch is VERIFIED, not assumed (fourth hold review,
+2026-12-06): `index.html` line 16 loads `@supabase/supabase-js@2`,
+and `app.js` already calls `db.rpc("is_admin").then(...).catch(...)`
+(lines 2397–2402) on the same `db` client — so `db.rpc()` returns
+a thenable with `.catch` in this app, and the draft's
+`.catch(function () {})` attaches to it. The try/catch belt covers
+the remaining hole: a SYNCHRONOUS throw from `db.rpc()` itself
+(client misconfigured) would never reach `.catch`, so it is caught
+here instead of propagating to the awaiting call site.
 
 ```js
 // Fire-and-forget: returns immediately; both RPCs run in the
 // background and their results are ignored. A returned { error }
 // and a thrown exception are both just "no awards" — the .catch
 // swallows transport failures so nothing rejects unhandled.
+// VERIFIED (fourth hold review, 2026-12-06): db.rpc() returns a
+// thenable with .catch in this app — supabase-js@2 (index.html:16)
+// and app.js:2397 db.rpc("is_admin").then(...).catch(...) on the
+// same client. The try/catch belt is for a synchronous throw from
+// db.rpc() itself, which .catch could never see.
 function noteAchievements() {
   if (!configured || !currentUser) return;
-  db.rpc("check_achievements").catch(function () {});
-  db.rpc("recheck_achievements").catch(function () {});
+  try {
+    db.rpc("check_achievements").catch(function () {});
+    db.rpc("recheck_achievements").catch(function () {});
+  } catch (e) {}
+}
+```
+
+`signOut()` invalidation (fourth hold review, 2026-12-06): bump
+the generation before signing out, so any profile load still in
+flight is stale by the time it resolves. The reload that follows
+kills in-flight loads anyway; this is a belt. The session-id
+check inside `refreshProfileScorecard` is the load-bearing guard
+for a sign-in that replaces `currentUser` without a reload.
+
+```js
+async function signOut() {
+  profileLoadGen++; // invalidate pending profile loads (belt; reload follows)
+  try { await db.auth.signOut(); } catch (e) {}
+  // ... rest unchanged, including location.reload()
 }
 ```
 
@@ -329,8 +447,64 @@ badges keep their exact current behaviour.
    seals even when it finds zero candidates (seal row), and PART 0a
    runs inside one REPEATABLE READ transaction — run it as the whole
    BEGIN ... COMMIT block. Invite backfill requires
-   `joined_at >= responded_at`; story-copy backfill requires the
-   campaign's `first_started_at` set AND the starter a member of it.
+   `membership_created` IS TRUE (fourth hold review, 2026-12-06 —
+   the third hold's `joined_at >= responded_at` is retired);
+   story-copy backfill requires the campaign's `first_started_at`
+   set AND the starter a member of it AND the campaign created
+   after launch (`created_at >= launched_at`).
+6h. **Session guard lives inside the helper (fourth hold review,
+   2026-12-06).** `refreshProfileScorecard(target, gen, sessionId)`
+   checks the captured session id after its await and BEFORE any
+   DOM write or `scorecardData` assignment — including before the
+   error placeholder. A caller-side check in `loadProfileRecord`
+   alone is not enough. `signOut()` bumps `profileLoadGen`.
+6i. **Preserve the first successful render (fourth hold review,
+   2026-12-06).** A failed OPTIONAL refresh keeps the rendered
+   scorecard; the error placeholder appears only on an initial
+   load failure, and it is neutral ("Could not load the game
+   record. Try again later."), not a claim about a database
+   update.
+6j. **Legacy badges are same-visit (fourth hold review,
+   2026-12-06).** The refresh is driven by EITHER
+   `check_achievements` or `recheck_achievements` returning a new
+   award, coalesced into ONE guarded own-profile refresh —
+   `chk` is no longer ignored. `check_achievements` returns the
+   newly-awarded array (verified in `profile-friends.sql`), so
+   its signal is reliable. `loadProfileRecord` has exactly one
+   call site (`showProfilePanel`, unawaited); no call-site change.
+6k. **`noteAchievements()` `.catch()` is verified (fourth hold
+   review, 2026-12-06).** `index.html:16` loads
+   `@supabase/supabase-js@2`, and `app.js:2397` already uses
+   `db.rpc("is_admin").then(...).catch(...)` on the same client
+   — `db.rpc()` returns a thenable with `.catch` here. The
+   try/catch belt covers a synchronous throw from `db.rpc()`.
+6l. **Dismissed gold + distinct keys + starting level (fourth
+   hold review, 2026-12-06).** No gold event fires for a dismissed
+   character (creation branch and increase branch both gated);
+   the eligibility event on un-dismissal is the awardable one,
+   keyed by balance + transaction id. Gold and level keys carry
+   `txid_current()`, so a repeated 100 → 500 → 100 → 500 is two
+   events, not a duplicate. Creation at level 5+ emits a
+   `level_changed` event (`level-start:<id>`) and awards
+   Seasoned Adventurer at creation.
+6m. **Invite proof + story author gates (fourth hold review,
+   2026-12-06).** `campaign_invites.membership_created` exists;
+   the §6 post-check asserts the live `respond_campaign_invite`
+   body sets it (re-diff §5b against `profile-friends.sql`
+   before running — the copy drifts). The invite trigger reads
+   the flag, never timestamps. The author-side `story_started`
+   event is emitted only for a genuine post-launch activation,
+   at whichever of (copy, activation) happens second, under the
+   shared `story-copy:` key; ambiguous activations carry
+   `author_id` NULL; the payload's `starter_id` is the starter
+   USER id (campaign owner), not the catalog starter id.
+6n. **Evaluator awards + backfill runner (fourth hold review,
+   2026-12-06).** The evaluator merges each definition's awards
+   only if its guarded block completes — a rolled-back award
+   cannot appear in the recorder's return. `run_backfill_section`
+   refuses without the freeze seal row and processes rows in
+   `ORDER BY user_id, source_created_at` (recipient lock order),
+   not source timestamp order.
 6e. **Overloads.** `record_achievement_event()` has defaults, so it
    is callable with fewer than 9 arguments, and an earlier draft
    may have left a shorter overload behind. The migration revokes
@@ -427,6 +601,21 @@ of this against production until Nathan + reviewer approve.
     definition uses `value_source = 'max_gold_on_hand'`:
     `select count(*) from public.achievement_definitions where
     value_source = 'max_gold_on_hand';` → `0`.
+  - `campaign_invites.membership_created` exists (fourth hold
+    review, 2026-12-06) and the §6 post-check passed, which
+    asserts the live `respond_campaign_invite` body sets it —
+    re-diff chunk-1 §5b against `profile-friends.sql` first if
+    the post-check raises here.
+  - Evaluator award accounting (fourth hold review, 2026-12-06):
+    verify by reading `evaluate_achievements` that each
+    definition's awards go to a per-definition accumulator
+    (`v_def_new`) merged into the return ONLY after its guarded
+    block completes — no live probe can easily force a mid-block
+    raise (the guarded paths use `ON CONFLICT DO NOTHING` and
+    null-safe reads), so this is a code-review check plus
+    defense-in-depth, not a behavioural probe. The behavioural
+    check is probe 5b: returned awards must always match the
+    rows actually in `user_achievements`.
 
 ### Step 2 — Probe with disposable fixtures through real sessions
 Do NOT probe with existing players or quests: restoring a quest's
@@ -451,6 +640,20 @@ commits, by direct read of `achievement_events` /
 An award that only appears after a recheck is a missed insert-time
 evaluation, not a pass.
 
+SUPPRESS THE AUTOMATIC RECHECK DURING INSERT-TIME PROBES (fourth
+hold review, 2026-12-06): the app calls `noteAchievements()` —
+`check_achievements` + `recheck_achievements`, now fire-and-forget
+— after campaign actions, and a profile load runs both too. A
+background recheck landing between the action's commit and the
+assert read would award from the event and mask a missed
+insert-time evaluation. So for every insert-time assertion, drive
+the action via PostgREST / a direct RPC call with the scratch
+user's JWT — NOT through the app UI — and run NO profile load and
+NO `noteAchievements`-triggering app action between the commit and
+the assert read. The app UI path (including its automatic recheck)
+is exercised separately, in the Step 4 smoke test, where a recheck
+award is expected behaviour rather than a masked miss.
+
 1. **first_character:** create a vault character as the FRESH
    scratch user. Expect one `character_created` event and
    `user_achievements` `('first_character', 1)` — asserted
@@ -458,8 +661,12 @@ evaluation, not a pass.
 2. **spell_cast:** SEAT that vault character at the table first
    (the seat flow — Phase B spell RPCs require a seated character;
    a vault-only character cannot cast). Then cast a cantrip via
-   the app. Expect a `spell_cast` event and `first_spell` tier 1.
-3. **quest_done:** complete the scratch quest via the app.
+   the spell RPC (`log_cantrip_cast`, PostgREST with the scratch
+   user's JWT — not the app UI button, per the suppression rule
+   above). Expect a `spell_cast` event and `first_spell` tier 1.
+3. **quest_done:** complete the scratch quest via the quest RPC
+   (`set_quest_status`, PostgREST with the scratch user's JWT —
+   not the app UI button, per the suppression rule above).
    Expect one `quest_done` event per campaign member and
    `questing` tier 1 for each member (asserted immediately after
    commit). Reopen and re-complete it: expect NO new events (same
@@ -474,10 +681,24 @@ evaluation, not a pass.
    character becoming eligible: give a dismissed character 600
    GP, then un-dismiss it → a `gold_gained` eligibility event and
    tier 500. Repeated balance transition, explicit (third hold
-   review, 2026-12-06): 100 → 500 (event, tier 500) → 100 (NO
+   review, 2026-12-06; key fix by the fourth, 2026-12-06): 100 → 500 (event, tier 500) → 100 (NO
    event — gold only fires on an increase; spending emits nothing)
-   → 500 (a NEW event, new from/to key, but NO new award — tier
-   500 already held).
+   → 500 (a NEW event — the gold key carries the transaction id,
+   so the second 100 → 500 has a DISTINCT key from the first —
+   but NO new award — tier 500 already held). Assert TWO
+   `gold_gained` events with different idempotency keys and ONE
+   tier-500 award: two events, one award.
+4a. **Dismissed gold (fourth hold review, 2026-12-06):** give a
+    DISMISSED scratch character 600 GP (direct sheet update) →
+    NO `gold_gained` event and NO `treasure_hunter` award — a
+    dismissed character's balance is not an awardable balance.
+    Raise it to 800 while still dismissed → still NO event.
+    Then un-dismiss it → ONE `gold_gained` eligibility event
+    (`gold_to` 800) and tiers 500 (only — 800 < 1000). Also:
+    create a DISMISSED character holding 600 GP → NO
+    `gold_gained` event at creation (the `character_created`
+    event itself still records); un-dismiss it → the eligibility
+    event + tier 500.
 4b. **Recheck is strictly event-only (treasure).** Disable the
    character-stats trigger, set a scratch character's gold to 600
    (no event is recorded), re-enable the trigger, call
@@ -487,13 +708,16 @@ evaluation, not a pass.
    tier 500 (the event's `gold_to` is what the evaluator reads).
 4c. **Character created at level 5+.** Create a scratch character
    at level 5 holding 600 GP → a `character_created` event AND a
-   `gold_gained` event (tier 500 awarded) but NO `level_changed`
-   event — creation emits no starting-level event. So
-   `seasoned_adventurer` is NOT awarded for it until a later level
-   change. (Flagged: a character created at level 5 earns no
-   seasoned badge live — confirm this is intended, or the creation
-   trigger should emit a level event. The probe asserts the
-   current behaviour either way.)
+   `gold_gained` event (tier 500 awarded) AND a `level_changed`
+   event (key `level-start:<id>`, `level_from` null, `level_to`
+   5) — and `seasoned_adventurer` tier 5 IS awarded at creation.
+   DECISION (fourth hold review, 2026-12-06): creation at level
+   5+ DOES qualify for Seasoned Adventurer. (The third hold
+   review had flagged the old behaviour — no starting-level event,
+   no badge until a later level change — as a question; this
+   decision resolves it: the creation trigger now emits the
+   level event.) A character created at level 12 holding 600 GP
+   → `seasoned_adventurer` tiers 5 AND 10 at creation.
 5. **Duplicate safety:** re-run any single probe action. Expect
    zero new `achievement_events` rows and zero new awards.
 5b. **Duplicate identity:** cast the SAME spell twice → two
@@ -528,23 +752,35 @@ evaluation, not a pass.
    (Note: `can_rate_story` reads legacy `campaign_players`, a
    pre-existing quirk — if the probe rating is rejected there,
    flag it as pre-existing, do not weaken the trigger.)
-9. **Invite, three negatives:** (a) an accepted invite whose
-   membership insert did not happen must emit NO
+9. **Invite, positive + negatives:** (d) POSITIVE (fourth hold
+   review, 2026-12-06): send an invite to a non-member, have
+   them accept via `respond_campaign_invite` → the party_members
+   row IS inserted, `campaign_invites.membership_created` is TRUE
+   (assert the flag by diagnostic read), ONE `invite_accepted`
+   event, and `welcoming_table` for the inviter.
+   (a) an accepted invite whose membership insert did not happen must emit NO
    `invite_accepted` event (membership guard in the trigger).
    (b) Invitee ALREADY belongs to the table: send an invite to a
    current party member, have them accept → NO `invite_accepted`
    event and NO `welcoming_table` award for the inviter (the
    acceptance created no membership — the trigger requires
-   `joined_at >= responded_at`).
+   `membership_created` TRUE; assert the flag is FALSE).
    (c) JOIN-BY-CODE THEN ACCEPT (third hold review, 2026-12-06):
    send an invite to a non-member, have them join the table BY
    CODE first, then accept the invite → NO `invite_accepted` event
    and NO `welcoming_table` award for the inviter. The acceptance
    inserted no membership row (`ON CONFLICT DO NOTHING` — the code
-   join already made them a member, with
-   `joined_at < responded_at`), so there is nothing to credit.
-   Assert the joiner's `party_members.joined_at < invite.responded_at`
-   in the probe.
+   join already made them a member), so there is nothing to credit
+   (assert `membership_created` is FALSE, not just the missing
+   event).
+   (e) ACCEPTANCE CREATES NO MEMBERSHIP — NO PARTY (fourth hold
+   review, 2026-12-06): invite someone to a campaign whose
+   `party_id` is NULL (diagnostic fixture: a campaign with no
+   party), have them accept → the RPC succeeds and the invite
+   reads `accepted`, but no party_members row can be inserted,
+   `membership_created` is FALSE, and NO `invite_accepted` event
+   and NO `welcoming_table` award follow. An acceptance that
+   creates no membership earns nothing, whatever its status says.
 10. **Story Continues, four cases:** (a) genuine start: finish
     story A (all quests Done → auto-complete), then start story B
     at the same table with the same party (player + DM) → the
@@ -568,10 +804,27 @@ evaluation, not a pass.
     `first_started_at` with diagnostic SQL (simulating §7 finding
     no evidence for it), finish story A at the same table, then
     activate the unmarked campaign → a `story_started` event IS
-    emitted (the start is recorded, for `story_worth_playing`)
-    but `predecessor_campaign_id` is NULL and NO
-    `the_story_continues` award fires. The campaign is now marked,
+    emitted (the start is recorded, but with NO predecessor and
+    NO author — fourth hold review, 2026-12-06, so it earns
+    neither `the_story_continues` nor `a_story_worth_playing`)
+    and NO `the_story_continues` award fires. The campaign is now marked,
     so switching away and back again is a resume (no event).
+    (e) AUTHOR, COPY WITHOUT ACTIVATION (fourth hold review,
+    2026-12-06): copy a shared story to a fresh campaign that is
+    NEVER activated → NO `story_started` event for the author and
+    NO `a_story_worth_playing` award. A copy alone is not a
+    start. Then activate that campaign at a table → ONE author
+    `story_started` event (key `story-copy:<source>:<campaign>`)
+    and the award. (f) AUTHOR, AMBIGUOUS PRE-LAUNCH (fourth hold
+    review, 2026-12-06): the (d) campaign above, if it is a copy
+    of someone else's story → its `story_started` events carry
+    `author_id` NULL and the author gets NO event and NO
+    `a_story_worth_playing` award from that activation, even
+    though the start itself is recorded. (g) AUTHOR, SELF-START
+    (fourth hold review, 2026-12-06): start your OWN shared story
+    at your table → NO `a_story_worth_playing` award for yourself
+    (the payload's `starter_id` is the starter user id, so the
+    self-start exclusion actually matches now).
 11. **Concurrency:** fire two quest completions for the same
     user at once (two sessions, overlapping transactions); after
     BOTH commit, assert the event rows and tier counts are exactly
@@ -621,25 +874,41 @@ clone stays clean for the next rehearsal.
   `both_sides_of_the_screen`, `the_story_continues`, or
   `table_regular` from clone history — those are not backfilled
   any more; NO `a_story_worth_playing` for anyone — both story
-  copies are excluded, one with no campaign, one a self-start;
-  NO `welcoming_table` — zero invite rows at all). Verify Part 2's
-  numbers come from `achievement_backfill_runs` (actual inserted
-  events and new awards per section, counted from the recorder's
-  return), not from cumulative `user_achievements` totals.
-- Re-run the SAME Part 1 (same frozen set, no re-freeze). Expect
-  zero new events and zero new awards in EVERY section's NOTICE
-  (`0 events inserted, 0 new awards`), including zero overlap
-  with events already recorded live. A new row in
-  `achievement_backfill_runs` with all zeros is the proof, not
-  the absence of rows.
+  copies are excluded, one with no campaign, one a self-start on
+  a pre-launch campaign; NO `welcoming_table` — zero invite rows
+  at all). Verify Part 2's numbers come from
+  `achievement_backfill_runs` (actual inserted events and new
+  awards per section, counted from the recorder's return), not
+  from cumulative `user_achievements` totals.
+- SEAL GUARD (fourth hold review, 2026-12-06): before Part 1,
+  prove the guard works — call `run_backfill_section` for one
+  section on a scratch clone state with NO freeze seal row (or
+  in a transaction that deletes the seal and rolls back) and
+  expect it to RAISE instead of consuming staged rows.
+- Re-run the SAME Part 1 (same frozen set, no re-freeze). Pass
+  criteria, PER RUN (fourth hold review, 2026-12-06): the rerun's
+  row in `achievement_backfill_runs` must show
+  `inserted_events = 0` AND `new_awards = 0` in EVERY section.
+  `skipped` (already recorded) MAY be nonzero — that is the
+  expected idempotency signal, not a failure; do NOT require
+  skipped = 0. A new all-zero (inserted/awards) run row is the
+  proof, not the absence of rows.
 
 ### Step 4 — App smoke (clone-pointed local build, as in Phase B)
 - Point a local copy of the app at the clone (Phase B precedent).
-- Sign in as clone-Nathan, open the profile: earned badges show,
-  unearned stay hidden (existing display rule, unchanged).
-- Create a vault character: `first_character` appears after reload.
-- Cast a cantrip as Milo (if clone Milo is seated): `first_spell`
-  appears after reload.
+- FRESH FIXTURE FOR FIRST-TIME ASSERTIONS (fourth hold review,
+  2026-12-06): every first-time badge assertion in this step uses
+  a FRESH scratch user, never clone-Nathan. Sign in as the fresh
+  scratch user, open the profile: no badges yet. Create a vault
+  character: `first_character` appears after reload. Cast a
+  cantrip as the seated scratch character: `first_spell` appears
+  after reload. (The old step asserted these against
+  clone-Nathan, who may already hold them from earlier rehearsal
+  runs — a pass there proved nothing.)
+- CLONE-NATHAN IS DISPLAY SMOKE ONLY: sign in as clone-Nathan,
+  open the profile: earned badges show, unearned stay hidden
+  (existing display rule, unchanged). No first-time assertions
+  against him.
 - Confirm `recheck_achievements` is called without errors in the
   console, that a returned `error` (not just a thrown exception)
   is handled, and that the scorecard re-fetches AT MOST ONCE and
@@ -650,18 +919,48 @@ clone stays clean for the next rehearsal.
   second fetch. Viewing ANOTHER player's profile must never
   trigger a refetch of their scorecard from the caller's recheck
   award. Confirm no `reconcile_achievements` call exists anywhere
-  in the app.
+  in the app. Also confirm the coalesced refresh: a LEGACY badge
+  newly awarded by `check_achievements` on this load (e.g. a
+  fresh scratch user whose first campaign completion lands
+  between loads) appears on the SAME visit, after one refetch —
+  not only on the next visit.
 - STALE PROFILE (third hold review, 2026-12-06): open your own
   profile, then switch to another player's profile while the first
   load is still in flight — the first load must not paint its
   scorecard (or its "Could not load" placeholder) over the second
   profile. The generation token + target check in
   `refreshProfileScorecard` is what stops it.
+- STALE SESSION / DELAYED RESPONSE (fourth hold review,
+  2026-12-06): keep the SAME target profile open and switch
+  ACCOUNTS mid-load. In the clone-pointed app, open another
+  player's profile (target = that player) as user A; while the
+  scorecard RPC is in flight, sign in as user B in the same page
+  (console: `db.auth.signInWithPassword(...)`, which replaces
+  `currentUser` without a reload — the sign-out button reloads,
+  so it cannot produce this interleaving on its own); let the
+  first load resolve. Assert the first load wrote NOTHING — no
+  `scorecardData` change, no DOM paint, no error placeholder —
+  for B's session. Repeat with the target as your OWN profile
+  (A's own profile open, switch to B): the stale load must not
+  paint A's scorecard over B's view. The captured session id
+  checked inside `refreshProfileScorecard` is what stops it;
+  the generation alone would not.
+- PRESERVE FIRST RENDER (fourth hold review, 2026-12-06): with
+  a good scorecard on screen for your own profile, force the
+  refetch to fail (e.g. revoke the session mid-load, or block
+  the scorecard RPC in devtools) after a recheck award — the
+  rendered scorecard must STAY, with no error placeholder
+  replacing it. Then reload with the scorecard RPC blocked from
+  the start: the INITIAL load failure DOES show the neutral
+  "Could not load the game record. Try again later." placeholder.
 - RENDER FIRST + FIRE-AND-FORGET: the scorecard renders before the
   achievement calls return — a slow `check_achievements` must not
   delay the profile appearing. `noteAchievements` returns
   immediately: campaign actions do not wait on the achievement
-  RPCs.
+  RPCs. In the console, confirm `db.rpc("check_achievements")`
+  and `db.rpc("recheck_achievements")` both return objects with
+  a `.catch` function (supabase-js@2 thenable) — the
+  fire-and-forget `.catch()` dispatch the draft relies on.
 
 ### Step 5 — Report
 Report to Nathan: clone refresh result, chunk-1 apply result,
