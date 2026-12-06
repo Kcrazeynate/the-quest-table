@@ -8591,7 +8591,8 @@
       return;
     }
     storyAiApplyChecklist(r.data);
-    storyAiSetNote("Adventure check filled in from the fields. Correct any ticks it got wrong.", false);
+    var found = STORY_CHECKLIST_DEFS.filter(function (d) { return currentStory.checklist[d.key]; }).length;
+    storyAiSetNote(found === 0 ? "None of the six are in the story yet. Correct any ticks it got wrong." : found + " of 6 found. Correct any ticks it got wrong.", false);
     renderStoryEditor();
   }
 
