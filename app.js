@@ -4001,13 +4001,25 @@
     var newBtn = $("profile-new-campaign-btn");
     if (newBtn) newBtn.classList.toggle("hidden", !isDm());
     if (!myCampaigns.length) {
-      list.innerHTML = '<p class="empty">You are not in a campaign yet. Join one or start your own.</p>';
+      list.innerHTML = '<p class="empty">You are not at a table yet. Join one or start your own.</p>';
       return;
     }
     list.innerHTML = '<p class="empty">Loading...</p>';
+    // One card per table: stories on the same table group together.
+    var groups = [], groupByKey = {};
+    myCampaigns.forEach(function (c) {
+      var key = c.party_id || ("solo:" + c.id);
+      if (!groupByKey[key]) { groupByKey[key] = { partyId: c.party_id || null, campaigns: [] }; groups.push(groupByKey[key]); }
+      groupByKey[key].campaigns.push(c);
+    });
     var cards = [];
-    for (var i = 0; i < myCampaigns.length; i++) {
-      var c = myCampaigns[i];
+    for (var i = 0; i < groups.length; i++) {
+      var group = groups[i];
+      var party = group.partyId ? partyById(group.partyId) : null;
+      var c = null;
+      group.campaigns.forEach(function (x) { if (party && party.active_campaign_id === x.id) c = x; });
+      if (!c) group.campaigns.forEach(function (x) { if (!c && !x.completed_at) c = x; });
+      if (!c) c = group.campaigns[0];
       var story = "No story yet.";
       var where = "Whereabouts unknown.";
       try {
@@ -4028,14 +4040,16 @@
           }
         }
       } catch (e) {}
-      cards.push({ id: c.id, name: c.name, story: story, where: where, state: campaignCardState(c) });
+      cards.push({ id: c.id, partyId: group.partyId, name: party ? party.name : c.name, story: story, where: where, state: campaignCardState(c),
+        stories: group.campaigns.map(function (x) { return x.name + (x.completed_at ? " (finished)" : (party && party.active_campaign_id === x.id ? " (active)" : "")); }).join(", ") });
     }
     list.innerHTML = cards.map(function (card) {
       return '<div class="card profile-campaign-card" data-campaign-card="' + escapeHtml(card.id) + '">' +
         '<p class="title">' + escapeHtml(card.name) + (card.state ? ' <span class="meta">(' + escapeHtml(card.state) + ')</span>' : '') + '</p>' +
+        '<p class="meta">Stories: ' + escapeHtml(card.stories) + '</p>' +
         '<p>' + escapeHtml(card.story) + '</p>' +
         '<p class="meta">Where: ' + escapeHtml(card.where) + '</p>' +
-        '<div class="actions"><button type="button" class="small-danger" data-profile-leave="' + escapeHtml(card.id) + '">Leave campaign</button></div>' +
+        '<div class="actions"><button type="button" class="small-danger" data-profile-leave="' + escapeHtml(card.partyId || card.id) + '" data-profile-leave-party="' + (card.partyId ? "1" : "") + '">Leave table</button></div>' +
         '</div>';
     }).join("");
     list.querySelectorAll("[data-campaign-card]").forEach(function (el) {
@@ -4046,11 +4060,8 @@
         // The Leave button sits inside the card, so stop the click
         // reaching the card's open handler.
         ev.stopPropagation();
-        // Every card is one room, so this is always the room-leave
-        // flow (rooms rule, 2026-12-04). Leaving a room never
-        // touches another room; the group-level Leave party action
-        // lives on the party card.
-        leaveCampaignFlow(btn.dataset.profileLeave);
+        if (btn.dataset.profileLeaveParty) leavePartyFlow(btn.dataset.profileLeave);
+        else leaveCampaignFlow(btn.dataset.profileLeave);
       });
     });
   }
