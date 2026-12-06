@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=181">
+<link rel="stylesheet" href="styles.css?v=182">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1490,6 +1490,13 @@
     <h2 id="char-modal-title">Edit character</h2>
     <form id="char-form" class="form">
       <input type="hidden" id="char-player">
+      <div class="row profile-tabs char-editor-tabs" role="tablist">
+        <button type="button" class="profile-tab active" data-char-editor-tab="basics">Basics</button>
+        <button type="button" class="profile-tab" data-char-editor-tab="combat">Combat</button>
+        <button type="button" class="profile-tab" data-char-editor-tab="gear">Gear &amp; traits</button>
+        <button type="button" class="profile-tab" data-char-editor-tab="spells">Spells</button>
+      </div>
+      <div class="char-tab-panel" data-char-editor-panel="basics">
       <div class="row">
         <button type="button" id="char-random">Random character</button>
       </div>
@@ -1497,7 +1504,7 @@
       <input type="text" id="char-name">
       <label for="char-image">Image URL</label>
       <input type="url" id="char-image" placeholder="https://...">
-      <div class="row"><input type="file" id="char-image-input" accept="image/*"></div>
+      <div class="row"><label class="story-upload-btn" for="char-image-input">Upload portrait</label><input type="file" id="char-image-input" accept="image/*" hidden></div>
       <p class="hint" id="char-image-status"></p>
       <div class="row">
         <div class="field">
@@ -1513,6 +1520,20 @@
           <input type="number" id="char-level" min="1" step="1">
         </div>
       </div>
+      <label for="char-background">Background</label>
+      <input type="text" id="char-background">
+      <div class="row">
+        <div class="field">
+          <label for="char-xp">Experience points</label>
+          <input type="number" id="char-xp" min="0" step="1">
+        </div>
+        <div class="field">
+          <label for="char-alignment">Alignment</label>
+          <input type="text" id="char-alignment" placeholder="e.g. Neutral Good">
+        </div>
+      </div>
+      </div>
+      <div class="char-tab-panel hidden" data-char-editor-panel="combat">
       <div class="row">
         <div class="field">
           <label for="char-hp">HP</label>
@@ -1575,24 +1596,10 @@
           <input type="number" id="char-cha" step="1">
         </div>
       </div>
-      <label for="char-background">Background</label>
-      <input type="text" id="char-background">
-      <div class="row">
-        <div class="field">
-          <label for="char-xp">Experience points</label>
-          <input type="number" id="char-xp" min="0" step="1">
-        </div>
-        <div class="field">
-          <label for="char-alignment">Alignment</label>
-          <input type="text" id="char-alignment" placeholder="e.g. Neutral Good">
-        </div>
-      </div>
       <label for="char-attacks">Attacks (one per line: name, attack bonus, damage, e.g. Shortsword, +7, 1d6+5 piercing)</label>
       <textarea id="char-attacks" rows="3"></textarea>
-      <label for="char-spells">Spells (one per line, e.g. 1st: Healing Word)</label>
-      <textarea id="char-spells" rows="3"></textarea>
-      <label for="char-spellbook">Spellbook (all known spells, one per line, same format as Spells; equip the ones you want on the sheet)</label>
-      <textarea id="char-spellbook" rows="3"></textarea>
+      </div>
+      <div class="char-tab-panel hidden" data-char-editor-panel="gear">
       <label for="char-features">Features &amp; traits (one per line)</label>
       <textarea id="char-features" rows="3"></textarea>
       <label for="char-personality">Personality traits</label>
@@ -1609,6 +1616,13 @@
       <textarea id="char-inventory" rows="4"></textarea>
       <label for="char-notes">Notes</label>
       <textarea id="char-notes" rows="3"></textarea>
+      </div>
+      <div class="char-tab-panel hidden" data-char-editor-panel="spells">
+      <label for="char-spells">Spells (one per line, e.g. 1st: Healing Word)</label>
+      <textarea id="char-spells" rows="3"></textarea>
+      <label for="char-spellbook">Spellbook (all known spells, one per line, same format as Spells; equip the ones you want on the sheet)</label>
+      <textarea id="char-spellbook" rows="3"></textarea>
+      </div>
       <div class="row">
         <button type="submit">Save</button>
         <button type="button" id="char-cancel">Cancel</button>
@@ -1824,6 +1838,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=278"></script>
+<script src="app.js?v=279"></script>
 </body>
 </html>
