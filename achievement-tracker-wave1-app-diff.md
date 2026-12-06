@@ -447,7 +447,20 @@ badges keep their exact current behaviour.
    `trg_achievement_campaign_completed`, and
    `trg_achievement_story_started`, plus the story-rating trigger's
    rater + author pair, sorted by `user_id` — third hold review,
-   2026-12-06). The story_started trigger emits the roster AND an
+   2026-12-06). SIXTH HOLD REVIEW (2026-12-06): per-emitter
+   sorting alone is NOT enough for a transaction that runs TWO
+   emitters — end-and-switch (`create_party_campaign` /
+   `set_party_active_campaign` with `p_old_action = 'end'`) completes
+   the predecessor and then activates the new campaign in one
+   transaction, and the activation recipients are not known when
+   the completion emitter locks. Every multi-recipient emitter
+   therefore takes a single transaction-scoped EMITTER LOCK
+   (`achievement:emitter`) FIRST, via
+   `achievement_lock_recipients()`, which takes the emitter lock
+   and then the emitter's FULL recipient list, sorted, before
+   recording anything — so the full recipient order is
+   established before the first live emitter acquires its locks.
+   Single-recipient emitters never take the emitter lock. The story_started trigger emits the roster AND an
    off-roster author in ONE ascending pass over roster ∪ {author}
    (fifth hold review, 2026-12-06): the author event is emitted in
    its sorted position inside the loop, never after it — the old
@@ -503,7 +516,14 @@ badges keep their exact current behaviour.
    still NULL gets its start recorded with NO predecessor —
    `the_story_continues` cannot fire from it. Only a post-launch
    campaign, whose first activation the trigger witnesses, gets a
-   predecessor.
+   predecessor. SIXTH HOLD REVIEW (2026-12-06): roster events
+   carry `author_id` NULL — the roster event is for
+   `the_story_continues` only and can never earn
+   `a_story_worth_playing`. The author event is separate, under
+   the canonical key `story-copy:<source>:<campaign>` (see 6p).
+   The payload's `starter_id` is the INITIATING account
+   (`auth.uid()` at activation time), recorded in
+   `achievement_story_activations` — never the campaign owner.
 6c. **Five-star.** `rating_received` fires only on a first
    qualifying 5 (insert, or update 4 → 5). The played/non-author
    check is the write path's (`rate_story` + `can_rate_story`),
@@ -592,16 +612,32 @@ badges keep their exact current behaviour.
    `level_changed` event (`level-start:<id>`) and awards
    Seasoned Adventurer at creation.
 6m. **Invite proof + story author gates (fourth hold review,
+   2026-12-06; invite boundary strengthened by the sixth,
    2026-12-06).** `campaign_invites.membership_created` exists;
    the §6 post-check asserts the live `respond_campaign_invite`
-   body sets it (re-diff §5b against `profile-friends.sql`
-   before running — the copy drifts). The invite trigger reads
-   the flag, never timestamps. The author-side `story_started`
-   event is emitted only for a genuine post-launch activation,
-   at whichever of (copy, activation) happens second, under the
-   shared `story-copy:` key; ambiguous activations carry
-   `author_id` NULL; the payload's `starter_id` is the starter
-   USER id (campaign owner), not the catalog starter id.
+   body sets it from the insert result — exact strings, not a
+   column-name match (`membership_created =
+   (v_party_inserted > 0)` on accept, `= false` on decline,
+   `GET DIAGNOSTICS` after the party_members INSERT) — plus that
+   exactly two functions mention the flag at all, that
+   `send_campaign_invite` never sets it, and that no INSERT /
+   UPDATE / DELETE policy exists on `campaign_invites` (a table
+   grant is not the effective privilege under RLS). A CHECK
+   constraint backstops it: TRUE only on an accepted invite,
+   NULL while pending, so a stale TRUE can never be carried into
+   a later acceptance. The §5b copy was RE-DIFFED against the
+   deployed body in `profile-friends.sql` on 2026-12-06 (sixth
+   hold review): the bodies match apart from the three CHANGE
+   additions — re-diff again before running if
+   `profile-friends.sql` has moved since. The invite trigger
+   reads the flag, never timestamps. The author-side
+   `story_started` event is emitted only for a genuine
+   post-launch activation, at whichever of (copy, activation)
+   happens second, under the canonical `story-copy:` key (see
+   6p); ambiguous activations carry `author_id` NULL; the
+   payload's `starter_id` is the INITIATING account recorded in
+   `achievement_story_activations`, not the campaign owner and
+   not the catalog starter id.
 6n. **Evaluator awards + backfill runner (fourth hold review,
    2026-12-06).** The evaluator merges each definition's awards
    only if its guarded block completes — a rolled-back award
@@ -610,6 +646,41 @@ badges keep their exact current behaviour.
    `ORDER BY user_id, source_created_at` (recipient lock order),
    not source timestamp order.
 6o. **Fifth hold review fixes (2026-12-06).** (a) The session
+6p. **Sixth hold review fixes (2026-12-06).** (a) Emitter lock:
+   every multi-recipient emitter takes `achievement:emitter`
+   first, then its full recipient list sorted, before its first
+   event — the end-and-switch transaction (completion, then
+   activation in one RPC) is what per-emitter sorting alone
+   could not order. (b) Server-recorded story association:
+   `achievement_story_activations` (source story + campaign +
+   initiating account `auth.uid()`), written by the activation
+   trigger; the source is resolved by an exactly-one-copy count,
+   never an unordered LIMIT 1; the backfill `story_started`
+   section is deleted. (c) One gold event per character update:
+   the stats trigger is a single decision with one final-row
+   eligibility check; an undismiss + gold increase in one update
+   emits one eligibility event, and an npc-slot exit while still
+   dismissed emits none. (d) Backfill audit: the seal stores
+   `candidates_hash` + `candidate_count`; Part 1 is one run
+   (`begin_backfill_run` / `finish_backfill_run`, one `run_id`,
+   `complete` only when every section has a row); Part 2 reports
+   per `run_id`; the freeze timestamp is read from the seal;
+   live skip diagnostics are labelled live and never compared
+   against frozen counts; no cumulative-totals subtraction.
+   (e) Canonical author key: `story-copy:<source>:<campaign>`
+   whether the author is on or off the roster; roster events
+   carry `author_id` NULL. (f) Clone plan: same-account fresh
+   sign-in tested separately from token refresh, responses
+   delayed at both the initial fetch and the optional refetch,
+   UI verified after the auth transition (see Step 4).
+6q. **Open judgment call (sixth hold review, 2026-12-06).**
+   Pre-locking the union (predecessor members + new roster +
+   author) inside `create_party_campaign` /
+   `set_party_active_campaign` before the end step is the
+   cleaner long-term form of the transaction-wide lock order,
+   but it requires rewriting both RPCs, so it is NOT done in
+   this chunk; the emitter lock is what makes their
+   end-and-switch transaction safe for now.
    guard uses a real auth generation (`authGen`, bumped by the
    single `onAuthStateChange` listener on session-replacing
    events), not the user id — see 6h. (b) The story_started
@@ -721,6 +792,25 @@ of this against production until Nathan + reviewer approve.
     asserts the live `respond_campaign_invite` body sets it —
     re-diff chunk-1 §5b against `profile-friends.sql` first if
     the post-check raises here.
+  - RE-DIFF (sixth hold review, 2026-12-06): extract the DEPLOYED
+    `respond_campaign_invite` body from the clone
+    (`pg_get_functiondef('public.respond_campaign_invite(uuid,
+    boolean)'::regprocedure)`) and diff it against chunk-1 §5b
+    with the three CHANGE additions stripped: any remaining
+    difference is drift in `profile-friends.sql` that §5b has
+    not carried, and the chunk must be reconciled before it
+    runs. The §6 post-check asserts the exact writes
+    (`membership_created = (v_party_inserted > 0)`, `= false`
+    on decline, `GET DIAGNOSTICS`), but it cannot see a drifted
+    line elsewhere in the body — only the diff can. Also verify
+    the flag write boundary in the clone: `pg_policies` on
+    `campaign_invites` has NO INSERT / UPDATE / DELETE policy
+    (SELECT only), and the CHECK constraint
+    `campaign_invites_membership_created_state` exists.
+  - `achievement_story_activations` exists with RLS enabled and
+    no policies; `achievement_acquire_emitter_lock()` and
+    `achievement_lock_recipients(uuid[])` exist and are revoked
+    from `authenticated`.
   - Evaluator award accounting (fourth hold review, 2026-12-06):
     verify by reading `evaluate_achievements` that each
     definition's awards go to a per-definition accumulator
@@ -814,6 +904,17 @@ award is expected behaviour rather than a masked miss.
     `gold_gained` event at creation (the `character_created`
     event itself still records); un-dismiss it → the eligibility
     event + tier 500.
+4d. **Single-update gold (sixth hold review, 2026-12-06):** in
+    ONE update, un-dismiss a dismissed character holding 400 GP
+    AND raise its gold to 600 → EXACTLY ONE `gold_gained` event
+    (the eligibility event, `gold_from` 400, `gold_to` 600) and
+    tier 500 — not a gain event plus an eligibility snapshot.
+    Then, in one update, move a character OUT of an `npc_*` slot
+    while it is STILL dismissed and holding 600 GP → NO
+    `gold_gained` event at all (the npc-exit branch applies the
+    same final-row eligibility check as creation and increases).
+    Un-dismiss that same character (no gold change) → ONE
+    eligibility event and tier 500.
 4b. **Recheck is strictly event-only (treasure).** Disable the
    character-stats trigger, set a scratch character's gold to 600
    (no event is recorded), re-enable the trigger, call
@@ -896,6 +997,20 @@ award is expected behaviour rather than a masked miss.
    `membership_created` is FALSE, and NO `invite_accepted` event
    and NO `welcoming_table` award follow. An acceptance that
    creates no membership earns nothing, whatever its status says.
+   (f) FLAG WRITE BOUNDARY (sixth hold review, 2026-12-06): as
+   the scratch user via PostgREST (the user's own JWT, not
+   privileged SQL), attempt a direct UPDATE of a pending invite
+   setting `membership_created = true` → DENIED by RLS (no
+   UPDATE policy), whatever the table grant says. Attempt a
+   direct UPDATE setting `status = 'accepted'` → DENIED the
+   same way. Attempt a direct INSERT of an invite row with
+   `membership_created = true` → DENIED. Then send an invite
+   through `send_campaign_invite` and read the row: its
+   `membership_created` is NULL (a new invite never starts
+   TRUE). Accept it through `respond_campaign_invite` and read
+   the row again: the flag is TRUE only because THAT acceptance
+   inserted the membership. Decline a second invite the same
+   way: the flag is FALSE, not carried over from the first.
 10. **Story Continues, four cases:** (a) genuine start: finish
     story A (all quests Done → auto-complete), then start story B
     at the same table with the same party (player + DM) → the
@@ -940,6 +1055,29 @@ award is expected behaviour rather than a masked miss.
     at your table → NO `a_story_worth_playing` award for yourself
     (the payload's `starter_id` is the starter user id, so the
     self-start exclusion actually matches now).
+    (h) AUTHOR, CANONICAL KEY + RECORDED INITIATOR (sixth hold
+    review, 2026-12-06): copy a shared story, then activate the
+    campaign with the author ON the roster → the author gets a
+    roster event (key `story-start:<party>:<campaign>:<user>`,
+    `author_id` NULL) AND exactly one author event (key
+    `story-copy:<source>:<campaign>`, `author_id` set) — never
+    two author-bearing events. Then, in a second campaign, copy
+    the same story BEFORE activation and activate it → again
+    exactly one author event, under the SAME copy key (the
+    activation path dedupes on the key). Read
+    `achievement_story_activations` for both campaigns: the
+    `starter_user_id` is the account that activated the campaign
+    (`auth.uid()` at activation), NOT the campaign owner —
+    exercise this with a switch by a DM who did not create the
+    campaign (`set_party_active_campaign` as a different party
+    DM), and assert the recorded starter is the switcher.
+    (i) AUTHOR, AMBIGUOUS COPIES (sixth hold review, 2026-12-06):
+    copy TWO different shared stories to the same campaign
+    (diagnostic: two copy rows, one campaign), then activate it
+    → NO author event for EITHER author and NO
+    `a_story_worth_playing` award — the source is ambiguous and
+    the trigger must not pick one with LIMIT 1. The roster
+    events for `the_story_continues` still emit normally.
 11. **Concurrency:** fire two quest completions for the same
     user at once (two sessions, overlapping transactions); after
     BOTH commit, assert the event rows and tier counts are exactly
@@ -958,6 +1096,21 @@ award is expected behaviour rather than a masked miss.
     both transactions), both `review_submitted` events, both
     `rating_received` events, both `five_star_story` awards —
     asserted immediately after commit, before any recheck.
+    END-AND-SWITCH (sixth hold review, 2026-12-06): two parties
+    that share a member (and, in one run, share an author whose
+    story the new campaign copies) end their current campaigns
+    and start new ones CONCURRENTLY (two sessions, overlapping
+    transactions, `create_party_campaign` with `p_old_action =
+    'end'`). Assert no deadlock / no lock-timeout failure, and
+    after BOTH commit assert the events and tiers are exactly
+    right immediately — before any recheck: each predecessor's
+    `campaign_completed` events, each new campaign's
+    `story_started` roster events, and (where the association is
+    proven) exactly one author event under the copy key. This is
+    the transaction the emitter lock exists for: completion locks
+    predecessor members, then activation locks the new roster +
+    author, in the same transaction — per-emitter sorting alone
+    could not order it.
 12. **Recheck only:** disable the quest trigger, complete a
     quest, re-enable it, call `recheck_achievements` → still
     missing (recheck cannot invent the event — it is event replay
@@ -976,9 +1129,27 @@ clone stays clean for the next rehearsal.
   BEGIN through COMMIT (the REPEATABLE READ wrapper is part of
   it — third hold review, 2026-12-06). Record the freeze time and
   per-section candidate counts. Run it again: expect the "already
-  frozen" NOTICE and zero changes (same set). Verify the seal row
-  exists: `select count(*) from public.achievement_backfill_freeze;`
-  → `1` — even if the freeze found zero candidates.
+  frozen" NOTICE and zero changes (same set, hash verified
+  against the seal — sixth hold review, 2026-12-06). Verify the
+  seal row exists: `select count(*) from
+  public.achievement_backfill_freeze;` → `1` — even if the freeze
+  found zero candidates — and that it carries `candidates_hash`
+  and `candidate_count`, and that the candidate table still
+  hashes to the sealed value (`select
+  public.achievement_backfill_candidates_hash();`).
+- WRITER PAUSE / DRAIN (sixth hold review, 2026-12-06): before
+  Part 1, pause live writers and run the Part 1 header's
+  `pg_stat_activity` check — proceed only with zero in-flight
+  achievement writers. If pause/drain cannot be established,
+  do NOT run the backfill concurrently with live play.
+- Run Part 1 as ONE RUN: `select public.begin_backfill_run();`
+  (copy the returned run_id), then each section as its OWN
+  transaction (separate SELECTs, never wrapped in BEGIN ...
+  COMMIT), then `select
+  public.finish_backfill_run('<run_id>');` — 9 sections, no
+  `story_started` call (that section is omitted, sixth hold
+  review, 2026-12-06). If a section fails, close the run as
+  failed and re-run as a NEW run_id.
 - Run Part 0. Record eligible counts (FROM the frozen set) +
   skipped counts per section.
 - Run Part 1, then Part 2. Compare against the Part 2 snapshot
@@ -988,26 +1159,39 @@ clone stays clean for the next rehearsal.
   Nathan — max gold on hand is 414 GP; NO `questing`,
   `both_sides_of_the_screen`, `the_story_continues`, or
   `table_regular` from clone history — those are not backfilled
-  any more; NO `a_story_worth_playing` for anyone — both story
-  copies are excluded, one with no campaign, one a self-start on
-  a pre-launch campaign; NO `welcoming_table` — zero invite rows
+  any more; NO `a_story_worth_playing` for anyone — the
+  `story_started` backfill section is omitted entirely (sixth
+  hold review, 2026-12-06: no copy can prove the initiating
+  account); NO `welcoming_table` — zero invite rows
   at all). Verify Part 2's numbers come from
-  `achievement_backfill_runs` (actual inserted events and new
-  awards per section, counted from the recorder's return), not
-  from cumulative `user_achievements` totals.
-- SEAL GUARD (fourth hold review, 2026-12-06): before Part 1,
-  prove the guard works — call `run_backfill_section` for one
-  section on a scratch clone state with NO freeze seal row (or
-  in a transaction that deletes the seal and rolls back) and
-  expect it to RAISE instead of consuming staged rows.
-- Re-run the SAME Part 1 (same frozen set, no re-freeze). Pass
-  criteria, PER RUN (fourth hold review, 2026-12-06): the rerun's
-  row in `achievement_backfill_runs` must show
-  `inserted_events = 0` AND `new_awards = 0` in EVERY section.
-  `skipped` (already recorded) MAY be nonzero — that is the
-  expected idempotency signal, not a failure; do NOT require
-  skipped = 0. A new all-zero (inserted/awards) run row is the
-  proof, not the absence of rows.
+  `achievement_backfill_runs` UNDER THE RUN'S run_id (actual
+  inserted events and new awards per section, counted from the
+  recorder's return), not from cumulative `user_achievements`
+  totals (Part 2 no longer reports those at all).
+- SEAL GUARD (fourth hold review, 2026-12-06; hash + run guards
+  by the sixth, 2026-12-06): before Part 1, prove the guards
+  work — call `run_backfill_section` for one section on a scratch
+  clone state with NO freeze seal row (or in a transaction that
+  deletes the seal and rolls back) and expect it to RAISE
+  instead of consuming staged rows; call it with a seal but NO
+  open run and expect it to RAISE; call `begin_backfill_run()`
+  with a candidate table whose hash no longer matches the seal
+  (add then remove a scratch candidate row in a rolled-back
+  transaction, or point it at a tampered set) and expect it to
+  RAISE; call `begin_backfill_run()` twice and expect the second
+  to RAISE (a run is already running).
+- Re-run the SAME Part 1 (same frozen set, no re-freeze) as a NEW
+  run (new run_id). Pass criteria, PER RUN ID (fourth hold
+  review, 2026-12-06; per run_id by the sixth, 2026-12-06): the
+  rerun's rows in `achievement_backfill_runs` for THAT run_id
+  must show `inserted_events = 0` AND `new_awards = 0` in EVERY
+  section. `skipped` (already recorded) MAY be nonzero — that is
+  the expected idempotency signal, not a failure; do NOT require
+  skipped = 0. A new all-zero (inserted/awards) run row under
+  the new run_id is the proof, not the absence of rows. Never
+  sum across run_ids, and never derive live awards by
+  subtracting section totals from cumulative badge totals
+  (Part 2 no longer reports cumulative totals at all).
 
 ### Step 4 — App smoke (clone-pointed local build, as in Phase B)
 - Point a local copy of the app at the clone (Phase B precedent).
@@ -1072,15 +1256,65 @@ clone stays clean for the next rehearsal.
     the button does, so the page stays alive): the load must
     write nothing — no paint, no error placeholder — and
     `goodScorecardAuth` must not record the signed-out load.
-  - SAME ACCOUNT, NEW SESSION (fifth hold review, 2026-12-06):
-    the case the user-id check could NOT catch. Same setup,
+  - SAME ACCOUNT, NEW SESSION — TOKEN REFRESH (fifth hold review,
+    2026-12-06): the case the user-id check could NOT catch.
+    Same setup, target held open, NO new profile load: while the
+    scorecard RPC is in flight, replace A's session in place
+    (console `db.auth.refreshSession()` — fires TOKEN_REFRESHED
+    and bumps `authGen`; the user id is unchanged). Assert the
+    first load wrote NOTHING for the new session. Then load the
+    profile fresh under the new session and confirm it renders
+    normally — the bump must invalidate the stale load, not the
+    next one.
+  - SAME ACCOUNT, FRESH SIGN-IN — SEPARATE FROM TOKEN REFRESH
+    (sixth hold review, 2026-12-06): do NOT fold this into the
+    refresh case above — a refresh replaces the token in place,
+    a fresh sign-in replaces the whole session after a sign-out,
+    and they must each be exercised on their own. Same setup,
     target held open, NO new profile load: while the scorecard
-    RPC is in flight, replace A's session in place (console
-    `db.auth.refreshSession()` — fires TOKEN_REFRESHED and bumps
-    `authGen`; the user id is unchanged). Assert the first load
-    wrote NOTHING for the new session. Then load the profile
-    fresh under the new session and confirm it renders normally
-    — the bump must invalidate the stale load, not the next one.
+    RPC is in flight, sign OUT (console `db.auth.signOut()`
+    WITHOUT the reload the button does, so the page stays alive)
+    and then sign back in AS THE SAME ACCOUNT A (console
+    `db.auth.signInWithPassword(...)` with A's credentials — a
+    fresh session, the same user id). Assert the first load
+    wrote NOTHING for the new session, and that the fresh load
+    that follows under the new session renders normally. A pass
+    here proves the guard keys on the auth generation, not on
+    the account: the user id never changed, yet the old
+    session's response was rejected.
+  - DELAY AT BOTH FETCHES (sixth hold review, 2026-12-06): the
+    cases above delay the INITIAL `get_profile_scorecard` fetch.
+    Repeat each of them delaying the OPTIONAL REFETCH instead:
+    let the initial load render, arrange a recheck award (a
+    fresh scratch user whose first campaign completion lands
+    between loads, so EITHER achievement RPC returns a new
+    award), and delay the refetch's scorecard RPC while it is in
+    flight — then change the session (switch accounts, fresh
+    sign-in as the same account, or token refresh). Assert the
+    delayed refetch wrote NOTHING for the new session AND did
+    not clear the scorecard that already rendered: the old
+    scorecard stays on screen, with no error placeholder
+    replacing it. A stale rejection that blanks a good render
+    is a fail, even if it paints nothing wrong.
+  - VERIFY THE UI AFTER THE TRANSITION (sixth hold review,
+    2026-12-06): after every case above, do not stop at
+    'the stale load wrote nothing'. Check the screen the user
+    is actually looking at: (a) after a stale INITIAL load is
+    rejected, the fresh load under the new session renders the
+    new session's profile (the rejection must not drop the
+    initial load that follows — no blank scorecard, no stuck
+    'Could not load' placeholder from the old session); (b)
+    after a stale REFETCH is rejected, the previously rendered
+    scorecard is still visible and unchanged (`scorecardData`
+    still the old session's good render, DOM untouched); (c)
+    `goodScorecardAuth` / `goodScorecardUser` record only loads
+    that rendered under the CURRENT auth generation and account
+    — a rejected load never records them. How to delay a
+    response: in the console, wrap `db.rpc` for
+    `get_profile_scorecard` with a 3-second delay BEFORE
+    starting the load (restore the wrapper afterwards); the
+    delay must apply to the exact fetch under test (initial or
+    refetch), not to every RPC at once.
 - PRESERVE FIRST RENDER (fourth hold review, 2026-12-06; split
   by the fifth, 2026-12-06, so the two branches are tested
   separately): (a) REFRESH FAILURE WITH A VALID SESSION: with a
