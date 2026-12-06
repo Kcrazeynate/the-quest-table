@@ -62,8 +62,12 @@ deployed.
    `table_regular`, and `the_story_continues` now read facts
    captured in the event payload at the moment they happened —
    completion role (from `campaign_members.role`), member count at
-   completion, predecessor campaign + both rosters at story start —
-   never mutable current membership. `the_story_continues` counts
+   completion, predecessor campaign + both rosters — never mutable
+   current membership. The predecessor roster is captured at
+   COMPLETION into `campaign_completion_snapshots` (second hold
+   review, 2026-12-06) and read from there at story start, so
+   members leaving or joining between a completion and the next
+   start cannot rewrite it. `the_story_continues` counts
    people at the table, DM included (a player + DM duo must be
    able to earn it). `table_regular` has the promised ≥ 2-member
    gate (member_count ≥ 2 per completed campaign).
@@ -80,14 +84,33 @@ deployed.
    emits a gold event. Starting gold counts — it is gold on hand.
    `earned_at` on `user_achievements` is the award time (when the
    tracker learned of it), never the historical event time.
-5. **Recheck is not a recovery path.** `recheck_achievements()`
-   only re-evaluates recent events (bounded, 1–30 days) and cannot
-   recover an event a disabled trigger never recorded. The real
-   safety net is the new `reconcile_achievements()`, which
-   re-evaluates all events and re-derives state badges from source
-   tables. Concurrent events for one user are serialized with a
-   per-user advisory lock, so two simultaneous completions cannot
-   both miss a tier.
+5. **Recheck is not a recovery path — and there is no reconcile.**
+   `recheck_achievements()` only re-evaluates recent events (bounded,
+   1–30 days) and cannot recover an event a disabled trigger never
+   recorded. There is NO `reconcile_achievements()` any more: the
+   second hold review (2026-12-06) had it deleted outright, because
+   deriving awards from current source tables credited quests to
+   members who joined later, roles and member counts as they stand
+   now, and invites with no membership proof. A missing historical
+   event stays missing unless authoritative evidence reconstructs
+   it (that is the backfill's job, with its provable-only rules).
+   The only current-state derivations the tracker allows are the
+   explicitly approved ones, and they run at event/backfill time,
+   never in a reconcile scan: treasure_hunter (the rule IS current
+   gold on hand), seasoned_adventurer tiers (current level >= tier
+   proves the threshold holds now), first_character (a character
+   row proves creation), character_for_every_occasion (current
+   classes prove creation), new_tables_new_friends (a
+   party_members row proves joining), published_storyteller /
+   first_review / five_star_story (a shared-story / rating row
+   proves the act). NOT approved from current state: questing (no
+   completion time on quests), welcoming_table (an accepted row
+   does not prove the membership was created), both_sides /
+   table_regular (current role / count are not the role / count at
+   completion), the_story_continues (needs start sequence and
+   rosters at two moments). Concurrent events for one user are
+   serialized with a per-user advisory lock, so two simultaneous
+   completions cannot both miss a tier.
 6. **Evaluator validation.** Definitions are validated at migration
    time (`validate_achievement_definitions()`): rule-specific
    fields, positive ascending tier steps, tier_step/tier_cap
@@ -107,6 +130,92 @@ deployed.
    `new_tables_new_friends` (membership is the table-model proxy).
    `the_story_continues` is NOT backfilled — surviving data cannot
    prove start sequence or rosters.
+
+## Second hold review fixes (Perplexity, 2026-12-06 ~11:23 PT)
+
+The wave 1 draft was held a second time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`, and
+`achievement-tracker-wave1-app-diff.md`; nothing was run or deployed.
+
+1. **No reconcile.** `reconcile_achievements()` deleted outright
+   (function, grants, post-check assert, app calls). The app's only
+   safety net is event-replay-only `recheck_achievements()`. The
+   approved current-state rules are listed in Review fixes §5 and
+   in the chunk-1 header; every other derivation from current state
+   is gone.
+2. **Scorecard refresh is conditional and non-recursive.** The app
+   re-fetches the scorecard at most once per profile load, only
+   when `recheck_achievements()` actually returned a new award,
+   through a scorecard-only fetch that does NOT re-run
+   `check_achievements()` (the old snippet called a
+   `loadProfileScorecard()` that does not exist in `app.js` — only
+   `loadProfileRecord()` does, and it re-runs the check). Returned
+   RPC errors and thrown exceptions are handled separately; a
+   recheck award is honoured even if a later step fails. Campaign
+   events run the check + recheck with no refresh (no scorecard is
+   visible there). See the app-diff §1b.
+3. **Story Continues is genuine-start-only, snapshot-rostered.**
+   A switch back to a campaign that already started at its table is
+   a resume (`campaigns.first_started_at` is set) and emits no
+   `story_started` event at all, even with overlap ≥ 2. The
+   predecessor is the campaign active immediately before the switch
+   (`old.active_campaign_id`), not the latest completed campaign at
+   the party. Its roster + roles come from a
+   `campaign_completion_snapshots` row written at completion time,
+   never from live `campaign_members`. Overlap counts people at the
+   table, DM included (≥ 2). Welcoming Table awards only when the
+   invite acceptance created the membership — the live trigger
+   requires the joiner's `party_members` row, and the backfill
+   enforces the same proof. No completion snapshots are backfilled.
+4. **Concurrency: sorted lock order.** Every multi-recipient emitter
+   loops recipients in ascending `user_id` order, so concurrent
+   emitters take the same users' advisory locks in the same order.
+   Quest completion nests campaign completion in one transaction,
+   re-locking the same members in the same order (advisory xact
+   locks are re-entrant within a transaction). The old "triggers
+   take no locks" claim is withdrawn: `record_achievement_event()`
+   takes a per-user advisory lock for every recipient. Tests assert
+   correct events/tiers immediately after commit, BEFORE any
+   recheck runs. The "disable the trigger, then recover" test is
+   deleted — it tested a recovery path that no longer exists.
+5. **Backfill: provable history only.** Removed: credit for old
+   quests to current members (`quest_done` backfill deleted —
+   quests have no completion time) and credit from current roles /
+   member counts for completions (`campaign_completed` backfill
+   deleted — `campaign_members.role` is updated by DM handoff
+   paths). Invite backfill requires the joiner's membership row;
+   story-copy backfill requires a non-null campaign with at least
+   one campaign member (prod has a copy with `campaign_id` NULL).
+   One frozen candidate set (`achievement_backfill_candidates`)
+   serves preview, write, and rerun; Part 1 reports actual
+   committed inserts and new awards per section into
+   `achievement_backfill_runs`; player expectations in Part 2 are
+   snapshot checks only. Treasure Hunter wording, the 10,000 GP
+   cap, and the boundary probes stay (499/500/1200/10000/10500 +
+   spending, two characters at 300 each, a funded character
+   becoming eligible, repeated balance transitions); backfill gold
+   comes from the reviewed balance snapshot.
+6. **Smaller fixes.** Clone fixtures: vault character, then seat an
+   eligible character before the cantrip/spell test (Phase B spell
+   RPCs require seated characters). Companions are recruited via
+   the supported DM path (`recruitNpc` → `create_character_at_table`),
+   not a browser vault insert with `user_id` NULL. First-badge
+   assertions use a fresh scratch user. Duplicate-identity tests:
+   two casts = two events, one award; re-complete a quest with an
+   unchanged roster = no new event; re-complete after adding a
+   member = exactly the new member's event. RLS/evaluator tests:
+   anonymous SELECT expects permission denial (42501), not zero
+   rows; authenticated cross-user reads are denied (0 rows by
+   policy); denied source/award writes; effective EXECUTE is
+   checked on every overload of the recorder (defaults make
+   shorter calls work too). The validator rejects threshold-only
+   definitions (a bare threshold can never award) and any
+   definition the evaluator cannot run; a row trigger re-validates
+   the registry on later edits, and the evaluator has a runtime
+   guard (safe integer reads, text boolean compare, per-definition
+   exception guard) so a malformed payload can never abort a
+   gameplay write.
 
 ## The 22 unbuilt achievements
 
@@ -308,14 +417,14 @@ backfilled.
 | `first_character`, `character_for_every_occasion` | Yes | `characters` rows (owner, class, created_at). Companions excluded. |
 | `seasoned_adventurer` | Yes | Snapshot at backfill time from current `characters.level` (a character now at 7 was once at 5, so tier 5 is earned; tiers above current level are not). |
 | `first_spell` | Partial | `character_changes` kind `slot` / `cantrip` / `ritual` rows, including rows later undone (the cast happened; undo restores the slot). Only casts that went through the RPCs and were logged. |
-| `questing` | Yes | `quests` with `status = 'Done'` (per campaign member at completion time — approximate: current members). |
+| `questing` | No — earns from launch day | `quests` has no completion time, so current membership cannot prove who was a member when a Done quest completed. Removed by the second hold review (2026-12-06). |
 | `published_storyteller` | Yes | `stories` with `shared = true` (`shared_at`). |
 | `five_star_story` | Yes | `story_ratings` rating 5, author via story owner. |
 | `first_review` | Yes | `campaign_ratings` rows (and `story_ratings` — see Decision 6). |
-| `a_story_worth_playing` | Partial | `stories` copies: `source_story_id` → campaign started. Only copies still present as snapshot rows. |
+| `a_story_worth_playing` | Partial | `stories` copies: `source_story_id` → campaign started. Only copies whose campaign exists AND has at least one campaign member (someone sat at it). A copy with `campaign_id` NULL earns nothing. |
 | `new_tables_new_friends` | Yes | `party_members` / `campaign_players` distinct parties per user. |
-| `welcoming_table` | Partial | `campaign_invites` with `status = 'accepted'` and an inviter. Only invites that went through the invite table (join-code joins have no inviter). |
-| `both_sides_of_the_screen`, `table_regular` | Yes, from completions | `campaigns.completed_at` + role and member count snapshotted at completion. Member list is current members (fail-closed: a member who left is not credited). |
+| `welcoming_table` | Partial | `campaign_invites` with `status = 'accepted'` and an inviter, AND the joiner has a `party_members` row in the invite's party — the same membership proof the live trigger requires. Only invites that went through the invite table (join-code joins have no inviter). |
+| `both_sides_of_the_screen`, `table_regular` | No — earn from live events only | Both need completion-time facts (role, member count) and the surviving tables hold only CURRENT role / count. `campaign_members.role` is updated by DM handoff paths. Removed by the second hold review (2026-12-06). |
 | `the_story_continues` | **No — earns from launch day** | Surviving data cannot prove start sequence or the roster at each start. The backfill writes no generic `story_started` events. |
 | `natural_20`, `natural_1` | Partial | `rolls` rows — **only if** the natural die value is recoverable (see Decision 5). Rolls saved as totals cannot be un-mixed from their modifier. |
 | `treasure_hunter` | Yes, from live balances | Snapshot at backfill time (created_at = backfill run, payload `snapshot: true`), not a gain from zero dated to the last sheet edit. Current `characters.gold` per user (richest non-companion, non-dismissed character). No one reaches 500 on live data (max: Nathan 414, Angela 19, Rick 15), so backfill awards no Treasure Hunter. |
@@ -344,10 +453,11 @@ Inside, it becomes a thin shim:
    unprocessed events (or simply: the evaluator runs on event
    insert, and `recheck_achievements` re-evaluates recent events
    in case an insert-time evaluation was missed). `recheck` is
-   NOT the recovery path for events that were never recorded —
-   that is `reconcile_achievements()`, which re-evaluates all
-   events and re-derives state badges from source tables (see
-   Review fixes §5).
+   event replay only — it is NOT a recovery path for events that
+   were never recorded, and there is no reconcile to fall back on
+   (deleted by the second hold review, 2026-12-06; see Review
+   fixes §5). A missing event stays missing unless authoritative
+   evidence reconstructs it.
 
 Either way, the app does not change its call, the scorecard does
 not change its read (`user_achievements` via `get_profile_scorecard`),
@@ -485,9 +595,12 @@ combat plumbing lands.
 ## Build order (after approval)
 
 1. Migration chunk 1: `achievement_events`, `achievement_definitions`
-   (22 rows), `record_achievement_event` / `evaluate_achievements` /
-   `recheck_achievements` / `reconcile_achievements` /
-   `validate_achievement_definitions`, RLS + grants.
+   (22 rows), `campaign_completion_snapshots`,
+   `campaigns.first_started_at`, `record_achievement_event` /
+   `evaluate_achievements` / `recheck_achievements` /
+   `validate_achievement_definitions`, RLS + grants. (No
+   `reconcile_achievements` — deleted by the second hold review,
+   2026-12-06.)
    **Clone-test first on a clone freshly re-copied from production**
    (the existing clone is pre-Phase-B and cannot prove Phase B
    behaviour). Migrations go to Nathan + a reviewer before anything
@@ -495,8 +608,8 @@ combat plumbing lands.
    **Wave 1 draft note (2026-12-06):** emission is trigger-based (see
    `migrations/achievement-tracker-wave1-chunk1.sql` §5), so no existing
    RPC body is rewritten in chunk 1. The only app changes are display
-   wording + the `recheck_achievements` / `reconcile_achievements`
-   calls (see `achievement-tracker-wave1-app-diff.md`).
+   wording + the `recheck_achievements` call (see
+   `achievement-tracker-wave1-app-diff.md`).
    `check_achievements` is left untouched.
 2. Emission points: add event writes inside the existing RPCs
    (spell, quest, character, story, invite) + triggers on `rolls`,
