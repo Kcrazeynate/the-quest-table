@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=187">
+<link rel="stylesheet" href="styles.css?v=188">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -742,7 +742,7 @@
           <button type="button" id="map-mode-marker" class="mode-btn edit-mode-btn hidden" data-mode="dm">Add Place</button>
           <button type="button" id="map-mode-measure" class="mode-btn">Measure</button>
         </div>
-        <p class="hint" id="map-mode-hint">Tap a place to see it. Tap Edit map to change the map.</p>
+        <p class="hint" id="map-mode-hint">Tap a place to see it. Hover or tap a region to see its name. Tap Edit map to change the map.</p>
         <div class="row map-zoom">
           <span class="zoom-label">Zoom</span>
           <button type="button" id="map-zoom-out" class="zoom-btn" aria-label="Zoom out">-</button>
@@ -757,6 +757,8 @@
             <div id="map-markers" class="map-markers"></div>
             <div id="party-markers" class="party-markers"></div>
             <svg id="map-measure-svg" class="map-measure-svg" aria-hidden="true"></svg>
+            <div id="map-region-ring" class="map-region-ring hidden"></div>
+            <div id="map-region-label" class="map-region-label hidden"></div>
             <div id="map-tooltip" class="map-tooltip hidden"></div>
           </div>
         </div>
@@ -1844,6 +1846,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=288"></script>
+<script src="app.js?v=289"></script>
 </body>
 </html>
