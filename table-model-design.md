@@ -1,6 +1,6 @@
 # The Quest Table — Table Model Design
 
-**Status: DRAFT. For Nathan's review. Not approved, not a build order. Nothing is built until Nathan approves this design.**
+**Status: APPROVED (Nathan, 2026-12-05 ~13:27 PT). All 10 open-question recommendations in section 7 approved as written. Build proceeds in the phases in section 6; migrations and app diffs go to Nathan and his Copilot review before anything runs or deploys.**
 
 **Decision (Nathan, 2026-12-04 ~22:52 PT): "Characters live on the table."**
 
