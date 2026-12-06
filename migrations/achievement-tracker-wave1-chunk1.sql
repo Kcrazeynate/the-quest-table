@@ -459,7 +459,8 @@ do $do$
 begin
   if not exists (
     select 1 from pg_constraint
-     where conname = 'campaign_invites_membership_created_state') then
+     where conname = 'campaign_invites_membership_created_state'
+       and conrelid = 'public.campaign_invites'::regclass) then
     alter table public.campaign_invites
       add constraint campaign_invites_membership_created_state
       check ((membership_created is not true or status = 'accepted')
