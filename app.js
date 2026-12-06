@@ -5977,8 +5977,8 @@
     "locations.description": "What can be discovered or done here. The details you need to run the scene, for your eyes only.",
     "locations.readaloud": "The words you read out loud when the party arrives. Two to four sentences that set the scene.",
     "locations.trigger": "When to read the read-aloud text. For example, when the party enters the room or opens the door.",
-    "locations.map_id": "Link this location to a map you have already made, so you can see where it is instead of guessing from a list.",
-    "locations.map_section": "Which part of the linked map this location is. Pick a named marker or a region on the world map.",
+    "locations.map_id": "Importing a story does not choose a map or section for you. Pick a map yourself, or upload one, then pick the section below.",
+    "locations.map_section": "Which part of the linked map this location is. Importing does not pick this either: choose a named marker or a region on the world map yourself.",
     "npcs.name": "The name of this character.",
     "npcs.role": "What this character does in the adventure. A shopkeeper, a quest giver, a suspect, a rival, and so on.",
     "npcs.description": "What they look like and how they act. Enough to play them at the table.",
@@ -6155,6 +6155,7 @@
           var label = storyIsWorldMap(m) ? "Quest Table map" : (m.name + (m.campaign_name ? " (" + m.campaign_name + ")" : ""));
           return '<option value="' + m.id + '"' + (String(value) === String(m.id) ? " selected" : "") + '>' + escapeHtml(label) + '</option>';
         }).join("") + '</select>';
+      html += '<p class="hint">Importing a story does not choose a map or section. Pick the map and section yourself, or upload a map.</p>';
       if (!storyMaps.length) html += '<p class="hint">No maps in your campaigns yet.</p>';
       // Uploading a map is the primary path in the picker
       // (fix-batch #19): most DMs will use their own map, so the
