@@ -40,10 +40,10 @@ seasoned ("Level 10"), and now treasure ("500 gold") via `unit`.
 ### 1b. Safety-net call — `recheck_achievements()` only
 
 `app.js` calls `db.rpc("check_achievements")` in two places:
-`loadProfileRecord()` (profile load, ~line 3754) and
-`noteAchievements()` (campaign events, ~line 4182). Add a
-`recheck_achievements()` call after each. There is NO
-`reconcile_achievements()` any more — the second hold review
+`loadProfileRecord()` (profile load, line 3751) and
+`noteAchievements()` (campaign events, line 4180). Both gain a
+`recheck_achievements()` call — but NOT by blocking on it. There is
+NO `reconcile_achievements()` any more — the second hold review
 (2026-12-06) deleted it outright, so nothing here chains onto it
 and no "recovery" is attempted from source tables.
 
@@ -53,26 +53,60 @@ the last 7 days (bounded, 1–30 days). It is idempotent — awards use
 safe. It covers a missed insert-time evaluation. It CANNOT recover
 an event a disabled trigger never recorded, and nothing else tries
 to: a missing event stays missing unless authoritative evidence
-reconstructs it (the backfill, with its provable-only rules).
+reconstructs it (the backfill, with its provable-only rules). It is
+strictly event-only: even Treasure Hunter reads the balance from
+the event payload (`gold_to`), never the live balance (third hold
+review, 2026-12-06).
 
-#### Profile load — conditional, single, non-recursive refresh
+#### Profile load — render first, stale-guarded, own-profile-only refresh
 
 `loadProfileRecord()` is split: the scorecard fetch + render moves
-into a new `refreshProfileScorecard(target)` that NEVER calls
+into a new `refreshProfileScorecard(target, gen)` that NEVER calls
 `check_achievements()` or `recheck_achievements()`. That split is
 the non-recursion guarantee — the old draft called a
 `loadProfileScorecard()` that does not exist in `app.js` (only
 `loadProfileRecord()` does, and it re-runs the check, so refreshing
 through it would loop back into the achievement calls).
 
+Third hold review (2026-12-06) changes, all in this subsection:
+- **Render first.** The scorecard fetch + render runs BEFORE
+  `check_achievements` / `recheck_achievements`, not after. Recovery
+  never blocks or delays the initial render.
+- **Stale-profile guard.** A request-generation token
+  (`profileLoadGen`, bumped on every `loadProfileRecord()` call) is
+  captured at load start and checked after every await, and
+  `refreshProfileScorecard` re-checks it (plus the target) before
+  rendering AND before writing the error placeholder. A load that
+  finishes after the user navigated to another profile — or signed
+  out — renders nothing and blanks nothing.
+- **Own-profile-only refresh.** The conditional refetch runs only
+  when the profile on screen is the CALLER's own: recheck awards
+  the caller, so a new award cannot change someone else's
+  scorecard.
+
 ```js
+// One generation counter for profile loads. Every loadProfileRecord()
+// call bumps it; every async step afterwards checks it. A render (or
+// an error placeholder) from an older generation is stale — the user
+// has navigated to another profile or signed out — and is dropped.
+var profileLoadGen = 0;
+
 // Scorecard-only fetch + render. No achievement calls in here, so
 // calling it again after a recheck cannot loop back into the check.
-async function refreshProfileScorecard(target) {
+// STALE GUARD (third hold review, 2026-12-06): before rendering AND
+// before writing the error placeholder, it checks that this call's
+// generation is still current AND that target is still the profile
+// being viewed. A load that finished after the user moved on must
+// not paint the old profile's scorecard — or its error box — over
+// the new one.
+async function refreshProfileScorecard(target, gen) {
   var res;
   try {
     res = await db.rpc("get_profile_scorecard", { p_user_id: target });
   } catch (e) { res = { error: e }; }
+  if (gen !== profileLoadGen) return; // stale: a newer load started
+  if (!currentUser) return;
+  if (target !== (viewedProfileId || currentUser.id)) return; // viewing someone else now
   if (res.error || !res.data) {
     ["achievements", "completed", "levels", "characters"].forEach(function (n) {
       var box = $("scorecard-" + n);
@@ -99,45 +133,67 @@ async function refreshProfileScorecard(target) {
 async function loadProfileRecord() {
   if (!currentUser) return;
   var target = viewedProfileId || currentUser.id;
+  var myId = currentUser.id;
+  var gen = ++profileLoadGen;
+  // RENDER FIRST (third hold review, 2026-12-06): the scorecard
+  // fetch + render does not wait on check/recheck. Recovery runs
+  // after the render, in the background — a slow or failing
+  // achievement call must never delay or block the profile.
+  await refreshProfileScorecard(target, gen);
+  if (gen !== profileLoadGen || !currentUser || currentUser.id !== myId) return;
   // Returned RPC error vs thrown exception are different things:
   // db.rpc resolves with { error } on a PostgREST error and throws
   // only on a transport failure. Both mean "no new awards" here,
-  // and neither blocks the scorecard.
+  // and neither blocks anything — the scorecard already rendered.
   var chk;
   try { chk = await db.rpc("check_achievements"); } catch (e) { chk = { error: e }; }
-  await refreshProfileScorecard(target);
+  if (gen !== profileLoadGen || !currentUser || currentUser.id !== myId) return;
   // Recheck AFTER the first fetch: it can award from recent events
   // the first fetch predates.
   var re = null;
   try { re = await db.rpc("recheck_achievements"); } catch (e) { re = { error: e }; }
-  // Conditional, single, non-recursive refresh: re-read the
-  // scorecard AT MOST ONCE per profile load, and ONLY when recheck
-  // actually returned a new award. A recheck award is honoured even
-  // if check_achievements above returned an error — the two calls
-  // are independent, and nothing chains the refresh onto a second
-  // call's success. The refresh goes through refreshProfileScorecard,
-  // which never calls an achievement RPC, so it cannot recurse.
-  if (!re.error && Array.isArray(re.data) && re.data.length) {
-    await refreshProfileScorecard(target);
+  // Conditional, single, non-recursive, OWN-PROFILE-ONLY refresh:
+  // re-read the scorecard AT MOST ONCE per profile load, and ONLY
+  // when recheck actually returned a new award AND the profile on
+  // screen is the caller's own — recheck awards the CALLER, so a new
+  // award cannot change someone else's scorecard, and refetching
+  // theirs would be a wasted (and possibly stale) render. A recheck
+  // award is honoured even if check_achievements above returned an
+  // error — the two calls are independent, and nothing chains the
+  // refresh onto a second call's success. The refresh goes through
+  // refreshProfileScorecard, which never calls an achievement RPC,
+  // so it cannot recurse; the generation check inside it drops the
+  // refresh if the user navigated away while recheck was running.
+  if (!re.error && Array.isArray(re.data) && re.data.length
+      && currentUser && target === currentUser.id
+      && gen === profileLoadGen) {
+    await refreshProfileScorecard(target, gen);
   }
 }
 ```
 
-#### Campaign events — check + recheck, no refresh
+#### Campaign events — truly fire-and-forget, no refresh
 
-`noteAchievements()` is awaited at its hook points, so it lands
-before any navigation or reload. No scorecard is visible on the
-campaign screens, so there is nothing to refresh here — the refresh
-lives only in the profile path above.
+`noteAchievements()` fires both RPCs without awaiting either, so it
+returns immediately and no hook point blocks on the achievement
+calls (third hold review, 2026-12-06). The 7 existing call sites
+keep their `await noteAchievements()` — awaiting a non-promise
+resolves at once, so no call site changes. No scorecard is visible
+on the campaign screens, so there is nothing to refresh here — the
+refresh lives only in the profile path above. The two RPCs run
+concurrently; they are independent (the old-7 state scan vs
+recent-event replay) and both are idempotent, so ordering between
+them does not matter.
 
 ```js
-async function noteAchievements() {
+// Fire-and-forget: returns immediately; both RPCs run in the
+// background and their results are ignored. A returned { error }
+// and a thrown exception are both just "no awards" — the .catch
+// swallows transport failures so nothing rejects unhandled.
+function noteAchievements() {
   if (!configured || !currentUser) return;
-  try { await db.rpc("check_achievements"); } catch (e) {}
-  // Fire-and-forget recheck: a returned { error } and a thrown
-  // exception are both just "no awards". No refresh — no scorecard
-  // is visible from the campaign screens.
-  try { await db.rpc("recheck_achievements"); } catch (e) {}
+  db.rpc("check_achievements").catch(function () {});
+  db.rpc("recheck_achievements").catch(function () {});
 }
 ```
 
@@ -166,32 +222,41 @@ badges keep their exact current behaviour.
    `rule_type` (+ `state_rule` for the four named state checks).
    `state_rule` values are a closed enum; a new one is a deliberate
    evaluator extension, not a per-badge `if`.
-3. **Treasure Hunter reads live state.** The `threshold` branch with
-   `value_source = 'max_gold_on_hand'` queries
-   `max(characters.gold)` for the user's non-dismissed, non-companion
-   characters. Tiers are every multiple of 500 up to `tier_cap`
-   10,000. Awards never revoke on spending.
-4. **Trigger lock safety — corrected.** The old "triggers take no
-   locks" claim was WRONG and is withdrawn: trigger functions
-   themselves take no row locks on source tables, BUT
+3. **Treasure Hunter reads the event payload, never live state.**
+   The `threshold` branch reads `gold_to` from the gold event's
+   payload (the balance at the moment it changed) — there is NO live
+   `max(characters.gold)` read anywhere in the evaluator, and
+   `value_source = 'max_gold_on_hand'` is retired (validator +
+   post-check reject it). Tiers are every multiple of 500 up to
+   `tier_cap` 10,000. Awards never revoke on spending. Recheck is
+   strictly event-only: a balance that reached 500 GP with no gold
+   event earns nothing on recheck (third hold review, 2026-12-06).
+4. **Trigger lock safety — corrected twice.** The old "triggers take
+   no locks" claim was WRONG and is withdrawn:
    `record_achievement_event()` takes a per-user advisory lock
    (`pg_advisory_xact_lock` on `'achievement:<user_id>'`) for EVERY
    recipient, so a multi-recipient emitter DOES take locks. The
-   deadlock rule is the ORDER: every multi-recipient emitter loops
-   its recipients in ascending `user_id` order (`ORDER BY user_id`
-   in `trg_achievement_quest_done`,
+   deadlock rule is the ORDER, for the WHOLE TRANSACTION, not per
+   emitter: every advisory lock in a transaction is taken in
+   ascending `user_id` order (`ORDER BY user_id` in
+   `trg_achievement_quest_done`,
    `trg_achievement_campaign_completed`, and
-   `trg_achievement_story_started`), so any two concurrent emitters
-   acquire the same users' locks in the same order. Quest completion
-   nests campaign completion: the quest trigger locks the quest's
-   members (sorted), then `maybe_auto_complete_campaign` sets
-   `completed_at` and the campaign-completed trigger re-locks the
-   SAME members in the SAME order, in the SAME transaction —
-   advisory xact locks are re-entrant within a transaction, so the
-   nested completion cannot deadlock against the quest that caused
-   it. The party row lock (Phase B party-first order) is taken by
-   the RPC before any of this; achievement work never locks a
-   party, campaign, character, or quest row.
+   `trg_achievement_story_started`, plus the story-rating trigger's
+   rater + author pair, sorted by `user_id` — third hold review,
+   2026-12-06). Quest completion nests campaign completion: the
+   quest trigger locks the quest's members (sorted), then
+   `maybe_auto_complete_campaign` sets `completed_at` and the
+   campaign-completed trigger re-locks the SAME members in the SAME
+   order, in the SAME transaction — advisory xact locks are
+   re-entrant within a transaction, so the nested completion cannot
+   deadlock against the quest that caused it. CORRECTION (third hold
+   review, 2026-12-06): the "achievement work never locks a source
+   row" claim was also wrong. The story_started trigger's
+   `first_started_at` UPDATE locks the newly active campaign's row —
+   the tracker's ONLY source-row lock, a single row that always
+   follows that campaign's OWN party row lock (Phase B party-first
+   order; one party per campaign), so it cannot deadlock against
+   another party's chain.
 5. **Trigger firing order on quests.** `achievements_quest_done`
    (alphabetically before `quests_auto_complete_campaign`) fires
    first; the auto-complete trigger then sets `completed_at`, which
@@ -220,25 +285,52 @@ badges keep their exact current behaviour.
    `story_started` event at all, even with overlap ≥ 2. The
    evaluator reads only the payload for `both_sides` /
    `table_regular` / `story_continues`. A later roster change
-   cannot rewrite history.
+   cannot rewrite history. AMBIGUOUS PRE-LAUNCH (third hold review,
+   2026-12-06): a campaign created before
+   `achievement_tracker_launch.launched_at` with `first_started_at`
+   still NULL gets its start recorded with NO predecessor —
+   `the_story_continues` cannot fire from it. Only a post-launch
+   campaign, whose first activation the trigger witnesses, gets a
+   predecessor.
 6c. **Five-star.** `rating_received` fires only on a first
    qualifying 5 (insert, or update 4 → 5). The played/non-author
    check is the write path's (`rate_story` + `can_rate_story`),
-   not a second check in the trigger.
+   not a second check in the trigger. The insert trigger emits the
+   rater + author pair in ascending `user_id` order (lock order,
+   third hold review, 2026-12-06).
 6d. **Validator + runtime guard.** `validate_achievement_definitions()`
    rejects a threshold-only definition (a bare `threshold` with no
    `tier_steps` / `tier_step` can never award), a `count_distinct`
    without `distinct_field`, an `event_flag` without `flag_field`,
    and any definition without `event_type`. A row trigger on
-   `achievement_definitions` re-validates the registry on every
-   later insert/update, so migration-time validation is not the
-   only line of defence. The evaluator has a runtime guard on top:
+   `achievement_definitions` validates the NEW row on every later
+   insert/update (third hold review, 2026-12-06 — the old trigger
+   re-validated the stored registry, which never contained NEW).
+   `validate_achievement_definition_row(p_def)` holds the per-row
+   checks; `validate_achievement_definitions()` loops the registry
+   through it. A `threshold` definition needs a payload
+   `value_field`; `value_source 'max_gold_on_hand'` is retired and
+   rejected. The evaluator has a runtime guard on top:
    payload integers go through `achievement_safe_int()` (NULL on a
    malformed value, never a raise), flag checks compare text
    (`= 'true'`, not a `::boolean` cast), and each definition
    evaluates inside its own exception guard — one bad definition
    or payload warns and is skipped instead of aborting the
    gameplay transaction.
+6f. **Recorder return + backfill counts.** `record_achievement_event()`
+   returns `{"inserted": bool, "awards": [...]}` — the backfill
+   counts its inserted events from that return, not from
+   before/after key probes (third hold review, 2026-12-06).
+6g. **Launch marker + backfill staging.** `achievement_tracker_launch`
+   has one row (id 1); the post-check raises if it is missing.
+   Backfill staging (`achievement_backfill_candidates`,
+   `achievement_backfill_runs`, `achievement_backfill_freeze`) is
+   operator-only (RLS, no policies, grants revoked). The freeze
+   seals even when it finds zero candidates (seal row), and PART 0a
+   runs inside one REPEATABLE READ transaction — run it as the whole
+   BEGIN ... COMMIT block. Invite backfill requires
+   `joined_at >= responded_at`; story-copy backfill requires the
+   campaign's `first_started_at` set AND the starter a member of it.
 6e. **Overloads.** `record_achievement_event()` has defaults, so it
    is callable with fewer than 9 arguments, and an earlier draft
    may have left a shorter overload behind. The migration revokes
@@ -324,6 +416,17 @@ of this against production until Nathan + reviewer approve.
     `rule_type='threshold'`, `threshold=500`, no `tier_steps` /
     `tier_step` → raises; roll back. (Proves the row trigger
     works, not just migration-time validation.)
+  - Validator validates the NEW row (third hold review, 2026-12-06):
+    in a scratch transaction, UPDATE an existing valid definition
+    to threshold-only (drop its `tier_steps` / `tier_step`) →
+    raises; roll back. The old whole-registry trigger would have
+    passed this, because the stored row was still the OLD (valid)
+    one. Also `insert` a `threshold` definition with
+    `value_source = 'max_gold_on_hand'` → raises (retired).
+  - `achievement_tracker_launch` has exactly one row (id 1); no
+    definition uses `value_source = 'max_gold_on_hand'`:
+    `select count(*) from public.achievement_definitions where
+    value_source = 'max_gold_on_hand';` → `0`.
 
 ### Step 2 — Probe with disposable fixtures through real sessions
 Do NOT probe with existing players or quests: restoring a quest's
@@ -370,17 +473,37 @@ evaluation, not a pass.
    → NO award (richest character, not the sum). A funded
    character becoming eligible: give a dismissed character 600
    GP, then un-dismiss it → a `gold_gained` eligibility event and
-   tier 500. Repeated balance transition: 500 → 100 → 500 again
-   → the second 500 emits an event (new from/to key) but awards
-   nothing new (tier 500 already held).
+   tier 500. Repeated balance transition, explicit (third hold
+   review, 2026-12-06): 100 → 500 (event, tier 500) → 100 (NO
+   event — gold only fires on an increase; spending emits nothing)
+   → 500 (a NEW event, new from/to key, but NO new award — tier
+   500 already held).
+4b. **Recheck is strictly event-only (treasure).** Disable the
+   character-stats trigger, set a scratch character's gold to 600
+   (no event is recorded), re-enable the trigger, call
+   `recheck_achievements` → NO `treasure_hunter` award: a current
+   balance with no gold event earns nothing. Then raise gold
+   through the live path (600 → 700) → one `gold_gained` event and
+   tier 500 (the event's `gold_to` is what the evaluator reads).
+4c. **Character created at level 5+.** Create a scratch character
+   at level 5 holding 600 GP → a `character_created` event AND a
+   `gold_gained` event (tier 500 awarded) but NO `level_changed`
+   event — creation emits no starting-level event. So
+   `seasoned_adventurer` is NOT awarded for it until a later level
+   change. (Flagged: a character created at level 5 earns no
+   seasoned badge live — confirm this is intended, or the creation
+   trigger should emit a level event. The probe asserts the
+   current behaviour either way.)
 5. **Duplicate safety:** re-run any single probe action. Expect
    zero new `achievement_events` rows and zero new awards.
 5b. **Duplicate identity:** cast the SAME spell twice → two
-   `spell_cast` events (two real casts) but ONE `first_spell`
-   award. Re-complete the SAME quest with an UNCHANGED roster →
-   no new event at all. Re-complete it AFTER ADDING a member →
-   exactly ONE new event, for the new member only (key
-   `quest-done:<quest>:<new-user>`); existing members get none.
+   `spell_cast` events with DIFFERENT keys (each cast logs its own
+   `character_changes` row, key `change:<id>`) but ONE `first_spell`
+   award — two casts are two events, not a duplicate (third hold
+   review, 2026-12-06). Re-complete the SAME quest with an
+   UNCHANGED roster → no new event at all. Re-complete it AFTER
+   ADDING a member → exactly ONE new event, for the new member only
+   (key `quest-done:<quest>:<new-user>`); existing members get none.
 6. **Companion safety:** recruit a companion via the supported DM
    path in the app (`recruitNpc` → `create_character_at_table`,
    `player` `npc_*`). Expect NO event. Do NOT test this with a
@@ -405,34 +528,68 @@ evaluation, not a pass.
    (Note: `can_rate_story` reads legacy `campaign_players`, a
    pre-existing quirk — if the probe rating is rejected there,
    flag it as pre-existing, do not weaken the trigger.)
-9. **Invite, two negatives:** (a) an accepted invite whose
+9. **Invite, three negatives:** (a) an accepted invite whose
    membership insert did not happen must emit NO
    `invite_accepted` event (membership guard in the trigger).
    (b) Invitee ALREADY belongs to the table: send an invite to a
    current party member, have them accept → NO `invite_accepted`
    event and NO `welcoming_table` award for the inviter (the
    acceptance created no membership — the trigger requires
-   `joined_at >= invite.created_at`).
-10. **Story Continues, three cases:** (a) genuine start: finish
+   `joined_at >= responded_at`).
+   (c) JOIN-BY-CODE THEN ACCEPT (third hold review, 2026-12-06):
+   send an invite to a non-member, have them join the table BY
+   CODE first, then accept the invite → NO `invite_accepted` event
+   and NO `welcoming_table` award for the inviter. The acceptance
+   inserted no membership row (`ON CONFLICT DO NOTHING` — the code
+   join already made them a member, with
+   `joined_at < responded_at`), so there is nothing to credit.
+   Assert the joiner's `party_members.joined_at < invite.responded_at`
+   in the probe.
+10. **Story Continues, four cases:** (a) genuine start: finish
     story A (all quests Done → auto-complete), then start story B
     at the same table with the same party (player + DM) → the
     `story_started` event carries the predecessor snapshot and
     `the_story_continues` awards (overlap ≥ 2, DM included).
     (b) RESUME (negative): save story B unfinished, start story
-    C, then switch BACK to B → NO new `story_started` event and
-    NO award, even though a completed predecessor (A) with
-    overlap exists. (c) PREDECESSOR MUTATION (negative): finish
+    C, COMPLETE story C, then switch BACK to B → NO new
+    `story_started` event and NO award — even though the
+    predecessor at switch-back time (C) is completed with
+    overlap ≥ 2. A resume is not "the next story", whatever
+    finished before it. (Third hold review, 2026-12-06: the old
+    probe left C unfinished, so the completed-predecessor resume
+    was never exercised.)
+    (c) PREDECESSOR MUTATION (negative): finish
     A, have a member LEAVE the table, then start B → the award
     still uses A's completion-time roster from the snapshot, not
     the smaller live roster; and a member who JOINED between A's
     completion and B's start does not count toward overlap.
+    (d) PRE-LAUNCH AMBIGUOUS (negative, third hold review,
+    2026-12-06): take a pre-launch saved campaign and clear its
+    `first_started_at` with diagnostic SQL (simulating §7 finding
+    no evidence for it), finish story A at the same table, then
+    activate the unmarked campaign → a `story_started` event IS
+    emitted (the start is recorded, for `story_worth_playing`)
+    but `predecessor_campaign_id` is NULL and NO
+    `the_story_continues` award fires. The campaign is now marked,
+    so switching away and back again is a resume (no event).
 11. **Concurrency:** fire two quest completions for the same
     user at once (two sessions, overlapping transactions); after
     BOTH commit, assert the event rows and tier counts are exactly
     right IMMEDIATELY — before any recheck runs. Also fire a quest
     completion that auto-completes its campaign and assert the
     nested `campaign_completed` events land in the same commit
-    with no deadlock and no lost tier.
+    with no deadlock and no lost tier. OVERLAPPING RECIPIENTS
+    (third hold review, 2026-12-06): fire two quest completions in
+    DIFFERENT campaigns that share a member, concurrently — the
+    shared member's advisory lock is taken in the same
+    (ascending `user_id`) order by both, so neither deadlocks and
+    both members' tiers are exact. RECIPROCAL RATINGS: have two
+    users rate EACH OTHER's stories 5 stars at the same time (two
+    sessions, overlapping transactions) → no deadlock (the
+    rater + author pair is emitted in ascending `user_id` order in
+    both transactions), both `review_submitted` events, both
+    `rating_received` events, both `five_star_story` awards —
+    asserted immediately after commit, before any recheck.
 12. **Recheck only:** disable the quest trigger, complete a
     quest, re-enable it, call `recheck_achievements` → still
     missing (recheck cannot invent the event — it is event replay
@@ -447,9 +604,13 @@ clone stays clean for the next rehearsal.
 
 ### Step 3 — Backfill dry-run, then run, on the clone
 - Run Part 0a (FREEZE) of
-  `migrations/achievement-backfill-wave1.sql`. Record the freeze
-  time and per-section candidate counts. Run it again: expect the
-  "already frozen" NOTICE and zero changes (same set).
+  `migrations/achievement-backfill-wave1.sql` AS ONE SCRIPT,
+  BEGIN through COMMIT (the REPEATABLE READ wrapper is part of
+  it — third hold review, 2026-12-06). Record the freeze time and
+  per-section candidate counts. Run it again: expect the "already
+  frozen" NOTICE and zero changes (same set). Verify the seal row
+  exists: `select count(*) from public.achievement_backfill_freeze;`
+  → `1` — even if the freeze found zero candidates.
 - Run Part 0. Record eligible counts (FROM the frozen set) +
   skipped counts per section.
 - Run Part 1, then Part 2. Compare against the Part 2 snapshot
@@ -459,10 +620,12 @@ clone stays clean for the next rehearsal.
   Nathan — max gold on hand is 414 GP; NO `questing`,
   `both_sides_of_the_screen`, `the_story_continues`, or
   `table_regular` from clone history — those are not backfilled
-  any more). Verify Part 2's numbers come from
-  `achievement_backfill_runs` (actual inserted events and new
-  awards per section), not from cumulative `user_achievements`
-  totals.
+  any more; NO `a_story_worth_playing` for anyone — both story
+  copies are excluded, one with no campaign, one a self-start;
+  NO `welcoming_table` — zero invite rows at all). Verify Part 2's
+  numbers come from `achievement_backfill_runs` (actual inserted
+  events and new awards per section, counted from the recorder's
+  return), not from cumulative `user_achievements` totals.
 - Re-run the SAME Part 1 (same frozen set, no re-freeze). Expect
   zero new events and zero new awards in EVERY section's NOTICE
   (`0 events inserted, 0 new awards`), including zero overlap
@@ -480,11 +643,25 @@ clone stays clean for the next rehearsal.
 - Confirm `recheck_achievements` is called without errors in the
   console, that a returned `error` (not just a thrown exception)
   is handled, and that the scorecard re-fetches AT MOST ONCE and
-  ONLY when recheck actually returned a new award — through the
-  scorecard-only path (`refreshProfileScorecard`), never through a
-  call that re-runs `check_achievements()`. With no new award,
-  there must be no second fetch. Confirm no
-  `reconcile_achievements` call exists anywhere in the app.
+  ONLY when recheck actually returned a new award AND the profile
+  on screen is the caller's own — through the scorecard-only path
+  (`refreshProfileScorecard`), never through a call that re-runs
+  `check_achievements()`. With no new award, there must be no
+  second fetch. Viewing ANOTHER player's profile must never
+  trigger a refetch of their scorecard from the caller's recheck
+  award. Confirm no `reconcile_achievements` call exists anywhere
+  in the app.
+- STALE PROFILE (third hold review, 2026-12-06): open your own
+  profile, then switch to another player's profile while the first
+  load is still in flight — the first load must not paint its
+  scorecard (or its "Could not load" placeholder) over the second
+  profile. The generation token + target check in
+  `refreshProfileScorecard` is what stops it.
+- RENDER FIRST + FIRE-AND-FORGET: the scorecard renders before the
+  achievement calls return — a slow `check_achievements` must not
+  delay the profile appearing. `noteAchievements` returns
+  immediately: campaign actions do not wait on the achievement
+  RPCs.
 
 ### Step 5 — Report
 Report to Nathan: clone refresh result, chunk-1 apply result,
