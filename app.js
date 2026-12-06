@@ -3917,8 +3917,8 @@
         : '<div class="npc-pic npc-pic-fallback">' + escapeHtml((c.class || "?").charAt(0)) + '</div>';
       var bring = myParties.length
         ? '<div data-mode="interact"><label>Bring to a table</label><div class="row"><select data-vault-target="' + escapeHtml(c.id) + '">' + campaignOptions + '</select>' +
-          '<button type="button" data-vault-bring="' + escapeHtml(c.id) + '">Bring in</button></div></div>'
-        : '<p class="hint">Join a table to bring this character in.</p>';
+          '<button type="button" data-vault-bring="' + escapeHtml(c.id) + '">Bring in</button><button type="button" data-vault-new-table="' + escapeHtml(c.id) + '">New table</button></div></div>'
+        : '<div class="actions"><button type="button" data-vault-new-table="' + escapeHtml(c.id) + '">New table</button></div>';
       return '<div class="card"><div class="npc-summary">' + pic +
         '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
         '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
@@ -3945,6 +3945,19 @@
     });
     list.querySelectorAll("[data-vault-delete]").forEach(function (btn) {
       btn.addEventListener("click", function () { deleteVaultCharacter(btn.dataset.vaultDelete); });
+    });
+    list.querySelectorAll("[data-vault-new-table]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        var name = await appPrompt("Name your new table:", "");
+        if (!name) return;
+        var res; try { res = await db.rpc("create_party", { p_name: name, p_code: null }); } catch (e) { res = { error: e }; }
+        if (res.error) { appAlert("Could not create the table: " + res.error.message); return; }
+        var partyId = res.data && res.data.id ? res.data.id : res.data;
+        await loadMyParties();
+        if (!partyId) { var mine = myParties.filter(function (x) { return x.name === name; }); partyId = mine.length ? mine[mine.length-1].id : null; }
+        if (partyId) await bringVaultCharacter(btn.dataset.vaultNewTable, partyId);
+        switchTab("mission");
+      });
     });
     list.querySelectorAll("[data-vault-bring]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -5550,6 +5563,7 @@
         try { history.pushState({ tab: name }, "", location.href); } catch (e) {}
       }
     }
+    if (name === "home") viewedProfileId = null;
     updateHeaderSubtitle(name);
     var loader = TAB_LOADERS[name];
     if (loader) loader();
@@ -17361,6 +17375,9 @@
     // character. Close only hides the modal; nothing is saved.
     var vaultSheetCloseBtn = $("vault-sheet-close-btn");
     if (vaultSheetCloseBtn) vaultSheetCloseBtn.addEventListener("click", function () { closeVaultSheet(); });
+    var vaultSheetModal = $("vault-sheet-modal");
+    if (vaultSheetModal) vaultSheetModal.addEventListener("click", function (e) { if (e.target === vaultSheetModal) closeVaultSheet(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeVaultSheet(); });
 
     // Save reminder interval (fix-batch #27): per-device, like
     // handedness and theme. Off, 2, 5, 10, or 15 minutes.
@@ -17600,11 +17617,11 @@
       if (await sendCampaignInvite(currentCampaign.id, sel.value) && note) note.textContent = "Invite sent. They will find it in Notifications.";
     });
     var homeBackBtn = $("home-back-profile-btn");
-    if (homeBackBtn) homeBackBtn.addEventListener("click", function () { setHomeView("profile"); loadHomeOverview(); });
+    if (homeBackBtn) homeBackBtn.addEventListener("click", function () { viewedProfileId = null; setHomeView("profile"); loadHomeOverview(); });
     // DM screen (v257): back to the profile view, open the DM controls
     // panel, and the private AI chat form.
     var dmBackBtn = $("dm-back-profile-btn");
-    if (dmBackBtn) dmBackBtn.addEventListener("click", function () { setHomeView("profile"); loadHomeOverview(); });
+    if (dmBackBtn) dmBackBtn.addEventListener("click", function () { viewedProfileId = null; setHomeView("profile"); loadHomeOverview(); });
     var dmOpenBtn = $("dm-open-controls-btn");
     if (dmOpenBtn) dmOpenBtn.addEventListener("click", function () {
       var panel = $("dm-panel");
@@ -17620,6 +17637,20 @@
     if (avatarBtn) avatarBtn.addEventListener("click", function () { switchTab("home", false); viewOwnProfile(); showProfilePanel("profile"); });
     var avatarInput = $("profile-avatar-input");
     if (avatarInput) avatarInput.addEventListener("change", function () { if (avatarInput.files && avatarInput.files[0]) uploadMyAvatar(avatarInput.files[0]); });
+    var charImgInput = $("char-image-input");
+    if (charImgInput) charImgInput.addEventListener("change", async function () {
+      var f = charImgInput.files && charImgInput.files[0]; if (!f || !currentUser) return;
+      var st = $("char-image-status");
+      if (!/^image\//.test(f.type || "")) { if (st) st.textContent = "Pick an image file."; return; }
+      if (st) st.textContent = "Uploading...";
+      var ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      var path = currentUser.id + "/portrait/char-" + Date.now() + "." + ext;
+      var up = await db.storage.from("story-images").upload(path, f, { contentType: f.type, upsert: false });
+      if (up.error) { if (st) st.textContent = "Could not upload: " + up.error.message; return; }
+      var pub = db.storage.from("story-images").getPublicUrl(path);
+      $("char-image").value = pub && pub.data ? pub.data.publicUrl : "";
+      if (st) st.textContent = "Portrait uploaded. Save the character to keep it.";
+    });
     var vaultNewBtn = $("vault-new-btn");
     if (vaultNewBtn) vaultNewBtn.addEventListener("click", function () { openVaultCharModal(null); });
     var profileNewCampaignBtn = $("profile-new-campaign-btn");
