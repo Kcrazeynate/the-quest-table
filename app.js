@@ -4012,6 +4012,7 @@
     if (!body || !modal) return;
     if (title) title.textContent = (c.name || "Unnamed") + " — Full sheet";
     body.innerHTML = charCard({ player: c.player, label: "Your character" }, c, true);
+    bindCharSheetTabs(body);
     body.querySelectorAll("[data-spell-desc]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var row = btn.closest(".spell-row");
@@ -12888,7 +12889,13 @@
         '<button type="button" class="hp-btn" data-mode="interact" data-hit-dice-delta="1" data-player="' + p.player + '">+</button>'
       : '';
     var canEdit = isActingDm() || p.player === myPlayerKey();
-    var inner =
+    var sheetTabs = '<div class="row profile-tabs char-sheet-tabs" role="tablist">' +
+      '<button type="button" class="profile-tab active" data-char-sheet-tab="basics">Basics</button>' +
+      '<button type="button" class="profile-tab" data-char-sheet-tab="combat">Combat</button>' +
+      '<button type="button" class="profile-tab" data-char-sheet-tab="gear">Gear &amp; traits</button>' +
+      '<button type="button" class="profile-tab" data-char-sheet-tab="spells">Spells</button></div>';
+    var inner = sheetTabs +
+      '<div class="char-tab-panel" data-char-sheet-panel="basics">' +
       (c.image_url ? '<img class="char-img" src="' + escapeHtml(c.image_url) + '" alt="">' : '') +
       '<div class="char-head"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
       '<span class="level">' + escapeHtml(p.label) + '</span></div>' +
@@ -12896,6 +12903,8 @@
       ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) +
       ' - AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</p>' +
       (subMeta.length ? '<p class="meta">' + subMeta.map(escapeHtml).join(" · ") + '</p>' : '') +
+      '<div class="sheet-scores">' + scoresHtml + '</div></div>' +
+      '<div class="char-tab-panel hidden" data-char-sheet-panel="combat">' +
       '<div class="combat-grid">' +
       '<div class="combat-stat"><span>Armor Class</span><strong>' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</strong></div>' +
       '<div class="combat-stat"><span>Initiative</span><strong>' + fmtMod(abilityMod(c.dex)) + '</strong></div>' +
@@ -12907,14 +12916,17 @@
       '<div class="hp-row"><span>Hit Dice</span><span class="hp">' + hitDiceTotal(c) + 'd' + hitDieFor(c) + ' · ' + hitDiceLeft(c) + ' left</span>' +
       hdBtns + '</div>' +
       '<div class="death-saves"><span>Death Saves</span><span class="ds-group"><span class="ds-label">Success</span>' + deathSaveDots(c, "success", p.player) + '</span><span class="ds-group"><span class="ds-label">Failure</span>' + deathSaveDots(c, "failure", p.player) + '</span></div>' +
-      (isNpc ? '<div class="sheet-scores">' + scoresHtml + '</div>' : '') +
       '<p><strong>Saving Throws</strong></p><div class="sheet-list">' + savesHtml + '</div>' +
       '<p><strong>Skills</strong></p><div class="sheet-list">' + skillsHtml + '</div>' +
       '<p class="meta">Passive Perception ' + (10 + perc.bonus) + '</p>' +
-      attacksHtml + spellsHtml + featuresHtml + persHtml +
+      attacksHtml + '</div>' +
+      '<div class="char-tab-panel hidden" data-char-sheet-panel="gear">' +
+      featuresHtml + persHtml +
       (isNpc ? '' : '<p>Gold: ' + (c.gold === null || c.gold === undefined ? "-" : c.gold) + '</p>') +
       '<p><strong>Inventory</strong></p>' + invHtml + changesHtml +
-      (c.notes ? '<p><strong>Notes</strong></p><p>' + escapeHtml(c.notes) + '</p>' : '') +
+      (c.notes ? '<p><strong>Notes</strong></p><p>' + escapeHtml(c.notes) + '</p>' : '') + '</div>' +
+      '<div class="char-tab-panel hidden" data-char-sheet-panel="spells">' +
+      (spellsHtml || '<p class="empty">No spells yet.</p>') + '</div>' +
       (canEdit ? '<div class="actions"><button type="button" data-mode="interact" data-edit="' + p.player + '">Edit</button>' + (!isNpc && c.user_id && currentUser && c.user_id === currentUser.id && c.party_id ? ' <button type="button" data-mode="interact" data-leave-table="' + c.id + '" data-leave-name="' + escapeHtml(c.name || "this character") + '">Leave the table</button>' : '') + (isActingDm() && !isNpc ? ' <button type="button" data-mode="interact" data-kick-character="' + c.id + '" data-kick-name="' + escapeHtml(c.name || "this character") + '">Kick out</button>' : '') + '</div>' : '');
     if (!isNpc) {
       var picHtml = c.image_url
@@ -12930,7 +12942,7 @@
         '<button type="button" class="npc-toggle' + (open ? ' active' : '') + '" data-npc-toggle="' + p.player + '">' + (open ? 'Hide full sheet' : 'Full sheet') + '</button>' +
         '</div>' +
         '<div class="npc-details' + (open ? '' : ' hidden') + '" data-npc-details="' + p.player + '">' +
-        '<div class="sheet-scores">' + scoresHtml + '</div>' + inner + '</div>' +
+        inner + '</div>' +
         '</div>';
     }
     var picHtml = c.image_url
@@ -12957,7 +12969,21 @@
   // second time, and a second listener would toggle the sheet twice,
   // netting nothing, so the toggle would look stuck. Each render
   // binds only its own container.
+
+  function bindCharSheetTabs(root) {
+    (root || document).querySelectorAll("[data-char-sheet-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var scope = btn.closest(".npc-details") || btn.closest(".card") || document;
+        scope.querySelectorAll("[data-char-sheet-tab]").forEach(function (b) { b.classList.toggle("active", b === btn); });
+        scope.querySelectorAll("[data-char-sheet-panel]").forEach(function (panel) {
+          panel.classList.toggle("hidden", panel.dataset.charSheetPanel !== btn.dataset.charSheetTab);
+        });
+      });
+    });
+  }
+
   function bindCharCards(root) {
+    bindCharSheetTabs(root);
     root = root || document;
     root.querySelectorAll("[data-npc-toggle]:not([data-npc-toggle^='roster-'])").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -17676,6 +17702,14 @@
     if (avatarBtn) avatarBtn.addEventListener("click", function () { avatarBtn.blur(); switchTab("home", false); viewOwnProfile(); showProfilePanel("profile"); });
     var avatarInput = $("profile-avatar-input");
     if (avatarInput) avatarInput.addEventListener("change", function () { if (avatarInput.files && avatarInput.files[0]) uploadMyAvatar(avatarInput.files[0]); });
+    document.querySelectorAll("[data-char-editor-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.querySelectorAll("[data-char-editor-tab]").forEach(function (b) { b.classList.toggle("active", b === btn); });
+        document.querySelectorAll("[data-char-editor-panel]").forEach(function (panel) {
+          panel.classList.toggle("hidden", panel.dataset.charEditorPanel !== btn.dataset.charEditorTab);
+        });
+      });
+    });
     var charImgInput = $("char-image-input");
     if (charImgInput) charImgInput.addEventListener("change", async function () {
       var f = charImgInput.files && charImgInput.files[0]; if (!f || !currentUser) return;
