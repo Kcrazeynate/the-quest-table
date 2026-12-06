@@ -34,15 +34,30 @@
 --   * campaigns.first_started_at: set by the story_started trigger
 --     on a campaign's first genuine start at its table. A later
 --     switch back to the same campaign is a resume, not a start,
---     and emits no story_started event.
+--     and emits no story_started event. An unmarked PRE-LAUNCH
+--     campaign's first post-launch activation is ambiguous: it is
+--     recorded, but with no predecessor, so the_story_continues
+--     cannot fire from it (third hold review, 2026-12-06).
+--   * achievement_tracker_launch: one row, the moment the tracker
+--     went live. The story_started trigger uses it to tell a
+--     pre-launch campaign (which may have started before the
+--     tracker existed, with no surviving proof) from a post-launch
+--     one (whose first activation the trigger itself witnesses).
 --
 -- Approved current-state rules (second hold review, 2026-12-06).
 -- These are the ONLY derivations from current state the tracker
 -- allows, and each is provable from the state it reads:
---   * treasure_hunter — the rule IS current state: the richest
---     character's gold on hand right now. The evaluator reads live
---     max(gold) on every gold event; the backfill reads the same
---     balance as a snapshot dated at run time.
+--   * treasure_hunter — the rule IS current state, but only as
+--     RECORDED IN THE EVENT: the evaluator reads gold_to from the
+--     gold event's payload (the balance at the moment it changed),
+--     never a fresh max(gold) over live characters. A gold event
+--     is the only thing that can award it, so recheck is strictly
+--     event-only: a balance that reached 500 GP with no gold event
+--     earns nothing on recheck. The backfill reads the same balance
+--     as a snapshot dated at run time. value_source
+--     'max_gold_on_hand' is RETIRED (third hold review,
+--     2026-12-06): no definition may use it, and the validator
+--     rejects it.
 --   * seasoned_adventurer tiers — a character currently at level L
 --     proves the level >= tier condition holds now (the rule is a
 --     threshold on current level, not a memory of reaching it).
@@ -137,25 +152,41 @@
 --   * Trigger functions are SECURITY DEFINER (they must read
 --     campaign_members / party_members regardless of the caller's RLS)
 --     with search_path = '' and fully qualified public.* names.
---   * LOCK ORDER (second hold review, 2026-12-06 — the old "triggers
---     take no locks" claim was wrong and is withdrawn). Triggers
---     themselves take no row locks on source tables, BUT
---     record_achievement_event() takes a per-user advisory lock
---     (pg_advisory_xact_lock on 'achievement:<user_id>') for every
---     recipient, so a multi-recipient emitter DOES take locks.
---     Deadlock rule: every multi-recipient emitter loops its
---     recipients in ASCENDING user_id order (ORDER BY user_id), so
---     any two concurrent emitters acquire the same users' locks in
---     the same order. Quest completion nests campaign completion:
---     the quest_done trigger locks the quest's members (sorted),
---     then maybe_auto_complete_campaign sets completed_at and the
---     campaign_completed trigger re-locks the SAME members in the
---     SAME order, in the SAME transaction — advisory xact locks are
---     re-entrant within a transaction, so the nested completion
---     cannot deadlock against the quest that caused it. The party
---     row lock (Phase B party-first order) is taken by the RPC
---     before any of this; achievement work never locks a party,
---     campaign, character, or quest row.
+--   * LOCK ORDER (second hold review, 2026-12-06, tightened by the
+--     third, 2026-12-06 — the old "triggers take no locks" claim
+--     was wrong and is withdrawn). record_achievement_event()
+--     takes a per-user advisory lock (pg_advisory_xact_lock on
+--     'achievement:<user_id>') for every recipient, so a
+--     multi-recipient emitter DOES take locks. Deadlock rule, for
+--     the WHOLE TRANSACTION, not per emitter: every advisory lock
+--     in a transaction is taken in ASCENDING user_id order. Every
+--     multi-recipient emitter loops its recipients in that order
+--     (ORDER BY user_id), including the story-rating trigger,
+--     which emits for TWO users (rater + author) and orders the
+--     pair by user_id — so concurrent reciprocal ratings (A rates
+--     B's story while B rates A's) take the same two locks in the
+--     same order instead of deadlocking. Quest completion nests
+--     campaign completion: the quest_done trigger locks the quest's
+--     members (sorted), then maybe_auto_complete_campaign sets
+--     completed_at and the campaign_completed trigger re-locks the
+--     SAME members in the SAME order, in the SAME transaction —
+--     advisory xact locks are re-entrant within a transaction, so
+--     the nested completion cannot deadlock against the quest that
+--     caused it.
+--     CORRECTION (third hold review, 2026-12-06): the claim that
+--     achievement work "never locks a party, campaign, character,
+--     or quest row" was wrong. The story_started trigger DOES take
+--     a row lock on a source table: its first_started_at UPDATE
+--     locks the newly active campaign's row. That is the ONLY
+--     source-row lock in the tracker, it is a single row, and it
+--     is safe: it always follows the lock on that campaign's OWN
+--     party row (Phase B party-first order in
+--     create_party_campaign / set_party_active_campaign; one party
+--     per campaign), and two transactions switching the same party
+--     serialize on the party row before either trigger runs. No
+--     other trigger locks a source row: the completion trigger
+--     only INSERTs into campaign_completion_snapshots, and the
+--     rest only read.
 --   * Idempotency keys make every emission re-runnable: a trigger firing
 --     twice, or the backfill running twice, cannot double-award.
 --     user_achievements (user_id, key, tier) PK is the second layer.
@@ -244,8 +275,31 @@ create table if not exists public.campaign_completion_snapshots (
 -- a start, and emits no story_started event. Pre-launch campaigns
 -- get a best-effort mark in §7 below (completed_at, or character
 -- evidence, or currently-active); only null-ness is load-bearing.
+-- Campaigns §7 leaves unmarked are NOT treated as genuine starts
+-- by the trigger: their first post-launch activation is ambiguous
+-- (third hold review, 2026-12-06) and is recorded with no
+-- predecessor, so the_story_continues cannot fire from it.
 alter table public.campaigns
   add column if not exists first_started_at timestamptz;
+
+-- Launch marker (third hold review, 2026-12-06): the moment the
+-- tracker went live. The story_started trigger compares a
+-- campaign's created_at against this row to tell a pre-launch
+-- campaign (which may have started before the tracker existed,
+-- with no surviving proof) from a post-launch one (whose first
+-- activation the trigger itself witnesses). One row, written once
+-- by this migration; never updated. RLS enabled with no policies
+-- and no grants: only the migration owner reads/writes it, and
+-- the security-definer trigger reads it past RLS.
+create table if not exists public.achievement_tracker_launch (
+  id integer primary key check (id = 1),
+  launched_at timestamptz not null default now()
+);
+insert into public.achievement_tracker_launch (id, launched_at)
+values (1, now())
+on conflict (id) do nothing;
+alter table public.achievement_tracker_launch enable row level security;
+revoke all on public.achievement_tracker_launch from public, anon, authenticated;
 
 -- ============================================================================
 -- 2. Rule registry — all 22 definitions (wave 2 inactive until wave 2)
@@ -306,7 +360,7 @@ values
   ('treasure_hunter', 'Treasure Hunter', 'treasure-hunter',
    'Save up 500 gold on one character. Higher tiers land every 500 gold.',
    'threshold', 'gold_gained',
-   500, null, 500, 10000, null, null, 'max_gold_on_hand',
+   500, null, 500, 10000, null, 'gold_to', 'payload',
    null, null, null, true),
 
   ('first_review', 'First Review', 'first-review',
@@ -534,15 +588,16 @@ begin
       end if;
 
     elsif v_def.rule_type = 'threshold' then
-      if v_def.value_source = 'max_gold_on_hand' then
-        -- Q1 LOCKED: current gold on hand, richest non-companion,
-        -- non-dismissed character. Spending afterwards never revokes.
-        select coalesce(max(coalesce(gold, 0)), 0)::integer into v_value
-          from public.characters
-         where user_id = v_ev.user_id
-           and coalesce(dismissed, false) = false
-           and left(coalesce(player, ''), 4) <> 'npc_';
-      elsif v_def.value_field is not null then
+      -- Event-only (third hold review, 2026-12-06): the value comes
+      -- from THIS event's payload, never from a fresh read of a
+      -- source table. For treasure_hunter that is gold_to — the
+      -- balance recorded when the gold changed (Q1 LOCKED: current
+      -- gold on hand; spending afterwards never revokes). The old
+      -- live max(characters.gold) read is gone: it let recheck
+      -- award from a current balance with no gold event behind it.
+      -- A balance that reached 500 GP without an event earns
+      -- nothing, on insert or on recheck.
+      if v_def.value_field is not null then
         v_value := public.achievement_safe_int(v_ev.payload, v_def.value_field);
       else
         -- No usable value in this event's payload: skip it. A bad
@@ -694,7 +749,12 @@ $function$;
 
 -- Single entry point for emitters (triggers + backfill). Inserts the
 -- event (idempotent on the key), evaluates it in the same transaction,
--- and returns newly earned [{key, tier}] so a future toast can use it.
+-- and returns {"inserted": <boolean>, "awards": [{key, tier}, ...]}.
+-- "inserted" says whether THIS call recorded the event (false on a
+-- duplicate key, or when p_user_id is null); "awards" is what the
+-- evaluator newly awarded for it, so a future toast can use it. The
+-- backfill counts its inserted events from this return value, not
+-- from before/after key probes (third hold review, 2026-12-06).
 -- p_origin is 'live' for trigger emissions and 'backfill' for the
 -- backfill run. An explicit NULL p_created_at falls back to now()
 -- (it must not override the default with NULL).
@@ -718,7 +778,7 @@ declare
   v_new jsonb := '[]'::jsonb;
 begin
   if p_user_id is null then
-    return v_new;
+    return jsonb_build_object('inserted', false, 'awards', '[]'::jsonb);
   end if;
   if p_event_type is null or btrim(p_event_type) = '' then
     raise exception 'record_achievement_event requires an event_type.';
@@ -742,10 +802,10 @@ begin
   if not found then
     -- Duplicate key: this moment was already recorded. No re-evaluation;
     -- the first recording already awarded anything due.
-    return v_new;
+    return jsonb_build_object('inserted', false, 'awards', '[]'::jsonb);
   end if;
   v_new := public.evaluate_achievements(v_event_id);
-  return v_new;
+  return jsonb_build_object('inserted', true, 'awards', v_new);
 end;
 $function$;
 
@@ -795,6 +855,127 @@ $function$;
 -- a gameplay write; the migration fails instead, before any event
 -- is recorded. evaluate_achievements itself only raises for an
 -- unknown rule_type / state_rule.
+--
+-- Two entry points (third hold review, 2026-12-06):
+--   * validate_achievement_definition_row(p_def) validates ONE row.
+--     The BEFORE trigger on achievement_definitions calls it with
+--     NEW — the row being written. (The old trigger called the
+--     whole-registry validator, which only ever saw STORED rows:
+--     on INSERT the new row was not in the table yet, and on UPDATE
+--     the stored row was the OLD one — so a malformed NEW row
+--     sailed straight through. Validating NEW is the whole point.)
+--   * validate_achievement_definitions() loops the stored registry
+--     through the same row check, for migration-time validation.
+create or replace function public.validate_achievement_definition_row(
+  p_def public.achievement_definitions)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_step integer;
+  v_prev integer;
+begin
+    -- Every rule type fires on an event_type: a definition with no
+    -- event_type can never be loaded by the evaluator, so it is
+    -- rejected here instead of sitting in the registry looking live.
+    if p_def.event_type is null or btrim(p_def.event_type) = '' then
+      raise exception 'achievement definition % (%): event_type is required.',
+        p_def.key, p_def.rule_type;
+    end if;
+
+    if p_def.rule_type = 'count_distinct'
+       and (p_def.distinct_field is null
+            or btrim(p_def.distinct_field) = '') then
+      raise exception 'achievement definition % (count_distinct): distinct_field is required.',
+        p_def.key;
+    end if;
+
+    if p_def.rule_type = 'event_flag'
+       and (p_def.flag_field is null or btrim(p_def.flag_field) = '') then
+      raise exception 'achievement definition % (event_flag): flag_field is required.',
+        p_def.key;
+    end if;
+
+    if p_def.tier_steps is not null then
+      -- tier_steps values must be integers >= 1 (integer[] by type).
+      foreach v_step in array p_def.tier_steps loop
+        if v_step < 1 then
+          raise exception 'achievement definition %: tier_steps must be >= 1 (got %).',
+            p_def.key, v_step;
+        end if;
+      end loop;
+    end if;
+
+    if p_def.rule_type in ('count_events', 'count_distinct') then
+      if p_def.tier_steps is null or cardinality(p_def.tier_steps) = 0 then
+        raise exception 'achievement definition % (%): tier_steps must be non-empty.',
+          p_def.key, p_def.rule_type;
+      end if;
+      v_prev := null;
+      foreach v_step in array p_def.tier_steps loop
+        if v_step <= 0 then
+          raise exception 'achievement definition %: tier_steps must be > 0 (got %).',
+            p_def.key, v_step;
+        end if;
+        if v_prev is not null and v_step <= v_prev then
+          raise exception 'achievement definition %: tier_steps must be strictly ascending.',
+            p_def.key;
+        end if;
+        v_prev := v_step;
+      end loop;
+    end if;
+
+    if p_def.rule_type = 'threshold' then
+      -- A bare threshold can never award: the evaluator only awards
+      -- from tier_steps (a list) or tier_step (a step + cap). A
+      -- threshold-only row would sit in the registry looking live
+      -- while no event could ever earn it, so it is rejected here
+      -- (second hold review, 2026-12-06). `threshold` is
+      -- documentation of the first tier, not an award path.
+      if p_def.tier_steps is null and p_def.tier_step is null then
+        raise exception 'achievement definition % (threshold): needs tier_steps or tier_step; a bare threshold cannot award.',
+          p_def.key;
+      end if;
+      if p_def.tier_step is not null and p_def.tier_step <= 0 then
+        raise exception 'achievement definition %: tier_step must be > 0 (got %).',
+          p_def.key, p_def.tier_step;
+      end if;
+      if p_def.tier_cap is not null
+         and p_def.tier_step is not null
+         and p_def.tier_cap < p_def.tier_step then
+        raise exception 'achievement definition %: tier_cap (%) must be >= tier_step (%).',
+          p_def.key, p_def.tier_cap, p_def.tier_step;
+      end if;
+      -- A threshold awards from a payload field (third hold review,
+      -- 2026-12-06): value_source 'max_gold_on_hand' is retired —
+      -- the evaluator never reads live balances, so no definition
+      -- may use it.
+      if p_def.value_field is null then
+        raise exception 'achievement definition % (threshold): needs value_field (a payload field).',
+          p_def.key;
+      end if;
+      if p_def.value_source = 'max_gold_on_hand' then
+        raise exception 'achievement definition % (threshold): value_source ''max_gold_on_hand'' is retired (2026-12-06); the evaluator never reads live balances.',
+          p_def.key;
+      end if;
+    end if;
+
+    if p_def.rule_type = 'state_check'
+       and (p_def.state_rule is null or btrim(p_def.state_rule) = '') then
+      raise exception 'achievement definition % (state_check): state_rule is required.',
+        p_def.key;
+    end if;
+
+    if p_def.payload_filter is not null
+       and jsonb_typeof(p_def.payload_filter) <> 'object' then
+      raise exception 'achievement definition %: payload_filter must be a JSON object.',
+        p_def.key;
+    end if;
+end;
+$function$;
+
 create or replace function public.validate_achievement_definitions()
 returns void
 language plpgsql
@@ -802,100 +983,10 @@ security definer
 set search_path = ''
 as $function$
 declare
-  v_def record;
-  v_step integer;
-  v_prev integer;
+  v_def public.achievement_definitions;
 begin
   for v_def in select * from public.achievement_definitions loop
-    -- Every rule type fires on an event_type: a definition with no
-    -- event_type can never be loaded by the evaluator, so it is
-    -- rejected here instead of sitting in the registry looking live.
-    if v_def.event_type is null or btrim(v_def.event_type) = '' then
-      raise exception 'achievement definition % (%): event_type is required.',
-        v_def.key, v_def.rule_type;
-    end if;
-
-    if v_def.rule_type = 'count_distinct'
-       and (v_def.distinct_field is null
-            or btrim(v_def.distinct_field) = '') then
-      raise exception 'achievement definition % (count_distinct): distinct_field is required.',
-        v_def.key;
-    end if;
-
-    if v_def.rule_type = 'event_flag'
-       and (v_def.flag_field is null or btrim(v_def.flag_field) = '') then
-      raise exception 'achievement definition % (event_flag): flag_field is required.',
-        v_def.key;
-    end if;
-
-    if v_def.tier_steps is not null then
-      -- tier_steps values must be integers >= 1 (integer[] by type).
-      foreach v_step in array v_def.tier_steps loop
-        if v_step < 1 then
-          raise exception 'achievement definition %: tier_steps must be >= 1 (got %).',
-            v_def.key, v_step;
-        end if;
-      end loop;
-    end if;
-
-    if v_def.rule_type in ('count_events', 'count_distinct') then
-      if v_def.tier_steps is null or cardinality(v_def.tier_steps) = 0 then
-        raise exception 'achievement definition % (%): tier_steps must be non-empty.',
-          v_def.key, v_def.rule_type;
-      end if;
-      v_prev := null;
-      foreach v_step in array v_def.tier_steps loop
-        if v_step <= 0 then
-          raise exception 'achievement definition %: tier_steps must be > 0 (got %).',
-            v_def.key, v_step;
-        end if;
-        if v_prev is not null and v_step <= v_prev then
-          raise exception 'achievement definition %: tier_steps must be strictly ascending.',
-            v_def.key;
-        end if;
-        v_prev := v_step;
-      end loop;
-    end if;
-
-    if v_def.rule_type = 'threshold' then
-      -- A bare threshold can never award: the evaluator only awards
-      -- from tier_steps (a list) or tier_step (a step + cap). A
-      -- threshold-only row would sit in the registry looking live
-      -- while no event could ever earn it, so it is rejected here
-      -- (second hold review, 2026-12-06). `threshold` is
-      -- documentation of the first tier, not an award path.
-      if v_def.tier_steps is null and v_def.tier_step is null then
-        raise exception 'achievement definition % (threshold): needs tier_steps or tier_step; a bare threshold cannot award.',
-          v_def.key;
-      end if;
-      if v_def.tier_step is not null and v_def.tier_step <= 0 then
-        raise exception 'achievement definition %: tier_step must be > 0 (got %).',
-          v_def.key, v_def.tier_step;
-      end if;
-      if v_def.tier_cap is not null
-         and v_def.tier_step is not null
-         and v_def.tier_cap < v_def.tier_step then
-        raise exception 'achievement definition %: tier_cap (%) must be >= tier_step (%).',
-          v_def.key, v_def.tier_cap, v_def.tier_step;
-      end if;
-      if v_def.value_field is null
-         and v_def.value_source is distinct from 'max_gold_on_hand' then
-        raise exception 'achievement definition % (threshold): needs value_field or value_source = ''max_gold_on_hand''.',
-          v_def.key;
-      end if;
-    end if;
-
-    if v_def.rule_type = 'state_check'
-       and (v_def.state_rule is null or btrim(v_def.state_rule) = '') then
-      raise exception 'achievement definition % (state_check): state_rule is required.',
-        v_def.key;
-    end if;
-
-    if v_def.payload_filter is not null
-       and jsonb_typeof(v_def.payload_filter) <> 'object' then
-      raise exception 'achievement definition %: payload_filter must be a JSON object.',
-        v_def.key;
-    end if;
+    perform public.validate_achievement_definition_row(v_def);
   end loop;
 end;
 $function$;
@@ -964,12 +1055,15 @@ begin
 end
 $do$;
 
--- Runtime guard for later edits (second hold review, 2026-12-06):
--- migration-time validation does not protect a definition edited or
--- inserted AFTER the migration runs. A BEFORE trigger re-validates
--- the whole (tiny) registry on every insert/update, so a malformed
--- definition can never be saved. The evaluator's per-definition
--- exception guard is the backstop if one ever slips through.
+-- Runtime guard for later edits (second hold review, 2026-12-06;
+-- tightened by the third, 2026-12-06): migration-time validation
+-- does not protect a definition edited or inserted AFTER the
+-- migration runs. A BEFORE trigger validates the NEW row on every
+-- insert/update, so a malformed definition can never be saved. (The
+-- old trigger re-validated the whole stored registry instead — which
+-- never saw NEW at all — so a malformed insert or update sailed
+-- through.) The evaluator's per-definition exception guard is the
+-- backstop if one ever slips through.
 create or replace function public.trg_validate_achievement_definition()
 returns trigger
 language plpgsql
@@ -977,7 +1071,9 @@ security definer
 set search_path = ''
 as $function$
 begin
-  perform public.validate_achievement_definitions();
+  -- Validate NEW, not the stored rows: on INSERT the new row is not
+  -- in the table yet, and on UPDATE the stored row is the OLD one.
+  perform public.validate_achievement_definition_row(new);
   return new;
 end;
 $function$;
@@ -1365,6 +1461,19 @@ create trigger achievements_story_copied
 -- predecessor with >= 2 overlapping players exists. A resume is not
 -- "the next story", it is the old story again.
 --
+-- AMBIGUOUS PRE-LAUNCH ACTIVATION (third hold review, 2026-12-06).
+-- A campaign created before the tracker launched (created_at <
+-- achievement_tracker_launch.launched_at) with first_started_at
+-- still NULL may already have started before launch: §7 found no
+-- evidence for it (its characters have since moved to another
+-- active campaign, it is not currently active, it never completed).
+-- The write path cannot prove this activation is a genuine first
+-- start, so it is recorded (for story_worth_playing) but with NO
+-- predecessor — the_story_continues cannot fire from it. Only a
+-- post-launch campaign, whose first activation this trigger
+-- witnesses, gets a predecessor. If the launch marker is missing,
+-- the activation is treated as ambiguous (fail closed).
+--
 -- ELIGIBLE PREDECESSOR (second hold review, 2026-12-06). The
 -- predecessor is the campaign that was active IMMEDIATELY before
 -- this switch (old.active_campaign_id) — not "the latest completed
@@ -1406,6 +1515,9 @@ declare
   v_new_members jsonb;
   v_overlap integer;
   v_already_started boolean;
+  v_launched_at timestamptz;
+  v_created_at timestamptz;
+  v_ambiguous boolean;
 begin
   if new.active_campaign_id is null then
     return new;
@@ -1428,6 +1540,23 @@ begin
      set first_started_at = now()
    where id = new.active_campaign_id
      and first_started_at is null;
+  -- AMBIGUOUS PRE-LAUNCH ACTIVATION (third hold review, 2026-12-06):
+  -- a campaign created before the tracker launched, with
+  -- first_started_at still NULL (§7 found no evidence for it), may
+  -- already have started before launch. The write path cannot prove
+  -- this activation is a genuine first start, so the predecessor
+  -- lookup below is skipped for it: the start is still recorded
+  -- (for story_worth_playing) but with NO predecessor, and
+  -- the_story_continues cannot fire. Only a post-launch campaign,
+  -- whose first activation this trigger witnesses, gets a
+  -- predecessor. A missing launch marker fails closed (ambiguous).
+  select launched_at into v_launched_at
+    from public.achievement_tracker_launch where id = 1;
+  select created_at into v_created_at
+    from public.campaigns where id = new.active_campaign_id;
+  v_ambiguous := v_launched_at is null
+    or v_created_at is null
+    or v_created_at < v_launched_at;
   select starter_id into v_starter
     from public.campaigns where id = new.active_campaign_id;
   select source_story_id into v_source
@@ -1447,10 +1576,14 @@ begin
   end if;
   -- The predecessor is the campaign active immediately before this
   -- switch. Anything else is not "the story we just finished".
-  v_pred := old.active_campaign_id;
+  -- Skipped entirely for an ambiguous pre-launch activation (above):
+  -- v_pred stays null and the_story_continues cannot fire.
+  v_pred := null;
   v_pred_members := '[]'::jsonb;
   v_pred_roles := '{}'::jsonb;
   v_overlap := 0;
+  if not v_ambiguous then
+  v_pred := old.active_campaign_id;
   if v_pred is not null and v_pred <> new.active_campaign_id then
     select completed_at into v_pred_completed
       from public.campaigns where id = v_pred;
@@ -1475,6 +1608,7 @@ begin
     end if;
   else
     v_pred := null;
+  end if;
   end if;
   -- New roster at start time, from party_members (correct on both
   -- start paths — see the header comment above).
@@ -1573,21 +1707,28 @@ begin
   -- + party_members BEFORE setting status = 'accepted', so a
   -- party_members row for the joiner must exist by the time this
   -- trigger fires. No row, no award (fail closed).
-  -- CREATED-BY-THIS-ACCEPTANCE (second hold review, 2026-12-06):
-  -- the membership must not predate the invite. respond_campaign_invite
-  -- inserts with ON CONFLICT DO NOTHING, so accepting an invite for
-  -- someone who ALREADY belongs to the table creates no row — and
-  -- must earn nothing. The row's joined_at must be at or after the
-  -- invite's created_at. (Residual, documented: a joiner who joined
-  -- via code after the invite was sent and then accepts still
-  -- counts — they did join after being invited, which is what the
-  -- badge means. The backfill enforces the same rule.)
+  -- CREATED-BY-THIS-ACCEPTANCE (second hold review, 2026-12-06;
+  -- tightened by the third, 2026-12-06): the membership must have
+  -- been created BY this acceptance, not merely after the invite
+  -- was sent. respond_campaign_invite inserts party_members with
+  -- ON CONFLICT DO NOTHING (joined_at defaults to now()) and then,
+  -- in the SAME transaction, sets status = 'accepted' with
+  -- responded_at = now(). now() is the transaction start, so a
+  -- membership this acceptance created has joined_at =
+  -- responded_at exactly. A joiner who joined by code AFTER the
+  -- invite was sent and then accepts has joined_at < responded_at
+  -- (an earlier transaction) — the acceptance inserted no row and
+  -- must earn nothing. The old joined_at >= invite.created_at
+  -- check wrongly credited exactly that case. If responded_at is
+  -- null the acceptance did not come through the RPC — fail closed.
+  -- The backfill enforces the same rule.
   if v_party is null
+     or new.responded_at is null
      or not exists (
        select 1 from public.party_members pm
         where pm.party_id = v_party
           and pm.user_id = new.to_user_id
-          and pm.joined_at >= new.created_at) then
+          and pm.joined_at >= new.responded_at) then
     return new;
   end if;
   perform public.record_achievement_event(
@@ -1646,26 +1787,43 @@ set search_path = ''
 as $function$
 declare
   v_author uuid;
+  v_author_event boolean := false;
 begin
-  perform public.record_achievement_event(
-    new.user_id, 'review_submitted',
-    null, null, null,
-    jsonb_build_object('story_id', new.story_id, 'rating', new.rating),
-    'review-story:' || new.story_id::text || ':' || new.user_id::text);
   -- rating_received only for a five-star. The insert consumed no
   -- five-star key when the rating was not 5, so a later 4 -> 5
   -- upgrade is caught by the UPDATE trigger below with the same key.
   if new.rating = 5 then
     select owner_id into v_author
       from public.stories where id = new.story_id;
-    if v_author is not null and v_author <> new.user_id then
-      perform public.record_achievement_event(
-        v_author, 'rating_received',
-        null, null, null,
-        jsonb_build_object('story_id', new.story_id, 'rating', new.rating,
-                           'rater_id', new.user_id::text),
-        'rating-story-5:' || new.story_id::text || ':' || new.user_id::text);
-    end if;
+    v_author_event := v_author is not null and v_author <> new.user_id;
+  end if;
+  -- LOCK ORDER (third hold review, 2026-12-06): this trigger emits
+  -- for TWO users in one transaction (rater + author), so the pair
+  -- is emitted in ascending user_id order. A concurrent reciprocal
+  -- rating — the author rating the rater's story at the same time —
+  -- takes the same two advisory locks in the same order instead of
+  -- deadlocking. The events themselves are unchanged; only their
+  -- order is sorted.
+  if v_author_event and v_author < new.user_id then
+    perform public.record_achievement_event(
+      v_author, 'rating_received',
+      null, null, null,
+      jsonb_build_object('story_id', new.story_id, 'rating', new.rating,
+                         'rater_id', new.user_id::text),
+      'rating-story-5:' || new.story_id::text || ':' || new.user_id::text);
+  end if;
+  perform public.record_achievement_event(
+    new.user_id, 'review_submitted',
+    null, null, null,
+    jsonb_build_object('story_id', new.story_id, 'rating', new.rating),
+    'review-story:' || new.story_id::text || ':' || new.user_id::text);
+  if v_author_event and v_author > new.user_id then
+    perform public.record_achievement_event(
+      v_author, 'rating_received',
+      null, null, null,
+      jsonb_build_object('story_id', new.story_id, 'rating', new.rating,
+                         'rater_id', new.user_id::text),
+      'rating-story-5:' || new.story_id::text || ':' || new.user_id::text);
   end if;
   return new;
 end;
@@ -1720,6 +1878,13 @@ do $do$
 declare
   v_total integer;
   v_active integer;
+  -- Declared explicitly (third hold review, 2026-12-06): the
+  -- privilege loop below uses v_fn, and the §4 revoke loop already
+  -- declares it the same way. (PL/pgSQL auto-declares FOR-loop
+  -- variables, so this is defensive, not load-bearing — but the
+  -- undeclared name read as a compile risk, and matching §4 costs
+  -- nothing.)
+  v_fn record;
 begin
   -- Registry validation runs at migration time, not per event: a
   -- malformed definition fails this migration before any event is
@@ -1738,9 +1903,22 @@ begin
     select 1 from public.achievement_definitions
      where key = 'treasure_hunter'
        and rule_type = 'threshold'
-       and value_source = 'max_gold_on_hand'
+       and value_source = 'payload'
+       and value_field = 'gold_to'
        and threshold = 500 and tier_step = 500 and tier_cap = 10000) then
     raise exception 'treasure_hunter rule is not the locked 500 GP tiered rule.';
+  end if;
+  -- value_source 'max_gold_on_hand' is retired (third hold review,
+  -- 2026-12-06): the evaluator must never read live balances, so no
+  -- definition may use it. Recheck is strictly event-only.
+  if exists (
+    select 1 from public.achievement_definitions
+     where value_source = 'max_gold_on_hand') then
+    raise exception 'value_source ''max_gold_on_hand'' is retired; use a payload value_field.';
+  end if;
+  if not exists (
+    select 1 from public.achievement_tracker_launch where id = 1) then
+    raise exception 'achievement_tracker_launch row is missing.';
   end if;
   -- Privilege asserts: the server-only entry points must not be
   -- callable by authenticated users, on ANY overload; the only
@@ -1808,8 +1986,13 @@ $do$;
 --   * the campaign is a party's active_campaign_id right now — it is
 --     active, so it started (timestamp: the campaign's created_at;
 --     only null-ness is load-bearing).
--- Anything else stays NULL: its first post-launch activation counts
--- as its genuine start. Verified on prod 2026-12-06 (read-only):
+-- Anything else stays NULL: its first post-launch activation is
+-- AMBIGUOUS (third hold review, 2026-12-06) — the story_started
+-- trigger records the start but with no predecessor, so
+-- the_story_continues cannot fire from it. Only a campaign created
+-- after launch, whose first activation the trigger itself
+-- witnesses, gets a predecessor. Verified on prod 2026-12-06
+-- (read-only):
 -- the couples table's be05183e (active now, 2 characters point at
 -- it) and the new-test campaign a3b87b1a (active now, 1 character)
 -- both get marked, as does Rick's d322193f (active now). The
