@@ -116,7 +116,11 @@ deployed.
    completions cannot both miss a tier. Locks across a transaction
    are taken in ascending `user_id` order, including the two
    recipients of a story rating (rater + author, third hold review,
-   2026-12-06); the story_started trigger's `first_started_at`
+   2026-12-06) and the joiner + inviter pair of an invite
+   acceptance, whose locks `respond_campaign_invite` takes up
+   front in sorted order (fourth hold review, 2026-12-06 — the
+   triggers alone fire joiner-then-inviter, which is unsorted
+   when joiner > inviter); the story_started trigger's `first_started_at`
    UPDATE is the tracker's only source-row lock (one row, after
    that campaign's own party row lock).
 6. **Evaluator validation.** Definitions are validated at migration
@@ -255,30 +259,38 @@ The wave 1 draft was held a third time. All fixes below are in
    on recheck. Every other rule already read only the event log /
    the event payload.
 4. **Ambiguous pre-launch activations are ineligible for Story
-   Continues.** A new `achievement_tracker_launch` row marks the
+   Continues — and, since the fourth hold review (2026-12-06),
+   for A Story Worth Playing too.** A new `achievement_tracker_launch` row marks the
    launch moment. A campaign created before launch with
    `first_started_at` still NULL (§7 found no evidence for it) may
    already have started pre-launch; its first post-launch
-   activation is recorded (for `story_worth_playing`) but with NO
-   predecessor, so `the_story_continues` cannot fire from it. Only
-   a post-launch campaign, whose first activation the trigger
-   witnesses, gets a predecessor. A missing launch marker fails
-   closed (ambiguous).
+   activation is recorded but with NO predecessor and NO author,
+   so neither `the_story_continues` nor `a_story_worth_playing`
+   can fire from it. Only a post-launch campaign, whose first
+   activation the trigger witnesses, gets a predecessor or an
+   author. A missing launch marker fails closed (ambiguous).
 5. **Welcoming Table needs acceptance-created membership.** Live:
-   the invite trigger now requires `joined_at >= responded_at`
-   (responded_at null = no event). `respond_campaign_invite`
-   inserts the membership (joined_at defaults to `now()`) and then,
-   in the same transaction, sets `responded_at = now()` — `now()` is
-   the transaction start, so an acceptance-created membership has
-   `joined_at = responded_at` exactly, while a code-join-then-accept
-   has `joined_at < responded_at` and earns nothing. The old
-   `joined_at >= created_at` check credited exactly that case.
-   Backfill enforces the same rule and omits invites without it.
+   the invite trigger now requires `campaign_invites.membership_created`
+   IS TRUE — the flag `respond_campaign_invite` sets from the
+   party_members INSERT's actual row count (fourth hold review,
+   2026-12-06; the third hold review's `joined_at >= responded_at`
+   timestamp check is retired — a timestamp is not proof of an
+   insert). `respond_campaign_invite` inserts the membership with
+   ON CONFLICT DO NOTHING and records whether it inserted a row;
+   an acceptance that inserted nothing (already a member, joined
+   by code first, no party) earns nothing. The backfill requires
+   the same flag and omits invites without it (pre-flag historical
+   invites have NULL and are unprovable).
 6. **Whole-transaction sorted advisory locks.** The story-rating
    trigger emits for two users (rater + author) and orders the pair
    by `user_id`, so concurrent reciprocal ratings take the same two
    locks in the same order. The lock order is now stated for the
-   whole transaction, not per emitter. Corrected: the
+   whole transaction, not per emitter. The fourth hold review
+   (2026-12-06) fixed the remaining unsorted pair: an invite
+   acceptance fires the table_joined trigger (joiner) before the
+   invite_accepted trigger (inviter), so `respond_campaign_invite`
+   now takes both advisory locks up front, in ascending `user_id`
+   order. Corrected: the
    `first_started_at` UPDATE in the story_started trigger DOES take
    a row lock on the newly active campaign — the tracker's only
    source-row lock, a single row that always follows that
@@ -314,7 +326,115 @@ The wave 1 draft was held a third time. All fixes below are in
    overlapping recipients + reciprocal ratings, asserted before
    recheck; idempotency probes corrected (two casts = two events /
    one award; gold 100→500→100→500 explicit; a character created
-   at level 5+ emits a gold event but no starting-level event).
+   at level 5+ emits a gold event but no starting-level event —
+   SUPERSEDED by the fourth hold review, 2026-12-06, Decision 10:
+   creation at level 5+ DOES qualify, and the creation trigger
+   now emits the starting-level event).
+
+## Fourth hold review fixes (Perplexity, 2026-12-06 ~11:54 PT)
+
+The wave 1 draft was held a fourth time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`, and
+`achievement-tracker-wave1-app-diff.md`; nothing was run or deployed.
+
+1. **Session-boundary generation guard.** `refreshProfileScorecard`
+   now takes the captured signed-in session (the user id at load
+   start) as well as the generation, and checks it INSIDE the
+   helper, after every await, BEFORE any DOM write or
+   `scorecardData` assignment — a load started as A can never
+   paint after B signs in, even if the generation was never
+   bumped. The caller-side check after `await` was too late: the
+   helper itself wrote first. `signOut()` bumps the generation
+   as a belt (the reload kills in-flight loads anyway); the
+   session-id check is the load-bearing guard, because sign-in
+   paths replace `currentUser` without a reload. Clone test:
+   a delayed-response test that switches accounts while keeping
+   the same target profile open.
+2. **Event evidence, tightened.** (a) Live gold emitters are
+   eligibility-gated: no gold event fires for a dismissed
+   character — not at creation (gold ≥ 500 branch), not on a
+   gold increase while dismissed. The awardable event is the
+   eligibility event on un-dismissal. (b) Welcoming Table now
+   uses the actual membership INSERT result, not timestamp
+   equality: `respond_campaign_invite` (chunk-1 §5b — a verbatim
+   copy of `profile-friends.sql`'s function plus the flag and
+   the lock lines, with a re-diff warning and a §6 post-check
+   asserting the live body sets it) captures the party_members
+   INSERT's row count with GET DIAGNOSTICS into
+   `campaign_invites.membership_created`, and the invite trigger
+   reads that flag. A timestamp can be equal by coincidence or
+   by a manual write; the row count is the insert result. The
+   backfill requires the flag too, so pre-flag historical
+   invites are omitted as unprovable. (c) The launch marker now
+   also gates A Story Worth Playing: an ambiguous pre-launch
+   activation carries no author_id and earns the author nothing,
+   and the author-side event is emitted only for a genuine
+   post-launch activation, at whichever of (copy, activation)
+   happens second, under the shared key
+   `story-copy:<source>:<campaign>`. A copy alone never emits
+   it. The backfill omits pre-launch copies (campaign created
+   before launch) as unsupported historical candidates. The
+   payload's `starter_id` is now the starter USER id (campaign
+   owner), not the catalog `campaigns.starter_id` — the
+   evaluator compares it against user ids to exclude
+   self-starts, and a catalog id never matched, so an author
+   starting their own story wrongly earned the badge through
+   the party-member loop event.
+3. **Transaction-wide lock order + sealed backfill.** (a) The
+   joiner-then-inviter sequence is fixed: `respond_campaign_invite`
+   takes both advisory locks up front, in ascending user_id
+   order, after the party + campaign row locks and before any
+   insert; the table_joined and invite_accepted triggers then
+   re-acquire already-held locks. (b) The backfill runner
+   processes sections in recipient lock order (ORDER BY user_id,
+   then source time) instead of source timestamp order, so its
+   lock order matches live emitters. (c) `run_backfill_section`
+   refuses to run unless the freeze seal row exists — staged
+   rows are never consumed from an unsealed set. (d) The
+   recorder's awards can no longer include rows rolled back
+   inside a definition exception handler: the evaluator collects
+   each definition's awards in a per-definition accumulator and
+   merges it only if that definition's guarded block completes
+   without raising. (e) Gold and level idempotency keys now
+   carry the transaction id as well as the from/to values, so a
+   repeated identical transition (100 → 500 → 100 → 500) is two
+   events with distinct keys and one award — the old from/to-only
+   key made the second 100 → 500 a duplicate of the first.
+4. **App fixes.** An optional refresh failure never replaces a
+   good scorecard: only an initial load failure writes the
+   (neutral) error placeholder; a failed refetch keeps the
+   rendered scorecard. Legacy badges are no longer
+   next-visit-only: `check_achievements()` returns the same
+   newly-awarded array as `recheck_achievements()` (verified in
+   `profile-friends.sql`), so the two signals are coalesced
+   into ONE guarded own-profile refresh after both calls. The
+   profile path's call sites were inspected: `loadProfileRecord`
+   has exactly one, `showProfilePanel`, which does not await it
+   — the awaits inside only gate the conditional refresh, never
+   the render. `noteAchievements()`'s `.catch()` dispatch is
+   verified, not assumed: the app loads `@supabase/supabase-js@2`
+   and already uses `db.rpc("is_admin").then(...).catch(...)` on
+   the same client, so `db.rpc()` returns a thenable with
+   `.catch` here; a try/catch belt covers a synchronous throw.
+5. **Clone-plan fixes.** Gold probes assert no event/no award
+   while dismissed, then the qualifying event + award after
+   un-dismissal. The 100 → 500 → 100 → 500 probe asserts two
+   events (distinct keys) and one award. **DECISION — creation
+   at level 5+ DOES qualify for Seasoned Adventurer** (fourth
+   hold review, 2026-12-06): the creation trigger emits a
+   starting-level event (`level_changed`, key
+   `level-start:<id>`) when level ≥ 5, so the tier is awarded
+   at creation. First-time badge assertions use a fresh scratch
+   user; clone-Nathan is display smoke only. Insert-time probes
+   suppress the automatic recheck (drive the action via
+   PostgREST/RPC with the scratch user's JWT, not the app UI,
+   so no `noteAchievements`/recheck runs before the assert).
+   Backfill rerun pass criteria are per-run: 0 inserted events
+   AND 0 new awards FOR THAT RUN (skipped may be nonzero).
+   Invite probes gain a positive acceptance case (flag TRUE,
+   event + award) and a negative where acceptance creates no
+   membership (campaign with no party: flag FALSE, no event).
 
 ## The 22 unbuilt achievements
 
@@ -467,11 +587,11 @@ write today, a trigger emits the event.
 | `quest_done` | `set_quest_status` RPC | Only on transition to `Done` (not on every status write, not on reopen). |
 | `campaign_completed` | The existing auto-complete path (quest Done → all Done → `completed_at`) | One event per user in the campaign, with `role` (`player` / `dm` / `owner`) in payload — feeds `both_sides_of_the_screen`, `table_regular`, `the_story_continues`. |
 | `story_published` | `share_story` RPC | `stories.shared` flips to true. |
-| `story_started` | `copy_shared_story` RPC | Payload: `source_story_id`, starter user. Feeds `a_story_worth_playing` for the author (not the starter). |
+| `story_started` | `copy_shared_story` RPC + party activation | Payload: `source_story_id`, starter user (campaign owner). Feeds `a_story_worth_playing` for the author (not the starter) — but ONLY for a genuine post-launch activation, emitted at whichever of (copy, activation) happens second under the shared key `story-copy:<source>:<campaign>`. A copy alone never emits it; an ambiguous pre-launch activation carries no author_id (fourth hold review, 2026-12-06). |
 | `rating_received` | Trigger on `story_ratings` insert/update | Payload: rating value, story author. Only 5-star counts for `five_star_story`. |
 | `review_submitted` | Trigger on `campaign_ratings` insert | `first_review`. (Story ratings are a separate table; a story rating is also a review — see Decision 6.) |
 | `table_joined` | Join RPC / `party_members` insert trigger | Payload: party id, join method (`invite` / `code` / `board`). Feeds `new_tables_new_friends` and `welcoming_table` (inviter gets the event, not the joiner). |
-| `invite_accepted` | `respond_campaign_invite` RPC (accept path) | The inviter is the earner for `welcoming_table`; store `inviter_user_id` in payload. |
+| `invite_accepted` | `respond_campaign_invite` RPC (accept path) | The inviter is the earner for `welcoming_table`; store `inviter_user_id` in payload. Proof is `campaign_invites.membership_created` (the party_members INSERT's actual row count), never a timestamp comparison (fourth hold review, 2026-12-06). |
 | `gold_gained` / `item_gained` | `apply_character_change` RPC, kinds `gold` / `item` | Payload: amount / item rarity if known. Feeds `treasure_hunter` (see Decision 1 — current gold on hand, tiered every 500 GP, LOCKED). |
 | `heal` | `apply_character_change` RPC, kind `hp`, positive delta | Only earns when the target was at 0 HP before the heal (payload `target_was_down`). A heal on a healthy ally is not a lifesave. |
 | `death_save` | `apply_character_change` / death-save setter | Payload: successes/failures after the change, `stabilized` flag. |
@@ -515,17 +635,17 @@ backfilled.
 | Achievement | Backfillable? | Source |
 |---|---|---|
 | `first_character`, `character_for_every_occasion` | Yes | `characters` rows (owner, class, created_at). Companions excluded. |
-| `seasoned_adventurer` | Yes | Snapshot at backfill time from current `characters.level` (a character now at 7 was once at 5, so tier 5 is earned; tiers above current level are not). |
+| `seasoned_adventurer` | Yes | Snapshot at backfill time from current `characters.level` (a character now at 7 was once at 5, so tier 5 is earned; tiers above current level are not). Live: a character CREATED at level 5+ emits a starting-level event and earns the tier at creation (fourth hold review, 2026-12-06 — creation at level 5+ DOES qualify). |
 | `first_spell` | Partial | `character_changes` kind `slot` / `cantrip` / `ritual` rows, including rows later undone (the cast happened; undo restores the slot). Only casts that went through the RPCs and were logged. |
 | `questing` | No — earns from launch day | `quests` has no completion time, so current membership cannot prove who was a member when a Done quest completed. Removed by the second hold review (2026-12-06). |
 | `published_storyteller` | Yes | `stories` with `shared = true` (`shared_at`). |
 | `five_star_story` | Yes | `story_ratings` rating 5, author via story owner. |
 | `first_review` | Yes | `campaign_ratings` rows (and `story_ratings` — see Decision 6). |
-| `a_story_worth_playing` | Partial | `stories` copies: `source_story_id` → campaign started. Only copies whose campaign was actually activated (`first_started_at` set) AND whose starter is a campaign member of it. A copy with `campaign_id` NULL earns nothing; a copy + a current member does not prove a qualifying start (third hold review, 2026-12-06). Verified on prod: the only non-null copy is Rick starting his own story, so this earns NOBODY from backfill. |
+| `a_story_worth_playing` | Partial | `stories` copies: `source_story_id` → campaign started. Only copies whose campaign was actually activated (`first_started_at` set) AND whose starter is a campaign member of it AND whose campaign was created AFTER launch (`created_at >= launched_at` — fourth hold review, 2026-12-06: a pre-launch activation is ambiguous even when §7 marked the campaign started, so pre-launch copies are omitted as unsupported historical candidates). A copy with `campaign_id` NULL earns nothing; a copy + a current member does not prove a qualifying start (third hold review, 2026-12-06). Verified on prod: the only non-null copy is Rick starting his own story, so this earns NOBODY from backfill. |
 | `new_tables_new_friends` | Yes | `party_members` / `campaign_players` distinct parties per user. |
-| `welcoming_table` | Partial | `campaign_invites` with `status = 'accepted'` and an inviter, AND the joiner has a `party_members` row in the invite's party with `joined_at >= responded_at` — the membership the acceptance created (a code-join-then-accept earns nothing; `responded_at` null = omitted). Only invites that went through the invite table (join-code joins have no inviter). |
+| `welcoming_table` | Partial | `campaign_invites` with `status = 'accepted'` and an inviter, AND `membership_created` IS TRUE — the flag `respond_campaign_invite` sets from the party_members INSERT's actual row count (fourth hold review, 2026-12-06: a timestamp comparison is not proof of the insert). Invites answered before the flag existed (NULL) are omitted as unprovable. Only invites that went through the invite table (join-code joins have no inviter). |
 | `both_sides_of_the_screen`, `table_regular` | No — earn from live events only | Both need completion-time facts (role, member count) and the surviving tables hold only CURRENT role / count. `campaign_members.role` is updated by DM handoff paths. Removed by the second hold review (2026-12-06). |
-| `the_story_continues` | **No — earns from launch day** | Surviving data cannot prove start sequence or the roster at each start. The backfill writes no generic `story_started` events. An unmarked pre-launch campaign's first post-launch activation is ambiguous too: recorded with no predecessor, so it cannot earn the badge either (third hold review, 2026-12-06). |
+| `the_story_continues` | **No — earns from launch day** | Surviving data cannot prove start sequence or the roster at each start. The backfill writes no generic `story_started` events. An unmarked pre-launch campaign's first post-launch activation is ambiguous too: recorded with no predecessor and no author, so it cannot earn this badge or `a_story_worth_playing` either (third hold review, 2026-12-06; author blanked by the fourth, 2026-12-06). |
 | `natural_20`, `natural_1` | Partial | `rolls` rows — **only if** the natural die value is recoverable (see Decision 5). Rolls saved as totals cannot be un-mixed from their modifier. |
 | `treasure_hunter` | Yes, from live balances | Snapshot at backfill time (created_at = backfill run, payload `snapshot: true`), not a gain from zero dated to the last sheet edit. Current `characters.gold` per user (richest non-companion, non-dismissed character). No one reaches 500 on live data (max: Nathan 414, Angela 19, Rick 15), so backfill awards no Treasure Hunter. |
 | `lifesaver`, `back_from_the_brink` | No | No historical record of "was at 0 HP then healed" or death-save sequences survives in a queryable form (`characters` holds current death-save counts, not the moment of stabilizing). These start earning from launch day. |
@@ -612,7 +732,7 @@ If step 3 ever needs a new `rule_type`, that is a deliberate
 extension of the evaluator — one new generic rule, usable by every
 future badge, not a per-badge branch.
 
-## Decisions — all 9 locked (Nathan, 2026-12-06)
+## Decisions — all 10 locked (Nathan, 2026-12-06; Decision 10 decided in the fourth hold review, 2026-12-06)
 
 ### Decision 1 — Treasure Hunter threshold
 **LOCKED (Nathan, 2026-12-06): current gold on hand, tiered every 500 GP (500, 1000, 1500, …).**
@@ -697,6 +817,17 @@ standing). **LOCKED (Nathan, 2026-12-06): waves, whichever is easiest — (b).**
 Wave 1 proves the event log + evaluator on real data before the
 combat plumbing lands.
 
+### Decision 10 — Creation at level 5+: does it qualify for Seasoned Adventurer?
+The third hold review (2026-12-06) flagged it as an open question:
+a character created at level 5+ emitted a gold event but no
+starting-level event, so no Seasoned Adventurer until a later
+level change. **DECIDED (fourth hold review, 2026-12-06): YES, it
+qualifies.** A starting level is a level reached. The creation
+trigger emits a `level_changed` event (`level-start:<id>`,
+`level_from` null) when level ≥ 5, and the threshold evaluator
+awards tier 5 (and 10/15/20 for a higher starting level) at
+creation. See Fourth hold review fixes §5.
+
 ## Build order (after approval)
 
 1. Migration chunk 1: `achievement_events`, `achievement_definitions`
@@ -714,7 +845,10 @@ combat plumbing lands.
    runs on production.
    **Wave 1 draft note (2026-12-06):** emission is trigger-based (see
    `migrations/achievement-tracker-wave1-chunk1.sql` §5), so no existing
-   RPC body is rewritten in chunk 1. The only app changes are display
+   RPC body is rewritten in chunk 1 — EXCEPT `respond_campaign_invite`
+   (§5b, fourth hold review, 2026-12-06), which is replaced verbatim
+   from `profile-friends.sql` plus the `membership_created` flag and
+   the upfront sorted advisory locks. Only the app changes are display
    wording + the `recheck_achievements` call (see
    `achievement-tracker-wave1-app-diff.md`).
    `check_achievements` is left untouched.
