@@ -5806,6 +5806,22 @@ button.story-save-saved, button.story-save-saved:hover {
   cursor: pointer;
 }
 
+/* World-map picker (v285): the new worlds have no baked region
+   labels, so their region buttons carry the name as a visible
+   chip on the map art. Valenor keeps the plain transparent
+   buttons over its baked overlay. */
+.story-region-btn.story-region-label {
+  height: auto;
+  min-height: 0;
+  padding: 1px 5px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 8px;
+}
+
 /* Story Creator adventure check (fix-batch #22): the checkbox and
    its label sit on the same line, like the looking-for checkboxes.
    The global input rule sets width 100%, which put the label under
