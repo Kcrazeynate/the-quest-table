@@ -1,0 +1,535 @@
+# Achievement Tracker — Extensible Design
+
+Status: **Design only. Nothing built, migrated, or deployed.**
+Date: 2026-12-06
+Author: Rick (for Nathan's approval)
+
+## Locked decisions (Nathan, 2026-12-06)
+
+- **Q2 — Questing tiers: LOCKED.** Tiers 1, then every 5 to 100.
+- **Q3 — Table Regular: LOCKED.** 3 stories at the same table.
+- **Q4 — The Story Continues: LOCKED.** Same table + at least 2 of the same players.
+- **Q5 — Natural 20 / Natural 1: LOCKED.** Add `rolls.natural` column.
+- **Q6 — First Review: LOCKED (clarified).** A story is the template (the written adventure in Story Creator / on the Mission Board); a campaign is the played instance of that story on a table. A rating is a rating: either a story rating or a campaign rating counts as a review.
+- **Q7 — Back from the Brink: LOCKED.** 3 death-save successes after at least 1 failure.
+- **Q8 — Boss definition: LOCKED.** DM-flagged `combatants.is_boss` checkbox.
+- **Q9 — Launch scope: LOCKED.** Waves, whichever is easiest: wave 1 first (15 needing no new app data), then wave 2 (7 combat / rolls ones).
+- **Q1 — Treasure Hunter: LOCKED (Nathan, 2026-12-06).** Current gold on hand only (not lifetime earned, not a single gain), tiered every 500 GP: 500, 1000, 1500, … The tier is the highest multiple of 500 the player's richest character currently holds. Awards are permanent once earned — spending the gold afterwards does not take the badge away.
+
+## The problem
+
+Today only 7 of 29 achievements are awarded, by one big function,
+`check_achievements()` in `migrations/profile-friends.sql`. It is a
+state scan: every call re-counts campaigns, friends, and completions
+for the caller, then inserts tier rows into `user_achievements`. That
+works for "how many campaigns have I completed?" but it cannot answer
+the other 22, because most of them are *moments*, not totals:
+
+- A natural 20 happened in a roll that is already gone.
+- A spell was cast, a quest finished, a boss fell, a party member was
+  healed from 0 HP, a combat ended flawlessly, one person was left
+  standing, someone survived death saves.
+- A story was published, rated five stars, or started by someone else.
+
+Once the moment passes with no record, it cannot be reconstructed.
+That is why the 22 badges exist as art and app definitions
+(`ACHIEVEMENT_DEFS` in `app.js`, images in `assets/achievements/`)
+but never appear: there is no tracking underneath them.
+
+## The goal (Nathan, 2026-12-06)
+
+Build the tracker so **adding a new achievement later is data, not
+code**: add one row to a definitions table, emit (or reuse) one event
+type, and the badge works. No new `if key = ...` branch per badge, no
+new hand-written counting function per badge.
+
+## Review fixes (Perplexity hold review, 2026-12-06)
+
+The wave 1 draft was held, not rejected. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql` and
+`migrations/achievement-backfill-wave1.sql`; nothing was run or
+deployed.
+
+1. **Canonical event keys.** One key per real occurrence, the same
+   key in live triggers and backfill (`quest-done:<quest>:<user>`,
+   `character:<id>`, …). The old `bf:` backfill prefix is gone —
+   it let the same quest count twice (once live, once backfilled).
+   Provenance is the `origin` column (`live` / `backfill`), not
+   the key. A backfill snapshot (current gold/level) is a different
+   occurrence from a live gain, so it gets its own key
+   (`gold-snapshot:<id>`).
+2. **Snapshot at the action.** `both_sides_of_the_screen`,
+   `table_regular`, and `the_story_continues` now read facts
+   captured in the event payload at the moment they happened —
+   completion role (from `campaign_members.role`), member count at
+   completion, predecessor campaign + both rosters at story start —
+   never mutable current membership. `the_story_continues` counts
+   people at the table, DM included (a player + DM duo must be
+   able to earn it). `table_regular` has the promised ≥ 2-member
+   gate (member_count ≥ 2 per completed campaign).
+3. **First qualifying five-star.** `rating_received` is emitted
+   only when a rating is 5, on insert and on a 4 → 5 upgrade
+   (key `rating-story-5:<story>:<rater>`). Played / non-author
+   enforcement lives at the write path (`rate_story` RPC +
+   `can_rate_story`), inherited by the trigger. A rating later
+   lowered 5 → 4 does not retract the award.
+4. **Gold snapshots and eligibility.** Backfill gold/level are
+   snapshots dated at backfill time, not gains from zero dated to
+   the last sheet edit. A character that becomes eligible (undismissed,
+   or moved off an `npc_*` slot) while already holding 500+ GP
+   emits a gold event. Starting gold counts — it is gold on hand.
+   `earned_at` on `user_achievements` is the award time (when the
+   tracker learned of it), never the historical event time.
+5. **Recheck is not a recovery path.** `recheck_achievements()`
+   only re-evaluates recent events (bounded, 1–30 days) and cannot
+   recover an event a disabled trigger never recorded. The real
+   safety net is the new `reconcile_achievements()`, which
+   re-evaluates all events and re-derives state badges from source
+   tables. Concurrent events for one user are serialized with a
+   per-user advisory lock, so two simultaneous completions cannot
+   both miss a tier.
+6. **Evaluator validation.** Definitions are validated at migration
+   time (`validate_achievement_definitions()`): rule-specific
+   fields, positive ascending tier steps, tier_step/tier_cap
+   sanity. A malformed definition cannot abort a gameplay write.
+   The unused `scope` column was removed.
+7. **Clone must be refreshed.** The clone is a pre-Phase-B snapshot
+   (2026-12-05 ~18:34 PT). It must be re-copied from production
+   before testing — it cannot prove Phase B RPCs, guards, trigger
+   ordering, or API permissions. Probes use disposable fixtures
+   (fresh scratch user/party/campaign/quest), never existing
+   players or quests, and run through real signed-in sessions.
+8. **Decided, not deferred.** An undone spell cast still counts
+   (the cast happened; undo restores the slot). A quest
+   re-completed after reopening credits the members present at
+   re-completion, and never double-counts the same user + quest.
+   Joining a table counts as playing at it for
+   `new_tables_new_friends` (membership is the table-model proxy).
+   `the_story_continues` is NOT backfilled — surviving data cannot
+   prove start sequence or rosters.
+
+## The 22 unbuilt achievements
+
+From `ACHIEVEMENT_DEFS` in `app.js` (the 7 already awarded are
+`campaign_created`, `campaign_completed`, `campaign_dm`,
+`campaign_hosted`, `friends`, `played_with_friend`,
+`played_full_party_friends`):
+
+| Key | Badge | What should earn it (proposed — see Decisions) |
+|---|---|---|
+| `first_character` | First Character | Create your first character |
+| `seasoned_adventurer` | Seasoned Adventurer | A character reaches level 5 (tiers 10 / 15 / 20) |
+| `published_storyteller` | Published Storyteller | Publish a story to the Mission Board |
+| `both_sides_of_the_screen` | Both Sides of the Screen | Complete one campaign as a player and one as DM |
+| `the_story_continues` | The Story Continues | Finish a story, then start the next story at the same table with the same party |
+| `welcoming_table` | Welcoming Table | Someone you invited joins your table |
+| `natural_20` | Natural 20 | Roll a natural 20 |
+| `first_spell` | First Spell | Cast your first spell (slot, cantrip, or ritual) |
+| `questing` | Questing | Complete quests (tiered: 1, then every 5 to 100 — LOCKED) |
+| `boss_slayer` | Boss Slayer | Defeat a boss |
+| `treasure_hunter` | Treasure Hunter | Hold 500+ GP on one character (tiered every 500 GP — LOCKED) |
+| `lifesaver` | Lifesaver | Heal or revive a downed party member |
+| `flawless_victory` | Flawless Victory | Win a combat without anyone dropping to 0 HP |
+| `first_review` | First Review | Rate a campaign you played |
+| `five_star_story` | Five-Star Story | Receive a five-star rating on a story you published |
+| `a_story_worth_playing` | A Story Worth Playing | Other people start your published story |
+| `new_tables_new_friends` | New Tables, New Friends | Play at five different tables |
+| `table_regular` | Table Regular | Complete 3 stories at the same table (LOCKED) |
+| `character_for_every_occasion` | Character for Every Occasion | Create characters from several different classes |
+| `natural_1` | It Could Have Gone Better | Roll a natural 1 |
+| `back_from_the_brink` | Back from the Brink | Survive death saving throws: 3 successes after at least 1 failure (LOCKED) |
+| `last_one_standing` | Last One Standing | Be the only party member still conscious at the end of a fight |
+
+## Design: three pieces
+
+### 1. An event log — `achievement_events` (append-only)
+
+One row per thing that *could* earn an achievement. The log is the
+memory; the evaluator reads it. Nothing is ever updated or deleted
+in it (corrections are new rows, e.g. an undone character change
+emits a compensating event, it does not erase the original).
+
+```sql
+create table public.achievement_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  event_type text not null,          -- e.g. 'roll', 'spell_cast'
+  campaign_id uuid references public.campaigns(id) on delete set null,
+  party_id uuid references public.parties(id) on delete set null,
+  character_id uuid references public.characters(id) on delete set null,
+  payload jsonb not null default '{}'::jsonb,  -- event facts, see below
+  idempotency_key text,              -- one event per real moment
+  origin text not null default 'live'
+    check (origin in ('live', 'backfill')),
+                                        -- provenance, stored separately
+                                        -- from the key (review fix 2026-12-06)
+  created_at timestamptz not null default now(),
+  unique (idempotency_key)           -- where not null
+);
+```
+
+- `payload` carries the facts the rule needs, nothing more:
+  `roll` → `{"die": 20, "natural": 20, "label": "Attack"}`;
+  `spell_cast` → `{"spell": "Fireball", "kind": "slot"|"cantrip"|"ritual", "level": 3}`;
+  `quest_done` → `{"quest_id": ..., "title": ...}`;
+  `combat_ended` → `{"anyone_dropped": false, "survivors": ["Milo"], "boss_defeated": true}`;
+  `heal` → `{"target_character_id": ..., "target_was_down": true, "hp_before": 0, "hp_after": 8}`;
+  `gold_gained` → `{"amount": 40, "gold_to": 540, "gold_from": 500}` — the
+  evaluator reads **current gold on hand** (`gold_to`, or the live
+  character balance), not the gain. Treasure Hunter tiers are every
+  500 GP held (500 / 1000 / 1500 …), LOCKED.
+  `death_save` → `{"successes": 3, "failures": 1, "stabilized": true}`.
+- RLS: no direct browser writes at all. Only `security definer`
+  functions write it (same pattern as `character_changes`: the app
+  reads, RPCs write). Reads: own rows only; the scorecard never
+  needs to read the log, it reads `user_achievements` as today.
+- Indexes: `(user_id, event_type, created_at)`,
+  `(user_id, event_type, (payload->>'...'))` only where a rule
+  needs it — keep the index list short and add per rule.
+- Retention: no expiry in v1. At Quest Table scale (hundreds of
+  events per active player per year) this is cheap; revisit if a
+  player passes ~100k rows. Old events are still the audit trail
+  for "how did I earn this?" so do not delete them to save space.
+
+### 2. A rule registry — `achievement_definitions` (data, not code)
+
+One row per achievement. Adding a badge = one `INSERT` here (+ art
++ one line in the app's `ACHIEVEMENT_DEFS`, which stays the display
+list). No migration, no new function.
+
+```sql
+create table public.achievement_definitions (
+  key text primary key,              -- matches app ACHIEVEMENT_DEFS key
+  name text not null,
+  image text not null,               -- assets/achievements/<image>.webp
+  how text not null,                 -- popup text, matches app def
+  rule_type text not null,           -- see rule types below
+  event_type text,                   -- which event this rule listens to
+  threshold integer,                 -- count / level / gold, per rule
+  tier_steps integer[] ,             -- e.g. {1,5,10,...100} or {5,10,15,20}
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+```
+
+Rule types — a fixed, small set. Every current and foreseeable badge
+fits one of these; a badge that fits none is a design smell, not a
+reason to add a one-off branch:
+
+| `rule_type` | Meaning | Example |
+|---|---|---|
+| `first_event` | First time this event happens for this user | `first_character`, `first_spell`, `natural_20`, `natural_1`, `published_storyteller`, `first_review` |
+| `count_events` | Nth event of this type (tiered) | `questing` (quests done), `new_tables_new_friends` is `count_distinct` instead |
+| `count_distinct` | N distinct values of a payload field | `new_tables_new_friends` (distinct `party_id`), `character_for_every_occasion` (distinct `class`) |
+| `threshold` | A payload value reaches a number | `seasoned_adventurer` (`level >= 5`, tiers 5/10/15/20), `treasure_hunter` (current gold on hand, tiers every 500 GP — LOCKED) |
+| `event_flag` | An event arrives with a flag true | `boss_slayer` (`boss_defeated`), `flawless_victory` (`anyone_dropped = false`), `last_one_standing` (`survivors = [me]`), `lifesaver` (`target_was_down`), `back_from_the_brink` (`stabilized`) |
+| `state_check` | A state condition, evaluated on a trigger event | `both_sides_of_the_screen` (on `campaign_completed`: have I completed one as player AND one as DM?), `the_story_continues`, `table_regular`, `five_star_story`, `a_story_worth_playing`, `welcoming_table` |
+
+The evaluator is one generic function, `evaluate_achievements(p_user_id, p_event_id)`:
+
+1. Load the event.
+2. Load all `active` definitions whose `event_type` matches it
+   (plus `state_check` definitions triggered by that event type).
+3. For each, run the matching rule-type query — a count, a distinct
+   count, a threshold compare, a flag check — against the event log
+   (and, for `state_check`, against the existing tables: campaigns,
+   parties, stories, ratings).
+4. Insert any newly earned `(user_id, key, tier)` into
+   `user_achievements` with `on conflict do nothing`, and return the
+   newly earned rows (so the app can toast "Achievement earned!"
+   — display only, the badge grid already shows earned badges).
+
+No `if key = 'boss_slayer'` anywhere in the evaluator. The `key`
+only appears in the definitions table and in the app's display list.
+
+### 3. Event sources — emit at the point the thing already happens
+
+Events are emitted **server-side, inside the RPC / trigger that
+already performs the action** — never by trusting the browser to
+report its own achievement. Where the action is a direct table
+write today, a trigger emits the event.
+
+| Event | Source (existing code) | Notes |
+|---|---|---|
+| `character_created` | `create_character_at_table` RPC (Phase B) + vault insert trigger on `characters` | Vault creation counts too; a character is a character. Companion rows (`player` like `npc_*` / no owner) do not emit — companions are not a player's character. |
+| `level_changed` | `apply_character_change` RPC, kind `level` | Payload: new level. Fires `seasoned_adventurer` thresholds. |
+| `spell_cast` | `spend_spell_slot`, `log_cantrip_cast`, `log_ritual_cast` RPCs | One event per cast; `first_spell` is first of any kind. |
+| `roll` | Trigger on `rolls` insert | `rolls` is a direct browser insert today, so only a trigger can see it reliably. Payload needs the natural d20 value: the app must store it (see Decision 5 — the current `result` column may be total-with-modifier). |
+| `quest_done` | `set_quest_status` RPC | Only on transition to `Done` (not on every status write, not on reopen). |
+| `campaign_completed` | The existing auto-complete path (quest Done → all Done → `completed_at`) | One event per user in the campaign, with `role` (`player` / `dm` / `owner`) in payload — feeds `both_sides_of_the_screen`, `table_regular`, `the_story_continues`. |
+| `story_published` | `share_story` RPC | `stories.shared` flips to true. |
+| `story_started` | `copy_shared_story` RPC | Payload: `source_story_id`, starter user. Feeds `a_story_worth_playing` for the author (not the starter). |
+| `rating_received` | Trigger on `story_ratings` insert/update | Payload: rating value, story author. Only 5-star counts for `five_star_story`. |
+| `review_submitted` | Trigger on `campaign_ratings` insert | `first_review`. (Story ratings are a separate table; a story rating is also a review — see Decision 6.) |
+| `table_joined` | Join RPC / `party_members` insert trigger | Payload: party id, join method (`invite` / `code` / `board`). Feeds `new_tables_new_friends` and `welcoming_table` (inviter gets the event, not the joiner). |
+| `invite_accepted` | `respond_campaign_invite` RPC (accept path) | The inviter is the earner for `welcoming_table`; store `inviter_user_id` in payload. |
+| `gold_gained` / `item_gained` | `apply_character_change` RPC, kinds `gold` / `item` | Payload: amount / item rarity if known. Feeds `treasure_hunter` (see Decision 1 — current gold on hand, tiered every 500 GP, LOCKED). |
+| `heal` | `apply_character_change` RPC, kind `hp`, positive delta | Only earns when the target was at 0 HP before the heal (payload `target_was_down`). A heal on a healthy ally is not a lifesave. |
+| `death_save` | `apply_character_change` / death-save setter | Payload: successes/failures after the change, `stabilized` flag. |
+| `combat_ended` | **New** RPC `record_combat_outcome`, called by the app when a battle is cleared/ended | The app already knows the combatants and who dropped; the RPC records one event per surviving player character with `anyone_dropped`, `survivors`, `boss_defeated`. This is the one genuinely new call site. DM-only (or acting DM), one event per combat per campaign — idempotency key `combat:<campaign_id>:<battle_state round/ended_at>` so double-taps and retries cannot farm it. |
+
+**What is deliberately NOT an event:** anything the browser could
+fake for free (a button that says "I did it"), and anything with no
+server-side record (a roll that was never saved, a combat the app
+never ended). If it is not in the log, it did not happen.
+
+## Combat achievements need two small facts the app does not store today
+
+`boss_slayer`, `flawless_victory`, and `last_one_standing` all hang
+off the `combat_ended` event, and that event needs to know:
+
+1. **Was there a boss?** `combatants` has no boss flag today.
+   Proposal: add `combatants.is_boss boolean default false`, set by
+   the DM when adding a combatant (or by the encounter import when
+   an encounter names a boss). `boss_defeated` is true when the
+   combat ends with every `is_boss` combatant at 0 HP / removed.
+   Alternative: infer "boss" from max HP or CR — rejected, it
+   would misfire on every big brute.
+2. **Did anyone drop?** The app tracks HP live but does not keep a
+   per-combat "anyone hit 0 HP" flag. Proposal: the app keeps a
+   per-battle flag (set whenever a player character's HP hits 0
+   during the battle, cleared on battle start) and sends it in
+   `record_combat_outcome`. If the flag is lost (page reload mid
+   battle), the combat simply does not award `flawless_victory` —
+   fail closed, no free badge. `last_one_standing` needs the
+   survivor list at end: characters with HP > 0 when the battle
+   ends; exactly one survivor who is the earner.
+
+## Backfill: what history can (and cannot) give us
+
+Backfill runs once, at migration time, by replaying existing tables
+into `achievement_events` (with `created_at` = the original row's
+time, so `earned_at` ordering stays honest), then running the
+evaluator over them. Only events with a trustworthy source row are
+backfilled.
+
+| Achievement | Backfillable? | Source |
+|---|---|---|
+| `first_character`, `character_for_every_occasion` | Yes | `characters` rows (owner, class, created_at). Companions excluded. |
+| `seasoned_adventurer` | Yes | Snapshot at backfill time from current `characters.level` (a character now at 7 was once at 5, so tier 5 is earned; tiers above current level are not). |
+| `first_spell` | Partial | `character_changes` kind `slot` / `cantrip` / `ritual` rows, including rows later undone (the cast happened; undo restores the slot). Only casts that went through the RPCs and were logged. |
+| `questing` | Yes | `quests` with `status = 'Done'` (per campaign member at completion time — approximate: current members). |
+| `published_storyteller` | Yes | `stories` with `shared = true` (`shared_at`). |
+| `five_star_story` | Yes | `story_ratings` rating 5, author via story owner. |
+| `first_review` | Yes | `campaign_ratings` rows (and `story_ratings` — see Decision 6). |
+| `a_story_worth_playing` | Partial | `stories` copies: `source_story_id` → campaign started. Only copies still present as snapshot rows. |
+| `new_tables_new_friends` | Yes | `party_members` / `campaign_players` distinct parties per user. |
+| `welcoming_table` | Partial | `campaign_invites` with `status = 'accepted'` and an inviter. Only invites that went through the invite table (join-code joins have no inviter). |
+| `both_sides_of_the_screen`, `table_regular` | Yes, from completions | `campaigns.completed_at` + role and member count snapshotted at completion. Member list is current members (fail-closed: a member who left is not credited). |
+| `the_story_continues` | **No — earns from launch day** | Surviving data cannot prove start sequence or the roster at each start. The backfill writes no generic `story_started` events. |
+| `natural_20`, `natural_1` | Partial | `rolls` rows — **only if** the natural die value is recoverable (see Decision 5). Rolls saved as totals cannot be un-mixed from their modifier. |
+| `treasure_hunter` | Yes, from live balances | Snapshot at backfill time (created_at = backfill run, payload `snapshot: true`), not a gain from zero dated to the last sheet edit. Current `characters.gold` per user (richest non-companion, non-dismissed character). No one reaches 500 on live data (max: Nathan 414, Angela 19, Rick 15), so backfill awards no Treasure Hunter. |
+| `lifesaver`, `back_from_the_brink` | No | No historical record of "was at 0 HP then healed" or death-save sequences survives in a queryable form (`characters` holds current death-save counts, not the moment of stabilizing). These start earning from launch day. |
+| `boss_slayer`, `flawless_victory`, `last_one_standing` | No | No boss flag and no per-combat drop record exist historically. Start from launch day. |
+
+Backfill rule: **never award on a guess.** If the source row does
+not prove the moment happened, no event is written. A player who
+actually did it before launch and gets no badge is annoying; a
+player who gets a badge they did not earn breaks trust in every
+badge. The backfill report lists per-achievement counts so Nathan
+can see exactly what was and was not recovered.
+
+## Keeping the old 7 working
+
+`check_achievements()` stays as the entry point the app already
+calls (fire-and-forget after profile loads and campaign events).
+Inside, it becomes a thin shim:
+
+1. Run the state-derived rules that need no event (the existing 7
+   are all state-derived: counts of campaigns / friends /
+   completions). These stay exactly as they are — same anti-farm
+   rules (campaign awards need ≥ 2 members; hosted is exempt;
+   tiers 1 then every 5 to 100).
+2. Call the generic evaluator for the caller's most recent
+   unprocessed events (or simply: the evaluator runs on event
+   insert, and `recheck_achievements` re-evaluates recent events
+   in case an insert-time evaluation was missed). `recheck` is
+   NOT the recovery path for events that were never recorded —
+   that is `reconcile_achievements()`, which re-evaluates all
+   events and re-derives state badges from source tables (see
+   Review fixes §5).
+
+Either way, the app does not change its call, the scorecard does
+not change its read (`user_achievements` via `get_profile_scorecard`),
+and earned-only display is untouched. The 7 existing badges keep
+their exact current behaviour; their definitions can move into
+`achievement_definitions` as `state_check` rows in a later pass,
+but that migration is optional — do not churn working code to
+prove a point.
+
+## Anti-farm / trust rules (carried over + new)
+
+- Campaign-based awards keep the ≥ 2 member rule; a solo table
+  cannot farm completions, stories, or tables.
+- `five_star_story`: the rater must not be the author (already
+  enforced by `can_rate_story`) and must have played the story.
+- `a_story_worth_playing`: the starter must not be the author.
+- `welcoming_table`: the joiner must not be the inviter, and the
+  join must be a real join (membership row created).
+- `natural_20` / `natural_1`: only rolls saved through the dice
+  roller / 3D dice count. A hand-typed roll row inserted directly
+  is still a `rolls` row — the trigger cannot tell them apart
+  today; if farming becomes a problem, add a `source` column to
+  `rolls` (`roller` vs `manual`) and only count `roller` rows.
+  Flagged, not built in v1.
+- One combat = at most one `combat_ended` event set, enforced by
+  the idempotency key. Replaying the same battle (clear, re-add,
+  clear again) creates a new battle only if the app starts a new
+  battle; a DM clearing the same battle twice does not double-award.
+- `flawless_victory` requires at least one enemy combatant and at
+  least 2 player characters in the battle — a solo "fight" against
+  nothing is not a victory.
+- Events are server-written only. The browser can request
+  `record_combat_outcome`, but the RPC re-checks DM authority and
+  that the combatants actually exist in that campaign.
+
+## Adding a new achievement later (the test)
+
+1. Make the badge art, drop it in `assets/achievements/`.
+2. Add one line to `ACHIEVEMENT_DEFS` in `app.js` (display only).
+3. `insert into achievement_definitions (...) values (...)` —
+   pick a `rule_type`, an `event_type`, a threshold. No code.
+4. If the moment has no event yet, add the emission at the one
+   place that already performs the action (one RPC or one trigger).
+   That is the only code change, and it is the same change any
+   logging feature would need.
+5. Backfill if the history supports it; if not, it earns from
+   launch day and the design says so in the row's `how` text.
+
+If step 3 ever needs a new `rule_type`, that is a deliberate
+extension of the evaluator — one new generic rule, usable by every
+future badge, not a per-badge branch.
+
+## Decisions — all 9 locked (Nathan, 2026-12-06)
+
+### Decision 1 — Treasure Hunter threshold
+**LOCKED (Nathan, 2026-12-06): current gold on hand, tiered every 500 GP (500, 1000, 1500, …).**
+Not lifetime earned, not a single gain. The badge is about what the
+player has saved up and is holding: the richest character's current
+gold balance. Tiers are every multiple of 500 GP, capped at 10,000 GP
+(20 tiers) in the evaluator so the tier list stays bounded. Awards are
+permanent once earned — spending the gold afterwards does not remove
+the badge. Backfill is honest from live balances: any player whose
+richest character holds 500+ GP today earns the matching tiers.
+
+### Decision 2 — Questing tiers
+`questing` is the only tiered badge in the 22. Options: tiers at
+1, 5, 10, 15, 20… (matching the existing tiered keys), or 1, 10,
+25, 50, 100. **LOCKED (Nathan, 2026-12-06):** match the existing pattern (1, then
+every 5 to 100) so the tier label code already in the app works
+unchanged.
+
+### Decision 3 — Table Regular threshold
+"Complete multiple stories with the same party." How many is
+"multiple"? Options: 2 stories, 3 stories. **LOCKED (Nathan, 2026-12-06): 3 stories.** The third completed
+story at the same table earns it; a tier at 5 could follow later.
+
+### Decision 4 — The Story Continues, exact trigger
+"Finish a story, then start the next story at the same table with
+the same party." Does the next story have to start *after* the
+previous one completed (yes, by definition), and does the party
+have to be identical, or just the same table with at least the
+same players? **LOCKED (Nathan, 2026-12-06): same table + at least 2 of the same
+players** (parties change; the table is the continuity). Strict
+identity would almost never fire.
+
+### Decision 5 — Natural 20 / Natural 1: what is a "roll"?
+The `rolls` table stores `result` — is that the natural die, or
+the total with modifier? The dice roller saves both in `detail`
+text today, which is not queryable. Options: (a) add a
+`natural` integer column to `rolls` and have the app save it
+(small app + migration change, backfill only for rolls whose
+`detail` parses cleanly); (b) count only 3D-dice rolls, which
+already log the die faces. **LOCKED (Nathan, 2026-12-06): (a) — add the `rolls.natural` column,**
+and the trigger reads it. Without this, nat 20 / nat 1 cannot be
+tracked honestly at all.
+
+### Decision 6 — Does a story rating count as a "review"?
+**LOCKED (Nathan, 2026-12-06, clarified): either counts.**
+A story is the template — the written adventure in Story Creator /
+on the Mission Board. A campaign is the played instance of that
+story on a table. So they are not the same thing, but a rating is
+a rating: `first_review` ("Rate a campaign you played") is earned
+by either a campaign rating or a story rating. Story authors need
+the feedback loop. The `how` text should say a rating of a story
+or a campaign counts.
+
+### Decision 7 — Back from the Brink: what counts as surviving?
+Options: (a) reach 3 death-save successes after having at least
+1 failure; (b) stabilize from 0 HP by any means (including being
+healed — but that overlaps Lifesaver for the healer, not the
+patient, so no double-count problem); (c) succeed on a death save
+while at 2 failures (the closest call). **LOCKED (Nathan, 2026-12-06): (a) — 3 successes with at least 1
+failure on the way.** It is checkable from the death-save counts
+the app already keeps.
+
+### Decision 8 — Boss definition
+Is a boss a DM-flagged combatant (`is_boss`, Decision: add the
+column and a toggle in the combatant form), or is it "any
+combatant the DM names as the boss in the encounter"? 
+**LOCKED (Nathan, 2026-12-06): the flag.** One checkbox on the
+combatant form, explicit, and the only definition that cannot be
+gamed by renaming a goblin "Boss".
+
+### Decision 9 — Launch scope: all 22 at once, or in waves?
+Options: (a) all 22 in one build (bigger review, one launch);
+(b) wave 1 = the 15 that need no new app data (character, level,
+spell, quest, story, review, rating, tables, invites, gold) and
+wave 2 = the 7 that need the `rolls.natural` column, the boss flag,
+and the combat-outcome call (natural 20, natural 1, boss slayer,
+flawless victory, lifesaver, back from the brink, last one
+standing). **LOCKED (Nathan, 2026-12-06): waves, whichever is easiest — (b).**
+Wave 1 proves the event log + evaluator on real data before the
+combat plumbing lands.
+
+## Build order (after approval)
+
+1. Migration chunk 1: `achievement_events`, `achievement_definitions`
+   (22 rows), `record_achievement_event` / `evaluate_achievements` /
+   `recheck_achievements` / `reconcile_achievements` /
+   `validate_achievement_definitions`, RLS + grants.
+   **Clone-test first on a clone freshly re-copied from production**
+   (the existing clone is pre-Phase-B and cannot prove Phase B
+   behaviour). Migrations go to Nathan + a reviewer before anything
+   runs on production.
+   **Wave 1 draft note (2026-12-06):** emission is trigger-based (see
+   `migrations/achievement-tracker-wave1-chunk1.sql` §5), so no existing
+   RPC body is rewritten in chunk 1. The only app changes are display
+   wording + the `recheck_achievements` / `reconcile_achievements`
+   calls (see `achievement-tracker-wave1-app-diff.md`).
+   `check_achievements` is left untouched.
+2. Emission points: add event writes inside the existing RPCs
+   (spell, quest, character, story, invite) + triggers on `rolls`,
+   `story_ratings`, `campaign_ratings`. Small, reviewable diffs.
+3. Backfill script (read-only dry run first, counts per
+   achievement, then the real run) + report.
+4. Migration chunk 2 (wave 2, if approved): `rolls.natural`,
+   `combatants.is_boss`, `record_combat_outcome`, app combat flag
+   + call site, app saves `natural` on rolls.
+5. App: nothing except the `natural` save, the combat-outcome
+   call, the boss checkbox, and (optionally) an "Achievement
+   earned!" toast from the evaluator's return value. The badge
+   grid, popup, and scorecard read are unchanged.
+
+## Open risks / notes
+
+- `rolls` history: **verified in code** — `saveRoll` stores
+  `result = natural + modifier` (e.g. kept d20 + mod) and the raw
+  faces only inside the free-text `detail` string (`[rolls 20, 4,
+  kept 20]`). So `result` is *not* the natural die, and nat 20/1
+  backfill from history would need fragile text parsing of
+  `detail`. The `rolls.natural` column (Decision 5) is required;
+  do not promise historical nat 20/1 awards.
+- `character_changes` history only goes back to when the log
+  table was created (Step 3, late November); spell/gold backfill
+  is bounded by that.
+- The evaluator runs on event insert (inside the same transaction
+  as the action, so an event and its award are atomic). If the
+  evaluator ever gets slow, move it to a deferred call — but at
+  one event at a time with indexed counts, it will not be slow at
+  this scale. Do not pre-optimise it.
+- `user_achievements` primary key `(user_id, key, tier)` already
+  makes awards idempotent; the evaluator's `on conflict do
+  nothing` is the second layer, and the event idempotency key is
+  the third. Three layers is deliberate: a double-award bug would
+  be visible on profiles.
