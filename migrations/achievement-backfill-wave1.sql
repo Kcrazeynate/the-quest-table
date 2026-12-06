@@ -6,21 +6,66 @@
 -- file calls). This file is intentionally separate from the migration:
 -- it is run once, by hand, after the dry-run counts below are reviewed.
 --
+-- Second hold review (2026-12-06) — what changed in this file:
+--   * ONE FIXED CANDIDATE SET. Part 0a (FREEZE) builds the candidate
+--     rows once into achievement_backfill_candidates and never
+--     rebuilds them. Preview (Part 0), the write (Part 1), and any
+--     rerun all read the SAME frozen rows, so a preview count, a
+--     write, and a rerun cannot disagree about what was eligible.
+--     If the table is non-empty, the freeze refuses and reports the
+--     existing freeze time.
+--   * ONLY PROVABLE HISTORY. Removed outright: quest_done backfill
+--     (quests carry no completion time, so current membership cannot
+--     prove who was a member when a quest completed) and
+--     campaign_completed backfill (current campaign_members.role is
+--     NOT the role at completion — DM handoff paths update it — and
+--     the current member count is NOT the count at completion).
+--     both_sides_of_the_screen and table_regular therefore earn
+--     from live events only; questing earns from launch day unless
+--     a live quest_done event records it.
+--   * STRONGER PROOF for the two partial sections. invite_accepted
+--     counts ONLY when the joiner has a party_members row in the
+--     invite's party — the same membership proof the live trigger
+--     requires (an accepted row alone does not prove the membership
+--     was created). story_started copies count ONLY when the copy's
+--     campaign_id is not null AND the campaign has at least one
+--     campaign_members row (someone actually sat at it). Prod proves
+--     the point: one of the two surviving copies has campaign_id
+--     NULL — a copy with no campaign behind it — and it is skipped.
+--   * ACTUALS, NOT PRE-CHECKS. Part 1 reports per section the events
+--     actually inserted by THAT run and the new awards actually
+--     returned by record_achievement_event, and persists them in
+--     achievement_backfill_runs. Part 2 reports from that table.
+--     "Skipped (already recorded)" is idempotency information only,
+--     never the headline number. Cumulative user_achievements
+--     totals in Part 2 include live awards earned since launch and
+--     are labelled as such.
+--   * PLAYER EXPECTATIONS ARE SNAPSHOT CHECKS ONLY. Part 2 lists
+--     what the Dec 6 prod snapshot implies IF the frozen candidate
+--     set matches it — as checks to verify against the frozen set,
+--     not as predictions. If the clone's data differs, the numbers
+--     differ, and that is expected.
+--
 -- How to use
+--   0. Run PART 0a (FREEZE). It populates the candidate set once.
+--      Read the NOTICE: per-section candidate counts. Nothing is
+--      written to achievement_events yet.
 --   1. Run PART 0 (dry-run counts) and read the numbers. Nothing is
---      written by Part 0. It reports eligible candidates AND skips
---      by reason for each section, so a surprising zero is visible
---      before anything is written.
+--      written by Part 0. It reports frozen eligible candidates AND
+--      skips by reason for each section, so a surprising zero is
+--      visible before anything is written.
 --   2. If the counts look right, run PART 1. It inserts events with
 --      created_at = the original row's time (character_created uses
 --      updated_at — characters has no created_at), EXCEPT gold and
---      level, which are snapshots taken at backfill run time
---      (created_at = now(), payload snapshot:true). earned_at on
---      user_achievements is the award time (when the tracker learned
---      of it), NOT the historical event time — never read it as
---      history. Each block reports inserted vs skipped (already
---      recorded); re-running Part 1 must report 0 inserted everywhere.
---   3. Run PART 2 (report) and compare against Part 0.
+--      level, which are snapshots taken at freeze time
+--      (created_at = freeze time, payload snapshot:true). earned_at
+--      on user_achievements is the award time (when the tracker
+--      learned of it), NOT the historical event time — never read it
+--      as history. Each block reports inserted events vs new awards
+--      vs skipped (already recorded); re-running Part 1 must report
+--      0 inserted and 0 new awards everywhere.
+--   3. Run PART 2 (report) and compare against Part 0 and the
+--      snapshot checks.
 --
 -- Safety
 --   * Every event uses the SAME canonical idempotency key the live
@@ -33,20 +78,15 @@
 --     below lists exactly what is NOT backfilled and why.
 --   * Order matters: character events come first so first_character /
 --     class counts exist before anything else reads them.
---     campaign_completed events are inserted BEFORE story copy events.
 --   * characters has NO created_at column — only updated_at. Character
 --     backfill events use updated_at as created_at. That is approximate
 --     (an edit moves updated_at), and it only affects ordering, never
 --     whether the badge is earned.
---   * quest_done / campaign_completed backfill awards CURRENT campaign
---     members. A member who left before the backfill is not credited.
---     Live triggers fire at the real moment, so live awards are exact;
---     only history is approximate. (Design assumptions A3/A4.)
 --   * Gold and level are SNAPSHOTS, not historical gains: a gold
 --     snapshot is emitted only when the character currently holds
 --     500+ GP, a level snapshot only when the character is currently
---     level 5+, both with created_at = now() (backfill run time) and
---     payload snapshot:true, gold_from / level_from null. They say
+--     level 5+, both with created_at = freeze time and payload
+--     snapshot:true, gold_from / level_from null. They say
 --     "this is true now", not "this happened then".
 --
 -- NOT backfilled (no trustworthy history — earns from launch day)
@@ -56,105 +96,334 @@
 --     sequence / roster: it needs the predecessor campaign, the
 --     roster at the old completion, and the roster at the new start,
 --     and none of that is recoverable after the fact. Earns from
---     launch day, when the live trigger snapshots it.
+--     launch day, when the live trigger snapshots it. The backfill
+--     also writes NO campaign_completion_snapshots rows.
+--   * questing — REMOVED (second hold review). quests has no
+--     completion time, so there is no way to prove a current member
+--     was a member when a Done quest completed. Old quests credit
+--     nobody. Earns from launch day via live quest_done events.
+--   * both_sides_of_the_screen, table_regular — REMOVED (second hold
+--     review). Both need completion-time facts (role, member count)
+--     and the surviving tables only hold CURRENT role / count.
+--     campaign_members.role is updated by DM handoff paths, so a
+--     current 'dm'/'player' is not proof of the role at completion.
+--     Earn from live events only.
 --   * first_spell is PARTIAL: only casts that went through the RPCs and
 --     were logged in character_changes (kinds slot / cantrip / ritual).
 --     Every logged cast counts, even one later undone (the cast
 --     happened; undo restores the slot mechanically).
---   * a_story_worth_playing is PARTIAL: only stories whose copy rows
---     still exist (stories.source_story_id is not null).
+--   * a_story_worth_playing is PARTIAL: only copies whose campaign
+--     exists AND has at least one campaign member (someone sat at
+--     it). A copy row alone — let alone one with campaign_id NULL —
+--     does not prove the story was started at a table.
 --   * welcoming_table is PARTIAL: only invites that went through
---     campaign_invites with status 'accepted'. Join-code joins have no
---     inviter and cannot be recovered.
+--     campaign_invites with status 'accepted' AND whose joiner has a
+--     party_members row in the invite's party with joined_at at or
+--     after the invite's created_at (the membership the acceptance
+--     created — a member from before the invite earns nothing).
+--     Join-code joins have no inviter and cannot be recovered.
 -- ============================================================================
 
 -- ============================================================================
--- PART 0 — DRY RUN COUNTS (read-only; run this first)
+-- STAGING TABLES — the frozen candidate set + the run record
 -- ============================================================================
+-- achievement_backfill_candidates is the ONE fixed candidate set for
+-- preview, write, and rerun. It is populated once by PART 0a and
+-- never rebuilt: if it is non-empty the freeze refuses. Keep it
+-- after the run as the audit trail of what was eligible.
+-- achievement_backfill_runs records what each Part 1 run ACTUALLY
+-- inserted and awarded, per section. Part 2 reports from it — never
+-- from a pre-insert existence check and never from cumulative
+-- user_achievements totals (those include live awards since launch).
 
--- Characters that will emit character_created (owner, not companion,
--- not dismissed). Also the source for seasoned_adventurer (level>=5),
--- treasure_hunter (gold>=500), character_for_every_occasion (classes).
-select 'character_created' as source, count(*) as rows
-  from public.characters
- where user_id is not null
-   and left(coalesce(player, ''), 4) <> 'npc_'
-   and coalesce(dismissed, false) = false;
+create table if not exists public.achievement_backfill_candidates (
+  section text not null,
+  idempotency_key text primary key,
+  user_id uuid not null,
+  event_type text not null,
+  campaign_id uuid,
+  party_id uuid,
+  character_id uuid,
+  payload jsonb not null default '{}'::jsonb,
+  source_created_at timestamptz not null,
+  frozen_at timestamptz not null default now()
+);
 
-select 'level_5_plus' as source, count(*) as rows
-  from public.characters
- where user_id is not null
-   and left(coalesce(player, ''), 4) <> 'npc_'
-   and coalesce(dismissed, false) = false
-   and coalesce(level, 1) >= 5;
+create table if not exists public.achievement_backfill_runs (
+  id uuid primary key default gen_random_uuid(),
+  section text not null,
+  run_at timestamptz not null default now(),
+  inserted_events integer not null default 0,
+  new_awards integer not null default 0,
+  skipped integer not null default 0
+);
 
-select 'gold_500_plus' as source, count(*) as rows
-  from public.characters
- where user_id is not null
-   and left(coalesce(player, ''), 4) <> 'npc_'
-   and coalesce(dismissed, false) = false
-   and coalesce(gold, 0) >= 500;
+-- ============================================================================
+-- PART 0a — FREEZE (run once; builds the fixed candidate set)
+-- ============================================================================
+-- One transaction: either the whole set freezes or nothing does, so
+-- a failed freeze can simply be re-run. Re-running after a
+-- successful freeze reports the existing freeze and changes nothing.
 
-select 'distinct_classes' as source,
-       count(distinct class) as rows
-  from public.characters
- where user_id is not null
-   and left(coalesce(player, ''), 4) <> 'npc_'
-   and coalesce(dismissed, false) = false
-   and nullif(class, '') is not null;
+do $do$
+declare
+  v_frozen_at timestamptz := now();
+  v_n integer;
+begin
+  if exists (select 1 from public.achievement_backfill_candidates) then
+    select min(frozen_at), count(*) into v_frozen_at, v_n
+      from public.achievement_backfill_candidates;
+    raise notice 'backfill freeze: candidate set already frozen at % (% rows). Reusing it; preview/write/rerun all read this set.', v_frozen_at, v_n;
+    return;
+  end if;
 
--- Logged spell casts (character_changes kinds slot / cantrip / ritual).
-select 'spell_casts_logged' as source, count(*) as rows
-  from public.character_changes
- where kind in ('slot', 'cantrip', 'ritual');
+  -- 1. character_created (+ level / gold SNAPSHOT candidates for the
+  --    same rows). character_created uses updated_at as created_at
+  --    (characters has no created_at; ordering-only approximation).
+  --    Gold / level are snapshots at freeze time (payload
+  --    snapshot:true, from-value null): "this is true now".
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'character_created',
+         'character:' || c.id::text,
+         c.user_id, 'character_created',
+         c.campaign_id, c.party_id, c.id,
+         jsonb_build_object(
+           'class', c.class, 'gold', coalesce(c.gold, 0),
+           'level', coalesce(c.level, 1)),
+         c.updated_at, v_frozen_at
+    from public.characters c
+   where c.user_id is not null
+     and left(coalesce(c.player, ''), 4) <> 'npc_'
+     and coalesce(c.dismissed, false) = false
+  on conflict (idempotency_key) do nothing;
 
--- Done quests, and the member-rows they will award (current members).
-select 'quests_done' as source, count(*) as rows
-  from public.quests where status = 'Done';
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'level_snapshot',
+         'level-snapshot:' || c.id::text,
+         c.user_id, 'level_changed',
+         c.campaign_id, c.party_id, c.id,
+         jsonb_build_object(
+           'snapshot', true, 'level_from', null, 'level_to', c.level),
+         v_frozen_at, v_frozen_at
+    from public.characters c
+   where c.user_id is not null
+     and left(coalesce(c.player, ''), 4) <> 'npc_'
+     and coalesce(c.dismissed, false) = false
+     and coalesce(c.level, 1) >= 5
+  on conflict (idempotency_key) do nothing;
 
-select 'quest_done_member_awards' as source, count(*) as rows
-  from public.quests q
-  join public.campaign_members cm on cm.campaign_id = q.campaign_id
- where q.status = 'Done';
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'gold_snapshot',
+         'gold-snapshot:' || c.id::text,
+         c.user_id, 'gold_gained',
+         c.campaign_id, c.party_id, c.id,
+         jsonb_build_object(
+           'snapshot', true, 'gold_from', null, 'gold_to', c.gold),
+         v_frozen_at, v_frozen_at
+    from public.characters c
+   where c.user_id is not null
+     and left(coalesce(c.player, ''), 4) <> 'npc_'
+     and coalesce(c.dismissed, false) = false
+     and coalesce(c.gold, 0) >= 500
+  on conflict (idempotency_key) do nothing;
 
--- Completed campaigns and their member-rows.
-select 'campaigns_completed' as source, count(*) as rows
-  from public.campaigns where completed_at is not null;
+  -- 2. spell_cast from the change log (partial history — see header).
+  --    ALL logged casts count (slot / cantrip / ritual), regardless
+  --    of any later undone flag: a logged spell cast counts even if
+  --    later undone (the cast happened; undo restores the slot
+  --    mechanically). Companions are skipped.
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'spell_cast',
+         'change:' || cc.id::text,
+         ch.user_id, 'spell_cast',
+         cc.campaign_id, null, cc.character_id,
+         jsonb_build_object(
+           'spell', cc.meta ->> 'spell',
+           'kind', case cc.kind when 'slot' then 'slot'
+                    when 'cantrip' then 'cantrip' else 'ritual' end,
+           'level', cc.amount),
+         cc.created_at, v_frozen_at
+    from public.character_changes cc
+    join public.characters ch on ch.id = cc.character_id
+   where cc.kind in ('slot', 'cantrip', 'ritual')
+     and ch.user_id is not null
+     and left(coalesce(ch.player, ''), 4) <> 'npc_'
+  on conflict (idempotency_key) do nothing;
 
-select 'campaign_completed_member_awards' as source, count(*) as rows
-  from public.campaigns c
-  join public.campaign_members cm on cm.campaign_id = c.id
- where c.completed_at is not null;
+  -- 3. story_published.
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'story_published',
+         'story-published:' || s.id::text,
+         s.owner_id, 'story_published',
+         s.campaign_id, null, null,
+         jsonb_build_object('story_id', s.id),
+         coalesce(s.shared_at, s.updated_at), v_frozen_at
+    from public.stories s
+   where s.shared is true
+  on conflict (idempotency_key) do nothing;
 
--- Published stories.
-select 'stories_shared' as source, count(*) as rows
-  from public.stories where shared is true;
+  -- 4. table_joined from party memberships. A party_members row
+  --    proves the user joined that table (joining is the decided
+  --    proxy for new_tables_new_friends). Tables a player left are
+  --    missing and fail closed.
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'table_joined',
+         'table-joined:' || pm.party_id::text || ':' || pm.user_id::text,
+         pm.user_id, 'table_joined',
+         null, pm.party_id, null,
+         jsonb_build_object('party_id', pm.party_id),
+         pm.joined_at, v_frozen_at
+    from public.party_members pm
+  on conflict (idempotency_key) do nothing;
 
--- Story copies still present (a_story_worth_playing, partial).
-select 'story_copies' as source, count(*) as rows
-  from public.stories where source_story_id is not null;
+  -- 5. invite_accepted (partial — invite-table accepts only, AND
+  --    only where the acceptance provably created the membership:
+  --    the joiner must have a party_members row in the invite's
+  --    party whose joined_at is at or after the invite's created_at
+  --    — the same proof the live trigger requires. A member from
+  --    before the invite earns nothing. An accepted row with no
+  --    membership behind it earns nothing.)
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'invite_accepted',
+         'invite-accepted:' || i.id::text,
+         i.from_user_id, 'invite_accepted',
+         i.campaign_id, c.party_id, null,
+         jsonb_build_object(
+           'joiner_id', i.to_user_id::text,
+           'campaign_id', i.campaign_id,
+           'party_id', c.party_id),
+         coalesce(i.responded_at, i.created_at), v_frozen_at
+    from public.campaign_invites i
+    join public.campaigns c on c.id = i.campaign_id
+   where i.status = 'accepted'
+     and i.from_user_id <> i.to_user_id
+     and exists (
+       select 1 from public.party_members pm
+        where pm.party_id = c.party_id
+          and pm.user_id = i.to_user_id
+          and pm.joined_at >= i.created_at)
+  on conflict (idempotency_key) do nothing;
 
--- Table memberships (new_tables_new_friends: distinct parties per user).
-select 'party_memberships' as source, count(*) as rows
-  from public.party_members;
+  -- 6. Reviews (both tables) + 5-star rating_received for story
+  --    authors. rating_received is a candidate ONLY for a five-star
+  --    rating, with the canonical live key
+  --    'rating-story-5:<story>:<rater>'.
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'review_submitted',
+         'review-campaign:' || r.campaign_id::text || ':' || r.user_id::text,
+         r.user_id, 'review_submitted',
+         r.campaign_id, null, null,
+         jsonb_build_object('campaign_id', r.campaign_id, 'rating', r.rating),
+         r.created_at, v_frozen_at
+    from public.campaign_ratings r
+  on conflict (idempotency_key) do nothing;
 
--- Accepted invites (welcoming_table, partial).
-select 'invites_accepted' as source, count(*) as rows
-  from public.campaign_invites where status = 'accepted';
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'review_submitted',
+         'review-story:' || r.story_id::text || ':' || r.user_id::text,
+         r.user_id, 'review_submitted',
+         null, null, null,
+         jsonb_build_object('story_id', r.story_id, 'rating', r.rating),
+         r.created_at, v_frozen_at
+    from public.story_ratings r
+  on conflict (idempotency_key) do nothing;
 
--- Ratings (first_review: either table counts; five_star: story 5s).
-select 'campaign_ratings' as source, count(*) as rows
-  from public.campaign_ratings;
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'rating_received',
+         'rating-story-5:' || r.story_id::text || ':' || r.user_id::text,
+         s.owner_id, 'rating_received',
+         null, null, null,
+         jsonb_build_object('story_id', r.story_id, 'rating', r.rating,
+                            'rater_id', r.user_id::text),
+         r.created_at, v_frozen_at
+    from public.story_ratings r
+    join public.stories s on s.id = r.story_id
+   where r.rating = 5
+     and s.owner_id is not null
+     and s.owner_id <> r.user_id
+  on conflict (idempotency_key) do nothing;
 
-select 'story_ratings' as source, count(*) as rows
-  from public.story_ratings;
+  -- 7. story_started — board copies ONLY (author-side events, for
+  --    a_story_worth_playing). Stronger proof required (second hold
+  --    review): the copy's campaign_id must be non-null AND the
+  --    campaign must have at least one campaign_members row
+  --    (someone actually sat at it). A copy row alone does not prove
+  --    the story was started at a table — prod has a copy with
+  --    campaign_id NULL, which this excludes. Self-starts excluded.
+  --    There is NO generic per-campaign story_started candidate:
+  --    the_story_continues is NOT backfilled.
+  insert into public.achievement_backfill_candidates
+    (section, idempotency_key, user_id, event_type, campaign_id,
+     party_id, character_id, payload, source_created_at, frozen_at)
+  select 'story_started',
+         'story-copy:' || s.source_story_id::text || ':' || s.campaign_id::text,
+         src.owner_id, 'story_started',
+         s.campaign_id, null, null,
+         jsonb_build_object(
+           'author_id', src.owner_id::text,
+           'starter_id', s.owner_id::text,
+           'source_story_id', s.source_story_id,
+           'campaign_id', s.campaign_id),
+         s.created_at, v_frozen_at
+    from public.stories s
+    join public.stories src on src.id = s.source_story_id
+   where s.source_story_id is not null
+     and s.campaign_id is not null
+     and src.owner_id is not null
+     and src.owner_id <> s.owner_id
+     and exists (
+       select 1 from public.campaign_members cm
+        where cm.campaign_id = s.campaign_id)
+  on conflict (idempotency_key) do nothing;
 
-select 'story_ratings_5_star' as source, count(*) as rows
-  from public.story_ratings where rating = 5;
+  raise notice 'backfill freeze complete at %. Candidate set is fixed from here on; preview, write, and rerun all read these rows.', v_frozen_at;
+  -- Per-section counts are read by PART 0 below; the freeze itself
+  -- reports only the total so the NOTICE stays short.
+  select count(*) into v_n from public.achievement_backfill_candidates;
+  raise notice 'backfill freeze: % total candidates frozen.', v_n;
+end
+$do$;
 
--- Skips by reason (what Part 1 will NOT emit, and why). Read these
--- alongside the eligible counts above: a surprising zero in Part 1
--- should be explainable from a number here.
+-- ============================================================================
+-- PART 0 — DRY RUN COUNTS (read-only; run this after the freeze)
+-- ============================================================================
+-- Eligible counts come ONLY from the frozen candidate set — never
+-- from a fresh read of the source tables, so the preview cannot
+-- disagree with the write. Skip counts are live explanatory reads:
+-- they say why a row did NOT become a candidate.
+
+-- Freeze identity: when the set was fixed, and how many rows it has.
+select min(frozen_at) as frozen_at, count(*) as candidates
+  from public.achievement_backfill_candidates;
+
+-- Eligible candidates per section (frozen set).
+select section, count(*) as candidates
+  from public.achievement_backfill_candidates
+ group by section order by section;
+
+-- Skips by reason (what did NOT become a candidate, and why). Read
+-- these alongside the eligible counts above: a surprising zero in
+-- Part 1 should be explainable from a number here.
 select 'skip_dismissed_characters' as source, count(*) as rows
   from public.characters
  where user_id is not null
@@ -176,18 +445,46 @@ select 'skip_self_starts' as source, count(*) as rows
    and s.owner_id = (select owner_id from public.stories
                       where id = s.source_story_id);
 
-select 'skip_quests_no_current_members' as source, count(*) as rows
-  from public.quests q
- where q.status = 'Done'
+-- Accepted invites whose joiner has NO membership row in the
+-- invite's party, or whose membership PREDATES the invite (they
+-- already belonged; the acceptance created nothing): no candidate
+-- (second hold review, 2026-12-06).
+select 'skip_invites_no_membership' as source, count(*) as rows
+  from public.campaign_invites i
+  join public.campaigns c on c.id = i.campaign_id
+ where i.status = 'accepted'
+   and i.from_user_id <> i.to_user_id
+   and not exists (
+     select 1 from public.party_members pm
+      where pm.party_id = c.party_id
+        and pm.user_id = i.to_user_id
+        and pm.joined_at >= i.created_at);
+
+-- Story copies with no campaign behind them, or a campaign nobody
+-- sat at: the copy alone does not prove the story was started.
+select 'skip_copies_no_campaign' as source, count(*) as rows
+  from public.stories s
+ where s.source_story_id is not null
+   and s.campaign_id is null;
+
+select 'skip_copies_no_members' as source, count(*) as rows
+  from public.stories s
+ where s.source_story_id is not null
+   and s.campaign_id is not null
    and not exists (
      select 1 from public.campaign_members cm
-      where cm.campaign_id = q.campaign_id);
+      where cm.campaign_id = s.campaign_id);
 
-select 'skip_campaigns_under_2_members' as source, count(*) as rows
+-- NOT backfilled at all (second hold review, 2026-12-06): Done
+-- quests and completed campaigns credit nobody from history. These
+-- counts are shown so the omission is visible, not silent.
+select 'not_backfilled_quests_done' as source, count(*) as rows
+  from public.quests q
+ where q.status = 'Done';
+
+select 'not_backfilled_campaigns_completed' as source, count(*) as rows
   from public.campaigns c
- where c.completed_at is not null
-   and (select count(*) from public.campaign_members cm
-         where cm.campaign_id = c.id) < 2;
+ where c.completed_at is not null;
 
 select 'gold_below_500_no_snapshot' as source, count(*) as rows
   from public.characters
@@ -203,423 +500,114 @@ select 'level_below_5_no_snapshot' as source, count(*) as rows
    and coalesce(dismissed, false) = false
    and coalesce(level, 1) < 5;
 
+-- Candidates whose key is already recorded (live event or an earlier
+-- backfill run). These will report as "skipped (already recorded)"
+-- in Part 1 — idempotency information, not a failure.
+select section, count(*) as already_recorded
+  from public.achievement_backfill_candidates bc
+ where exists (
+   select 1 from public.achievement_events e
+    where e.idempotency_key = bc.idempotency_key)
+ group by section order by section;
+
 -- ============================================================================
--- PART 1 — THE RUN (writes events + awards; re-runnable, idempotent)
+-- PART 1 — THE RUN (writes events + awards from the FROZEN set)
 -- ============================================================================
--- Run the DO blocks in order. Each block raises a NOTICE with how many
--- events it recorded. If any block fails, fix it and re-run: finished
--- blocks insert nothing the second time.
+-- Run the section calls in order below. Each call reads ONLY the
+-- frozen candidate rows for its section — never the source tables —
+-- so preview, write, and rerun all agree on what was eligible.
+-- Each call reports ACTUALS for that run: events this run inserted
+-- (key absent before the call, present after it) and new awards
+-- actually returned by record_achievement_event. Both numbers are
+-- persisted in achievement_backfill_runs. "Skipped (already
+-- recorded)" is idempotency information only, never the headline.
+-- Re-running Part 1 must report 0 inserted and 0 new awards in
+-- every section: the same frozen set, the same keys, all already
+-- recorded. If any call fails, fix it and re-run: finished sections
+-- insert nothing the second time.
 
--- 1. character_created (+ level / gold SNAPSHOT events for the same rows)
---    character_created uses updated_at as created_at (characters has no
---    created_at; ordering-only approximation, never affects whether the
---    badge is earned). Gold / level are snapshots at backfill run time
---    (created_at = now(), payload snapshot:true, from-value null):
---    they say "this is true now", not "this happened then".
-do $do$
-declare
-  v_ch record;
-  v_inserted integer := 0;
-  v_skipped integer := 0;
-begin
-  for v_ch in
-    select * from public.characters
-     where user_id is not null
-       and left(coalesce(player, ''), 4) <> 'npc_'
-       and coalesce(dismissed, false) = false
-     order by updated_at
-  loop
-    if exists (select 1 from public.achievement_events
-                where idempotency_key = 'character:' || v_ch.id::text) then
-      v_skipped := v_skipped + 1;
-    else
-      perform public.record_achievement_event(
-        v_ch.user_id, 'character_created',
-        v_ch.campaign_id, v_ch.party_id, v_ch.id,
-        jsonb_build_object(
-          'class', v_ch.class, 'gold', coalesce(v_ch.gold, 0),
-          'level', coalesce(v_ch.level, 1)),
-        'character:' || v_ch.id::text,
-        v_ch.updated_at,
-        'backfill');
-      v_inserted := v_inserted + 1;
-    end if;
-    if coalesce(v_ch.level, 1) >= 5 then
-      if exists (select 1 from public.achievement_events
-                  where idempotency_key = 'level-snapshot:' || v_ch.id::text) then
-        v_skipped := v_skipped + 1;
-      else
-        perform public.record_achievement_event(
-          v_ch.user_id, 'level_changed',
-          v_ch.campaign_id, v_ch.party_id, v_ch.id,
-          jsonb_build_object(
-            'snapshot', true, 'level_from', null, 'level_to', v_ch.level),
-          'level-snapshot:' || v_ch.id::text,
-          now(),
-          'backfill');
-        v_inserted := v_inserted + 1;
-      end if;
-    end if;
-    if coalesce(v_ch.gold, 0) >= 500 then
-      if exists (select 1 from public.achievement_events
-                  where idempotency_key = 'gold-snapshot:' || v_ch.id::text) then
-        v_skipped := v_skipped + 1;
-      else
-        perform public.record_achievement_event(
-          v_ch.user_id, 'gold_gained',
-          v_ch.campaign_id, v_ch.party_id, v_ch.id,
-          jsonb_build_object(
-            'snapshot', true, 'gold_from', null, 'gold_to', v_ch.gold),
-          'gold-snapshot:' || v_ch.id::text,
-          now(),
-          'backfill');
-        v_inserted := v_inserted + 1;
-      end if;
-    end if;
-  end loop;
-  raise notice 'backfill character_created: % inserted, % skipped (already recorded)', v_inserted, v_skipped;
-end
-$do$;
-
--- 2. spell_cast from the change log (partial history — see header).
---    ALL logged casts count (slot / cantrip / ritual), regardless of
---    any later undone flag: a logged spell cast counts even if later
---    undone (the cast happened; undo restores the slot mechanically).
---    Companions are skipped.
-do $do$
-declare
-  v_cc record;
-  v_user uuid;
-  v_player text;
-  v_inserted integer := 0;
-  v_skipped integer := 0;
-begin
-  for v_cc in
-    select * from public.character_changes
-     where kind in ('slot', 'cantrip', 'ritual')
-     order by created_at
-  loop
-    select user_id, player into v_user, v_player
-      from public.characters where id = v_cc.character_id;
-    if v_user is not null
-       and left(coalesce(v_player, ''), 4) <> 'npc_' then
-      if exists (select 1 from public.achievement_events
-                  where idempotency_key = 'change:' || v_cc.id::text) then
-        v_skipped := v_skipped + 1;
-      else
-        perform public.record_achievement_event(
-          v_user, 'spell_cast',
-          v_cc.campaign_id, null, v_cc.character_id,
-          jsonb_build_object(
-            'spell', v_cc.meta ->> 'spell',
-            'kind', case v_cc.kind when 'slot' then 'slot'
-                     when 'cantrip' then 'cantrip' else 'ritual' end,
-            'level', v_cc.amount),
-          'change:' || v_cc.id::text,
-          v_cc.created_at,
-          'backfill');
-        v_inserted := v_inserted + 1;
-      end if;
-    end if;
-  end loop;
-  raise notice 'backfill spell_cast: % inserted, % skipped (already recorded)', v_inserted, v_skipped;
-end
-$do$;
-
--- 3. quest_done per current campaign member (approximate — see A4).
-do $do$
-declare
-  v_q record;
-  v_m record;
-  v_inserted integer := 0;
-  v_skipped integer := 0;
-begin
-  for v_q in
-    select * from public.quests where status = 'Done' order by created_at
-  loop
-    for v_m in
-      select user_id from public.campaign_members
-       where campaign_id = v_q.campaign_id
-    loop
-      if exists (select 1 from public.achievement_events
-                  where idempotency_key = 'quest-done:' || v_q.id::text || ':' || v_m.user_id::text) then
-        v_skipped := v_skipped + 1;
-      else
-        perform public.record_achievement_event(
-          v_m.user_id, 'quest_done',
-          v_q.campaign_id, null, null,
-          jsonb_build_object('quest_id', v_q.id, 'title', v_q.title),
-          'quest-done:' || v_q.id::text || ':' || v_m.user_id::text,
-          v_q.created_at,
-          'backfill');
-        v_inserted := v_inserted + 1;
-      end if;
-    end loop;
-  end loop;
-  raise notice 'backfill quest_done: % inserted, % skipped (already recorded)', v_inserted, v_skipped;
-end
-$do$;
-
--- 4. campaign_completed per current member — BEFORE story copy events.
---    Role comes from that member's campaign_members.role at backfill
---    time ('owner'/'dm' -> 'dm', 'player' -> 'player'), matching the
---    live trigger; member_count is the current member count.
-do $do$
+-- Backfill-only tooling. Security definer (it writes events), but
+-- NOT granted to any role: only the database owner running this file
+-- can execute it. A browser caller must never be able to run the
+-- backfill.
+create or replace function public.run_backfill_section(p_section text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
 declare
   v_c record;
-  v_m record;
-  v_role text;
-  v_member_count integer;
+  v_before boolean;
+  v_after boolean;
+  v_awards jsonb;
   v_inserted integer := 0;
+  v_new_awards integer := 0;
   v_skipped integer := 0;
 begin
   for v_c in
-    select * from public.campaigns
-     where completed_at is not null order by completed_at
+    select * from public.achievement_backfill_candidates
+     where section = p_section
+     order by source_created_at
   loop
-    select count(*)::integer into v_member_count
-      from public.campaign_members where campaign_id = v_c.id;
-    for v_m in
-      select user_id, role from public.campaign_members
-       where campaign_id = v_c.id
-    loop
-      if v_m.role in ('owner', 'dm') then
-        v_role := 'dm';
-      else
-        v_role := 'player';
-      end if;
-      if exists (select 1 from public.achievement_events
-                  where idempotency_key = 'campaign-completed:' || v_c.id::text || ':' || v_m.user_id::text) then
-        v_skipped := v_skipped + 1;
-      else
-        perform public.record_achievement_event(
-          v_m.user_id, 'campaign_completed',
-          v_c.id, v_c.party_id, null,
-          jsonb_build_object(
-            'campaign_id', v_c.id, 'party_id', v_c.party_id, 'role', v_role,
-            'member_count', v_member_count),
-          'campaign-completed:' || v_c.id::text || ':' || v_m.user_id::text,
-          v_c.completed_at,
-          'backfill');
-        v_inserted := v_inserted + 1;
-      end if;
-    end loop;
-  end loop;
-  raise notice 'backfill campaign_completed: % inserted, % skipped (already recorded)', v_inserted, v_skipped;
-end
-$do$;
-
--- 5. story_published.
-do $do$
-declare
-  v_s record;
-  v_inserted integer := 0;
-  v_skipped integer := 0;
-begin
-  for v_s in
-    select * from public.stories where shared is true order by shared_at
-  loop
-    if exists (select 1 from public.achievement_events
-                where idempotency_key = 'story-published:' || v_s.id::text) then
+    select exists (
+      select 1 from public.achievement_events
+       where idempotency_key = v_c.idempotency_key)
+      into v_before;
+    v_awards := public.record_achievement_event(
+      v_c.user_id, v_c.event_type,
+      v_c.campaign_id, v_c.party_id, v_c.character_id,
+      v_c.payload, v_c.idempotency_key,
+      v_c.source_created_at, 'backfill');
+    select exists (
+      select 1 from public.achievement_events
+       where idempotency_key = v_c.idempotency_key)
+      into v_after;
+    if not v_before and v_after then
+      -- Actually inserted by THIS run (key absent before, present
+      -- after). A concurrent live event for the same historical key
+      -- is not possible for these sections: the keys name historical
+      -- rows (character:<id>, change:<id>, ...) that live triggers
+      -- cannot re-emit.
+      v_inserted := v_inserted + 1;
+    elsif v_before then
       v_skipped := v_skipped + 1;
     else
-      perform public.record_achievement_event(
-        v_s.owner_id, 'story_published',
-        v_s.campaign_id, null, null,
-        jsonb_build_object('story_id', v_s.id),
-        'story-published:' || v_s.id::text,
-        coalesce(v_s.shared_at, v_s.updated_at),
-        'backfill');
-      v_inserted := v_inserted + 1;
-    end if;
-  end loop;
-  raise notice 'backfill story_published: % inserted, % skipped (already recorded)', v_inserted, v_skipped;
-end
-$do$;
-
--- 6. table_joined from party memberships.
-do $do$
-declare
-  v_pm record;
-  v_inserted integer := 0;
-  v_skipped integer := 0;
-begin
-  for v_pm in
-    select * from public.party_members order by joined_at
-  loop
-    if exists (select 1 from public.achievement_events
-                where idempotency_key = 'table-joined:' || v_pm.party_id::text || ':' || v_pm.user_id::text) then
+      -- Absent before AND after: the recorder did not insert. That
+      -- must not pass silently.
       v_skipped := v_skipped + 1;
-    else
-      perform public.record_achievement_event(
-        v_pm.user_id, 'table_joined',
-        null, v_pm.party_id, null,
-        jsonb_build_object('party_id', v_pm.party_id),
-        'table-joined:' || v_pm.party_id::text || ':' || v_pm.user_id::text,
-        v_pm.joined_at,
-        'backfill');
-      v_inserted := v_inserted + 1;
+      raise warning 'backfill %: candidate % was not recorded',
+        p_section, v_c.idempotency_key;
     end if;
+    v_new_awards := v_new_awards
+      + coalesce(jsonb_array_length(v_awards), 0);
   end loop;
-  raise notice 'backfill table_joined: % inserted, % skipped (already recorded)', v_inserted, v_skipped;
-end
-$do$;
+  insert into public.achievement_backfill_runs
+    (section, inserted_events, new_awards, skipped)
+  values (p_section, v_inserted, v_new_awards, v_skipped);
+  raise notice 'backfill %: % events inserted, % new awards, % skipped (already recorded)',
+    p_section, v_inserted, v_new_awards, v_skipped;
+end;
+$function$;
 
--- 7. invite_accepted (partial — invite-table accepts only).
-do $do$
-declare
-  v_i record;
-  v_party uuid;
-  v_inserted integer := 0;
-  v_skipped integer := 0;
-begin
-  for v_i in
-    select * from public.campaign_invites
-     where status = 'accepted' order by responded_at
-  loop
-    if v_i.from_user_id <> v_i.to_user_id then
-      select party_id into v_party
-        from public.campaigns where id = v_i.campaign_id;
-      if exists (select 1 from public.achievement_events
-                  where idempotency_key = 'invite-accepted:' || v_i.id::text) then
-        v_skipped := v_skipped + 1;
-      else
-        perform public.record_achievement_event(
-          v_i.from_user_id, 'invite_accepted',
-          v_i.campaign_id, v_party, null,
-          jsonb_build_object(
-            'joiner_id', v_i.to_user_id::text,
-            'campaign_id', v_i.campaign_id,
-            'party_id', v_party),
-          'invite-accepted:' || v_i.id::text,
-          coalesce(v_i.responded_at, v_i.created_at),
-          'backfill');
-        v_inserted := v_inserted + 1;
-      end if;
-    end if;
-  end loop;
-  raise notice 'backfill invite_accepted: % inserted, % skipped (already recorded)', v_inserted, v_skipped;
-end
-$do$;
+revoke all on function public.run_backfill_section(text)
+  from public, anon, authenticated;
 
--- 8. Reviews (both tables) + 5-star rating_received for story authors.
---    rating_received is emitted ONLY for a five-star rating, with the
---    canonical live key 'rating-story-5:<story>:<rater>'.
-do $do$
-declare
-  v_r record;
-  v_author uuid;
-  v_inserted integer := 0;
-  v_skipped integer := 0;
-begin
-  for v_r in
-    select user_id, campaign_id, rating, created_at
-      from public.campaign_ratings order by created_at
-  loop
-    if exists (select 1 from public.achievement_events
-                where idempotency_key = 'review-campaign:' || v_r.campaign_id::text || ':' || v_r.user_id::text) then
-      v_skipped := v_skipped + 1;
-    else
-      perform public.record_achievement_event(
-        v_r.user_id, 'review_submitted',
-        v_r.campaign_id, null, null,
-        jsonb_build_object('campaign_id', v_r.campaign_id, 'rating', v_r.rating),
-        'review-campaign:' || v_r.campaign_id::text || ':' || v_r.user_id::text,
-        v_r.created_at,
-        'backfill');
-      v_inserted := v_inserted + 1;
-    end if;
-  end loop;
-  for v_r in
-    select user_id, story_id, rating, created_at
-      from public.story_ratings order by created_at
-  loop
-    if exists (select 1 from public.achievement_events
-                where idempotency_key = 'review-story:' || v_r.story_id::text || ':' || v_r.user_id::text) then
-      v_skipped := v_skipped + 1;
-    else
-      perform public.record_achievement_event(
-        v_r.user_id, 'review_submitted',
-        null, null, null,
-        jsonb_build_object('story_id', v_r.story_id, 'rating', v_r.rating),
-        'review-story:' || v_r.story_id::text || ':' || v_r.user_id::text,
-        v_r.created_at,
-        'backfill');
-      v_inserted := v_inserted + 1;
-    end if;
-    if v_r.rating = 5 then
-      select owner_id into v_author
-        from public.stories where id = v_r.story_id;
-      if v_author is not null and v_author <> v_r.user_id then
-        if exists (select 1 from public.achievement_events
-                    where idempotency_key = 'rating-story-5:' || v_r.story_id::text || ':' || v_r.user_id::text) then
-          v_skipped := v_skipped + 1;
-        else
-          perform public.record_achievement_event(
-            v_author, 'rating_received',
-            null, null, null,
-            jsonb_build_object('story_id', v_r.story_id, 'rating', v_r.rating,
-                               'rater_id', v_r.user_id::text),
-            'rating-story-5:' || v_r.story_id::text || ':' || v_r.user_id::text,
-            v_r.created_at,
-            'backfill');
-          v_inserted := v_inserted + 1;
-        end if;
-      end if;
-    end if;
-  end loop;
-  raise notice 'backfill reviews: % inserted, % skipped (already recorded)', v_inserted, v_skipped;
-end
-$do$;
-
--- 9. story_started — board copies ONLY (author-side events, for
---    a_story_worth_playing). The generic per-campaign loop is DELETED:
---    the_story_continues is NOT backfilled. Surviving data cannot
---    prove start sequence / roster (which campaign completed when,
---    who was at the table at the old completion, who was there at
---    the new start), so no story-start events are invented for past
---    campaigns. It earns from launch day, when the live trigger
---    snapshots the predecessor / new rosters.
-do $do$
-declare
-  v_s record;
-  v_author uuid;
-  v_inserted integer := 0;
-  v_skipped integer := 0;
-begin
-  for v_s in
-    select * from public.stories
-     where source_story_id is not null order by created_at
-  loop
-    select owner_id into v_author
-      from public.stories where id = v_s.source_story_id;
-    if v_author is not null and v_author <> v_s.owner_id then
-      if exists (select 1 from public.achievement_events
-                  where idempotency_key = 'story-copy:' || v_s.source_story_id::text || ':' || v_s.campaign_id::text) then
-        v_skipped := v_skipped + 1;
-      else
-        perform public.record_achievement_event(
-          v_author, 'story_started',
-          v_s.campaign_id, null, null,
-          jsonb_build_object(
-            'author_id', v_author::text,
-            'starter_id', v_s.owner_id::text,
-            'source_story_id', v_s.source_story_id,
-            'campaign_id', v_s.campaign_id),
-          'story-copy:' || v_s.source_story_id::text
-            || ':' || v_s.campaign_id::text,
-          v_s.created_at,
-          'backfill');
-        v_inserted := v_inserted + 1;
-      end if;
-    end if;
-  end loop;
-  raise notice 'backfill story_started: % inserted, % skipped (already recorded)', v_inserted, v_skipped;
-end
-$do$;
+-- Character events first so first_character / class counts exist
+-- before anything else reads them.
+select public.run_backfill_section('character_created');
+select public.run_backfill_section('level_snapshot');
+select public.run_backfill_section('gold_snapshot');
+select public.run_backfill_section('spell_cast');
+select public.run_backfill_section('story_published');
+select public.run_backfill_section('table_joined');
+select public.run_backfill_section('invite_accepted');
+select public.run_backfill_section('review_submitted');
+select public.run_backfill_section('rating_received');
+select public.run_backfill_section('story_started');
 
 -- ============================================================================
--- PART 2 — REPORT (read-only; compare against Part 0)
+-- PART 2 — REPORT (read-only; compare against Part 0 + snapshot checks)
 -- ============================================================================
 -- Only backfill-origin events are reported here: live events recorded
 -- after launch must not be mistaken for backfilled history. Note that
@@ -627,11 +615,28 @@ $do$;
 -- learned of it), not the historical event time — never read it as
 -- history.
 
+-- What each run ACTUALLY inserted and awarded, per section.
+-- This is the authoritative backfill record — not a pre-insert
+-- existence check and not a cumulative total.
+select section,
+       sum(inserted_events) as events_inserted_total,
+       sum(new_awards) as new_awards_total,
+       sum(skipped) as skipped_total,
+       max(run_at) as last_run_at
+  from public.achievement_backfill_runs
+ group by section order by section;
+
+-- Backfill-origin events by type (the event log's own record).
 select event_type, count(*) as events, count(distinct user_id) as users
   from public.achievement_events
  where origin = 'backfill'
  group by event_type order by event_type;
 
+-- Awards by key/tier for the wave-1 keys. CUMULATIVE: this includes
+-- any LIVE awards earned since launch for the same keys. Compare
+-- against achievement_backfill_runs (above) for the
+-- backfill-attributable numbers; a key whose cumulative count exceeds
+-- its run-table new_awards gained the difference from live play.
 select key, tier, count(*) as players
   from public.user_achievements
  where key in (
@@ -642,14 +647,46 @@ select key, tier, count(*) as players
    'table_regular', 'character_for_every_occasion')
  group by key, tier order by key, tier;
 
--- Expected on the Dec 5 prod snapshot (verify, do not assume):
---   Nathan gets first_character, questing 1,
---   character_for_every_occasion (4 classes), first_spell if a cast
---   was logged; NO treasure_hunter (max gold 414 — nobody reaches
---   500: Nathan 414, Angela 19, Rick 15).
---   Angela gets first_character, questing 1.
---   NOBODY gets both_sides_of_the_screen, the_story_continues, or
---   table_regular from backfill (story_continues is not backfilled;
---   the couples table has one completed story).
---   If the report shows anything else, stop and read the events before
---   telling Nathan the backfill is done.
+-- ============================================================================
+-- SNAPSHOT CHECKS — verify against the FROZEN candidate set, not predictions
+-- ============================================================================
+-- The numbers below are the Dec 6, 2026 prod snapshot (read-only
+-- verification that day). They are CHECKS: if the frozen candidate
+-- set was built from the same data, the backfill must produce
+-- exactly this. If the clone's data differs from the snapshot, the
+-- numbers differ — and that is expected. A mismatch against the
+-- frozen set itself (not against this snapshot) is what stops the
+-- run: read the events before telling Nathan the backfill is done.
+--
+-- Snapshot (prod, 2026-12-06):
+--   Nathan: 4 characters, 4 distinct classes, max level 5,
+--     max gold 414 GP. 1 party membership. 1 shared story.
+--   Rick: 1 character, 1 class, max level 1, max gold 15 GP.
+--     2 party memberships. 1 shared story.
+--   Angela: 1 character, 1 class, max level 2, max gold 19 GP.
+--     1 party membership.
+--   Logged spell casts (character_changes slot/cantrip/ritual): 0.
+--   Accepted invites: 0. Campaign ratings: 0. Story ratings: 0
+--     (so no five-star ratings anywhere). Done quests: 5 (all in
+--     the completed couples campaign). Completed campaigns: 1.
+--   Story copies: 2 — one with campaign_id NULL (SKIPPED, no
+--     campaign behind it), one pointing at Rick's d322193f with
+--     1 campaign member (counts, for the SOURCE story's author if
+--     the starter differs).
+--
+-- Expected from the frozen set IF it matches the snapshot:
+--   Nathan: first_character, seasoned_adventurer tier 5,
+--     character_for_every_occasion (4 classes),
+--     published_storyteller.
+--   Rick: first_character, published_storyteller.
+--   Angela: first_character.
+--   NOBODY: treasure_hunter (richest balance is 414 GP — nobody
+--     reaches 500), first_spell (0 logged casts), questing /
+--     both_sides_of_the_screen / table_regular / the_story_continues
+--     (not backfilled — see header), welcoming_table (0 accepted
+--     invites with membership), five_star_story (0 five-star
+--     ratings), new_tables_new_friends (most tables per user is 2).
+--   a_story_worth_playing: the author of the source story behind
+--     the d322193f copy, if the starter differs from the author.
+--   If the report shows anything else, stop and read the events
+--   before telling Nathan the backfill is done.
