@@ -2,6 +2,8 @@
 
 Newest version at the top, one entry per version. An entry is added when a version deploys and is live-verified. Live site: https://kcrazeynate.github.io/the-quest-table/ — version is the app.js?v=N query in index.html (styles.css?v=M rides alongside).
 
+- **v269 (2026-12-05, live ~19:28 PT):** Table model Phase B cutover (Nathan approved "Do the real switch now"). Characters live on the table (party_id), campaign_id active-story mirror, Next story, Share this table, contract header gate. Clone rehearsal + rollback passed before prod. Gate open, first_opened_at 2026-12-06 03:28:38 UTC. Nathan player, Angela DM, Milo/Sylvara seated Dragon mirror, Bram pending. Live index app.js?v=268.
+
 - **v268 (2026-12-05, live-verified ~13:20 PT):** Home tabs (Nathan pulled this out of the table-model review and said build it now). Back to profile and Campaign settings are a folder-tab row like the Settings tabs; Share is not a tab, it stays a button beside Next campaign (alone in that row on an active campaign; the row hides for a player with neither). No SQL. Live index app.js?v=267, styles.css?v=177, byte sizes match local.
 
 - **v267 (2026-12-05, live-verified ~13:04 PT):** achievement badge image fixes (Nathan reviewed the framed badges and flagged seven). Campaign Hosted, Seasoned Adventurer, Welcoming Table, Treasure Hunter, and Last One Standing now fill the frame better; First Character has no bubble/nameplate under the portrait; Character for Every Occasion is rearranged as a 2x2 grid (wizard hat, knight helmet, lute, sun medallion). Badge image URLs carry ?v=267 so phones pick up the fixed art. No SQL. Live index app.js?v=266, styles.css?v=176; fixed badge assets verified serving 200 at local byte sizes.
