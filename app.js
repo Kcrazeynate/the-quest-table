@@ -1068,6 +1068,7 @@
       return;
     }
     try { localStorage.removeItem(PARTY_JOIN_INTENT_KEY); } catch (e) {}
+    try { sessionStorage.setItem("quest-prompt-character", partyId); } catch (e) {}
     await appAlert("You joined " + (res.data || "the party") + ".");
     location.reload();
   }
@@ -1087,11 +1088,14 @@
     var res;
     try { res = await db.rpc("leave_party", { p_party_id: partyId }); } catch (e) { res = { error: e }; }
     if (res.error) {
-      var msg = String((res.error && res.error.message) || "");
-      if (/could not find the function/i.test(msg)) appAlert("Could not leave the party. " + PARTY_UNAVAILABLE);
-      else appAlert("Could not leave the party: " + msg);
-      return;
+      // Pending member/character: seat character back to vault, retry.
+      try {
+        var mine = await db.from("characters").select("id").eq("party_id", partyId).eq("user_id", currentUser.id);
+        for (var i = 0; i < ((mine.data || []).length); i++) await db.rpc("leave_table_character", { p_character_id: mine.data[i].id });
+        res = await db.rpc("leave_party", { p_party_id: partyId });
+      } catch (e) {}
     }
+    if (res.error) { appAlert("Could not leave the table: " + (res.error.message || "try again.")); return; }
     location.reload();
   }
 
@@ -3587,7 +3591,8 @@
     var btn = $("profile-avatar-btn");
     if (!btn) return;
     if (!currentUser || !db) { btn.classList.add("hidden"); return; }
-    var tag = profileNameCache[currentUser.id] || defaultDisplayName() || "Profile";
+    if (!profileNameCache[currentUser.id]) { try { var pr = await db.from("profiles").select("display_name").eq("user_id", currentUser.id).single(); if (!pr.error && pr.data && pr.data.display_name) profileNameCache[currentUser.id] = pr.data.display_name; } catch (e) {} }
+    var tag = profileNameCache[currentUser.id] || "Profile";
     var tagEl = $("profile-avatar-tag"); if (tagEl) tagEl.textContent = tag;
     var initEl = $("profile-avatar-initial"); if (initEl) initEl.textContent = tag.charAt(0).toUpperCase();
     btn.classList.remove("hidden");
@@ -4076,7 +4081,7 @@
       group.campaigns.forEach(function (x) { if (party && party.active_campaign_id === x.id) c = x; });
       if (!c) group.campaigns.forEach(function (x) { if (!c && !x.completed_at) c = x; });
       if (!c) c = group.campaigns[0];
-      var story = "No story yet.";
+      var story = c.name;
       var where = "Whereabouts unknown.";
       try {
         if (c.id === COUPLES_CAMPAIGN_ID) {
