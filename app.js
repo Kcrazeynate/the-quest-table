@@ -17646,7 +17646,7 @@
     if (profileForm) profileForm.addEventListener("submit", saveProfile);
     wireLookingForPicker();
     var avatarBtn = $("profile-avatar-btn");
-    if (avatarBtn) avatarBtn.addEventListener("click", function () { switchTab("home", false); viewOwnProfile(); showProfilePanel("profile"); });
+    if (avatarBtn) avatarBtn.addEventListener("click", function () { avatarBtn.blur(); switchTab("home", false); viewOwnProfile(); showProfilePanel("profile"); });
     var avatarInput = $("profile-avatar-input");
     if (avatarInput) avatarInput.addEventListener("change", function () { if (avatarInput.files && avatarInput.files[0]) uploadMyAvatar(avatarInput.files[0]); });
     var charImgInput = $("char-image-input");
