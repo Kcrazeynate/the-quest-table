@@ -5770,9 +5770,9 @@ body.light .story-help-close {
    shown next to the Save button; the select is sized to its
    content, not the global width 100% rule, so it sits beside the
    buttons and wraps to its own line on a phone. */
-.story-save-saved {
-  background: #33502f;
-  color: #a8d5a8;
+button.story-save-saved, button.story-save-saved:hover {
+  background: #a8d5a8;
+  color: #1d3319;
 }
 .story-save-status {
   display: flex;
