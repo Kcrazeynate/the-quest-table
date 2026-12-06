@@ -6761,6 +6761,7 @@
       if (storyDirty) storyStartReminderTimer();
       return false;
     }
+    STORY_SCALAR_FIELDS.forEach(function (f) { if (f.type === "select") { var nv = storyNormalizeSelect(f, currentStory[f.key] || ""); currentStory[f.key] = nv === null ? (f.key === "status" ? "draft" : "") : nv; } });
     var row = {};
     STORY_SCALAR_FIELDS.forEach(function (f) { row[f.key] = currentStory[f.key]; });
     row.fields = currentStory.fields;
@@ -8431,45 +8432,50 @@
   // the open story. Nothing is saved here: the editor re-renders
   // with the filled values and the DM checks them before saving.
   // Returns how many fields were filled in.
+  function storyNormalizeSelect(def, v) {
+    var t = String(v).trim().toLowerCase();
+    for (var i = 0; i < (def.options || []).length; i++) {
+      if (String(def.options[i][0]).toLowerCase() === t || String(def.options[i][1]).toLowerCase() === t) return def.options[i][0];
+    }
+    return null;
+  }
   function storyAiApplyResult(data) {
-    if (!currentStory || !data || !data.fields) return 0;
+    if (!currentStory || !data) return 0;
     var filled = 0;
-    var f = data.fields;
+    var f = data.fields || data;
     STORY_SCALAR_FIELDS.forEach(function (def) {
-      if (f[def.key] === undefined || f[def.key] === null) return;
-      if (def.type === "number") {
-        var n = parseInt(f[def.key], 10);
-        if (!isNaN(n)) { currentStory[def.key] = n; filled++; }
-      } else {
-        currentStory[def.key] = String(f[def.key]);
-        filled++;
-      }
+      var v = f[def.key] !== undefined ? f[def.key] : data[def.key];
+      if (v === undefined || v === null) return;
+      if (def.type === "number") { var n = parseInt(v, 10); if (!isNaN(n)) { currentStory[def.key] = n; filled++; } }
+      else if (def.type === "select") { var nv = storyNormalizeSelect(def, v); if (nv !== null) { currentStory[def.key] = nv; filled++; } }
+      else { currentStory[def.key] = String(v); filled++; }
     });
     Object.keys(STORY_LIST_DEFS).forEach(function (listKey) {
-      var rows = f[listKey];
-      if (!Array.isArray(rows)) return;
+      var rows = f[listKey] !== undefined ? f[listKey] : data[listKey];
+      if (rows && !Array.isArray(rows) && typeof rows === "object") rows = Object.keys(rows).map(function (k) { var r = rows[k]; if (r && typeof r === "object" && !r.name && !r.text && !r.objective && !r.goal) r = Object.assign({ name: k }, r); return r; });
+      if (!Array.isArray(rows) || !rows.length) return;
       var def = STORY_LIST_DEFS[listKey];
       currentStory.fields[listKey] = rows.map(function (item) {
         var row = {};
         def.fields.forEach(function (fd) {
-          var v = item ? item[fd.key] : undefined;
-          row[fd.key] = (v !== undefined && v !== null) ? String(v) : "";
+          var v = (item && typeof item === "object") ? item[fd.key] : undefined;
+          if (fd.type === "select" && v !== undefined && v !== null) { var nv = storyNormalizeSelect(fd, v); row[fd.key] = nv === null ? "" : nv; }
+          else row[fd.key] = (v !== undefined && v !== null) ? String(v) : "";
         });
-        // Accept the prompt spec's key spellings as well.
+        if (typeof item === "string") { var first = def.fields.filter(function (fd) { return fd.type !== "select" && fd.type !== "image" && fd.type !== "map" && fd.type !== "section"; })[0]; if (first) row[first.key] = item; }
         if (listKey === "locations" && item && !row.readaloud && item.read_aloud) row.readaloud = String(item.read_aloud);
         if (listKey === "secrets" && item && !row.found && item.how_found) row.found = String(item.how_found);
+        if (listKey === "encounters" && item && typeof item === "object") {
+          if (!row.objective) row.objective = String(item.name || item.title || item.description || "");
+          if (!row.creatures && item.enemies) row.creatures = String(item.enemies);
+          if (!row.terrain && item.tactics) row.terrain = String(item.tactics);
+        }
         return row;
       });
       filled += rows.length;
     });
-    if (data.visibility) {
-      Object.keys(data.visibility).forEach(function (k) {
-        if (data.visibility[k] === "player" || data.visibility[k] === "dm") currentStory.visibility[k] = data.visibility[k];
-      });
-    }
+    if (data.visibility) Object.keys(data.visibility).forEach(function (k) { if (data.visibility[k] === "player" || data.visibility[k] === "dm") currentStory.visibility[k] = data.visibility[k]; });
     storyAiUncertain = Array.isArray(data.uncertain) ? data.uncertain.map(function (u) { return String(u); }) : [];
-    // The AI filled fields the DM has not saved yet (fix-batch
-    // #27), so the story is dirty from here on.
     if (filled > 0) storyMarkDirty();
     return filled;
   }
