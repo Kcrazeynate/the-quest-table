@@ -97,7 +97,10 @@ deployed.
    The only current-state derivations the tracker allows are the
    explicitly approved ones, and they run at event/backfill time,
    never in a reconcile scan: treasure_hunter (the rule IS current
-   gold on hand), seasoned_adventurer tiers (current level >= tier
+   gold on hand — but only as RECORDED in the gold event's payload,
+   `gold_to` at the moment the balance changed; the evaluator never
+   re-reads live balances, so recheck is strictly event-only —
+   third hold review, 2026-12-06), seasoned_adventurer tiers (current level >= tier
    proves the threshold holds now), first_character (a character
    row proves creation), character_for_every_occasion (current
    classes prove creation), new_tables_new_friends (a
@@ -110,12 +113,20 @@ deployed.
    completion), the_story_continues (needs start sequence and
    rosters at two moments). Concurrent events for one user are
    serialized with a per-user advisory lock, so two simultaneous
-   completions cannot both miss a tier.
+   completions cannot both miss a tier. Locks across a transaction
+   are taken in ascending `user_id` order, including the two
+   recipients of a story rating (rater + author, third hold review,
+   2026-12-06); the story_started trigger's `first_started_at`
+   UPDATE is the tracker's only source-row lock (one row, after
+   that campaign's own party row lock).
 6. **Evaluator validation.** Definitions are validated at migration
    time (`validate_achievement_definitions()`): rule-specific
    fields, positive ascending tier steps, tier_step/tier_cap
    sanity. A malformed definition cannot abort a gameplay write.
-   The unused `scope` column was removed.
+   The unused `scope` column was removed. A row trigger validates
+   the NEW row on later edits (third hold review, 2026-12-06 —
+   the old trigger validated the stored registry, which never
+   contained the row being written).
 7. **Clone must be refreshed.** The clone is a pre-Phase-B snapshot
    (2026-12-05 ~18:34 PT). It must be re-copied from production
    before testing — it cannot prove Phase B RPCs, guards, trigger
@@ -215,7 +226,95 @@ The wave 1 draft was held a second time. All fixes below are in
    the registry on later edits, and the evaluator has a runtime
    guard (safe integer reads, text boolean compare, per-definition
    exception guard) so a malformed payload can never abort a
-   gameplay write.
+   gameplay write. (Third hold review, 2026-12-06: the row trigger
+   validates the NEW row, not the stored registry — the old version
+   never saw the row being written.)
+
+## Third hold review fixes (Perplexity, 2026-12-06 ~11:39 PT)
+
+The wave 1 draft was held a third time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`, and
+`achievement-tracker-wave1-app-diff.md`; nothing was run or deployed.
+
+1. **Section 6 compile blocker.** The §6 post-check DO block now
+   declares `v_fn record` explicitly (matching the §4 revoke loop),
+   so the privilege loop's variable is declared in the block that
+   uses it.
+2. **Registry trigger validates NEW.** `validate_achievement_definition_row(p_def)`
+   validates one row; the BEFORE trigger calls it with NEW. The old
+   trigger validated the stored registry, which never contained the
+   row being written (INSERT) or held the OLD row (UPDATE) — so a
+   malformed NEW row sailed through.
+3. **Recheck is strictly event-only.** The evaluator's threshold
+   branch reads the value from the event payload only (`gold_to`
+   for Treasure Hunter) — the live `max(characters.gold)` read is
+   gone, and `value_source 'max_gold_on_hand'` is retired (the
+   validator and the post-check both reject it). A balance that
+   reached 500 GP with no gold event earns nothing, on insert or
+   on recheck. Every other rule already read only the event log /
+   the event payload.
+4. **Ambiguous pre-launch activations are ineligible for Story
+   Continues.** A new `achievement_tracker_launch` row marks the
+   launch moment. A campaign created before launch with
+   `first_started_at` still NULL (§7 found no evidence for it) may
+   already have started pre-launch; its first post-launch
+   activation is recorded (for `story_worth_playing`) but with NO
+   predecessor, so `the_story_continues` cannot fire from it. Only
+   a post-launch campaign, whose first activation the trigger
+   witnesses, gets a predecessor. A missing launch marker fails
+   closed (ambiguous).
+5. **Welcoming Table needs acceptance-created membership.** Live:
+   the invite trigger now requires `joined_at >= responded_at`
+   (responded_at null = no event). `respond_campaign_invite`
+   inserts the membership (joined_at defaults to `now()`) and then,
+   in the same transaction, sets `responded_at = now()` — `now()` is
+   the transaction start, so an acceptance-created membership has
+   `joined_at = responded_at` exactly, while a code-join-then-accept
+   has `joined_at < responded_at` and earns nothing. The old
+   `joined_at >= created_at` check credited exactly that case.
+   Backfill enforces the same rule and omits invites without it.
+6. **Whole-transaction sorted advisory locks.** The story-rating
+   trigger emits for two users (rater + author) and orders the pair
+   by `user_id`, so concurrent reciprocal ratings take the same two
+   locks in the same order. The lock order is now stated for the
+   whole transaction, not per emitter. Corrected: the
+   `first_started_at` UPDATE in the story_started trigger DOES take
+   a row lock on the newly active campaign — the tracker's only
+   source-row lock, a single row that always follows that
+   campaign's own party row lock, so it cannot deadlock.
+7. **Backfill hardening.** Staging tables are operator-only (RLS
+   with no policies + all grants revoked). The freeze seals even
+   when it finds zero candidates (`achievement_backfill_freeze`
+   seal row). The freeze runs in one REPEATABLE READ transaction,
+   so every section reads the same source snapshot. Part 1 counts
+   inserted events from `record_achievement_event`'s own return
+   (`{"inserted": bool, "awards": [...]}`), not from before/after
+   key probes. Story copies need stronger evidence: the copy's
+   campaign must have `first_started_at` set (activated) AND the
+   starter must be a campaign member of it — a copy + a current
+   member does not prove a qualifying start. Verified on prod
+   2026-12-06: the only non-null copy is Rick starting his own
+   story, so `a_story_worth_playing` earns NOBODY from backfill.
+8. **App: stale-profile guard, render-first, true fire-and-forget.**
+   `loadProfileRecord` takes a request-generation token (bumped per
+   load) and a target check: a stale render or error placeholder
+   never lands on a profile the user has navigated away from. The
+   scorecard renders FIRST, before `check_achievements` /
+   `recheck_achievements` run — recovery never blocks the initial
+   render. `noteAchievements` is truly fire-and-forget (no awaits
+   inside; call-site `await`s resolve at once). The conditional
+   refetch runs only for the caller's OWN profile and only when
+   recheck actually returned a new award.
+9. **Clone tests extended.** Negative invite test (join-by-code
+   after invite, then accept = no award); resume negatives (switch
+   back to a saved campaign from a completed predecessor with
+   overlap ≥ 2 = no award; pre-launch saved campaign with no
+   evidence = no award, predecessor null); concurrency with
+   overlapping recipients + reciprocal ratings, asserted before
+   recheck; idempotency probes corrected (two casts = two events /
+   one award; gold 100→500→100→500 explicit; a character created
+   at level 5+ emits a gold event but no starting-level event).
 
 ## The 22 unbuilt achievements
 
@@ -284,9 +383,10 @@ create table public.achievement_events (
   `combat_ended` → `{"anyone_dropped": false, "survivors": ["Milo"], "boss_defeated": true}`;
   `heal` → `{"target_character_id": ..., "target_was_down": true, "hp_before": 0, "hp_after": 8}`;
   `gold_gained` → `{"amount": 40, "gold_to": 540, "gold_from": 500}` — the
-  evaluator reads **current gold on hand** (`gold_to`, or the live
-  character balance), not the gain. Treasure Hunter tiers are every
-  500 GP held (500 / 1000 / 1500 …), LOCKED.
+  evaluator reads **current gold on hand** as recorded in the event
+  (`gold_to`), not the gain — and never a fresh read of the live
+  character balance, so recheck is strictly event-only (third hold
+  review, 2026-12-06).
   `death_save` → `{"successes": 3, "failures": 1, "stabilized": true}`.
 - RLS: no direct browser writes at all. Only `security definer`
   functions write it (same pattern as `character_changes`: the app
@@ -421,11 +521,11 @@ backfilled.
 | `published_storyteller` | Yes | `stories` with `shared = true` (`shared_at`). |
 | `five_star_story` | Yes | `story_ratings` rating 5, author via story owner. |
 | `first_review` | Yes | `campaign_ratings` rows (and `story_ratings` — see Decision 6). |
-| `a_story_worth_playing` | Partial | `stories` copies: `source_story_id` → campaign started. Only copies whose campaign exists AND has at least one campaign member (someone sat at it). A copy with `campaign_id` NULL earns nothing. |
+| `a_story_worth_playing` | Partial | `stories` copies: `source_story_id` → campaign started. Only copies whose campaign was actually activated (`first_started_at` set) AND whose starter is a campaign member of it. A copy with `campaign_id` NULL earns nothing; a copy + a current member does not prove a qualifying start (third hold review, 2026-12-06). Verified on prod: the only non-null copy is Rick starting his own story, so this earns NOBODY from backfill. |
 | `new_tables_new_friends` | Yes | `party_members` / `campaign_players` distinct parties per user. |
-| `welcoming_table` | Partial | `campaign_invites` with `status = 'accepted'` and an inviter, AND the joiner has a `party_members` row in the invite's party — the same membership proof the live trigger requires. Only invites that went through the invite table (join-code joins have no inviter). |
+| `welcoming_table` | Partial | `campaign_invites` with `status = 'accepted'` and an inviter, AND the joiner has a `party_members` row in the invite's party with `joined_at >= responded_at` — the membership the acceptance created (a code-join-then-accept earns nothing; `responded_at` null = omitted). Only invites that went through the invite table (join-code joins have no inviter). |
 | `both_sides_of_the_screen`, `table_regular` | No — earn from live events only | Both need completion-time facts (role, member count) and the surviving tables hold only CURRENT role / count. `campaign_members.role` is updated by DM handoff paths. Removed by the second hold review (2026-12-06). |
-| `the_story_continues` | **No — earns from launch day** | Surviving data cannot prove start sequence or the roster at each start. The backfill writes no generic `story_started` events. |
+| `the_story_continues` | **No — earns from launch day** | Surviving data cannot prove start sequence or the roster at each start. The backfill writes no generic `story_started` events. An unmarked pre-launch campaign's first post-launch activation is ambiguous too: recorded with no predecessor, so it cannot earn the badge either (third hold review, 2026-12-06). |
 | `natural_20`, `natural_1` | Partial | `rolls` rows — **only if** the natural die value is recoverable (see Decision 5). Rolls saved as totals cannot be un-mixed from their modifier. |
 | `treasure_hunter` | Yes, from live balances | Snapshot at backfill time (created_at = backfill run, payload `snapshot: true`), not a gain from zero dated to the last sheet edit. Current `characters.gold` per user (richest non-companion, non-dismissed character). No one reaches 500 on live data (max: Nathan 414, Angela 19, Rick 15), so backfill awards no Treasure Hunter. |
 | `lifesaver`, `back_from_the_brink` | No | No historical record of "was at 0 HP then healed" or death-save sequences survives in a queryable form (`characters` holds current death-save counts, not the moment of stabilizing). These start earning from launch day. |
@@ -453,11 +553,13 @@ Inside, it becomes a thin shim:
    unprocessed events (or simply: the evaluator runs on event
    insert, and `recheck_achievements` re-evaluates recent events
    in case an insert-time evaluation was missed). `recheck` is
-   event replay only — it is NOT a recovery path for events that
-   were never recorded, and there is no reconcile to fall back on
-   (deleted by the second hold review, 2026-12-06; see Review
-   fixes §5). A missing event stays missing unless authoritative
-   evidence reconstructs it.
+   event replay only — strictly event-only: even Treasure Hunter
+   reads the balance from the event payload (`gold_to`), never the
+   live balance (third hold review, 2026-12-06) — and it is NOT a
+   recovery path for events that were never recorded, and there is
+   no reconcile to fall back on (deleted by the second hold review,
+   2026-12-06; see Review fixes §5). A missing event stays missing
+   unless authoritative evidence reconstructs it.
 
 Either way, the app does not change its call, the scorecard does
 not change its read (`user_achievements` via `get_profile_scorecard`),
@@ -519,7 +621,10 @@ player has saved up and is holding: the richest character's current
 gold balance. Tiers are every multiple of 500 GP, capped at 10,000 GP
 (20 tiers) in the evaluator so the tier list stays bounded. Awards are
 permanent once earned — spending the gold afterwards does not remove
-the badge. Backfill is honest from live balances: any player whose
+the badge. The evaluator reads the balance from the gold event's
+payload (`gold_to`), never a fresh read of live balances — so
+recheck is strictly event-only (third hold review, 2026-12-06).
+Backfill is honest from live balances: any player whose
 richest character holds 500+ GP today earns the matching tiers.
 
 ### Decision 2 — Questing tiers
@@ -596,9 +701,11 @@ combat plumbing lands.
 
 1. Migration chunk 1: `achievement_events`, `achievement_definitions`
    (22 rows), `campaign_completion_snapshots`,
-   `campaigns.first_started_at`, `record_achievement_event` /
+   `campaigns.first_started_at`, `achievement_tracker_launch`,
+   `record_achievement_event` /
    `evaluate_achievements` / `recheck_achievements` /
-   `validate_achievement_definitions`, RLS + grants. (No
+   `validate_achievement_definitions` /
+   `validate_achievement_definition_row`, RLS + grants. (No
    `reconcile_achievements` — deleted by the second hold review,
    2026-12-06.)
    **Clone-test first on a clone freshly re-copied from production**
