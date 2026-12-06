@@ -8623,6 +8623,8 @@
       list.innerHTML = '<p class="empty">No messages yet. Post the first one below.</p>';
       return;
     }
+    // Music Auto (v271): newest log entries drive the mood.
+    maybeAutoMoodFromLogs(res.data.slice(0, 8));
     list.innerHTML = res.data.map(function (m) {
       var tag = messageTag(m.body);
       var bodyText = tag ? tag.text : m.body;
@@ -13982,7 +13984,7 @@
         if (musicMoodManual) {
           setMusicMood(musicMoodManual);
         } else if (musicMood === "combat") {
-          setMusicMood(musicPreCombatMood || "opening");
+          setMusicMood(deriveAutoMood());
         }
         musicPreCombatMood = null;
       }
@@ -15525,10 +15527,58 @@
   // fallback. (v228: Auto re-derives the mood on tap instead of just
   // clearing the pick and waiting for the next automatic change,
   // which left a stuck combat mood stuck.)
+  // Music Auto from logs (v271): keyword-classify the newest board
+  // log entries. Recency-weighted, needs a clear winner (score >= 2
+  // and strictly ahead) so one stray word cannot flap the mood.
+  var musicLogMood = null;
+  var MUSIC_LOG_KEYWORDS = {
+    town: ["town", "village", "tavern", "inn", "innkeeper", "market", "shop", "merchant", "blacksmith", "mayor", "street", "square", "festival", "guild", "ale", "barmaid", "stable"],
+    dungeon: ["dungeon", "cave", "cavern", "crypt", "tomb", "ruins", "underground", "tunnel", "chamber", "corridor", "vault", "catacombs", "mine", "sewer", "lair", "trap", "sarcophagus"],
+    travel: ["road", "trail", "journey", "travel", "forest", "mountain", "river", "bridge", "wilderness", "path", "horse", "wagon", "sail", "ship", "desert", "snow", "coast", "valley"],
+    rest: ["rest", "campfire", "camp", "sleep", "slept", "night watch", "dawn", "breakfast", "recover", "long rest", "short rest", "bedroll", "tent"],
+    combat: ["attack", "battle", "fight", "enemy", "ambush", "initiative", "sword", "arrow", "damage", "wound", "kill", "goblin", "dragon", "monster", "charge"],
+    opening: ["adventure begins", "quest begins", "our story", "once upon"]
+  };
+  function classifyLogMood(rows) {
+    // Newest entry wins outright when it is clear on its own.
+    if (rows && rows.length > 1) {
+      var newest = classifyLogMood([rows[0]]);
+      if (newest) return newest;
+    }
+    var scores = {};
+    (rows || []).forEach(function (m, i) {
+      var body = " " + String((m && m.body) || m || "").toLowerCase() + " ";
+      var weight = i < 2 ? 3 : (i < 5 ? 2 : 1);
+      Object.keys(MUSIC_LOG_KEYWORDS).forEach(function (mood) {
+        MUSIC_LOG_KEYWORDS[mood].forEach(function (kw) {
+          var re = new RegExp("\\b" + kw.replace(/ /g, "\\s+") + "\\b", "g");
+          var hits = (body.match(re) || []).length;
+          if (hits) scores[mood] = (scores[mood] || 0) + hits * weight;
+        });
+      });
+    });
+    var best = null, bestScore = 0, second = 0;
+    Object.keys(scores).forEach(function (mood) {
+      if (scores[mood] > bestScore) { second = bestScore; bestScore = scores[mood]; best = mood; }
+      else if (scores[mood] > second) second = scores[mood];
+    });
+    return (best && bestScore >= 2 && bestScore > second) ? best : null;
+  }
+  function maybeAutoMoodFromLogs(rows) {
+    var mood = classifyLogMood(rows);
+    if (mood) musicLogMood = mood;
+    if (!mood || musicMoodManual) return;
+    if (typeof battleActive !== "undefined" && battleActive) return;
+    if (mood === musicMood) return;
+    // Only DM/owner writes the shared mood; players follow music_state.
+    if (!isDm()) return;
+    setMusicMood(mood);
+  }
   function deriveAutoMood() {
     if (typeof battleActive !== "undefined" && battleActive) return "combat";
-    if (musicPreCombatMood) return musicPreCombatMood;
     if (musicMoodManual) return musicMoodManual;
+    if (musicLogMood) return musicLogMood;
+    if (musicPreCombatMood) return musicPreCombatMood;
     return "opening";
   }
   // DM mode selector in the music pop-out: pick a mood by hand, or
@@ -15546,6 +15596,7 @@
       try { localStorage.removeItem("hub-music-manual-mood"); } catch (e) {}
       var target = deriveAutoMood();
       setMusicMood(target);
+      loadMessages(); // re-derive from newest logs
       return;
     }
     if (!MUSIC_TRACKS.hasOwnProperty(value)) return;
