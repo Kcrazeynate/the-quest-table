@@ -32,6 +32,70 @@
 --     (already recorded) may be nonzero — that is the expected
 --     idempotency signal, not a failure.
 --
+-- Sixth hold review (2026-12-06 ~12:24 PT) — what changed in this file:
+--   * STORY COPIES OMITTED ENTIRELY. The story_started section is
+--     DELETED (freeze §7, the Part 1 call, and the Part 0 copy
+--     skip counts that belonged to it). A backfill copy row cannot
+--     prove the server-recorded association chunk 1 now requires
+--     for a_story_worth_playing: a copy row says a story was
+--     copied to a campaign, not who INITIATED the start at a
+--     table, and the old section inferred the starter from the
+--     campaign owner and the source from a copy row alone. The
+--     live award now needs the achievement_story_activations row
+--     (source story + campaign + initiating account, recorded at
+--     activation time), which no historical row can reconstruct.
+--     a_story_worth_playing therefore earns from live activations
+--     only. the_story_continues was already not backfilled; it
+--     stays live-only, roster-based, and separate.
+--   * SEAL BINDS THE CANDIDATE CONTENTS. The freeze seal row now
+--     stores candidates_hash (a deterministic hash of the whole
+--     frozen candidate set, in a fixed order) and candidate_count.
+--     Part 1 refuses to run -- and Part 2 refuses to report --
+--     when the candidate table no longer hashes to the sealed
+--     value: a seal that only says 'a freeze happened at T' cannot
+--     prove the set it sealed is the set being consumed.
+--   * ONE RUN ID + COMPLETION STATUS. Part 1 is now one RUN, not
+--     ten independent calls: begin_backfill_run() opens a run
+--     (one run_id, status 'running', sealed hash recorded), every
+--     section row is written under that run_id, and
+--     finish_backfill_run() marks it 'complete' (or 'failed').
+--     Part 2 reports each section UNDER ITS RUN ID; the rerun
+--     pass criterion (0 inserted, 0 new awards) is judged per
+--     run_id, never by comparing totals across runs.
+--   * SEPARATE SECTION TRANSACTIONS + WRITER PAUSE/DRAIN. Each
+--     section runs in its OWN transaction (its own SELECT --
+--     never wrap Part 1 in BEGIN ... COMMIT), and each section
+--     takes the emitter lock first, so a section cannot deadlock
+--     against live multi-recipient play. That is still not a
+--     licence to run alongside live writers: before Part 1 the
+--     operator MUST pause writers / drain in-flight transactions
+--     (see the Part 1 header -- the pg_stat_activity check) and
+--     only proceed with zero in-flight achievement writers. If
+--     pause/drain cannot be established, do NOT run the backfill
+--     concurrently with live play; run it in a maintenance
+--     window instead. Safe coexistence is an operator-established
+--     precondition, not something the runner can prove from
+--     inside a section.
+--   * REPORT READS THE SEAL, NOT THE CANDIDATES. Part 0 / Part 2
+--     read the freeze timestamp (and hash, and count) from the
+--     SEAL row, so an empty freeze still reports when it froze.
+--     The old 'min(frozen_at) from candidates' returned no row
+--     at all when the freeze found zero candidates.
+--   * LIVE SKIP DIAGNOSTICS ARE SEPARATE FROM FROZEN COUNTS.
+--     The Part 0 skip queries read LIVE source tables at report
+--     time; they are labelled as such and must never be compared
+--     against the frozen eligible counts (the data may have moved
+--     since the freeze). They explain why rows did not become
+--     candidates at the time they are read -- nothing more.
+--   * NO SUBTRACTION FROM CUMULATIVE TOTALS. Part 2 no longer
+--     reports cumulative user_achievements totals with a note
+--     inviting the reader to subtract section totals to get live
+--     awards. That arithmetic was never valid: cumulative totals
+--     mix backfill awards, live awards, recheck awards, and the
+--     legacy check_achievements awards. Live awards are reported
+--     from achievement_events with origin = 'live' -- the only
+--     place they are actually counted.
+--
 -- Third hold review (2026-12-06 ~11:39 PT) — what changed in this file:
 --   * STAGING IS OPERATOR-ONLY. achievement_backfill_candidates,
 --     achievement_backfill_runs, and achievement_backfill_freeze
@@ -87,9 +151,10 @@
 --     requires (an accepted row alone does not prove the membership
 --     was created). story_started copies count ONLY when the copy's
 --     campaign_id is not null AND the campaign has at least one
---     campaign_members row (someone actually sat at it). Prod proves
---     the point: one of the two surviving copies has campaign_id
---     NULL — a copy with no campaign behind it — and it is skipped.
+--     campaign_members row (someone actually sat at it). SUPERSEDED by the sixth hold review (2026-12-06): the
+--     story_started section is omitted entirely — no copy row,
+--     however strong, can prove the initiating account the live
+--     award requires.
 --   * ACTUALS, NOT PRE-CHECKS. Part 1 reports per section the events
 --     actually inserted by THAT run and the new awards actually
 --     returned by record_achievement_event, and persists them in
@@ -98,8 +163,10 @@
 --     never the headline number. Inserted-ness comes from the
 --     recorder's own return value ({"inserted": bool, ...}), not
 --     from before/after key probes (third hold review, 2026-12-06).
---     Cumulative user_achievements totals in Part 2 include live
---     awards earned since launch and are labelled as such.
+--     Part 2 reports per run_id from achievement_backfill_runs
+--     (sixth hold review, 2026-12-06); it no longer reports
+--     cumulative user_achievements totals, and live awards are
+--     never derived by subtracting section totals from them.
 --   * PLAYER EXPECTATIONS ARE SNAPSHOT CHECKS ONLY. Part 2 lists
 --     what the Dec 6 prod snapshot implies IF the frozen candidate
 --     set matches it — as checks to verify against the frozen set,
@@ -117,7 +184,13 @@
 --      written by Part 0. It reports frozen eligible candidates AND
 --      skips by reason for each section, so a surprising zero is
 --      visible before anything is written.
---   2. If the counts look right, run PART 1. It inserts events with
+--   2. If the counts look right, run PART 1 — AFTER the writer
+--      pause/drain step in the Part 1 header (zero in-flight
+--      achievement writers, confirmed by the pg_stat_activity
+--      check there). Part 1 opens ONE run with
+--      begin_backfill_run(), runs each section as its own
+--      transaction, and closes the run with finish_backfill_run().
+--      It inserts events with
 --      created_at = the original row's time (character_created uses
 --      updated_at — characters has no created_at), EXCEPT gold and
 --      level, which are snapshots taken at freeze time
@@ -180,19 +253,16 @@
 --     were logged in character_changes (kinds slot / cantrip / ritual).
 --     Every logged cast counts, even one later undone (the cast
 --     happened; undo restores the slot mechanically).
---   * a_story_worth_playing is PARTIAL: only copies whose campaign
---     exists AND was actually activated (first_started_at is not
---     null, per chunk-1 §7 / the live trigger) AND whose starter
---     is a campaign member of it (the starter sat at the table)
---     AND whose campaign was created AFTER launch (created_at >=
---     achievement_tracker_launch.launched_at — fourth hold review,
---     2026-12-06: a pre-launch campaign's activation is ambiguous
---     even when §7 marked it started, so pre-launch copies are
---     omitted as unsupported historical candidates). A copy row
---     alone — let alone one with campaign_id NULL — does not prove
---     the story was started at a table, and a current member row
---     alone does not prove the starter started it
---     (third hold review, 2026-12-06).
+--   * a_story_worth_playing is NOT BACKFILLED AT ALL (sixth hold
+--     review, 2026-12-06).
+--     The live award requires the server-recorded association in
+--     chunk-1 achievement_story_activations (source story +
+--     campaign + INITIATING account, recorded at activation time).
+--     A copy row cannot prove who initiated the start, and the
+--     old section inferred the starter from the campaign owner.
+--     No historical row can reconstruct the initiating account,
+--     so every story copy is omitted, however strong its other
+--     evidence looks. Earns from live activations only.
 --   * welcoming_table is PARTIAL: only invites that went through
 --     campaign_invites with status 'accepted' AND whose acceptance
 --     provably created the membership — campaign_invites.
@@ -235,11 +305,32 @@ create table if not exists public.achievement_backfill_candidates (
 
 create table if not exists public.achievement_backfill_runs (
   id uuid primary key default gen_random_uuid(),
+  run_id uuid not null,
   section text not null,
   run_at timestamptz not null default now(),
   inserted_events integer not null default 0,
   new_awards integer not null default 0,
   skipped integer not null default 0
+);
+
+-- Sixth hold review (2026-12-06): one run, one id. A Part 1 run
+-- is opened by begin_backfill_run() (status 'running'), every
+-- section row carries that run's run_id, and
+-- finish_backfill_run() closes it ('complete' or 'failed').
+-- Part 2 reports per run_id; a rerun is a NEW run_id whose
+-- sections must each show 0 inserted and 0 new awards. The
+-- freeze hash recorded here is the sealed hash the run was
+-- opened against, so a later reader can tell which frozen set
+-- a run consumed without trusting the candidate table as it
+-- stands today.
+create table if not exists public.achievement_backfill_run_log (
+  run_id uuid primary key default gen_random_uuid(),
+  started_at timestamptz not null default now(),
+  completed_at timestamptz,
+  status text not null default 'running'
+    check (status in ('running', 'complete', 'failed')),
+  freeze_hash text,
+  candidate_count integer not null default 0
 );
 
 -- Freeze seal (third hold review, 2026-12-06): one row proving the
@@ -250,8 +341,40 @@ create table if not exists public.achievement_backfill_runs (
 -- whenever this row exists, whatever the candidate count is.
 create table if not exists public.achievement_backfill_freeze (
   id integer primary key check (id = 1),
-  frozen_at timestamptz not null default now()
+  frozen_at timestamptz not null default now(),
+  candidates_hash text,
+  candidate_count integer not null default 0
 );
+
+-- Sixth hold review (2026-12-06): the seal binds the candidate
+-- contents. achievement_backfill_candidates_hash() is a
+-- deterministic hash of the whole frozen set -- one line per
+-- candidate, in a fixed order (section, key, user, event,
+-- campaign, party, character, payload, source time), md5'd.
+-- The freeze stores the hash and the count in the seal row;
+-- Part 1 and Part 2 recompute it and refuse to proceed when it
+-- no longer matches. A seal without a hash (written by the older
+-- draft) binds nothing: begin_backfill_run() treats a NULL hash
+-- as unsealed and refuses, so the operator must re-freeze.
+create or replace function public.achievement_backfill_candidates_hash()
+returns text
+language sql
+stable
+set search_path = ''
+as $function$
+  select md5(coalesce(string_agg(x, chr(10) order by x), ''))
+    from (select section || '|' || idempotency_key || '|' || user_id::text
+               || '|' || event_type
+               || '|' || coalesce(campaign_id::text, '')
+               || '|' || coalesce(party_id::text, '')
+               || '|' || coalesce(character_id::text, '')
+               || '|' || payload::text
+               || '|' || source_created_at::text as x
+            from public.achievement_backfill_candidates) s;
+$function$;
+
+revoke all on function public.achievement_backfill_candidates_hash()
+  from public, anon, authenticated;
 
 -- Staging is OPERATOR-ONLY (third hold review, 2026-12-06): RLS
 -- enabled with NO policies, and all grants revoked from
@@ -262,9 +385,11 @@ create table if not exists public.achievement_backfill_freeze (
 alter table public.achievement_backfill_candidates enable row level security;
 alter table public.achievement_backfill_runs enable row level security;
 alter table public.achievement_backfill_freeze enable row level security;
+alter table public.achievement_backfill_run_log enable row level security;
 revoke all on public.achievement_backfill_candidates from public, anon, authenticated;
 revoke all on public.achievement_backfill_runs from public, anon, authenticated;
 revoke all on public.achievement_backfill_freeze from public, anon, authenticated;
+revoke all on public.achievement_backfill_run_log from public, anon, authenticated;
 
 -- ============================================================================
 -- PART 0a — FREEZE (run once; builds the fixed candidate set)
@@ -294,7 +419,20 @@ begin
       from public.achievement_backfill_freeze where id = 1;
     select count(*) into v_n
       from public.achievement_backfill_candidates;
-    raise notice 'backfill freeze: candidate set already frozen at % (% rows). Reusing it; preview/write/rerun all read this set.', v_frozen_at, v_n;
+    -- Sixth hold review (2026-12-06): a re-run reuses the seal
+    -- only if the candidate table still hashes to the sealed
+    -- value. A mismatch means the set was tampered with or
+    -- rebuilt after the freeze -- refuse, do not silently
+    -- consume a different set under an old seal. A seal with a
+    -- NULL hash (older draft) binds nothing and is refused too.
+    if (select candidates_hash from public.achievement_backfill_freeze where id = 1) is null
+       or (select candidates_hash from public.achievement_backfill_freeze where id = 1)
+          <> public.achievement_backfill_candidates_hash()
+       or (select candidate_count from public.achievement_backfill_freeze where id = 1) <> v_n then
+      raise exception 'backfill freeze: sealed hash/count does not match the candidate table (seal %, % rows now). The frozen set changed after the freeze; inspect before proceeding.',
+        (select candidates_hash from public.achievement_backfill_freeze where id = 1), v_n;
+    end if;
+    raise notice 'backfill freeze: candidate set already frozen at % (% rows, hash verified against the seal). Reusing it; preview/write/rerun all read this set.', v_frozen_at, v_n;
     return;
   end if;
   if exists (select 1 from public.achievement_backfill_candidates) then
@@ -495,60 +633,23 @@ begin
      and s.owner_id <> r.user_id
   on conflict (idempotency_key) do nothing;
 
-  -- 7. story_started — board copies ONLY (author-side events, for
-  --    a_story_worth_playing). Stronger proof required (second hold
-  --    review; tightened by the third, 2026-12-06, and the fourth,
-  --    2026-12-06): the copy's campaign_id must be non-null AND the
-  --    campaign must have been actually activated (first_started_at
-  --    is not null, per chunk-1 §7 / the live trigger — a copy + a
-  --    current member does NOT prove a qualifying start: the
-  --    campaign may never have been activated at a table) AND the
-  --    starter must be a campaign member of it (the starter sat at
-  --    the table — a member row for someone else does not prove the
-  --    starter started it) AND the campaign must have been created
-  --    AFTER launch (created_at >= achievement_tracker_launch.
-  --    launched_at). The last gate is the fourth hold review's:
-  --    a pre-launch campaign's activation is ambiguous even when
-  --    §7 marked it started — the mark is pre-launch evidence
-  --    (completed_at / character updated_at / created_at), not
-  --    proof this copy's story started at a table after launch —
-  --    so pre-launch copies are omitted as unsupported historical
-  --    candidates. If the launch marker is missing, the comparison
-  --    is NULL and no copy qualifies (fail closed). A copy row
-  --    alone does not prove the story was started at a table —
-  --    prod has a copy with campaign_id NULL, which this excludes.
-  --    Self-starts excluded. There is NO generic per-campaign
-  --    story_started candidate: the_story_continues is NOT
-  --    backfilled.
-  insert into public.achievement_backfill_candidates
-    (section, idempotency_key, user_id, event_type, campaign_id,
-     party_id, character_id, payload, source_created_at, frozen_at)
-  select 'story_started',
-         'story-copy:' || s.source_story_id::text || ':' || s.campaign_id::text,
-         src.owner_id, 'story_started',
-         s.campaign_id, null, null,
-         jsonb_build_object(
-           'author_id', src.owner_id::text,
-           'starter_id', s.owner_id::text,
-           'source_story_id', s.source_story_id,
-           'campaign_id', s.campaign_id),
-         s.created_at, v_frozen_at
-    from public.stories s
-    join public.stories src on src.id = s.source_story_id
-    join public.campaigns c on c.id = s.campaign_id
-   where s.source_story_id is not null
-     and s.campaign_id is not null
-     and src.owner_id is not null
-     and src.owner_id <> s.owner_id
-     and c.first_started_at is not null
-     and c.created_at >= (select launched_at
-                            from public.achievement_tracker_launch
-                           where id = 1)
-     and exists (
-       select 1 from public.campaign_members cm
-        where cm.campaign_id = s.campaign_id
-          and cm.user_id = s.owner_id)
-  on conflict (idempotency_key) do nothing;
+  -- 7. story_started -- OMITTED ENTIRELY (sixth hold review,
+  --    2026-12-06). There is NO story_started candidate section.
+  --    The live award for a_story_worth_playing now requires the
+  --    server-recorded association in chunk-1
+  --    achievement_story_activations (source story + campaign +
+  --    INITIATING account, recorded at activation time). A copy
+  --    row cannot prove who initiated the start: it says a story
+  --    was copied to a campaign, and the old section inferred the
+  --    starter from the campaign owner -- the exact inference the
+  --    sixth hold review forbids. No historical row can
+  --    reconstruct the initiating account, so no story copy is a
+  --    backfill candidate for the author award, however strong
+  --    its other evidence looks. a_story_worth_playing earns from
+  --    live activations only. the_story_continues was already not
+  --    backfilled (it needs start sequence and rosters at two
+  --    moments); it stays live-only, roster-based, and separate
+  --    from the author award.
 
   raise notice 'backfill freeze complete at %. Candidate set is fixed from here on; preview, write, and rerun all read these rows.', v_frozen_at;
   -- Per-section counts are read by PART 0 below; the freeze itself
@@ -558,9 +659,19 @@ begin
   -- Seal the freeze even when v_n is 0 (third hold review,
   -- 2026-12-06): an empty candidate set is still a frozen set, and
   -- a later re-run must refuse instead of rebuilding over changed
-  -- source data.
-  insert into public.achievement_backfill_freeze (id, frozen_at)
-  values (1, v_frozen_at);
+  -- source data. Sixth hold review (2026-12-06): the seal BINDS
+  -- the candidate contents -- it stores the hash of the frozen
+  -- set and its count, computed AFTER every section insert above,
+  -- so Part 1 / Part 2 can prove the set they consume is the set
+  -- that was frozen. A seal that only records a time cannot do
+  -- that: candidates could be added, removed, or rebuilt under
+  -- it and no check would notice.
+  insert into public.achievement_backfill_freeze
+    (id, frozen_at, candidates_hash, candidate_count)
+  values (1, v_frozen_at,
+          public.achievement_backfill_candidates_hash(), v_n);
+  raise notice 'backfill freeze: seal hash % (% candidates).',
+    public.achievement_backfill_candidates_hash(), v_n;
 end
 $do$;
 
@@ -574,18 +685,37 @@ commit;
 -- disagree with the write. Skip counts are live explanatory reads:
 -- they say why a row did NOT become a candidate.
 
--- Freeze identity: when the set was fixed, and how many rows it has.
-select min(frozen_at) as frozen_at, count(*) as candidates
-  from public.achievement_backfill_candidates;
+-- Freeze identity — read from the SEAL, not the candidates
+-- (sixth hold review, 2026-12-06): the old query read
+-- min(frozen_at) from the candidate table, which returns NO ROW
+-- at all when the freeze found zero candidates. The seal row
+-- exists even for an empty freeze, and it also carries the hash
+-- the set was sealed with and the count it was sealed at.
+-- candidates_now / hash_now must equal sealed_candidates /
+-- candidates_hash: if they do not, the frozen set changed after
+-- the freeze and Part 1 must not run until it is inspected.
+select f.frozen_at, f.candidates_hash as sealed_hash,
+       f.candidate_count as sealed_candidates,
+       (select count(*) from public.achievement_backfill_candidates) as candidates_now,
+       public.achievement_backfill_candidates_hash() as hash_now
+  from public.achievement_backfill_freeze f where f.id = 1;
 
 -- Eligible candidates per section (frozen set).
 select section, count(*) as candidates
   from public.achievement_backfill_candidates
  group by section order by section;
 
--- Skips by reason (what did NOT become a candidate, and why). Read
--- these alongside the eligible counts above: a surprising zero in
--- Part 1 should be explainable from a number here.
+-- LIVE DIAGNOSTICS — NOT frozen counts (sixth hold review,
+-- 2026-12-06). Everything below this line reads LIVE source
+-- tables at the moment it is run. It is NOT the frozen set, it
+-- does not come from the freeze, and it must NEVER be compared
+-- against the frozen eligible counts above: the data may have
+-- moved since the freeze, and a live count that disagrees with a
+-- frozen count proves nothing except that time passed. These
+-- queries explain, at read time, why a row did NOT become a
+-- candidate (or, for the copy queries, why no story copy is a
+-- candidate at all — the story_started section is omitted).
+-- Skips by reason (what did NOT become a candidate, and why).
 select 'skip_dismissed_characters' as source, count(*) as rows
   from public.characters
  where user_id is not null
@@ -621,10 +751,15 @@ select 'skip_invites_no_membership' as source, count(*) as rows
    and (i.responded_at is null
         or i.membership_created is not true);
 
--- Story copies with no campaign behind them, or a campaign that was
--- never activated, or a starter who never sat at it: the copy alone
--- (and a current member row alone) does not prove the story was
--- started (third hold review, 2026-12-06).
+-- Story copies (LIVE diagnostics only — the story_started section
+-- is omitted entirely, sixth hold review, 2026-12-06, so these
+-- counts explain an omission, not a per-copy eligibility rule:
+-- no copy row can prove the initiating account, so no copy is a
+-- candidate for any reason). A copy with no campaign behind it,
+-- a campaign that was never activated, a pre-launch campaign,
+-- or a starter who never sat at it would each ALSO have failed
+-- the old section's gates — shown here so the omission is
+-- visible, not silent.
 select 'skip_copies_no_campaign' as source, count(*) as rows
   from public.stories s
  where s.source_story_id is not null
@@ -699,9 +834,40 @@ select section, count(*) as already_recorded
 -- ============================================================================
 -- PART 1 — THE RUN (writes events + awards from the FROZEN set)
 -- ============================================================================
--- Run the section calls in order below. Each call reads ONLY the
--- frozen candidate rows for its section — never the source tables —
--- so preview, write, and rerun all agree on what was eligible.
+-- WRITER PAUSE / DRAIN — READ THIS BEFORE ANYTHING BELOW
+-- (sixth hold review, 2026-12-06). Safe coexistence with live
+-- play is an OPERATOR-ESTABLISHED precondition, not a property
+-- of the runner. Before opening a run, pause live writers (or
+-- run in a maintenance window) and drain in-flight transactions:
+-- run the check below and proceed ONLY when it returns zero
+-- rows -- no active session is writing achievements, quests,
+-- campaigns, characters, invites, or ratings right now.
+--   select pid, state, now() - xact_start as xact_age, query
+--     from pg_stat_activity
+--    where state <> 'idle' and xact_start is not null
+--      and pid <> pg_backend_pid()
+--      and query not like '%pg_stat_activity%';
+-- If pause/drain cannot be established, DO NOT run the backfill
+-- concurrently with live play. The per-section emitter lock
+-- (below) keeps a section from deadlocking against a live
+-- multi-recipient transaction, but it cannot make a backfill
+-- that awards from a frozen set safe against writers who are
+-- changing the very rows the freeze was built from. A rerun
+-- after a failed run still needs the same drain.
+--
+-- Run the section calls in order below. EACH SECTION IS ITS OWN
+-- TRANSACTION -- run the statements below one at a time, as
+-- separate SELECTs in autocommit; NEVER wrap Part 1 in
+-- BEGIN ... COMMIT (sixth hold review, 2026-12-06). One global
+-- recipient order across all sections in a single transaction
+-- was the alternative, and it was rejected: it would hold the
+-- emitter lock and every recipient lock for the whole backfill
+-- while live play waited. Separate section transactions keep
+-- each section's lock footprint small, and the run_id (below)
+-- is what ties the sections together into one auditable run.
+-- Each call reads ONLY the frozen candidate rows for its
+-- section — never the source tables — so preview, write, and
+-- rerun all agree on what was eligible.
 -- Each call reports ACTUALS for that run: events this run inserted
 -- (from the recorder's own {"inserted": ...} return — third hold
 -- review, 2026-12-06, not from before/after key probes) and new
@@ -710,14 +876,20 @@ select section, count(*) as already_recorded
 -- (already recorded)" is idempotency information only, never the
 -- headline.
 -- Re-running Part 1 must report 0 inserted and 0 new awards FOR
--- THAT RUN in every section (fourth hold review, 2026-12-06):
--- judge it by the run row it writes to
--- achievement_backfill_runs — inserted_events = 0 AND new_awards
--- = 0. Skipped (already recorded) MAY be nonzero on a rerun; that
--- is the expected idempotency signal, not a failure. If any call
--- fails, fix it and re-run: finished sections insert nothing the
--- second time. A call before the freeze seal exists raises
--- instead of running (run_backfill_section requires the seal).
+-- THAT RUN in every section (fourth hold review, 2026-12-06;
+-- per run_id by the sixth, 2026-12-06): judge it by the rows
+-- that rerun's run_id writes to achievement_backfill_runs —
+-- inserted_events = 0 AND new_awards = 0 in EVERY section of
+-- THAT run. Skipped (already recorded) MAY be nonzero on a
+-- rerun; that is the expected idempotency signal, not a failure.
+-- Do NOT judge a rerun by summing across run_ids, and do NOT
+-- compare a rerun's totals against the first run's totals to
+-- derive anything: each run is judged by its own rows only.
+-- If any call fails, mark the run failed (see
+-- finish_backfill_run below), fix it, and re-run as a NEW run:
+-- finished sections insert nothing the second time. A call
+-- before the freeze seal exists raises instead of running
+-- (run_backfill_section requires the seal AND an open run).
 
 -- Backfill-only tooling. Security definer (it writes events), but
 -- NOT granted to any role: only the database owner running this file
@@ -732,18 +904,41 @@ as $function$
 declare
   v_c record;
   v_result jsonb;
+  v_run_id uuid;
   v_inserted integer := 0;
   v_new_awards integer := 0;
   v_skipped integer := 0;
 begin
-  -- SEAL REQUIRED (fourth hold review, 2026-12-06): never consume
-  -- staged rows from an unsealed set. Part 1 runs only after Part
-  -- 0a froze the candidates and wrote the seal row; a call before
-  -- the freeze (or against a candidates table built by hand)
-  -- raises instead of awarding from an unfrozen set.
+  -- SEAL + RUN REQUIRED (fourth hold review, 2026-12-06; run_id
+  -- and hash verification by the sixth, 2026-12-06): never consume
+  -- staged rows from an unsealed set, and never consume them
+  -- outside an open run. Part 1 runs only after Part 0a froze the
+  -- candidates and wrote the seal row AND begin_backfill_run()
+  -- opened a run. A call before the freeze (or against a
+  -- candidates table built by hand, or without an open run)
+  -- raises instead of awarding from an unfrozen / unattributed
+  -- set. The hash check re-proves the candidate table is the
+  -- set the seal sealed: a seal row alone cannot prove that.
   if not exists (select 1 from public.achievement_backfill_freeze where id = 1) then
     raise exception 'backfill %: no freeze seal row — run PART 0a (FREEZE) before PART 1.', p_section;
   end if;
+  if (select candidates_hash from public.achievement_backfill_freeze where id = 1) is null
+     or (select candidates_hash from public.achievement_backfill_freeze where id = 1)
+        <> public.achievement_backfill_candidates_hash() then
+    raise exception 'backfill %: sealed hash does not match the candidate table — the frozen set changed after the freeze.', p_section;
+  end if;
+  select run_id into v_run_id
+    from public.achievement_backfill_run_log
+   where status = 'running'
+   order by started_at desc limit 1;
+  if v_run_id is null then
+    raise exception 'backfill %: no open run — call begin_backfill_run() before PART 1 sections.', p_section;
+  end if;
+  -- EMITTER LOCK FIRST (sixth hold review, 2026-12-06): this
+  -- section takes the emitter lock before its first per-user
+  -- lock, so it cannot deadlock against a live multi-recipient
+  -- transaction that is mid-flight despite the pause/drain step.
+  perform public.achievement_acquire_emitter_lock();
   -- RECIPIENT LOCK ORDER (fourth hold review, 2026-12-06): rows are
   -- processed in ascending user_id order (then source time within
   -- a user), NOT in source timestamp order. record_achievement_event
@@ -779,16 +974,106 @@ begin
       + coalesce(jsonb_array_length(v_result -> 'awards'), 0);
   end loop;
   insert into public.achievement_backfill_runs
-    (section, inserted_events, new_awards, skipped)
-  values (p_section, v_inserted, v_new_awards, v_skipped);
-  raise notice 'backfill %: % events inserted, % new awards, % skipped (already recorded)',
-    p_section, v_inserted, v_new_awards, v_skipped;
+    (run_id, section, inserted_events, new_awards, skipped)
+  values (v_run_id, p_section, v_inserted, v_new_awards, v_skipped);
+  raise notice 'backfill % (run %): % events inserted, % new awards, % skipped (already recorded)',
+    p_section, v_run_id, v_inserted, v_new_awards, v_skipped;
 end;
 $function$;
 
 revoke all on function public.run_backfill_section(text)
   from public, anon, authenticated;
 
+-- Run lifecycle (sixth hold review, 2026-12-06). begin opens ONE
+-- run and returns its run_id; finish closes it. A run is the
+-- unit Part 2 reports and the rerun criterion is judged by.
+-- begin refuses when the seal is missing, when the sealed hash
+-- is NULL (older draft) or no longer matches the candidate
+-- table, or when another run is still 'running' (two runs must
+-- never consume the same frozen set concurrently). finish marks
+-- the run 'complete' only when every section has a row under
+-- that run_id -- a run that stopped halfway is 'failed', never
+-- silently 'complete', and a rerun is a NEW run_id.
+create or replace function public.begin_backfill_run()
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run_id uuid;
+  v_hash text;
+  v_n integer;
+begin
+  if not exists (select 1 from public.achievement_backfill_freeze where id = 1) then
+    raise exception 'backfill: no freeze seal row — run PART 0a (FREEZE) before PART 1.';
+  end if;
+  select candidates_hash, candidate_count into v_hash, v_n
+    from public.achievement_backfill_freeze where id = 1;
+  if v_hash is null or v_hash <> public.achievement_backfill_candidates_hash() then
+    raise exception 'backfill: sealed hash does not match the candidate table — the frozen set changed after the freeze.';
+  end if;
+  if exists (select 1 from public.achievement_backfill_run_log where status = 'running') then
+    raise exception 'backfill: another run is still running — finish or fail it before opening a new one.';
+  end if;
+  insert into public.achievement_backfill_run_log
+    (status, freeze_hash, candidate_count)
+  values ('running', v_hash, v_n)
+  returning run_id into v_run_id;
+  raise notice 'backfill run % opened (sealed hash %, % candidates).', v_run_id, v_hash, v_n;
+  return v_run_id;
+end;
+$function$;
+
+create or replace function public.finish_backfill_run(p_run_id uuid, p_failed boolean default false)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_sections integer;
+begin
+  if p_run_id is null then
+    raise exception 'finish_backfill_run requires a run_id (the value begin_backfill_run() returned).';
+  end if;
+  select count(*)::integer into v_sections
+    from public.achievement_backfill_runs where run_id = p_run_id;
+  if p_failed then
+    update public.achievement_backfill_run_log
+       set status = 'failed', completed_at = now()
+     where run_id = p_run_id and status = 'running';
+    raise notice 'backfill run % marked failed (% section rows). Re-run as a NEW run.', p_run_id, v_sections;
+    return;
+  end if;
+  -- A complete run has a row for every section (9 sections;
+  -- a section with zero candidates still writes a 0/0/0 row).
+  if v_sections <> 9 then
+    raise exception 'backfill run % has % section rows, expected 9 — it stopped halfway; mark it failed with finish_backfill_run(%, true) instead of completing it.', p_run_id, v_sections, p_run_id;
+  end if;
+  update public.achievement_backfill_run_log
+     set status = 'complete', completed_at = now()
+   where run_id = p_run_id and status = 'running';
+  raise notice 'backfill run % complete (% section rows).', p_run_id, v_sections;
+end;
+$function$;
+
+revoke all on function public.begin_backfill_run()
+  from public, anon, authenticated;
+revoke all on function public.finish_backfill_run(uuid, boolean)
+  from public, anon, authenticated;
+
+-- ONE run (sixth hold review, 2026-12-06). Open it, run each
+-- section as its OWN transaction (its own SELECT, autocommit --
+-- never wrap these in BEGIN ... COMMIT), then close it. The
+-- run_id begin_backfill_run() returns is the id finish takes:
+-- copy it from the NOTICE / result of the begin call into the
+-- finish call. If any section fails, close the run as failed
+-- -- select public.finish_backfill_run('<run_id>', true); --
+-- fix the cause, and re-run as a NEW run (new run_id). There
+-- is NO story_started call: that section is omitted (sixth
+-- hold review, 2026-12-06) -- 9 sections, not 10.
+select public.begin_backfill_run();
 -- Character events first so first_character / class counts exist
 -- before anything else reads them.
 select public.run_backfill_section('character_created');
@@ -800,7 +1085,8 @@ select public.run_backfill_section('table_joined');
 select public.run_backfill_section('invite_accepted');
 select public.run_backfill_section('review_submitted');
 select public.run_backfill_section('rating_received');
-select public.run_backfill_section('story_started');
+-- Close the run with the run_id begin_backfill_run() returned:
+--   select public.finish_backfill_run('<run_id>');
 
 -- ============================================================================
 -- PART 2 — REPORT (read-only; compare against Part 0 + snapshot checks)
@@ -811,16 +1097,28 @@ select public.run_backfill_section('story_started');
 -- learned of it), not the historical event time — never read it as
 -- history.
 
--- What each run ACTUALLY inserted and awarded, per section.
--- This is the authoritative backfill record — not a pre-insert
--- existence check and not a cumulative total.
-select section,
-       sum(inserted_events) as events_inserted_total,
-       sum(new_awards) as new_awards_total,
-       sum(skipped) as skipped_total,
+-- Run log: every run, its status, and the frozen set it consumed.
+-- A 'failed' run is not a completed backfill, however many of its
+-- sections show inserts; only a 'complete' run counts.
+select run_id, started_at, completed_at, status, freeze_hash,
+       candidate_count
+  from public.achievement_backfill_run_log
+ order by started_at desc;
+
+-- What each run ACTUALLY inserted and awarded, per section, UNDER
+-- ITS OWN RUN ID (sixth hold review, 2026-12-06). This is the
+-- authoritative backfill record — not a pre-insert existence
+-- check and not a cumulative total. Judge a rerun by its own
+-- run_id's rows only: inserted_events = 0 AND new_awards = 0 in
+-- every section of THAT run. Never sum across run_ids, and never
+-- compare one run's totals against another's to derive anything.
+select run_id, section,
+       sum(inserted_events) as events_inserted,
+       sum(new_awards) as new_awards,
+       sum(skipped) as skipped,
        max(run_at) as last_run_at
   from public.achievement_backfill_runs
- group by section order by section;
+ group by run_id, section order by run_id, section;
 
 -- Backfill-origin events by type (the event log's own record).
 select event_type, count(*) as events, count(distinct user_id) as users
@@ -828,20 +1126,21 @@ select event_type, count(*) as events, count(distinct user_id) as users
  where origin = 'backfill'
  group by event_type order by event_type;
 
--- Awards by key/tier for the wave-1 keys. CUMULATIVE: this includes
--- any LIVE awards earned since launch for the same keys. Compare
--- against achievement_backfill_runs (above) for the
--- backfill-attributable numbers; a key whose cumulative count exceeds
--- its run-table new_awards gained the difference from live play.
-select key, tier, count(*) as players
-  from public.user_achievements
- where key in (
-   'first_character', 'seasoned_adventurer', 'published_storyteller',
-   'both_sides_of_the_screen', 'the_story_continues', 'welcoming_table',
-   'first_spell', 'questing', 'treasure_hunter', 'first_review',
-   'five_star_story', 'a_story_worth_playing', 'new_tables_new_friends',
-   'table_regular', 'character_for_every_occasion')
- group by key, tier order by key, tier;
+-- Live vs backfill events, counted where they are actually
+-- recorded (sixth hold review, 2026-12-06). There is NO
+-- cumulative user_achievements query in this report any more:
+-- cumulative badge totals mix backfill awards, live awards,
+-- recheck awards, and legacy check_achievements awards, so
+-- subtracting section totals from them cannot produce the live
+-- awards -- that arithmetic was never valid, and the query that
+-- invited it is deleted, not relabelled. If live awards are
+-- wanted, count them from achievement_events with
+-- origin = 'live' (below); a badge total on a profile is a
+-- display total, not an audit input.
+select origin, event_type, count(*) as events,
+       count(distinct user_id) as users
+  from public.achievement_events
+ group by origin, event_type order by origin, event_type;
 
 -- ============================================================================
 -- SNAPSHOT CHECKS — verify against the FROZEN candidate set, not predictions
@@ -888,9 +1187,11 @@ select key, tier, count(*) as players
 --     (not backfilled — see header), welcoming_table (0 invite rows
 --     at all), five_star_story (0 five-star ratings),
 --     new_tables_new_friends (most tables per user is 2),
---     a_story_worth_playing (both copies excluded — one has no
---     campaign, one is a self-start on a pre-launch campaign,
---     so it is also ambiguous under the fourth hold review's
---     post-launch gate).
+--     a_story_worth_playing (the story_started section is omitted
+--     entirely under the sixth hold review — no copy can prove
+--     the initiating account — so it earns NOBODY from backfill
+--     for a stronger reason than the old copy gates; the two
+--     copies would have failed those gates too, one with no
+--     campaign, one a self-start on a pre-launch campaign).
 --   If the report shows anything else, stop and read the events
 --   before telling Nathan the backfill is done.
