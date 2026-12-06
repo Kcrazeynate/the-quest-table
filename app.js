@@ -15065,6 +15065,7 @@
       { file: "assets/music/town-the-hearth-at-riverton.mp3", title: "The Hearth at Riverton", gain: 0.56 },
       { file: "assets/music/town-town-of-riverton.mp3", title: "Town of Riverton", gain: 0.59 },
       { file: "assets/music/town-town-of-riverton-alt.mp3", title: "Town of Riverton (Violin)", gain: 0.65 },
+      { file: "assets/music/town-brawl-at-the-castle-gates-the-deepest-dungeons.mp3", title: "Brawl at the Castle Gates - The Deepest Dungeons", gain: 0.59 },
     ],
     rest: [
       { file: "assets/music/rest-magical-forest.mp3", title: "Magical Forest", gain: 0.66 },
