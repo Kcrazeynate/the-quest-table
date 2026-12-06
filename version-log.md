@@ -2,6 +2,15 @@
 
 Newest version at the top, one entry per version. An entry is added when a version deploys and is live-verified. Live site: https://kcrazeynate.github.io/the-quest-table/ — version is the app.js?v=N query in index.html (styles.css?v=M rides alongside).
 
+- **v278 (2026-12-05):** profile pill focus highlight cleared after tap. Live app.js?v=277, styles.css?v=181.
+- **v277 (2026-12-05):** join character prompt, pending leave-table fix, gamertag pill top-left smaller/bell top-right, Tables card story text.
+- **v276 (2026-12-05):** Story Creator import normalization (status/length/structure) and robust list parsing (locations, NPCs, encounters, secrets, quests, endings).
+- **v275 (2026-12-05):** phone horizontal drag fixed; Adventure Check always reports result in plain wording.
+- **v274 (2026-12-05):** character portrait upload, sheet backdrop/Escape close, vault New table button, viewed-profile state cleared. Scorecard friends migration drafted, not run.
+- **v273 (2026-12-05):** notification device list by user; profile picture upload and avatar/gamertag pill.
+- **v272 (2026-12-05):** music Auto selector for host/DM, admin-only eye, Story dropdown with (finished), Tables tab one card per table, gemini-ai CORS fix.
+- **v271 (2026-12-05):** music Auto mood from latest log entries.
+- **v270 (2026-12-05):** new dungeon/town light/dark backgrounds, tone-matched to combat, WebP left/right.
 - **v269 (2026-12-05, live ~19:28 PT):** Table model Phase B cutover (Nathan approved "Do the real switch now"). Characters live on the table (party_id), campaign_id active-story mirror, Next story, Share this table, contract header gate. Clone rehearsal + rollback passed before prod. Gate open, first_opened_at 2026-12-06 03:28:38 UTC. Nathan player, Angela DM, Milo/Sylvara seated Dragon mirror, Bram pending. Live index app.js?v=268.
 
 - **v268 (2026-12-05, live-verified ~13:20 PT):** Home tabs (Nathan pulled this out of the table-model review and said build it now). Back to profile and Campaign settings are a folder-tab row like the Settings tabs; Share is not a tab, it stays a button beside Next campaign (alone in that row on an active campaign; the row hides for a player with neither). No SQL. Live index app.js?v=267, styles.css?v=177, byte sizes match local.
