@@ -3576,6 +3576,48 @@
     });
   }
 
+
+  // Profile picture (v273), app-only: stored in the public
+  // story-images bucket under <uid>/portrait/avatar-<ts>.<ext>
+  // (existing storage policy allows that folder). No profiles
+  // column exists, so the newest avatar-* file in the own folder
+  // is the current picture.
+  var myAvatarUrl = null;
+  async function refreshMyAvatar() {
+    var btn = $("profile-avatar-btn");
+    if (!btn) return;
+    if (!currentUser || !db) { btn.classList.add("hidden"); return; }
+    var tag = profileNameCache[currentUser.id] || defaultDisplayName() || "Profile";
+    var tagEl = $("profile-avatar-tag"); if (tagEl) tagEl.textContent = tag;
+    var initEl = $("profile-avatar-initial"); if (initEl) initEl.textContent = tag.charAt(0).toUpperCase();
+    btn.classList.remove("hidden");
+    try {
+      var res = await db.storage.from("story-images").list(currentUser.id + "/portrait", { limit: 100, sortBy: { column: "created_at", order: "desc" } });
+      var files = (!res.error && res.data) ? res.data.filter(function (f) { return f.name.indexOf("avatar-") === 0; }) : [];
+      if (files.length) {
+        var pub = db.storage.from("story-images").getPublicUrl(currentUser.id + "/portrait/" + files[0].name);
+        myAvatarUrl = pub && pub.data ? pub.data.publicUrl : null;
+      }
+    } catch (e) {}
+    var img = $("profile-avatar-img"), prev = $("profile-avatar-preview");
+    [img, prev].forEach(function (el) { if (el) { if (myAvatarUrl) { el.src = myAvatarUrl; el.classList.remove("hidden"); } } });
+    if (initEl && myAvatarUrl) initEl.classList.add("hidden");
+  }
+  async function uploadMyAvatar(file) {
+    var status = $("profile-avatar-status");
+    if (!file || !currentUser) return;
+    if (!/^image\//.test(file.type || "")) { if (status) status.textContent = "Pick an image file."; return; }
+    if (status) status.textContent = "Uploading...";
+    var ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    var path = currentUser.id + "/portrait/avatar-" + Date.now() + "." + ext;
+    var up = await db.storage.from("story-images").upload(path, file, { contentType: file.type, upsert: false });
+    if (up.error) { if (status) status.textContent = "Could not upload: " + up.error.message; return; }
+    var pub = db.storage.from("story-images").getPublicUrl(path);
+    myAvatarUrl = pub && pub.data ? pub.data.publicUrl : null;
+    if (status) status.textContent = "Profile picture saved.";
+    refreshMyAvatar();
+  }
+
   async function loadProfileForm() {
     if (profileFormLoaded) return;
     var form = $("profile-form");
@@ -3646,6 +3688,7 @@
     var nameEl = $("home-profile-name");
     if (nameEl) nameEl.textContent = row.display_name || "Your profile";
     if (status) status.textContent = "Saved.";
+    profileNameCache[currentUser.id] = row.display_name; refreshMyAvatar();
   }
 
   // Game record (Profile + Friends, 2026-12-04): the scorecard for
@@ -4323,6 +4366,7 @@
     var badge = $("notif-bell-badge");
     var bell = $("notif-bell-btn");
     if (bell) bell.classList.toggle("hidden", !currentUser);
+    refreshMyAvatar();
     if (!badge || !currentUser) return;
     var count = 0;
     try {
@@ -9098,13 +9142,13 @@
       if (note) note.textContent = "";
       return;
     }
-    var res = await db.from("push_subscriptions").select("id,label,endpoint,enabled").eq("campaign_id", campaignId()).order("created_at", { ascending: true });
+    var res = await db.from("push_subscriptions").select("id,label,endpoint,enabled").eq("user_id", currentUser.id).order("created_at", { ascending: true });
     if (res.error && (res.error.code === "42703" || (res.error.message && res.error.message.indexOf("enabled") !== -1))) {
       // The enabled column is not in the database yet (the
       // migration has not run): fall back to the list without it,
       // toggles off until it lands.
       pushEnabledColumn = false;
-      res = await db.from("push_subscriptions").select("id,label,endpoint").eq("campaign_id", campaignId()).order("created_at", { ascending: true });
+      res = await db.from("push_subscriptions").select("id,label,endpoint").eq("user_id", currentUser.id).order("created_at", { ascending: true });
     }
     if (res.error) {
       list.innerHTML = '<p class="error">Could not load the devices.</p>';
@@ -17572,6 +17616,10 @@
     var profileForm = $("profile-form");
     if (profileForm) profileForm.addEventListener("submit", saveProfile);
     wireLookingForPicker();
+    var avatarBtn = $("profile-avatar-btn");
+    if (avatarBtn) avatarBtn.addEventListener("click", function () { switchTab("home", false); viewOwnProfile(); showProfilePanel("profile"); });
+    var avatarInput = $("profile-avatar-input");
+    if (avatarInput) avatarInput.addEventListener("change", function () { if (avatarInput.files && avatarInput.files[0]) uploadMyAvatar(avatarInput.files[0]); });
     var vaultNewBtn = $("vault-new-btn");
     if (vaultNewBtn) vaultNewBtn.addEventListener("click", function () { openVaultCharModal(null); });
     var profileNewCampaignBtn = $("profile-new-campaign-btn");
