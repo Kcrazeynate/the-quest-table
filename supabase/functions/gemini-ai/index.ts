@@ -72,7 +72,7 @@ const SUPABASE_SERVICE_ROLE_KEY =
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-quest-client-contract",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
