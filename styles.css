@@ -6039,3 +6039,17 @@ body.light .story-page {
 .profile-avatar-btn img,#profile-avatar-initial{width:26px;height:26px;border-radius:50%;object-fit:cover;object-position:center;overflow:hidden;flex:0 0 auto}
 .notif-bell-btn{right:max(12px,env(safe-area-inset-right),calc(50% - 348px));width:36px;height:36px}
 .notif-bell-btn svg{width:20px;height:20px}
+
+/* Desktop side rails (v285, Nathan 2026-12-06): on a wide PC screen the
+   profile pill and bell must not float over the boards. The content
+   column is 720px wide, so its edges sit at 50% +/- 360px. Once the
+   viewport is wide enough for the pill (160px max) to fit in the
+   margin, anchor the pill's right edge 12px left of the column and
+   the bell's left edge 12px right of it, and line the notifications
+   panel up under the bell. Below this width (tablet/phone) the
+   existing overlay positions are kept as-is. */
+@media (min-width:1080px){
+  .profile-avatar-btn{left:auto;right:calc(50% + 372px)}
+  .notif-bell-btn{right:auto;left:calc(50% + 372px)}
+  .notifications-panel{right:calc(50% - 408px)}
+}
