@@ -5929,8 +5929,43 @@
     return rows;
   }
 
+  // The eight worlds (v285). Valenor is the original live map
+  // (assets/world-map.jpg); the other seven are the Drive variants,
+  // optimized to WebP under assets/world-maps/. A world's file is
+  // its identity: a maps row whose image_url is one of these files
+  // IS that world's map, and a story's world pick is the world's id,
+  // stored in the story's fields.world_map (no new table column).
+  var WORLD_MAPS = [
+    { id: "valenor", name: "Valenor", file: "assets/world-map.jpg", blurb: "The original Quest Table world." },
+    { id: "aethoria", name: "Aethoria", file: "assets/world-maps/aethoria.webp", blurb: "Floating sky-isles and a great tree." },
+    { id: "thalindor", name: "Thalindor", file: "assets/world-maps/thalindor.webp", blurb: "Clean top-down read, desert in the west." },
+    { id: "pyravane", name: "Pyravane", file: "assets/world-maps/pyravane.webp", blurb: "A huge volcano and a black void rift." },
+    { id: "sylvaris", name: "Sylvaris", file: "assets/world-maps/sylvaris.webp", blurb: "Jungle-dominant, red-canyon desert." },
+    { id: "caelumere", name: "Caelumere", file: "assets/world-maps/caelumere.webp", blurb: "A big central lake and snowy southern isles." },
+    { id: "kharadune", name: "Kharadune", file: "assets/world-maps/kharadune.webp", blurb: "A vast eastern desert, frontier feel." },
+    { id: "isilmere", name: "Isilmere", file: "assets/world-maps/isilmere.webp", blurb: "Island-heavy, western archipelago." }
+  ];
+  function worldMapById(id) {
+    var found = null;
+    WORLD_MAPS.forEach(function (w) { if (w.id === id) found = w; });
+    return found || WORLD_MAPS[0];
+  }
+  function worldMapByFile(url) {
+    var found = null;
+    if (url) WORLD_MAPS.forEach(function (w) { if (String(url).indexOf(w.file) !== -1) found = w; });
+    return found;
+  }
+  function storyWorldMapId(map) {
+    var w = map && worldMapByFile(map.image_url);
+    return w ? w.id : null;
+  }
+  function storyWorldMapName(story) {
+    var id = (story && story.fields && story.fields.world_map) || "valenor";
+    return worldMapById(id).name;
+  }
+
   function storyIsWorldMap(map) {
-    return !!map && !!map.image_url && /(^|\/)world-map\.jpg$/.test(map.image_url);
+    return !!map && !!map.image_url && !!worldMapByFile(map.image_url);
   }
 
   async function openStoryEditor(story) {
@@ -5942,6 +5977,9 @@
     });
     if (!currentStory.visibility) currentStory.visibility = {};
     if (!currentStory.checklist) currentStory.checklist = {};
+    // The world pick lives in fields; older stories have none,
+    // and they stay on Valenor, the world they already play on.
+    if (!WORLD_MAPS.some(function (w) { return w.id === currentStory.fields.world_map; })) currentStory.fields.world_map = "valenor";
     var list = $("story-list");
     var newBtn = $("story-new-btn");
     if (list) list.classList.add("hidden");
@@ -5972,6 +6010,7 @@
     party_size: "How many player characters the adventure expects. Most parties are 3 to 5 players.",
     start_level: "The level the party should be when the adventure begins. The opening encounters are built for this level.",
     setting: "Where the adventure takes place. A town, a region, a dungeon, or a whole world, in a few words.",
+    world_map: "The world this adventure plays in. Valenor is the original world every existing story plays on. When the story starts as a campaign, the campaign opens with this world map; campaigns already running keep the world they have.",
     tone: "How the adventure feels to play. Heroic, gritty, horror, comedic, mystery, or a mix of your own.",
     length: "How long the adventure runs. Pick one-shot, short campaign, long campaign, or epic; the AI draft scales the adventure to the length you pick. A length typed in before the picker existed is kept as-is until you change it.",
     structure: "The shape the adventure is built around. Five-room dungeon is five linked scenes. Three-act is setup, confrontation, and resolution. Node-based lets the party tackle connected locations in any order. Lazy DM is light prep built on secrets and clues. 2024 DMG follows the structure guidance in the 2024 Dungeon Master's Guide.",
@@ -6133,6 +6172,149 @@
     { id: "region:the-south-isle", label: "The South Isle", x: 53.4, y: 93.3 }
   ];
 
+  // Region coordinates per world (v285). The 14 names reuse across
+  // worlds, but the positions do not: each map was measured from
+  // its own image, so the same region id points at the right place
+  // on each world. Three worlds differ from the 14: Pyravane adds
+  // The Hollow Rift (its black void rift), Caelumere adds The
+  // Ashen Scar (its grey blighted land), and Kharadune swaps The
+  // Frostpeaks for The Pale Hills (its north is low hills, not
+  // great peaks). Valenor keeps STORY_WORLD_REGIONS as-is.
+  function worldRegions(list) {
+    return list.map(function (r) { return { id: r[0], label: r[1], x: r[2], y: r[3] }; });
+  }
+  var WORLD_MAP_REGIONS = {
+    valenor: STORY_WORLD_REGIONS,
+    aethoria: worldRegions([
+      ["region:frost-isle", "Frost Isle", 18, 8], ["region:the-frostpeaks", "The Frostpeaks", 52, 11],
+      ["region:cinder-isle", "Cinder Isle", 92, 14], ["region:the-westwood", "The Westwood", 22, 42],
+      ["region:stillwater-lake", "Stillwater Lake", 56, 56], ["region:the-amethyst-grove", "The Amethyst Grove", 28, 30],
+      ["region:the-dragons-spine", "The Dragon's Spine", 38, 50], ["region:the-east-isle", "The East Isle", 90, 35],
+      ["region:the-west-isles", "The West Isles", 10, 78], ["region:the-ember-wastes", "The Ember Wastes", 72, 48],
+      ["region:the-shattered-bay", "The Shattered Bay", 18, 68], ["region:mirror-lake", "Mirror Lake", 66, 82],
+      ["region:the-verdant-wilds", "The Verdant Wilds", 55, 78], ["region:the-south-isle", "The South Isle", 70, 90]
+    ]),
+    thalindor: worldRegions([
+      ["region:frost-isle", "Frost Isle", 11, 11], ["region:the-frostpeaks", "The Frostpeaks", 55, 12],
+      ["region:cinder-isle", "Cinder Isle", 91, 13], ["region:the-westwood", "The Westwood", 28, 24],
+      ["region:stillwater-lake", "Stillwater Lake", 58, 58], ["region:the-amethyst-grove", "The Amethyst Grove", 50, 33],
+      ["region:the-dragons-spine", "The Dragon's Spine", 72, 47], ["region:the-east-isle", "The East Isle", 89, 55],
+      ["region:the-west-isles", "The West Isles", 12, 80], ["region:the-ember-wastes", "The Ember Wastes", 24, 52],
+      ["region:the-shattered-bay", "The Shattered Bay", 16, 68], ["region:mirror-lake", "Mirror Lake", 41, 71],
+      ["region:the-verdant-wilds", "The Verdant Wilds", 55, 78], ["region:the-south-isle", "The South Isle", 88, 82]
+    ]),
+    pyravane: worldRegions([
+      ["region:frost-isle", "Frost Isle", 7, 10], ["region:the-frostpeaks", "The Frostpeaks", 38, 12],
+      ["region:cinder-isle", "Cinder Isle", 92, 11], ["region:the-westwood", "The Westwood", 30, 22],
+      ["region:stillwater-lake", "Stillwater Lake", 38, 55], ["region:the-amethyst-grove", "The Amethyst Grove", 62, 33],
+      ["region:the-dragons-spine", "The Dragon's Spine", 55, 55], ["region:the-east-isle", "The East Isle", 90, 47],
+      ["region:the-west-isles", "The West Isles", 8, 83], ["region:the-ember-wastes", "The Ember Wastes", 12, 45],
+      ["region:the-shattered-bay", "The Shattered Bay", 6, 68], ["region:mirror-lake", "Mirror Lake", 70, 80],
+      ["region:the-verdant-wilds", "The Verdant Wilds", 30, 75], ["region:the-south-isle", "The South Isle", 89, 78],
+      ["region:the-hollow-rift", "The Hollow Rift", 76, 40]
+    ]),
+    sylvaris: worldRegions([
+      ["region:frost-isle", "Frost Isle", 8, 10], ["region:the-frostpeaks", "The Frostpeaks", 45, 9],
+      ["region:cinder-isle", "Cinder Isle", 92, 11], ["region:the-westwood", "The Westwood", 30, 17],
+      ["region:stillwater-lake", "Stillwater Lake", 44, 56], ["region:the-amethyst-grove", "The Amethyst Grove", 72, 28],
+      ["region:the-dragons-spine", "The Dragon's Spine", 55, 32], ["region:the-east-isle", "The East Isle", 90, 48],
+      ["region:the-west-isles", "The West Isles", 9, 80], ["region:the-ember-wastes", "The Ember Wastes", 62, 36],
+      ["region:the-shattered-bay", "The Shattered Bay", 45, 72], ["region:mirror-lake", "Mirror Lake", 27, 48],
+      ["region:the-verdant-wilds", "The Verdant Wilds", 62, 78], ["region:the-south-isle", "The South Isle", 88, 80]
+    ]),
+    caelumere: worldRegions([
+      ["region:frost-isle", "Frost Isle", 10, 10], ["region:the-frostpeaks", "The Frostpeaks", 52, 8],
+      ["region:cinder-isle", "Cinder Isle", 91, 11], ["region:the-westwood", "The Westwood", 38, 16],
+      ["region:stillwater-lake", "Stillwater Lake", 48, 50], ["region:the-amethyst-grove", "The Amethyst Grove", 66, 28],
+      ["region:the-dragons-spine", "The Dragon's Spine", 32, 42], ["region:the-east-isle", "The East Isle", 88, 38],
+      ["region:the-west-isles", "The West Isles", 8, 68], ["region:the-ember-wastes", "The Ember Wastes", 38, 36],
+      ["region:the-shattered-bay", "The Shattered Bay", 30, 72], ["region:mirror-lake", "Mirror Lake", 20, 28],
+      ["region:the-verdant-wilds", "The Verdant Wilds", 55, 68], ["region:the-south-isle", "The South Isle", 86, 72],
+      ["region:the-ashen-scar", "The Ashen Scar", 66, 42]
+    ]),
+    kharadune: worldRegions([
+      ["region:frost-isle", "Frost Isle", 9, 10], ["region:the-pale-hills", "The Pale Hills", 55, 9],
+      ["region:cinder-isle", "Cinder Isle", 92, 11], ["region:the-westwood", "The Westwood", 12, 26],
+      ["region:stillwater-lake", "Stillwater Lake", 46, 84], ["region:the-amethyst-grove", "The Amethyst Grove", 12, 43],
+      ["region:the-dragons-spine", "The Dragon's Spine", 38, 38], ["region:the-east-isle", "The East Isle", 91, 43],
+      ["region:the-west-isles", "The West Isles", 9, 85], ["region:the-ember-wastes", "The Ember Wastes", 70, 45],
+      ["region:the-shattered-bay", "The Shattered Bay", 12, 72], ["region:mirror-lake", "Mirror Lake", 40, 52],
+      ["region:the-verdant-wilds", "The Verdant Wilds", 55, 75], ["region:the-south-isle", "The South Isle", 88, 80]
+    ]),
+    isilmere: worldRegions([
+      ["region:frost-isle", "Frost Isle", 80, 10], ["region:the-frostpeaks", "The Frostpeaks", 45, 10],
+      ["region:cinder-isle", "Cinder Isle", 92, 40], ["region:the-westwood", "The Westwood", 35, 20],
+      ["region:stillwater-lake", "Stillwater Lake", 57, 36], ["region:the-amethyst-grove", "The Amethyst Grove", 32, 30],
+      ["region:the-dragons-spine", "The Dragon's Spine", 72, 38], ["region:the-east-isle", "The East Isle", 84, 72],
+      ["region:the-west-isles", "The West Isles", 9, 30], ["region:the-ember-wastes", "The Ember Wastes", 30, 50],
+      ["region:the-shattered-bay", "The Shattered Bay", 22, 62], ["region:mirror-lake", "Mirror Lake", 68, 20],
+      ["region:the-verdant-wilds", "The Verdant Wilds", 68, 68], ["region:the-south-isle", "The South Isle", 62, 88]
+    ])
+  };
+  // The regions for one map row: that world's own list, Valenor's
+  // when the map is not a world map at all.
+  function storyWorldRegions(map) {
+    var id = storyWorldMapId(map);
+    return (id && WORLD_MAP_REGIONS[id]) || STORY_WORLD_REGIONS;
+  }
+  // Every region id ever used, for labels when a stored section
+  // belongs to another world than the map now linked.
+  function storyRegionById(id) {
+    var found = null;
+    Object.keys(WORLD_MAP_REGIONS).forEach(function (k) {
+      WORLD_MAP_REGIONS[k].forEach(function (rg) { if (rg.id === id) found = rg; });
+    });
+    return found;
+  }
+  // Options for a world picker select. `selected` defaults to
+  // Valenor, the world every existing story already plays on.
+  function worldMapOptionsHtml(selected) {
+    var sel = selected || "valenor";
+    return WORLD_MAPS.map(function (w) {
+      return '<option value="' + w.id + '"' + (w.id === sel ? " selected" : "") + '>' + escapeHtml(w.name) + (w.id === "valenor" ? " (the original world)" : "") + ' — ' + escapeHtml(w.blurb) + '</option>';
+    }).join("");
+  }
+  // The world-map picker in the Story Creator (Basics). It lives in
+  // fields.world_map, so no table change is needed: saveStory already
+  // writes row.fields, and the start snapshot copies fields along.
+  function storyWorldMapHtml() {
+    var s = currentStory;
+    var sel = (s.fields && s.fields.world_map) || "valenor";
+    return '<h3>World map</h3><div class="card">' +
+      '<span class="story-field-head-label"><label for="story-f-world_map">World map</label>' + storyHelpBtnHtml("world_map") + '</span>' +
+      '<select id="story-f-world_map">' + worldMapOptionsHtml(sel) + '</select>' +
+      '<p class="hint">The world this adventure plays in. Valenor is the original world. When the story starts as a campaign, the campaign opens with this world map; existing campaigns keep the world they already have.</p>' +
+      '<p class="hint">Region names are the same on every world, but each world puts them in its own places — pick a location\'s map and section after choosing the world.</p></div>';
+  }
+  // Make sure a new campaign opens with the picked world. A
+  // campaign that already has a world map keeps it: this never
+  // re-points an existing campaign, it only fills the gap for a
+  // campaign that has no world map yet. Returns false when the
+  // insert fails; the campaign itself is already created, so the
+  // caller does not treat that as a failed start — the DM can add
+  // the world from the Maps tab instead.
+  async function ensureCampaignWorldMap(campaignId, worldId) {
+    var w = worldMapById(worldId || "valenor");
+    try {
+      var res = await db.from("maps").select("id,image_url").eq("campaign_id", campaignId);
+      if (!res.error && res.data) {
+        var has = false;
+        res.data.forEach(function (m) { if (storyIsWorldMap(m)) has = true; });
+        if (has) return true;
+      }
+      var ins = await db.from("maps").insert({ campaign_id: campaignId, name: w.name, image_url: w.file }).select("id").single();
+      return !ins.error && !!ins.data;
+    } catch (e) { return false; }
+  }
+  // The world picker in a start review. `story` is the story (or
+  // shared story) being started; its saved pick is the default,
+  // Valenor when it has none.
+  function storyStartWorldPickerHtml(story) {
+    var sel = (story && story.fields && story.fields.world_map) || "valenor";
+    return '<p><label>World map <select id="story-start-world_map">' + worldMapOptionsHtml(sel) + '</select></label></p>' +
+      '<p class="hint">The new campaign opens with this world map. It does not change any campaign already running.</p>';
+  }
+
   function storySectionOptionsHtml(mapId, selected) {
     var html = '<option value="">No section picked</option>';
     var map = null;
@@ -6140,9 +6322,17 @@
     if (map && storyIsWorldMap(map)) {
       html += '<option value="__regions__"' + (selected === "__regions__" ? " selected" : "") + '>Regions (whole map)</option>';
       html += '<optgroup label="Regions">';
-      STORY_WORLD_REGIONS.forEach(function (rg) {
+      var regions = storyWorldRegions(map);
+      regions.forEach(function (rg) {
         html += '<option value="' + rg.id + '"' + (selected === rg.id ? " selected" : "") + '>' + escapeHtml(rg.label) + '</option>';
       });
+      // A section picked on another world keeps its name in the
+      // list, so opening the story does not silently wipe it when
+      // the DM switches the location to a world without that region.
+      if (selected && selected.indexOf("region:") === 0 && !regions.some(function (rg) { return rg.id === selected; })) {
+        var other = storyRegionById(selected);
+        if (other) html += '<option value="' + other.id + '" selected>' + escapeHtml(other.label) + ' (another world)</option>';
+      }
       html += '</optgroup>';
     }
     var markers = (mapId && storyMapMarkersCache[mapId]) || [];
@@ -6166,10 +6356,11 @@
       html += '<select data-f="map_id" data-story-map>' +
         '<option value="">No map linked</option>' +
         storyMaps.map(function (m) {
-          // The world map is the Quest Table map (fix-batch #19):
-          // its option reads that way in the picker, and the name
-          // and campaign stay out of it.
-          var label = storyIsWorldMap(m) ? "Quest Table map" : (m.name + (m.campaign_name ? " (" + m.campaign_name + ")" : ""));
+          // A world map reads as its world: Valenor keeps the
+          // "Quest Table map" name it has always had, the new
+          // worlds read as their world name plus "world map".
+          var wid = storyWorldMapId(m);
+          var label = wid ? (wid === "valenor" ? "Valenor — Quest Table map" : worldMapById(wid).name + " (world map)") : (m.name + (m.campaign_name ? " (" + m.campaign_name + ")" : ""));
           return '<option value="' + m.id + '"' + (String(value) === String(m.id) ? " selected" : "") + '>' + escapeHtml(label) + '</option>';
         }).join("") + '</select>';
       html += '<p class="hint">Importing a story does not choose a map or section. Pick the map and section yourself, or upload a map.</p>';
@@ -6244,22 +6435,43 @@
     var dots = "";
     var note = "";
     if (section === "__regions__") {
-      img = "assets/world-map-regions-overlay.jpg";
-      dots = STORY_WORLD_REGIONS.map(function (rg) {
+      // Valenor keeps its baked regions overlay, with the 14 names
+      // drawn on it. The other worlds have no overlay: the region
+      // buttons sit on the world's own map art, at that world's
+      // measured positions.
+      var regions = storyWorldRegions(map);
+      var isValenor = storyWorldMapId(map) === "valenor";
+      if (isValenor) {
+        img = "assets/world-map-regions-overlay.jpg";
+      } else {
+        img = map.image_url;
+      }
+      dots = regions.map(function (rg) {
         var w = (rg.label.length * 1.3 + 2).toFixed(1);
         var left = Math.min(Math.max(rg.x, w / 2), 100 - w / 2).toFixed(1);
-        return '<button type="button" class="story-region-btn" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;"></button>';
+        // Valenor's overlay already has the names drawn on it, so
+        // its buttons stay invisible tap targets. The other worlds
+        // have no baked labels, so their buttons carry the name as
+        // a visible chip, or the DM would see a bare map with
+        // nothing to tap.
+        return '<button type="button" class="story-region-btn' + (isValenor ? '' : ' story-region-label') + '" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;">' + (isValenor ? '' : escapeHtml(rg.label)) + '</button>';
       }).join("");
       note = '<p class="hint">Regions overview: tap a region name to pick it for this location.</p>';
     } else if (section && section.indexOf("region:") === 0) {
-      img = "assets/world-map-regions-overlay.jpg";
+      // Same split as above: Valenor rings the region on its
+      // overlay, other worlds ring it on their own map art. A
+      // region from another world has no position on this map, so
+      // the map shows with a note instead of a wrong ring.
       var picked = null;
-      STORY_WORLD_REGIONS.forEach(function (rg) { if (rg.id === section) picked = rg; });
+      storyWorldRegions(map).forEach(function (rg) { if (rg.id === section) picked = rg; });
+      if (storyWorldMapId(map) === "valenor") img = "assets/world-map-regions-overlay.jpg";
+      else img = map.image_url;
       if (picked) {
         dots = '<div title="' + escapeHtml(picked.label) + '" style="position:absolute;left:' + picked.x.toFixed(1) + '%;top:' + picked.y.toFixed(1) + '%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;border:3px solid #d8a419;background:rgba(216,164,25,0.25);box-shadow:0 0 0 3px rgba(255,255,255,0.7);"></div>';
         note = '<p class="hint">Region: ' + escapeHtml(picked.label) + '.</p>';
       } else {
-        note = '<p class="hint">Regions overview: the 14 named regions of the world map.</p>';
+        var otherRg = storyRegionById(section);
+        note = '<p class="hint">Regions overview: ' + (otherRg ? escapeHtml(otherRg.label) + ' belongs to another world, so it has no place on this map. Pick a region on this world instead.' : 'the named regions of this world map.') + '</p>';
       }
     } else {
       (markers || []).forEach(function (mk) {
@@ -6452,6 +6664,7 @@
     html += '<div class="story-page">';
     html += '<div class="story-tab-panel" data-story-tab-panel="basics">';
     html += storyScalarGroupHtml("basics");
+    html += storyWorldMapHtml();
     html += storyCoverHtml();
     html += storySectionSaveHtml();
     html += '</div>';
@@ -6758,6 +6971,10 @@
     });
     var editor = $("story-editor");
     if (!editor || !editor.querySelector("[data-story-add]")) return;
+    // The world pick is not a scalar column, so it is collected
+    // here by hand; saveStory writes it out with row.fields.
+    var worldSel = $("story-f-world_map");
+    if (worldSel) currentStory.fields.world_map = worldSel.value || "valenor";
     STORY_CHECKLIST_DEFS.forEach(function (d) {
       var cb = $("story-check-" + d.key);
       if (cb) currentStory.checklist[d.key] = cb.checked;
@@ -7120,6 +7337,7 @@
     section("The story", function () {
       kv("Premise", val("premise"));
       kv("Setting", val("setting"));
+      kv("World", storyWorldMapName(s));
       kv("Tone", val("tone"));
       kv("Length", val("length"));
       kv("Levels", levels);
@@ -7290,6 +7508,9 @@
         '<option value="private" selected>Private: only the party can see it, needs the join code</option>' +
         '<option value="public">Public: listed on the Mission Board, anyone with the link can join</option>' +
         '</select></label></p>';
+      // The world for the new campaign (v285): the story's pick,
+      // Valenor when the story has none.
+      html += storyStartWorldPickerHtml(storyStartSnapshot);
       // Your role in this campaign (v257): hosting does not equal
       // DMing. Player is the default: the AI runs the game unless
       // the host picks Dungeon Master.
@@ -7375,6 +7596,11 @@
     // A campaign was just started: check for the "first campaign
     // created" and "first campaign DM'd" achievements.
     await noteAchievements();
+    // The world for the new campaign (v285): the pick from the
+    // start review, Valenor when it has none. A campaign that
+    // already has a world map keeps it.
+    var startWorldSel = $("story-start-world_map");
+    await ensureCampaignWorldMap(newCampaignId, startWorldSel ? startWorldSel.value : ((storyStartSnapshot.fields && storyStartSnapshot.fields.world_map) || "valenor"));
     // The host's role in this campaign (v257): Player or Dungeon
     // Master, picked in the start review. Saved before the switch,
     // so the mode derives from the pick, not from ownership.
@@ -7528,6 +7754,9 @@
       // DMing. Player is the default: the AI runs the game unless
       // the host picks Dungeon Master.
       html += startRolePickerHtml("story-start-role");
+      // The world for the new campaign (v285): the shared story's
+      // pick, Valenor when it has none.
+      html += storyStartWorldPickerHtml(sharedStoryStart);
       var hasKey = aiKeyAvailable();
       if (hasKey) {
         html += "<p>Your connected AI will run this campaign from the story framework. Nothing else to set up.</p>";
@@ -7593,6 +7822,10 @@
     // A campaign was just started: check for the "first campaign
     // created" and "first campaign DM'd" achievements.
     await noteAchievements();
+    // The world for the new campaign (v285): the pick from the
+    // start review, Valenor when it has none.
+    var sharedStartWorldSel = $("story-start-world_map");
+    await ensureCampaignWorldMap(newCampaignId, sharedStartWorldSel ? sharedStartWorldSel.value : ((sharedStoryStart.fields && sharedStoryStart.fields.world_map) || "valenor"));
     // The host's role in this campaign (v257): Player or Dungeon
     // Master, picked in the start review. Saved before the switch,
     // so the mode derives from the pick, not from ownership.
@@ -15956,6 +16189,7 @@
       tabs.innerHTML = "";
       $("map-view").classList.add("hidden");
       $("map-empty").classList.remove("hidden");
+      syncWorldMapSwitch();
       return;
     }
     $("map-empty").classList.add("hidden");
@@ -15981,6 +16215,7 @@
     if (switchHint) switchHint.classList.toggle("hidden", !multiMap);
     $("map-view").classList.remove("hidden");
     loadMapView();
+    syncWorldMapSwitch();
   }
 
   async function loadMapView() {
@@ -16591,6 +16826,51 @@
     }
     $("new-map-name").value = "";
     $("new-map-image").value = "";
+    currentMapId = res.data.id;
+    loadMaps();
+  }
+
+  // The world-map switcher on the Maps tab (v285, DM-only). It
+  // adds the picked world's map to this campaign and opens it, or
+  // just opens it when that world is already added. Nothing is
+  // removed or re-pointed: the campaign's other maps, their
+  // markers, and the fog on them all stay exactly as they were,
+  // so switching worlds never strands a location that pointed at
+  // the old world.
+  function syncWorldMapSwitch() {
+    var sel = $("world-map-switch");
+    if (!sel) return;
+    var current = "valenor";
+    (mapsList || []).forEach(function (m) {
+      var wid = storyWorldMapId(m);
+      if (wid && currentMapId && String(m.id) === String(currentMapId)) current = wid;
+    });
+    if (current === "valenor") {
+      (mapsList || []).forEach(function (m) {
+        var wid = storyWorldMapId(m);
+        if (wid) current = wid;
+      });
+    }
+    sel.innerHTML = worldMapOptionsHtml(current);
+  }
+  async function switchWorldMap(e) {
+    if (e) e.preventDefault();
+    if (!configured) return setupNeeded();
+    if (!isActingDm()) return; // maps are DM-only
+    var sel = $("world-map-switch");
+    var w = worldMapById(sel ? sel.value : "valenor");
+    var existing = null;
+    (mapsList || []).forEach(function (m) { if (storyWorldMapId(m) === w.id) existing = m; });
+    if (existing) {
+      currentMapId = existing.id;
+      loadMaps();
+      return;
+    }
+    var res = await db.from("maps").insert({ campaign_id: campaignId(), name: w.name, image_url: w.file }).select().single();
+    if (res.error || !res.data) {
+      appAlert("Could not switch the world map. Check the connection and try again.");
+      return;
+    }
     currentMapId = res.data.id;
     loadMaps();
   }
@@ -17672,6 +17952,8 @@
       setMapView("area");
     });
     $("add-map-form").addEventListener("submit", addMap);
+    var worldMapForm = $("world-map-form");
+    if (worldMapForm) worldMapForm.addEventListener("submit", switchWorldMap);
     var campaignCreateForm = $("campaign-create-form");
     if (campaignCreateForm) campaignCreateForm.addEventListener("submit", async function (e) {
       e.preventDefault();
