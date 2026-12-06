@@ -2,6 +2,9 @@
 
 Newest version at the top, one entry per version. An entry is added when a version deploys and is live-verified. Live site: https://kcrazeynate.github.io/the-quest-table/ — version is the app.js?v=N query in index.html (styles.css?v=M rides alongside).
 
+- **v281 (2026-12-05):** profile pill avatar fits circle (object-fit cover). Live app.js?v=280, styles.css?v=183.
+- **v280 (2026-12-05):** public profile characters incl vault + profile invite; portrait upload visible; editor and character card tabs Basics/Combat/Gear & traits/Spells; smaller header pill/bell constrained to content.
+- **v279 (2026-12-05):** scorecard public characters migration run (see v280).
 - **v278 (2026-12-05):** profile pill focus highlight cleared after tap. Live app.js?v=277, styles.css?v=181.
 - **v277 (2026-12-05):** join character prompt, pending leave-table fix, gamertag pill top-left smaller/bell top-right, Tables card story text.
 - **v276 (2026-12-05):** Story Creator import normalization (status/length/structure) and robust list parsing (locations, NPCs, encounters, secrets, quests, endings).
