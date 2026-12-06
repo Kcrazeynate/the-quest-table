@@ -6031,3 +6031,11 @@ body.light .story-page {
 
 .profile-avatar-btn:focus,.profile-avatar-btn:active{background:#342f27;color:#f0c96a;outline:none}
 .profile-avatar-btn:focus-visible{outline:2px solid #d9a441;outline-offset:2px}
+
+/* Character editor/sheet tabs + header pill constrained to content (v280). */
+.char-editor-tabs,.char-sheet-tabs{margin-top:.5rem}
+.char-tab-panel{padding-top:.5rem}
+.profile-avatar-btn{left:max(12px,env(safe-area-inset-left),calc(50% - 348px));height:32px;font-size:12px;max-width:160px;padding:2px 9px 2px 2px}
+.profile-avatar-btn img,#profile-avatar-initial{width:26px;height:26px}
+.notif-bell-btn{right:max(12px,env(safe-area-inset-right),calc(50% - 348px));width:36px;height:36px}
+.notif-bell-btn svg{width:20px;height:20px}
