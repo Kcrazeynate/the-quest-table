@@ -7876,6 +7876,17 @@
   var GEMINI_MODEL = "gemini-3.5-flash-lite";
   var GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent";
   var storyAiBusy = false;
+  var storyAiBusyKind = "";
+  var storyAiBusyTimer = null;
+  var storyAiBusyIdx = 0;
+  var STORY_AI_BUSY_MESSAGES = [
+    "Rolling for initiative\u2026",
+    "The DM is scribbling behind the screen\u2026",
+    "Consulting the ancient tomes\u2026",
+    "Asking the bard to keep it down\u2026",
+    "Checking for traps\u2026",
+    "Feeding the mimic, just in case\u2026"
+  ];
   var storyAiFallbackAnswer = "";
 
   // Whether the signed-in user has an AI key saved, and whether
@@ -8450,6 +8461,42 @@
     storyAiNoteIsError = !!isError;
   }
 
+  function storyAiBusyMessage() {
+    return STORY_AI_BUSY_MESSAGES[storyAiBusyIdx % STORY_AI_BUSY_MESSAGES.length];
+  }
+  function storyAiBusyBtnLabel(kind, label) {
+    return (storyAiBusy && storyAiBusyKind === kind) ? storyAiBusyMessage() : label;
+  }
+  function storyAiApplyBusyUi() {
+    var note = $("story-ai-note");
+    if (note) { note.className = "hint"; note.textContent = storyAiBusyMessage(); }
+    [["story-ai-draft-btn", "draft", "Draft with AI"], ["story-ai-parse-btn", "parse", "Parse with AI"], ["story-ai-check-btn", "check", "Check with AI"]].forEach(function (b) {
+      var btn = $(b[0]);
+      if (!btn) return;
+      btn.disabled = storyAiBusy;
+      btn.textContent = storyAiBusyBtnLabel(b[1], b[2]);
+    });
+  }
+  function storyAiStartBusy(kind) {
+    storyAiBusy = true;
+    storyAiBusyKind = kind;
+    storyAiBusyIdx = 0;
+    storyAiSetNote(storyAiBusyMessage(), false);
+    renderStoryEditor();
+    storyAiApplyBusyUi();
+    if (storyAiBusyTimer) clearInterval(storyAiBusyTimer);
+    storyAiBusyTimer = setInterval(function () {
+      storyAiBusyIdx++;
+      storyAiNote = storyAiBusyMessage();
+      storyAiApplyBusyUi();
+    }, 2200);
+  }
+  function storyAiStopBusy() {
+    storyAiBusy = false;
+    storyAiBusyKind = "";
+    if (storyAiBusyTimer) { clearInterval(storyAiBusyTimer); storyAiBusyTimer = null; }
+  }
+
   function storyAiReadPanelInputs() {
     var p = $("story-ai-premise");
     var v = $("story-ai-villain");
@@ -8556,17 +8603,16 @@
       return;
     }
     var prompt = storyAiDraftPrompt(premise, villain, setting, currentStory.level_min, currentStory.level_max, currentStory.party_size, currentStory.length, currentStory.start_level);
+    storyAiStartBusy("draft");
     await loadAiConnection();
     if (!aiKeyAvailable()) {
+      storyAiStopBusy();
       storyAiShowFallback("draft", prompt);
       renderStoryEditor();
       return;
     }
-    storyAiBusy = true;
-    storyAiSetNote("Asking the AI to draft...", false);
-    renderStoryEditor();
     var r = await callGeminiJson(prompt);
-    storyAiBusy = false;
+    storyAiStopBusy();
     if (!r.ok) {
       storyAiSetNote(r.message, true);
       renderStoryEditor();
@@ -8588,17 +8634,16 @@
       return;
     }
     var prompt = storyAiParsePrompt(text);
+    storyAiStartBusy("parse");
     await loadAiConnection();
     if (!aiKeyAvailable()) {
+      storyAiStopBusy();
       storyAiShowFallback("parse", prompt);
       renderStoryEditor();
       return;
     }
-    storyAiBusy = true;
-    storyAiSetNote("Asking the AI to parse the adventure...", false);
-    renderStoryEditor();
     var r = await callGeminiJson(prompt);
-    storyAiBusy = false;
+    storyAiStopBusy();
     if (!r.ok) {
       storyAiSetNote(r.message, true);
       renderStoryEditor();
@@ -8612,18 +8657,17 @@
   async function storyAiChecklist() {
     if (storyAiBusy || !currentStory) return;
     collectStoryForm();
+    storyAiStartBusy("check");
     await loadAiConnection();
     if (!aiKeyAvailable()) {
+      storyAiStopBusy();
       storyAiSetNote("No AI key is saved on your account, so tick the boxes by hand. Save a key in Settings to check with AI.", true);
       renderStoryEditor();
       return;
     }
-    storyAiBusy = true;
-    storyAiSetNote("Asking the AI to check the adventure...", false);
-    renderStoryEditor();
     var prompt = storyAiChecklistPrompt(JSON.stringify(storyAiFieldsForChecklist(), null, 2));
     var r = await callGeminiJson(prompt);
-    storyAiBusy = false;
+    storyAiStopBusy();
     if (!r.ok) {
       storyAiSetNote(r.message, true);
       renderStoryEditor();
@@ -8686,10 +8730,10 @@
     html += '<label for="story-ai-premise">Premise (your idea)</label><textarea id="story-ai-premise" rows="2">' + escapeHtml(storyAiDraftInputs.premise) + '</textarea>';
     html += '<label for="story-ai-villain">Villain</label><textarea id="story-ai-villain" rows="2">' + escapeHtml(storyAiDraftInputs.villain) + '</textarea>';
     html += '<label for="story-ai-setting">Setting</label><textarea id="story-ai-setting" rows="2">' + escapeHtml(storyAiDraftInputs.setting) + '</textarea>';
-    html += '<div class="row"><button type="button" id="story-ai-draft-btn">Draft with AI</button></div>';
+    html += '<div class="row"><button type="button" id="story-ai-draft-btn"' + (storyAiBusy ? " disabled" : "") + '>' + escapeHtml(storyAiBusyBtnLabel("draft", "Draft with AI")) + '</button></div>';
     html += '<label for="story-ai-import">Or paste a whole adventure</label><textarea id="story-ai-import" rows="4">' + escapeHtml(storyAiImportText) + '</textarea>';
     html += '<p class="hint">The AI parses it into the fields. Photos or scans need text first.</p>';
-    html += '<div class="row"><button type="button" id="story-ai-parse-btn">Parse with AI</button></div>';
+    html += '<div class="row"><button type="button" id="story-ai-parse-btn"' + (storyAiBusy ? " disabled" : "") + '>' + escapeHtml(storyAiBusyBtnLabel("parse", "Parse with AI")) + '</button></div>';
     if (storyAiFallbackPrompt) {
       html += '<label for="story-ai-fallback-prompt">Prompt for your AI</label><textarea id="story-ai-fallback-prompt" rows="6" readonly>' + escapeHtml(storyAiFallbackPrompt) + '</textarea>';
       html += '<div class="row"><button type="button" id="story-ai-copy-btn">Copy prompt</button></div>';
@@ -8726,7 +8770,7 @@
       var ev = storyChecklistEvidence[d.key];
       html += '<div class="story-check-row"><div class="story-check-top"><label><input type="checkbox" id="story-check-' + d.key + '" data-story-check="' + d.key + '"' + (checked ? " checked" : "") + '><span>' + d.label + '</span></label>' + storyHelpBtnHtml("check." + d.key) + '</div>' + (ev ? '<p class="hint story-check-ev">Shows in: ' + escapeHtml(storyFieldLabel(ev)) + '</p>' : "") + '</div>';
     });
-    html += '<div class="row"><button type="button" id="story-ai-check-btn">Check with AI</button></div>';
+    html += '<div class="row"><button type="button" id="story-ai-check-btn"' + (storyAiBusy ? " disabled" : "") + '>' + escapeHtml(storyAiBusyBtnLabel("check", "Check with AI")) + '</button></div>';
     html += '</div>';
     return html;
   }
