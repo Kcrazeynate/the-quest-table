@@ -1,0 +1,254 @@
+Title: The Bell Beneath the Snow
+
+One-sentence premise: On Christmas Eve, Brindleford's enchanted Yule Bell vanishes before the midnight procession, and the party must recover it before the town forgets the names of the people it loves.
+
+Player-facing description: Snow has sealed the roads around Brindleford on Christmas Eve. At midnight, the village must ring its great Yule Bell and sing the Names Carol, a tradition said to keep every loved one remembered through the winter. Tonight the bell is missing, toys are moving in the toymaker's workshop, and carolers are forgetting the faces of their own families. Three trails lead into the mystery, but the first suspect is not the whole story.
+
+Lowest level: 3
+Highest level: 5
+Party size: 4
+Starting level: 3
+Setting / world: Brindleford, a snowbound farming and toy-making village preparing for its Christmas Eve Lantern Procession.
+Tone and genre: Warm heroic Christmas mystery with eerie grief, secrets, and a hopeful ending.
+Estimated length: One-shot
+Structure: Node-based
+Status: Ready to run
+
+Hook: The party reaches Brindleford during a snowstorm and is welcomed into the Lantern Inn. Before the first carol ends, the bell tower falls silent. Mayor Edda Vale announces that the Yule Bell has been stolen and asks the party to recover it before midnight. Nox Brindle, the goblin bellkeeper and toymaker, has already been detained because silver filings were found on his tools.
+
+Alternative hook: A young caroler named Pippa begs the party for help because her father's name has vanished from her gift tag, and when she tries to picture his face, she sees only falling snow.
+
+What the players know at the start: The Yule Bell must ring at midnight while the village sings the Names Carol. Local tradition says the ritual protects Brindleford from the Hollow Carol, a spirit that steals forgotten names. Nox Brindle is the first suspect. The party has until midnight, and three places need investigation: the bell tower, Nox's toy workshop, and the chapel choir loft. They may investigate in any order.
+
+DM-only background (what really happened): A century ago, Brindleford's founder, Maren Vale, made a bargain with the Hollow Carol, a grief spirit formed from names that were never spoken aloud. Each Christmas Eve, the village would ring a silver bell engraved with the names of its families and sing those names in the Names Carol. In return, the spirit could claim only names that nobody remembered or spoke. The bargain protected the village, but later members of the Vale family quietly removed the names of poor families, servants, and outsiders from the bell and the festival ledger. They kept the donated silver as a family endowment and allowed those families to be forgotten. Mayor Edda Vale continued the practice and used part of the endowment to expand the festival. This year, the broken bargain gave the Hollow Carol enough power to act. It whispered to choir director Sella Marr in the voice of her dead husband and persuaded her to alter the Names Carol. Sella then convinced young apprentice Wren Tallow to unlock the bell tower, believing they were moving the bell somewhere safe. Nox discovered the plan, removed the bell's clapper, and hid it inside a toy soldier in his workshop so the Hollow Carol could not ring the bell backward and claim every name in Brindleford. Sella and Wren lowered the bell through a maintenance hatch and hid it in the old icehouse beneath the frozen millpond. Nox did not steal the bell. He is protecting Wren and trying to stop the ritual until the erased names are restored.
+
+Antagonist name: The Hollow Carol
+
+Antagonist goal: Claim every name in Brindleford, silence the Yule Bell forever, and turn the Lantern Procession into a silent march of people who no longer remember why they gathered.
+
+Antagonist plan: Use Sella Marr to alter the Names Carol, hide the Yule Bell beneath the frozen millpond, and wait until midnight. If the altered carol is sung without the bell, the Hollow Carol will take the names of everyone present. If it obtains the clapper, it will ring the bell backward and claim the whole village at once.
+
+Antagonist motivation: The Hollow Carol is made from grief, neglected graves, unspoken apologies, and people whom the living chose to forget. It believes forgotten people belong to it and that Brindleford broke its bargain first.
+
+Stakes: If the party fails, parents will forget their children, spouses will become strangers, and the village will abandon the Lantern Procession. The Hollow Carol will leave with the Yule Bell and return each Christmas Eve to collect more names.
+
+Failure condition: Midnight arrives before the bell is restored and rung correctly. Nobody has to die for the party to lose. The festival is cancelled, several villagers lose their memories of loved ones, Nox is blamed or exiled, and the Hollow Carol escapes with the bell.
+
+Climax: Beneath the frozen millpond, the party finds the Yule Bell in the old icehouse as Sella prepares to sing the altered Names Carol. The Hollow Carol speaks through the ice in the voices of people the party has lost. The party must recover the clapper, restore the erased names, and decide what price will repair the broken bargain before midnight. They may fight the spirit's sorrow shades, negotiate with it, persuade Sella to stop singing, expose Mayor Edda's theft, or complete the ritual without combat.
+
+Rewards: The village offers 400 gold pieces from the festival purse, a carved toy soldier for each party member, and the Evergreen Lantern, an uncommon wondrous item. While lit, the lantern sheds warm light in a 20-foot radius. Once each dawn, a creature holding it can use an action to give allies within 10 feet advantage on saving throws against being frightened for 1 minute. If the party spends the charity silver to repair the bell, the gold reward is reduced to 100 gold pieces.
+
+Progression: Use milestone progression. Award a milestone when the party recovers the bell and clapper, and another when the midnight ritual is resolved. In a one-shot, the party levels up after the adventure if the DM wants the consequence to carry into the next story.
+
+Locations / scenes:
+
+Location 1
+Name: The Lantern Inn and Festival Green
+Description: Villagers gather around paper lanterns, gift tables, and a Christmas tree while Mayor Edda tries to keep the celebration calm. Pippa's blank gift tag and the carolers' failing memories provide the first signs that names are being stolen.
+Read-aloud text: Snow falls through the colored lantern light while fiddles, bells, and carolers compete with the wind. Then a girl near the gift table begins to cry because she cannot remember her father's face. Across the green, every lantern flame bends toward the silent bell tower.
+Read-aloud trigger: When the party enters the festival.
+
+Location 2
+Name: The Bell Tower
+Description: The bell frame is empty. The rope was untied rather than cut. Small boot prints, pine resin, silver filings, and drag marks lead to a maintenance hatch. A torn page from the festival ledger is caught beneath a floorboard. This lead points toward the icehouse and proves that more than one person moved the bell.
+Read-aloud text: The tower smells of pine resin, cold iron, and candle wax. Snow blows through the open shutters and settles on the empty bell frame. Below, the whole village glows with lanterns, but nobody is singing anymore.
+Read-aloud trigger: When the party climbs to the top of the bell tower.
+
+Location 3
+Name: Nox's Toy Workshop
+Description: Wooden soldiers march in circles, toy reindeer butt against their stalls, and gift tags keep rewriting themselves. The missing clapper is hidden inside a large toy soldier. The gift ledger contains blank spaces where poor families' names were removed. This lead points toward the erased names and Nox's real reason for taking the clapper.
+Read-aloud text: Painted soldiers turn their heads as you enter. A music box plays the Names Carol too slowly, leaving a silence where several names should be. On the workbench, a gift tag fades from a child's name to blank paper.
+Read-aloud trigger: When the party enters the workshop.
+
+Location 4
+Name: The Chapel Choir Loft
+Description: Sella Marr's sheet music has been altered in silver ink. Several verses now invite the Hollow Carol to take names that nobody speaks. A locked drawer contains letters from Sella's dead husband, although the handwriting changes whenever nobody is looking. This lead points toward Sella and the frozen millpond.
+Read-aloud text: Candles burn blue in the choir loft. The hymnals are open to the Names Carol, but some lines have been rewritten in shining silver ink. From below comes the sound of villagers trying to remember the words.
+Read-aloud trigger: When the party enters the choir loft.
+
+Location 5
+Name: The Frozen Millpond
+Description: Drag marks cross the ice toward the old icehouse. Sorrow shades move beneath the surface, repeating fragments of forgotten names. The ice is thin near the mill wheel, and breaking it may flood the icehouse entrance.
+Read-aloud text: The millpond is a white mirror under the moon. Beneath the ice, dark shapes drift from lantern to lantern, whispering names that almost sound familiar. Fresh drag marks lead toward the old icehouse door.
+Read-aloud trigger: When the party reaches the millpond.
+
+Location 6
+Name: The Icehouse Beneath the Millpond
+Description: The Yule Bell hangs from old beams above black water. Sella stands before it with the altered carol while the Hollow Carol speaks through cracks in the ice. The erased names must be restored here before midnight.
+Read-aloud text: The missing bell hangs in blue darkness, rimed with frost and surrounded by unopened Christmas gifts. Each gift tag is blank. When Sella begins to sing, the ice above you answers with a thousand whispering voices.
+Read-aloud trigger: When the party enters the icehouse.
+
+NPCs:
+
+NPC 1
+Name: Mayor Edda Vale
+Role: Mayor and festival organizer
+Appearance and personality: A polished human woman in a green velvet coat, determined to appear calm and generous in public. She becomes sharp and defensive whenever the festival ledger or her family's endowment is mentioned.
+What they want: Edda wants the festival to continue, Nox blamed quickly, and her family's theft kept secret. She wants something different from the party: a public success without public truth.
+What they know: She knows names were removed from the bell and ledger. She knows the silver endowment came from those families. She does not know Sella hid the bell.
+
+NPC 2
+Name: Nox Brindle
+Role: Goblin bellkeeper, toymaker, and first suspect
+Appearance and personality: A wiry goblin with silver-stained fingers, round spectacles, and a coat covered in toy keys. He is blunt, frightened, and fiercely protective of children.
+What they want: Nox wants Wren protected, the erased names restored, and the bell kept silent until the bargain is repaired.
+What they know: He removed and hid the clapper. He saw Wren unlock the tower and knows Sella was involved. He will not explain until he believes the party will protect Wren.
+
+NPC 3
+Name: Wren Tallow
+Role: Bell tower apprentice
+Appearance and personality: A nervous human teenager with ink on her sleeves and snow melting in her hair. She keeps looking toward the chapel whenever Sella is mentioned.
+What they want: Wren wants to undo her mistake without being arrested or causing Sella to be punished.
+What they know: She unlocked the tower for Sella and helped move the bell to the icehouse. She lies at first and says Nox ordered her away because Nox made her promise not to tell, and because she believes the mayor will ruin Sella and her family if the truth comes out. Her lie has a good reason: she is protecting people she loves.
+
+NPC 4
+Name: Sella Marr
+Role: Choir director
+Appearance and personality: A gentle half-elf widow with silver ink on her fingers. She hums constantly and sometimes answers questions in her dead husband's voice without noticing.
+What they want: Sella wants to hear her husband speak her name one more time. The Hollow Carol promised her that gift if she finished the altered carol.
+What they know: She altered the Names Carol, persuaded Wren to unlock the tower, and hid the bell beneath the millpond. She does not understand that the spirit intends to take every name in Brindleford.
+
+NPC 5
+Name: Pippa Hart
+Role: Young caroler
+Appearance and personality: A brave human child carrying a blank gift tag and a paper lantern shaped like a star.
+What they want: Pippa wants to remember her father's face and give him his Christmas gift.
+What they know: Her family name was one of the names removed from the bell. Her gift tag began fading when the carolers reached the altered verse.
+
+Encounters:
+
+Encounter 1
+Type: Social
+Objective: Question Nox, Mayor Edda, and Wren; discover that their stories do not agree.
+Creatures: None
+CR: None
+Terrain and tactics: The Lantern Inn is crowded and emotional. Edda pressures the party to blame Nox quickly. Nox refuses to endanger Wren. Wren lies badly when asked about the tower key.
+
+Encounter 2
+Type: Exploration
+Objective: Search the bell tower, follow the drag marks, and find the torn ledger page.
+Creatures: None
+CR: None
+Terrain and tactics: Icy beams, loose shutters, and a narrow maintenance hatch reward careful movement. A fall causes embarrassment and minor damage rather than death unless the party acts recklessly.
+
+Encounter 3
+Type: Combat
+Objective: Stop the animated toys from destroying the gift ledger and recover the hidden clapper.
+Creatures: 2 animated armor as large toy soldiers, 2 flying swords as wooden sabers
+CR: 1 and 1/4
+Terrain and tactics: Shelves, toy trains, wrapping paper, and rolling ornaments create difficult terrain. The toys protect the ledger and clapper but stop fighting if the party speaks an erased family name aloud.
+
+Encounter 4
+Type: Puzzle
+Objective: Compare the gift tags, festival ledger, and altered carol to identify the erased family names.
+Creatures: None
+CR: None
+Terrain and tactics: The names can be found through the workshop ledger, chapel records, Pippa's gift tag, and interviews with older villagers. No single clue is required; any two sources reveal enough names to repair the ritual.
+
+Encounter 5
+Type: Combat
+Objective: Cross the frozen millpond and reach the icehouse before the sorrow shades break through the ice.
+Creatures: 3 shadows as sorrow shades, 1 specter as the voice of the Hollow Carol
+CR: 1/2 and 1
+Terrain and tactics: Thin ice, lantern light, and the mill wheel shape the fight. The shades avoid bright light and try to separate party members by whispering familiar names. Combat can be avoided by singing the correct Names Carol or speaking erased names with respect.
+
+Encounter 6
+Type: Social
+Objective: Persuade Sella to stop singing, confront Mayor Edda's secret, negotiate with the Hollow Carol, and complete the midnight ritual.
+Creatures: The Hollow Carol, represented by a specter if combat begins
+CR: 1
+Terrain and tactics: The bell, black water, hanging gifts, and cracking ice surround the ritual. Fighting can drive the spirit back, but only restoring the names and paying the chosen cost can repair the bargain.
+
+Secrets and clues:
+
+Secret or clue 1
+Text: The bell rope was untied by someone who knew the tower, and the drag marks show that at least two people moved the bell.
+What conclusion it supports: Nox did not act alone and may not have stolen the bell.
+How it can be found: Search the bell tower.
+
+Secret or clue 2
+Text: The missing clapper is hidden inside a toy soldier in Nox's workshop.
+What conclusion it supports: Nox removed the clapper to prevent the bell from being rung, not to sell it.
+How it can be found: Search the workshop or earn Nox's trust.
+
+Secret or clue 3
+Text: Gift tags for poor families are fading because their names were removed from the bell and festival ledger.
+What conclusion it supports: The Hollow Carol is exploiting a broken bargain and stolen names.
+How it can be found: Examine the workshop ledger or Pippa's gift tag.
+
+Secret or clue 4
+Text: Sella's sheet music was altered in silver ink to invite the Hollow Carol to claim unspoken names.
+What conclusion it supports: Sella helped the spirit, knowingly or not.
+How it can be found: Search the choir loft or listen to the carolers.
+
+Secret or clue 5
+Text: Wren unlocked the bell tower for Sella and helped hide the bell beneath the millpond.
+What conclusion it supports: Wren is lying to protect Sella and herself, while Nox is protecting Wren.
+How it can be found: Earn Wren's trust, follow her boot prints, or confront her with the tower key.
+
+Secret or clue 6
+Text: Mayor Edda's family kept silver donated by the erased families and used it as a festival endowment.
+What conclusion it supports: The Vale family caused the breach in the bargain, and restoring the names requires restitution.
+How it can be found: Compare the torn ledger page, chapel records, and workshop gift ledger.
+
+Quests / objectives:
+
+Quest 1
+Giver: Mayor Edda Vale
+Goal: Recover the Yule Bell and ring it correctly at midnight.
+Completion condition: The bell and clapper are restored, the erased names are spoken, and the Names Carol is completed before midnight.
+Reward: 400 gold pieces, the Evergreen Lantern, and the gratitude of Brindleford.
+
+Quest 2
+Giver: Pippa Hart
+Goal: Follow the bell tower trail and learn who really moved the bell.
+Completion condition: The party finds the drag marks, torn ledger page, or maintenance hatch and identifies the icehouse as the bell's hiding place.
+Reward: Pippa gives the party her star lantern and remembers her father's face if her family name is restored.
+
+Quest 3
+Giver: Nox Brindle
+Goal: Protect Wren, recover the clapper, and restore the erased names.
+Completion condition: The party retrieves the clapper and speaks at least three erased family names during the ritual.
+Reward: Nox gives each party member a carved toy soldier and publicly clears his own name by helping ring the bell.
+
+Quest 4
+Giver: Sella Marr
+Goal: Learn why the Names Carol was altered and stop the Hollow Carol from using Sella.
+Completion condition: The party discovers the altered verses and persuades Sella to sing the true carol or prevents her from finishing the altered one.
+Reward: Sella teaches the party the true Names Carol, granting advantage on checks to resist the Hollow Carol's memory-stealing effects during the climax.
+
+Adventure checklist evidence:
+
+Three separate leads: The bell tower trail, the toy workshop gift tags, and the altered chapel carol can each be investigated in any order. Each lead independently points toward the erased names, Sella, Wren, Nox's innocence, or the icehouse beneath the millpond.
+
+Twist in the middle and twist at the end: In the middle, the party learns that Nox did not steal the bell; he hid the clapper to stop the Hollow Carol from ringing it backward. At the end, the party learns that Mayor Edda's family caused the crisis by erasing poor families from the bell and keeping their silver. The first suspect, Nox, is not the villain and is not the whole story.
+
+Choice with a real cost: To repair the bell before midnight, the party must choose a price. They can melt the festival charity silver to restore the erased names, leaving poor families without winter food and gifts. They can ask a volunteer to surrender a cherished Christmas memory forever so the bell can ring without the silver. Or they can force Mayor Edda to confess, return her family's endowment, and give up her office, throwing the village into political turmoil. Every option saves Brindleford at a real cost.
+
+Non-combat way to win and way to lose without dying: The party can win without combat by restoring the erased names, persuading Sella to sing the true carol, exposing Edda's theft, and negotiating a renewed bargain with the Hollow Carol. They can lose without dying if midnight passes, the festival is cancelled, villagers forget loved ones, Nox is exiled, and the Hollow Carol escapes with the bell.
+
+NPC who wants something different and NPC who lies for a good reason: Mayor Edda wants a successful festival without public truth and would rather blame Nox than expose her family. Wren lies about unlocking the tower because she is protecting Sella, her family, and herself from punishment.
+
+Consequence that carries forward: The price paid changes Brindleford after Christmas. If the charity silver is spent, the village must rebuild its winter fund. If a memory is surrendered, that person permanently loses it and the bell carries a new name. If Edda confesses, she loses power and the erased families gain a voice in the festival. Nox may become the honored bellkeeper or remain distrusted. Pippa's restored family name becomes part of every future Names Carol. If the party fails, missing names and the stolen bell become the seed of the next adventure.
+
+Endings:
+
+Ending 1
+Kind: Victory
+Text: The bell rings at midnight, the true Names Carol rises over Brindleford, and every lantern burns gold. Pippa remembers her father's face. Nox is cleared, Sella is freed from the Hollow Carol's voice, and the erased families are named first in the procession.
+
+Ending 2
+Kind: Negotiation
+Text: The party renews the bargain with the Hollow Carol. The village must speak the names of the forgotten every Christmas Eve, maintain the graves of strangers, and leave one lantern lit for people nobody remembers. The spirit withdraws, but it will return if Brindleford breaks faith again.
+
+Ending 3
+Kind: Compromise
+Text: The bell rings, but the price is visible. Either the charity fund is empty, a volunteer has lost a beloved Christmas memory, or Mayor Edda has fallen from power. Christmas is saved, yet Brindleford must live with what saving it cost.
+
+Ending 4
+Kind: Retreat
+Text: The party escapes the icehouse without restoring the bell. Midnight passes in silence. Nobody dies, but several villagers forget the people beside them, the procession is cancelled, and the Hollow Carol leaves with the bell beneath the snow.
+
+Ending 5
+Kind: Tragic
+Text: The altered carol is completed or the bell is rung backward. Brindleford wakes on Christmas morning polite, orderly, and unable to remember why the gifts under the tree matter. The party remembers everyone, which makes them the only mourners in a village of strangers.
