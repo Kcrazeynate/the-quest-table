@@ -339,18 +339,24 @@ The wave 1 draft was held a fourth time. All fixes below are in
 `achievement-tracker-wave1-app-diff.md`; nothing was run or deployed.
 
 1. **Session-boundary generation guard.** `refreshProfileScorecard`
-   now takes the captured signed-in session (the user id at load
-   start) as well as the generation, and checks it INSIDE the
-   helper, after every await, BEFORE any DOM write or
-   `scorecardData` assignment — a load started as A can never
-   paint after B signs in, even if the generation was never
-   bumped. The caller-side check after `await` was too late: the
-   helper itself wrote first. `signOut()` bumps the generation
-   as a belt (the reload kills in-flight loads anyway); the
-   session-id check is the load-bearing guard, because sign-in
-   paths replace `currentUser` without a reload. Clone test:
-   a delayed-response test that switches accounts while keeping
-   the same target profile open.
+   now takes the captured AUTH GENERATION as well as the
+   generation, and checks it INSIDE the helper, after every await,
+   BEFORE any DOM write or `scorecardData` assignment — a load
+   started as A can never paint after B signs in, even if the
+   generation was never bumped. The caller-side check after
+   `await` was too late: the helper itself wrote first.
+   `signOut()` bumps the generation as a belt (the reload kills
+   in-flight loads anyway); the auth-generation check is the
+   load-bearing guard, because sign-in paths replace `currentUser`
+   without a reload. Clone test: a delayed-response test that
+   switches accounts while keeping the same target profile open.
+   SUPERSEDED IN PART by the fifth hold review, 2026-12-06: the
+   fourth hold passed `currentUser.id` as the "session id" — an
+   account id, not a session. The fifth hold replaces it with a
+   real auth generation (`authGen`, bumped by the single
+   `onAuthStateChange` listener on session-replacing events), so
+   a replacement session for the SAME account also invalidates a
+   pending load; see "Fifth hold review fixes" below.
 2. **Event evidence, tightened.** (a) Live gold emitters are
    eligibility-gated: no gold event fires for a dismissed
    character — not at creation (gold ≥ 500 branch), not on a
@@ -435,6 +441,63 @@ The wave 1 draft was held a fourth time. All fixes below are in
    Invite probes gain a positive acceptance case (flag TRUE,
    event + award) and a negative where acceptance creates no
    membership (campaign with no party: flag FALSE, no event).
+
+## Fifth hold review fixes (Perplexity, 2026-12-06 ~12:12 PT)
+
+The wave 1 draft was held a fifth time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql` and
+`achievement-tracker-wave1-app-diff.md` (and this doc); nothing
+was run or deployed.
+
+1. **Real auth generation, not the user id.** The fourth hold's
+   "session id" was `currentUser.id` — an ACCOUNT id. The same
+   account getting a replacement session (token refresh, or
+   `refreshSession()`) keeps the same id, so a response from the
+   OLD session still passed the guard. The app diff now defines
+   `authGen`, a counter bumped by ONE `onAuthStateChange`
+   listener (registered in `initDb()` right after `createClient`,
+   before `initApp`'s session restore) on SIGNED_IN, SIGNED_OUT,
+   TOKEN_REFRESHED, USER_UPDATED, and PASSWORD_RECOVERY — every
+   event that replaces the session — and NOT on INITIAL_SESSION
+   (the session loads start from). Each bump also bumps
+   `profileLoadGen`. No token string is ever stored, compared,
+   or logged. `loadProfileRecord` captures `authGen` at load
+   start; `refreshProfileScorecard(target, gen, auth, myId)`
+   checks the generation AND the auth generation AND the account
+   inside the helper after its await, before any write, and the
+   caller re-checks all three after every achievement await.
+   `goodScorecardAuth`/`goodScorecardUser` key the preserved
+   render to generation + account, so a different session never
+   inherits another session's rendered scorecard. `signOut()`
+   bumps `profileLoadGen` as a belt; `authGen` is bumped by the
+   listener only — the listener is the single owner of the
+   generation.
+2. **Story activation lock order, off-roster author.** The
+   story_started trigger recorded the author-side event AFTER
+   the roster loop, so an off-roster author whose id sorts
+   before some roster member took its advisory lock out of
+   order. The trigger now emits roster + off-roster author in
+   ONE ascending pass over roster ∪ {author} (the author event
+   in its sorted position, keyed `story-copy:<source>:<campaign>`;
+   a member author gets only the roster event, with author_id
+   set). The copy-second path emits for the author alone and
+   takes one lock.
+3. **"No RPC body is rewritten" claim removed.** Chunk 1
+   rewrites exactly one RPC, `respond_campaign_invite` (§5b);
+   the claim is corrected in the app diff §1, the design doc,
+   and the chunk-1 header. No other RPC body is rewritten.
+4. **Clone-plan corrections.** Step 4's refresh wording is now
+   "when EITHER RPC returned a new award", with all five cases
+   (legacy-only, replay-only, both, neither,
+   one-success/one-error) and an expected fetch count of one
+   optional fetch for a qualifying own-profile load, otherwise
+   none. The stale-session test gains two cases: sign-out
+   mid-load (no reload) and same-account new session via
+   `refreshSession()` with no new profile load. The preserve-
+   first-render test is split: refresh failure WITH A VALID
+   SESSION (block the RPC in devtools, do NOT revoke the
+   session — revoking exercises the stale-session guard, not
+   this branch) vs initial failure with no good scorecard.
 
 ## The 22 unbuilt achievements
 
@@ -844,11 +907,12 @@ creation. See Fourth hold review fixes §5.
    behaviour). Migrations go to Nathan + a reviewer before anything
    runs on production.
    **Wave 1 draft note (2026-12-06):** emission is trigger-based (see
-   `migrations/achievement-tracker-wave1-chunk1.sql` §5), so no existing
-   RPC body is rewritten in chunk 1 — EXCEPT `respond_campaign_invite`
-   (§5b, fourth hold review, 2026-12-06), which is replaced verbatim
-   from `profile-friends.sql` plus the `membership_created` flag and
-   the upfront sorted advisory locks. Only the app changes are display
+   `migrations/achievement-tracker-wave1-chunk1.sql` §5), so exactly
+   ONE existing RPC body is rewritten in chunk 1:
+   `respond_campaign_invite` (§5b, fourth hold review, 2026-12-06),
+   which is replaced verbatim from `profile-friends.sql` plus the
+   `membership_created` flag and the upfront sorted advisory locks.
+   No other RPC body is rewritten. Only the app changes are display
    wording + the `recheck_achievements` call (see
    `achievement-tracker-wave1-app-diff.md`).
    `check_achievements` is left untouched.
