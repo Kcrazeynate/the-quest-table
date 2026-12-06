@@ -86,6 +86,14 @@
   function isDm() {
     return currentRole === "owner" || currentRole === "dm";
   }
+  // Campaign owner/host, even when playing a character (Nathan hosts
+  // the couples table while Angela is mechanical DM).
+  function isCampaignOwner() {
+    return !!(currentUser && currentCampaign && currentCampaign.owner_id && currentCampaign.owner_id === currentUser.id);
+  }
+  function canControlMusic() {
+    return isDm() || isCampaignOwner() || hubMode === "dm";
+  }
 
   // ---------- hub modes: View / Player / Dungeon Master (v257) ----------
   //
@@ -732,7 +740,7 @@
     await loadMyParties();
     if (!myMemberships.length) return true;
     var ids = myMemberships.map(function (m) { return m.campaign_id; });
-    var cRes = await db.from("campaigns").select("id, name, party_id, completed_at").in("id", ids);
+    var cRes = await db.from("campaigns").select("id, name, party_id, completed_at, owner_id").in("id", ids);
     if (cRes.error) {
       // The party_id column lands with the Phase 4 migration. Before
       // it runs, read the old columns so sign-in still works.
@@ -740,7 +748,7 @@
     }
     if (cRes.error) return false;
     myCampaigns = (cRes.data || []).map(function (c) {
-      return { id: c.id, name: c.name, party_id: c.party_id || null, completed_at: c.completed_at || null };
+      return { id: c.id, name: c.name, party_id: c.party_id || null, completed_at: c.completed_at || null, owner_id: c.owner_id || null };
     });
     var activeId = resolveActiveCampaignId();
     var found = null;
@@ -15570,8 +15578,8 @@
     if (!mood || musicMoodManual) return;
     if (typeof battleActive !== "undefined" && battleActive) return;
     if (mood === musicMood) return;
-    // Only DM/owner writes the shared mood; players follow music_state.
-    if (!isDm()) return;
+    // Only DM/owner/host writes the shared mood; players follow music_state.
+    if (!canControlMusic()) return;
     setMusicMood(mood);
   }
   function deriveAutoMood() {
@@ -15643,6 +15651,7 @@
       btn.classList.toggle("active", btn.dataset.musicMoodBtn === musicMood);
     });
     document.querySelectorAll("[data-music-mode-select]").forEach(function (sel) { sel.value = musicMoodManual || "auto"; });
+    document.querySelectorAll(".music-mode-row").forEach(function (row) { row.classList.toggle("hidden", !canControlMusic()); });
     musicTitleMarquee();
   }
   function renderMusicTab() {
