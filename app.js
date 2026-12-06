@@ -3705,6 +3705,32 @@
   // feature (or since the last visit) lands on the tab.
   var scorecardData = null;
 
+  // Invite from another player's profile (Nathan, 2026-12-05):
+  // characters are public for looking-for-group, so a host/DM who
+  // sees a character that fills a party hole can invite that player
+  // straight from their profile, through the existing invite flow.
+  function renderProfileInvite() {
+    var box = $("profile-other-invite");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!viewedProfileId || !currentUser || viewedProfileId === currentUser.id) return;
+    var hostCampaigns = (myCampaigns || []).filter(function (c) {
+      return c.owner_id === currentUser.id || (c.party_id && isPartyDm(c.party_id));
+    });
+    if (!hostCampaigns.length) return;
+    box.innerHTML = '<div class="row"><select id="profile-invite-campaign" aria-label="Campaign to invite to">' +
+      hostCampaigns.map(function (c) { return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</option>'; }).join("") +
+      '</select><button type="button" id="profile-invite-btn">Invite to campaign</button></div>';
+    var btn = $("profile-invite-btn");
+    if (btn) btn.addEventListener("click", async function () {
+      var sel = $("profile-invite-campaign");
+      if (!sel || !sel.value) return;
+      if (await sendCampaignInvite(sel.value, viewedProfileId)) {
+        appAlert("Invite sent. They will find it in Notifications.");
+      }
+    });
+  }
+
   async function loadProfileRecord() {
     if (!currentUser) return;
     var target = viewedProfileId || currentUser.id;
@@ -3729,6 +3755,7 @@
       var otherBio = $("profile-other-bio");
       if (otherBio) otherBio.textContent = scorecardData.bio || "";
     }
+    renderProfileInvite();
     renderScorecardAchievements();
     renderScorecardCompleted();
     renderScorecardLevels();
@@ -3872,7 +3899,7 @@
     var rows = scorecardData.characters || [];
     if (!rows.length) { box.innerHTML = '<p class="empty">No characters yet.</p>'; return; }
     box.innerHTML = rows.map(function (c) {
-      var where = c.campaign_name ? escapeHtml(c.campaign_name) : "Vault";
+      var where = c.campaign_name ? escapeHtml(c.campaign_name) : (c.seated ? "At a table" : "Vault");
       return '<div class="card"><p class="title">' + escapeHtml(c.name || "Unnamed") + '</p>' +
         '<p class="meta">' + escapeHtml([c.race, c.class].filter(Boolean).join(" ")) + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + ' - ' + where + '</p>' +
         '<div class="actions"><button type="button" data-scorecard-sheet="' + escapeHtml(c.id) + '">Full sheet</button></div></div>';
