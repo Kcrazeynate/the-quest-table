@@ -2877,9 +2877,9 @@
       // not by picking here.
       var pickerOptions = myCampaigns;
       if (pickerOptions.length > 1) {
-        picker.innerHTML = '<label for="home-campaign-select">Campaign</label><select id="home-campaign-select">' +
+        picker.innerHTML = '<label for="home-campaign-select">Story</label><select id="home-campaign-select">' +
           pickerOptions.map(function (c) {
-            return '<option value="' + escapeHtml(c.id) + '"' + (currentCampaign && c.id === currentCampaign.id ? " selected" : "") + '>' + escapeHtml(c.name) + '</option>';
+            return '<option value="' + escapeHtml(c.id) + '"' + (currentCampaign && c.id === currentCampaign.id ? " selected" : "") + '>' + escapeHtml(c.name) + (c.completed_at ? ' (finished)' : '') + '</option>';
           }).join("") + '</select>';
         var sel = $("home-campaign-select");
         if (sel) sel.addEventListener("change", function () {
