@@ -2357,23 +2357,40 @@
     updatePreviewNote();
   }
 
-  // Preview as visitor: a DM-only way to walk the visitor side (the
+  // Preview as visitor: a site-admin-only way to walk the visitor side (the
   // store window and the gate) without signing out. The session is
   // untouched; the app only renders as if signed out. In preview the
   // auth calls are never made, so no account is created, no email is
   // sent, and no password changes. The flag is in-memory only and
   // resets when the page reloads.
   var previewMode = false;
+  // Site-admin cache for the preview eye: Nathan only, not DM/host.
+  var siteAdminCached = false;
+  var siteAdminUserId = null;
+  var siteAdminLoading = false;
+  function refreshSiteAdmin() {
+    if (!currentUser || !db) { siteAdminCached = false; siteAdminUserId = null; return; }
+    if (siteAdminUserId === currentUser.id || siteAdminLoading) return;
+    siteAdminLoading = true;
+    var uid = currentUser.id;
+    db.rpc("is_admin").then(function (res) {
+      siteAdminLoading = false;
+      siteAdminUserId = uid;
+      siteAdminCached = !res.error && res.data === true;
+      updatePreviewNote();
+    }).catch(function () { siteAdminLoading = false; siteAdminUserId = uid; siteAdminCached = false; });
+  }
 
   function updatePreviewNote() {
+    refreshSiteAdmin();
     var note = $("gate-preview-note");
     if (note) note.classList.toggle("hidden", !previewMode);
     // The one preview toggle is a floating button. It only shows for
-    // a signed-in DM; a real visitor never sees it. Its label and
+    // the signed-in site admin; a real visitor never sees it. Its label and
     // pressed state follow the mode, so it reads as on or off.
     var btn = $("preview-float-btn");
     if (btn) {
-      btn.classList.toggle("hidden", !currentUser || !isActingDm());
+      btn.classList.toggle("hidden", !currentUser || !siteAdminCached);
       btn.setAttribute("aria-label", previewMode ? "Back to my view" : "Preview as visitor");
       btn.setAttribute("aria-pressed", previewMode ? "true" : "false");
     }
@@ -17473,8 +17490,8 @@
     if (signoutBtn) signoutBtn.addEventListener("click", signOut);
     var settingsSignoutBtn = $("settings-signout-btn");
     if (settingsSignoutBtn) settingsSignoutBtn.addEventListener("click", signOut);
-    // Preview as visitor: one floating toggle, DM-only. It is hidden
-    // for players and when signed out, like the DM mode button.
+    // Preview as visitor: one floating toggle, site-admin only. It is
+    // hidden for everyone else and when signed out.
     // Tapping it shows the store window as a visitor sees it; tapping
     // again returns to your view. The button floats outside the app,
     // so it stays visible in preview too.
