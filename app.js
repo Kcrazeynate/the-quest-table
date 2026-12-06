@@ -91,8 +91,20 @@
   function isCampaignOwner() {
     return !!(currentUser && currentCampaign && currentCampaign.owner_id && currentCampaign.owner_id === currentUser.id);
   }
+  // Table host: whoever created the table (parties.created_by). This
+  // is not the same as the active story's owner: on the Nathan &
+  // Angela table Nathan created the table and plays a character,
+  // while Angela is DM and owns the Dragon of Icespire Peak story,
+  // so a campaign-owner check alone hid the music mode selector
+  // from the host (v284).
+  function isTableHost() {
+    if (!currentUser) return false;
+    var party = currentParty || partyById(tableId());
+    return !!(party && party.created_by && party.created_by === currentUser.id);
+  }
   function canControlMusic() {
-    return isDm() || isCampaignOwner() || hubMode === "dm";
+    return isDm() || isCampaignOwner() || isTableHost() ||
+      isPartyDm(tableId()) || hubMode === "dm";
   }
 
   // ---------- hub modes: View / Player / Dungeon Master (v257) ----------
@@ -774,13 +786,18 @@
     var rows = mRes.data || [];
     if (!rows.length) { partiesAvailable = true; return; }
     var ids = rows.map(function (r) { return r.party_id; });
-    var pRes = await db.from("parties").select("id, name, active_campaign_id, join_code").in("id", ids);
+    // created_by is the table host (see isTableHost); fall back to
+    // the old column list if it is not there yet.
+    var pRes = await db.from("parties").select("id, name, active_campaign_id, join_code, created_by").in("id", ids);
+    if (pRes.error) {
+      pRes = await db.from("parties").select("id, name, active_campaign_id, join_code").in("id", ids);
+    }
     if (pRes.error) return;
     var byId = {};
     (pRes.data || []).forEach(function (p) { byId[p.id] = p; });
     myParties = rows.map(function (r) {
       var p = byId[r.party_id] || {};
-      return { id: r.party_id, name: p.name || "Party", role: r.role || "player", active_campaign_id: p.active_campaign_id || null, join_code: p.join_code || null };
+      return { id: r.party_id, name: p.name || "Party", role: r.role || "player", active_campaign_id: p.active_campaign_id || null, join_code: p.join_code || null, created_by: p.created_by || null };
     });
     partiesAvailable = true;
   }
