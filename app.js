@@ -15002,6 +15002,7 @@
       { file: "assets/music/opening-the-gathering-light.mp3", title: "The Gathering Light", gain: 0.72 },
       { file: "assets/music/opening-while-you-settle-in.mp3", title: "While You Settle In", gain: 0.63 },
       { file: "assets/music/opening-the-gathering-of-heroes.mp3", title: "The Gathering of Heroes", gain: 0.62 },
+      { file: "assets/music/opening-brawl-at-the-castle-gates-the-inn-at-dawn.mp3", title: "Brawl at the Castle Gates - The Inn at Dawn", gain: 0.6 },
     ],
     travel: [
       { file: "assets/music/travel-the-north-wind.mp3", title: "The North Wind", gain: 0.62 },
@@ -15014,6 +15015,7 @@
       { file: "assets/music/travel-the-road-goes-ever-on.mp3", title: "The Road Goes Ever On", gain: 0.61 },
       { file: "assets/music/travel-the-road-goes-ever-on-north-by-foot.mp3", title: "The Road Goes Ever On (North by Foot)", gain: 0.61 },
       { file: "assets/music/travel-pine-forests-in-the-morning-sun.mp3", title: "Pine Forests in the Morning Sun", gain: 0.63 },
+      { file: "assets/music/travel-brawl-at-the-castle-gates-walking-road-music.mp3", title: "Brawl at the Castle Gates - Walking Road Music", gain: 0.77 },
     ],
     combat: [
       { file: "assets/music/combat-to-crush-your-enemies.mp3", title: "To Crush Your Enemies", gain: 0.98 },
@@ -15031,6 +15033,7 @@
       { file: "assets/music/combat-brawl-at-the-castle-gates-trial-of-the-undead-sentinels.mp3", title: "Brawl at the Castle Gates - Trial of the Undead Sentinels", gain: 0.89 },
       { file: "assets/music/combat-brawl-at-the-castle-gates-danger-lurks-on-the-path.mp3", title: "Brawl at the Castle Gates - Danger Lurks on the Path", gain: 0.59 },
       { file: "assets/music/combat-brawl-at-the-castle-gates-the-tipsy-tankard.mp3", title: "Brawl at the Castle Gates - The Tipsy Tankard", gain: 0.62 },
+      { file: "assets/music/combat-brawl-at-the-castle-gates-the-endless-path.mp3", title: "Brawl at the Castle Gates - The Endless Path", gain: 0.71 },
     ],
     dungeon: [
       { file: "assets/music/dungeon-blood-magic.mp3", title: "Blood Magic", gain: 1.0 },
@@ -15050,6 +15053,7 @@
       { file: "assets/music/dungeon-the-siege-of-night-desolate-battlefield.mp3", title: "The Siege of Night - Desolate Battlefield", gain: 0.63 },
       { file: "assets/music/dungeon-the-siege-of-night-the-witch.mp3", title: "The Siege of Night - The Witch", gain: 0.61 },
       { file: "assets/music/dungeon-the-siege-of-night-ominous-presence.mp3", title: "The Siege of Night - Ominous Presence", gain: 0.65 },
+      { file: "assets/music/dungeon-brawl-at-the-castle-gates-gather-round-the-table.mp3", title: "Brawl at the Castle Gates - Gather Round the Table", gain: 0.6 },
     ],
     town: [
       { file: "assets/music/town-medieval-kitchen.mp3", title: "Medieval Kitchen", gain: 0.65 },
