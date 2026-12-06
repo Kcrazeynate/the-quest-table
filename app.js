@@ -14906,6 +14906,7 @@
       { file: "assets/music/combat-the-siege-of-night-battle-at-the-gates.mp3", title: "The Siege of Night - Battle at the Gates", gain: 0.59 },
       { file: "assets/music/combat-the-siege-of-night-siege-of-the-undead.mp3", title: "The Siege of Night - Siege of the Undead", gain: 0.63 },
       { file: "assets/music/combat-the-siege-of-night-shadows-over-the-erdtree.mp3", title: "The Siege of Night - Shadows over the Erdtree", gain: 0.64 },
+      { file: "assets/music/combat-brawl-at-the-castle-gates-trial-of-the-undead-sentinels.mp3", title: "Brawl at the Castle Gates - Trial of the Undead Sentinels", gain: 0.89 },
     ],
     dungeon: [
       { file: "assets/music/dungeon-blood-magic.mp3", title: "Blood Magic", gain: 1.0 },
