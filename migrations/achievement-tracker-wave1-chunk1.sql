@@ -45,6 +45,16 @@
 --     pre-launch campaign (which may have started before the
 --     tracker existed, with no surviving proof) from a post-launch
 --     one (whose first activation the trigger itself witnesses).
+--   * achievement_story_activations: one server-recorded row per
+--     campaign, written by the story_started trigger at genuine
+--     first activation (sixth hold review, 2026-12-06): the
+--     campaign, the party, the INITIATING account (auth.uid() at
+--     activation time -- NOT campaigns.owner_id), and the single
+--     source story / author when exactly one copy row proves them.
+--     This is the association a_story_worth_playing is awarded
+--     from; the activation trigger never picks a copy with an
+--     unordered LIMIT 1, and the backfill writes no story_started
+--     events at all (see achievement-backfill-wave1.sql).
 --
 -- Approved current-state rules (second hold review, 2026-12-06).
 -- These are the ONLY derivations from current state the tracker
@@ -165,6 +175,46 @@
 --     record_achievement_event() takes a per-user advisory lock
 --     (pg_advisory_xact_lock on 'achievement:<user_id>') for every
 --     recipient, so a multi-recipient emitter DOES take locks.
+--     SIXTH HOLD REVIEW (2026-12-06) -- per-emitter sorting is NOT
+--     enough for a transaction that runs TWO emitters. The
+--     end-and-switch transaction does exactly that in one RPC
+--     (create_party_campaign / set_party_active_campaign with
+--     p_old_action = 'end'): it completes the predecessor campaign
+--     (campaign_completed trigger locks the predecessor members)
+--     and then activates the new campaign (story_started trigger
+--     locks the new roster plus {author}). The second emitter's
+--     recipients are NOT known when the first emitter locks, so
+--     no per-emitter sort can establish the transaction-wide
+--     order before the first live emitter acquires its locks --
+--     an author / new member sorting before a predecessor member
+--     already locked would take locks out of order against a
+--     concurrent transaction doing the same switch the other way.
+--     Fix (this chunk): a single transaction-scoped EMITTER LOCK.
+--     achievement_acquire_emitter_lock() takes one advisory xact
+--     lock ('achievement:emitter') and every multi-recipient
+--     emitter takes it FIRST, before its first per-user lock
+--     (achievement_lock_recipients() takes the emitter lock and
+--     then the full recipient list, sorted, before the emitter
+--     records anything). Two multi-recipient transactions can
+--     therefore never hold per-user locks in opposite orders at
+--     the same time: the second waits on the emitter lock while
+--     the first finishes. Single-recipient emitters take only
+--     their own user's lock and never wait on a second
+--     achievement lock, so they cannot form a cycle with a
+--     multi-recipient transaction that holds the emitter lock.
+--     Row locks still come first (party-first order in the RPCs),
+--     before any advisory lock -- the emitter lock does not change
+--     the row-lock order. The emitter lock is deliberately NOT
+--     taken by single-recipient emitters (gold, level, spell,
+--     character_created): serializing every event behind one
+--     lock would serialize ordinary play for no deadlock benefit.
+--     create_party_campaign / set_party_active_campaign are still
+--     NOT rewritten in this chunk; the emitter lock is what makes
+--     their end-and-switch transaction safe. Pre-locking the
+--     union (predecessor members + new roster + author) inside
+--     those RPCs before the end step is the cleaner long-term
+--     form -- open judgment call, see the design doc -- but it
+--     requires rewriting both RPCs, so it is NOT claimed here.
 --     Deadlock rule, for the WHOLE TRANSACTION, not per emitter:
 --     every advisory lock in a transaction is taken in ASCENDING
 --     user_id order. Every multi-recipient emitter loops its
@@ -392,6 +442,59 @@ revoke all on public.achievement_tracker_launch from public, anon, authenticated
 -- bypasses the RPC leaves NULL and earns nothing.
 alter table public.campaign_invites
   add column if not exists membership_created boolean;
+
+-- Sixth hold review (2026-12-06): a stale TRUE must not be able to
+-- sit on a pending invite and be carried into a later acceptance.
+-- The flag is written only by respond_campaign_invite (section 5b),
+-- which sets it unconditionally on every answer, and a new invite
+-- row starts NULL (send_campaign_invite never sets it). This CHECK
+-- is the database-level backstop: membership_created may be TRUE
+-- only on an accepted invite, and it must be NULL while the invite
+-- is still pending -- so no writer, privileged or otherwise, can
+-- leave a TRUE on a row that has not been accepted yet.
+-- (No IF NOT EXISTS for ADD CONSTRAINT in Postgres: the DO block
+-- below adds it only when pg_constraint does not already have it,
+-- so re-running this chunk is safe.)
+do $do$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'campaign_invites_membership_created_state') then
+    alter table public.campaign_invites
+      add constraint campaign_invites_membership_created_state
+      check ((membership_created is not true or status = 'accepted')
+         and (status <> 'pending' or membership_created is null));
+  end if;
+end
+$do$;
+
+-- Server-recorded story activation (sixth hold review, 2026-12-06):
+-- one row per campaign, written by the story_started trigger at
+-- genuine first activation. It is the ONLY association
+-- a_story_worth_playing may be awarded from: the source story,
+-- the campaign, and the INITIATING account (the session user who
+-- caused the activation -- auth.uid() in the trigger -- never
+-- campaigns.owner_id, which is the campaign's creator and may not
+-- be the account that switched the party to it). source_story_id /
+-- author_id are filled only when exactly one copy row proves them
+-- (see the trigger); a campaign with no copy, or with more than
+-- one copy row, leaves them NULL and earns the author nothing.
+-- The copy trigger fills them in when the copy arrives AFTER the
+-- activation (the app's shared-story flow activates first, then
+-- copies). RLS enabled with no policies and no grants: only the
+-- migration owner / security-definer triggers read or write it;
+-- the browser can neither write it nor read it.
+create table if not exists public.achievement_story_activations (
+  campaign_id uuid primary key references public.campaigns(id) on delete cascade,
+  party_id uuid references public.parties(id) on delete set null,
+  starter_user_id uuid references auth.users(id) on delete set null,
+  activated_at timestamptz not null default now(),
+  source_story_id uuid references public.stories(id) on delete set null,
+  author_id uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+alter table public.achievement_story_activations enable row level security;
+revoke all on public.achievement_story_activations from public, anon, authenticated;
 
 -- ============================================================================
 -- 2. Rule registry — all 22 definitions (wave 2 inactive until wave 2)
@@ -804,6 +907,14 @@ begin
           and (v_ev.payload -> 'new_members') ? v_ev.user_id::text;
       elsif v_def.state_rule = 'story_worth_playing' then
         -- Another player started one of my published stories.
+        -- Sixth hold review (2026-12-06): only the canonical
+        -- author event carries author_id -- key
+        -- 'story-copy:<source>:<campaign>', one per (campaign,
+        -- author), emitted by whichever of (copy, activation)
+        -- happens second from the server-recorded activation row.
+        -- Roster events carry author_id NULL and can never count
+        -- here, so this count cannot double-count an author who
+        -- is also on the roster.
         select count(distinct (e.payload ->> 'campaign_id'))::integer
           into v_count
           from public.achievement_events e
@@ -922,6 +1033,76 @@ end;
 $function$;
 
 -- Safety net — the ONLY one (second hold review, 2026-12-06):
+-- Transaction-wide recipient lock order (sixth hold review,
+-- 2026-12-06). record_achievement_event() takes ONE user's advisory
+-- lock per call. A multi-recipient emitter therefore takes several
+-- locks in sequence, and a transaction that runs two emitters
+-- (end-and-switch: completion, then activation) takes locks in
+-- two passes whose recipient sets the first pass cannot know.
+-- Per-emitter sorting alone cannot order that transaction.
+-- The emitter lock closes the gap: it is ONE advisory xact lock
+-- ('achievement:emitter'), taken by every multi-recipient emitter
+-- BEFORE its first per-user lock and held for the whole
+-- transaction. Two multi-recipient transactions serialize on it,
+-- so they can never hold per-user locks in opposite orders at the
+-- same time; a transaction that already holds it (the second
+-- emitter in the same transaction) re-acquires it for free.
+-- achievement_lock_recipients() is the only way multi-recipient
+-- emitters take locks: it takes the emitter lock, then the FULL
+-- recipient list for that emitter, sorted ascending, before the
+-- emitter records its first event -- so the full recipient order
+-- for that emitter is established before any of its locks are
+-- acquired. Single-recipient emitters do NOT take the emitter
+-- lock: they hold at most one achievement lock and never wait on
+-- a second one, so they cannot deadlock with a multi-recipient
+-- transaction (which waits only on the emitter lock or on a
+-- per-user lock a single-recipient holder will release without
+-- waiting on achievement locks itself). Row locks are still taken
+-- before any advisory lock (party-first order in the RPCs).
+create or replace function public.achievement_acquire_emitter_lock()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  perform pg_advisory_xact_lock(hashtext('achievement:emitter'));
+end;
+$function$;
+
+create or replace function public.achievement_lock_recipients(
+  p_user_ids uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid;
+begin
+  -- Emitter lock first: establishes the transaction-wide order
+  -- before the first per-user lock in this transaction is taken.
+  perform public.achievement_acquire_emitter_lock();
+  -- Then the full recipient list, ascending, deduplicated. The
+  -- caller must pass the COMPLETE list for its emission pass --
+  -- roster plus off-roster author, rater plus author, joiner plus
+  -- inviter -- never a partial list followed by a second pass
+  -- that adds a recipient sorting earlier than one already locked.
+  for v_uid in
+    select distinct uid from unnest(coalesce(p_user_ids, '{}'::uuid[])) as uid
+     where uid is not null
+     order by uid
+  loop
+    perform pg_advisory_xact_lock(hashtext('achievement:' || v_uid::text));
+  end loop;
+end;
+$function$;
+
+revoke all on function public.achievement_acquire_emitter_lock()
+  from public, anon, authenticated;
+revoke all on function public.achievement_lock_recipients(uuid[])
+  from public, anon, authenticated;
+
 -- re-evaluate the caller's own recent events (e.g. after a missed
 -- insert-time evaluation). Event replay ONLY: it never derives an
 -- award from a source table, so it cannot invent history a missing
@@ -1278,17 +1459,38 @@ create trigger achievements_character_created
 -- transaction still share one key, so the idempotency still holds
 -- where it should.
 -- Eligibility flips are covered too: when a character stops being
--- dismissed, or stops being an npc_* companion, a zero-amount gold
--- event is emitted so a character already holding 500+ GP gets
--- evaluated the moment it becomes eligible. Gold increases WHILE
--- dismissed emit nothing (fourth hold review, 2026-12-06): a
--- dismissed character's balance is not an awardable balance.
+-- dismissed, or stops being an npc_* companion, a gold event is
+-- emitted so a character already holding 500+ GP gets evaluated
+-- the moment it becomes eligible. Gold increases WHILE dismissed
+-- emit nothing (fourth hold review, 2026-12-06): a dismissed
+-- character's balance is not an awardable balance.
+-- SIXTH HOLD REVIEW (2026-12-06) -- ONE gold event per update,
+-- and the same final-row eligibility check everywhere. The old
+-- trigger had two independent gold branches, so ONE update that
+-- both restored eligibility (undismiss) AND increased gold fired
+-- BOTH a gain event and an eligibility snapshot for the same
+-- balance -- two events for one awardable moment. Worse, the
+-- npc-slot exit branch had no final-row check at all: a character
+-- leaving an npc_* slot while STILL dismissed got an eligibility
+-- event, although the creation and increase branches both gate
+-- on the final row not being dismissed. The trigger below is now
+-- a single gold decision: compute final-row eligibility once
+-- (owner, not npc_*, not dismissed), compute whether this update
+-- restored eligibility, and emit AT MOST ONE gold_gained event --
+-- the eligibility event when eligibility was restored (carrying
+-- gold_from = the old balance and gold_to = the new balance, so
+-- an increase in the same update is inside that one event),
+-- otherwise the gain event when gold increased while eligible.
 create or replace function public.trg_achievement_character_stats()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $function$
+declare
+  v_eligible boolean;
+  v_became_eligible boolean;
+  v_gold_increased boolean;
 begin
   if new.user_id is null then
     return new;
@@ -1307,12 +1509,51 @@ begin
         || ':' || coalesce(new.level, 0)::text
         || ':' || txid_current()::text);
   end if;
-  if coalesce(new.gold, 0) > coalesce(old.gold, 0)
-     and coalesce(new.dismissed, false) = false then
-    -- Eligibility-gated (fourth hold review, 2026-12-06): a gold
-    -- increase on a dismissed character records no event. The
-    -- balance is evaluated when the character becomes eligible
-    -- again (the eligibility event below), not while dismissed.
+  -- SINGLE gold decision (sixth hold review, 2026-12-06). Final-row
+  -- eligibility, the same check the creation branch and the gain
+  -- branch both use: this row is awardable only if it is owned,
+  -- not in an npc_* slot, and not dismissed AFTER this update.
+  -- (The early returns above already excluded a NULL owner and a
+  -- NEW npc_* slot, so v_eligible here is just the dismissed
+  -- check -- but it is written out so the npc-exit branch can no
+  -- longer silently skip it.) v_became_eligible covers both ways
+  -- eligibility is restored: undismissed, or moved out of an
+  -- npc_* slot. At most ONE event follows, in this order:
+  --   1. eligibility restored and the final row is eligible:
+  --      ONE eligibility event, with gold_from = old balance and
+  --      gold_to = new balance. An increase in the SAME update is
+  --      inside this event (amount = the increase, or 0) -- it
+  --      does NOT also fire the gain branch below.
+  --   2. otherwise, gold increased while eligible: ONE gain event.
+  --   3. otherwise: no gold event (increase while dismissed, or
+  --      eligibility restored while the final row is still
+  --      ineligible -- e.g. out of an npc_* slot but still
+  --      dismissed -- or no increase at all while already eligible).
+  -- The key carries the balance and the transaction id, not
+  -- revision (fourth hold review, 2026-12-06): revision may not
+  -- move on an undismiss, so a revision key could swallow a
+  -- second eligibility event after the balance changed while
+  -- dismissed (which itself records nothing).
+  v_eligible := coalesce(new.dismissed, false) = false;
+  v_became_eligible :=
+    (coalesce(old.dismissed, false) is true
+        and coalesce(new.dismissed, false) is false)
+     or (left(coalesce(old.player, ''), 4) = 'npc_'
+        and left(coalesce(new.player, ''), 4) <> 'npc_');
+  v_gold_increased := coalesce(new.gold, 0) > coalesce(old.gold, 0);
+  if v_became_eligible and v_eligible then
+    perform public.record_achievement_event(
+      new.user_id, 'gold_gained',
+      new.campaign_id, new.party_id, new.id,
+      jsonb_build_object(
+        'amount', greatest(coalesce(new.gold, 0) - coalesce(old.gold, 0), 0),
+        'gold_from', coalesce(old.gold, 0),
+        'gold_to', coalesce(new.gold, 0),
+        'snapshot', true),
+      'gold-eligibility:' || new.id::text
+        || ':' || coalesce(new.gold, 0)::text
+        || ':' || txid_current()::text);
+  elsif v_gold_increased and v_eligible then
     perform public.record_achievement_event(
       new.user_id, 'gold_gained',
       new.campaign_id, new.party_id, new.id,
@@ -1322,29 +1563,6 @@ begin
         'gold_to', coalesce(new.gold, 0)),
       'gold:' || new.id::text
         || ':' || coalesce(old.gold, 0)::text
-        || ':' || coalesce(new.gold, 0)::text
-        || ':' || txid_current()::text);
-  end if;
-  if (coalesce(old.dismissed, false) is true
-        and coalesce(new.dismissed, false) is false)
-     or (left(coalesce(old.player, ''), 4) = 'npc_'
-        and left(coalesce(new.player, ''), 4) <> 'npc_') then
-    -- Became eligible while possibly already holding 500+ GP.
-    -- Starting gold counts: it is gold on hand. The key carries
-    -- the balance and the transaction id, not revision (fourth hold
-    -- review, 2026-12-06): revision may not move on an undismiss,
-    -- so a revision key could swallow a second eligibility event
-    -- after the balance changed while dismissed (which itself
-    -- records nothing — see the gated increase branch above).
-    perform public.record_achievement_event(
-      new.user_id, 'gold_gained',
-      new.campaign_id, new.party_id, new.id,
-      jsonb_build_object(
-        'amount', 0,
-        'gold_from', coalesce(new.gold, 0),
-        'gold_to', coalesce(new.gold, 0),
-        'snapshot', true),
-      'gold-eligibility:' || new.id::text
         || ':' || coalesce(new.gold, 0)::text
         || ':' || txid_current()::text);
   end if;
@@ -1435,6 +1653,14 @@ begin
   if tg_op = 'UPDATE' and old.status is not distinct from 'Done' then
     return new;
   end if;
+  -- Full recipient order BEFORE the first emitter acquires a lock
+  -- (sixth hold review, 2026-12-06): the emitter lock first, then
+  -- every member, ascending. The nested campaign completion in this
+  -- same transaction re-acquires the emitter lock (re-entrant) and
+  -- the same members in the same order.
+  perform public.achievement_lock_recipients(
+    array(select user_id from public.campaign_members
+           where campaign_id = new.campaign_id order by user_id));
   for v_member in
     select user_id from public.campaign_members
      where campaign_id = new.campaign_id
@@ -1504,6 +1730,15 @@ begin
      coalesce(v_member_ids, '[]'::jsonb),
      coalesce(v_roles, '{}'::jsonb), v_member_count)
   on conflict (campaign_id) do nothing;
+  -- Full recipient order BEFORE the first emitter acquires a lock
+  -- (sixth hold review, 2026-12-06): emitter lock first, then
+  -- every member, ascending. In the end-and-switch transaction
+  -- this is the FIRST emitter; the activation emitter that follows
+  -- in the same transaction re-acquires the emitter lock instead
+  -- of taking per-user locks in a second, unknown order.
+  perform public.achievement_lock_recipients(
+    array(select user_id from public.campaign_members
+           where campaign_id = new.id order by user_id));
   for v_member in
     select user_id, role from public.campaign_members
      where campaign_id = new.id
@@ -1579,6 +1814,39 @@ create trigger achievements_story_published
 -- and the activation path (trg_achievement_story_started) emits
 -- the author event when the campaign genuinely starts. If the
 -- launch marker is missing, nothing emits (fail closed).
+-- copy_shared_story inserts a stories row with source_story_id set.
+-- The earner is the SOURCE author (not the starter); the starter is
+-- recorded so story_worth_playing can exclude self-starts.
+--
+-- EMISSION IS AT THE SECOND HALF ONLY (fourth hold review,
+-- 2026-12-06). A copy is not a start: the story may never be
+-- activated at a table, and a copy row + a current member row do
+-- not prove a qualifying start. The author-side event is emitted
+-- by whichever of (copy, activation) happens SECOND, under the
+-- shared canonical key 'story-copy:<source>:<campaign>' -- so the
+-- two paths dedupe to one event (sixth hold review, 2026-12-06:
+-- the on-roster author used to get a second, roster-keyed event
+-- for the same occurrence; see the activation trigger).
+--
+-- SERVER-RECORDED ASSOCIATION (sixth hold review, 2026-12-06).
+-- This trigger is the copy-second path, and it may emit ONLY from
+-- the server-recorded activation row: the activation trigger wrote
+-- achievement_story_activations at genuine first activation with
+-- the INITIATING account (auth.uid() then -- NOT the campaign
+-- owner). The starter for the author event is that recorded
+-- starter_user_id; this trigger never substitutes the campaign
+-- owner, and never guesses from a member row. If there is no
+-- activation row yet, this trigger emits nothing -- the activation
+-- path emits the author event when the campaign genuinely starts,
+-- resolving the copy deterministically (exactly one copy row).
+-- If the campaign has more than one copy row, the association is
+-- ambiguous and this trigger emits nothing (fail closed, never
+-- pick one). A pre-launch campaign's activation is ambiguous
+-- (third hold review, 2026-12-06): it may have started before the
+-- tracker existed, so it is ineligible for a_story_worth_playing
+-- as well as for the_story_continues -- no author event, from
+-- either path. If the launch marker is missing, nothing emits
+-- (fail closed).
 create or replace function public.trg_achievement_story_copied()
 returns trigger
 language plpgsql
@@ -1590,6 +1858,8 @@ declare
   v_launched_at timestamptz;
   v_campaign_created_at timestamptz;
   v_first_started_at timestamptz;
+  v_starter uuid;
+  v_copy_count integer;
 begin
   if new.source_story_id is null then
     return new;
@@ -1599,7 +1869,24 @@ begin
   end if;
   select owner_id into v_author
     from public.stories where id = new.source_story_id;
-  if v_author is null or v_author = new.owner_id then
+  if v_author is null then
+    return new;
+  end if;
+  -- No self-start check against new.owner_id here (sixth hold
+  -- review, 2026-12-06): the copy owner is NOT the starter. The
+  -- only self-start check is v_author = v_starter below, against
+  -- the INITIATING account recorded at activation.
+  -- Exactly one copy row must prove the association. Two copy rows
+  -- for one campaign (a re-copy, a second story started at the same
+  -- campaign) make the source ambiguous: emit nothing rather than
+  -- pick one. The activation trigger applies the same count check.
+  select count(*)::integer into v_copy_count
+    from public.stories
+   where campaign_id = new.campaign_id
+     and source_story_id is not null;
+  if v_copy_count <> 1 then
+    raise warning 'achievements: % copy rows for campaign %; author event skipped (ambiguous source).',
+      v_copy_count, new.campaign_id;
     return new;
   end if;
   select launched_at into v_launched_at
@@ -1609,10 +1896,10 @@ begin
     from public.campaigns where id = new.campaign_id;
   -- Copy-second path: only if the campaign was already genuinely
   -- activated, and only for a post-launch campaign. A copy of a
-  -- campaign that has not started yet earns nothing here — the
+  -- campaign that has not started yet earns nothing here -- the
   -- activation trigger emits the author event when it starts.
   -- A pre-launch campaign (created before the tracker launched)
-  -- is ambiguous even if §7 marked it started: the mark is
+  -- is ambiguous even if section 7 marked it started: the mark is
   -- pre-launch evidence (completed_at / character updated_at /
   -- created_at), not proof this copy's story started at a table
   -- after launch.
@@ -1622,12 +1909,42 @@ begin
      or v_first_started_at is null then
     return new;
   end if;
+  -- The starter is the INITIATING account recorded at activation,
+  -- never the campaign owner. No activation row means the activation
+  -- has not been witnessed by the tracker yet (or was ambiguous):
+  -- emit nothing here; the activation path owns the author event.
+  select starter_user_id into v_starter
+    from public.achievement_story_activations
+   where campaign_id = new.campaign_id;
+  if v_starter is null then
+    return new;
+  end if;
+  -- Self-start earns nothing: the author starting their own story
+  -- is not "other people starting your story". The starter here
+  -- is the recorded initiator, so this check can finally match.
+  if v_author = v_starter then
+    return new;
+  end if;
+  -- Fill the activation row's source/author (the copy arrived
+  -- after the activation, so the activation trigger left them
+  -- NULL). Only this copy's values go in -- the count check above
+  -- guarantees this is the campaign's only copy row.
+  update public.achievement_story_activations
+     set source_story_id = new.source_story_id,
+         author_id = v_author
+   where campaign_id = new.campaign_id
+     and source_story_id is null;
+  -- Canonical author-event key (sixth hold review, 2026-12-06):
+  -- 'story-copy:<source>:<campaign>' in BOTH paths. If the
+  -- activation path already emitted it (copy existed before
+  -- activation), the recorder's ON CONFLICT DO NOTHING returns
+  -- inserted = false and no second event is recorded.
   perform public.record_achievement_event(
     v_author, 'story_started',
     new.campaign_id, null, null,
     jsonb_build_object(
       'author_id', v_author::text,
-      'starter_id', new.owner_id::text,
+      'starter_id', v_starter::text,
       'source_story_id', new.source_story_id,
       'campaign_id', new.campaign_id),
     'story-copy:' || new.source_story_id::text
@@ -1649,25 +1966,25 @@ create trigger achievements_story_copied
 -- parties.active_campaign_id, but set_party_active_campaign updates
 -- parties.active_campaign_id BEFORE inserting campaign_members. So a
 -- trigger on parties.active_campaign_id CANNOT see the new
--- campaign_members on the switch path — the roster snapshot here
+-- campaign_members on the switch path -- the roster snapshot here
 -- comes from party_members (the current roster), which is correct
 -- on both start paths.
 --
 -- GENUINE START ONLY (second hold review, 2026-12-06). A switch back
 -- to a campaign that already started at this table is a RESUME, not
 -- a start: campaigns.first_started_at is set on first start, and a
--- resume emits NO story_started event at all — even when a completed
+-- resume emits NO story_started event at all -- even when a completed
 -- predecessor with >= 2 overlapping players exists. A resume is not
 -- "the next story", it is the old story again.
 --
 -- AMBIGUOUS PRE-LAUNCH ACTIVATION (third hold review, 2026-12-06).
 -- A campaign created before the tracker launched (created_at <
 -- achievement_tracker_launch.launched_at) with first_started_at
--- still NULL may already have started before launch: §7 found no
--- evidence for it (its characters have since moved to another
+-- still NULL may already have started before launch: section 7 found
+-- no evidence for it (its characters have since moved to another
 -- active campaign, it is not currently active, it never completed).
 -- The write path cannot prove this activation is a genuine first
--- start, so it is recorded but with NO predecessor and NO author —
+-- start, so it is recorded but with NO predecessor and NO author --
 -- neither the_story_continues nor a_story_worth_playing can fire
 -- from it (fourth hold review, 2026-12-06: an ambiguous start is
 -- ineligible for both). Only a post-launch campaign, whose first
@@ -1675,16 +1992,46 @@ create trigger achievements_story_copied
 -- author. If the launch marker is missing, the activation is
 -- treated as ambiguous (fail closed).
 --
+-- SERVER-RECORDED ASSOCIATION (sixth hold review, 2026-12-06).
+-- a_story_worth_playing is awarded ONLY from the server-recorded
+-- association in achievement_story_activations, written by THIS
+-- trigger at genuine first activation: (source story, campaign,
+-- initiating account). The initiating account is auth.uid() at
+-- activation time -- the session user who caused the activation
+-- through create_party_campaign / set_party_active_campaign. It
+-- is NEVER campaigns.owner_id: the owner is the campaign's creator
+-- and may not be the account that switched the party to it, and
+-- campaigns.starter_id is a catalog id, not a user id at all
+-- (fourth hold review, 2026-12-06). If auth.uid() is NULL (a
+-- diagnostic SQL activation with no session), the starter is NULL
+-- and no author event is emitted -- fail closed; the roster events
+-- for the_story_continues still emit, because that badge needs
+-- only the rosters, not the starter.
+-- The source story is resolved deterministically: exactly ONE
+-- stories row with source_story_id set may point at this campaign.
+-- Zero copies means this is not a board start (no author). MORE
+-- THAN ONE copy row means the source is ambiguous -- the trigger
+-- emits no author event rather than picking one with an unordered
+-- LIMIT 1 (sixth hold review, 2026-12-06). The old LIMIT 1 pick
+-- is gone: it silently chose whichever copy row Postgres returned
+-- first when a campaign had several.
+-- the_story_continues is kept SEPARATE from the author award: the
+-- roster events carry author_id NULL and the predecessor / new
+-- roster snapshot only; the author event is a separate event under
+-- the canonical key below and carries the author association only.
+-- A roster event can never earn a_story_worth_playing, and the
+-- author event's payload snapshot fields are inert for it.
+--
 -- ELIGIBLE PREDECESSOR (second hold review, 2026-12-06). The
 -- predecessor is the campaign that was active IMMEDIATELY before
--- this switch (old.active_campaign_id) — not "the latest completed
+-- this switch (old.active_campaign_id) -- not "the latest completed
 -- campaign at the party". An unfinished story saved in between must
 -- not let an older completion stand in for it. The predecessor must
 -- be completed (completed_at not null) at trigger time; in the 'end'
 -- flow the old campaign's completed_at is set to now() in this same
 -- transaction (now() is the transaction start), so the check sees it.
 -- The predecessor's roster + roles come from its
--- campaign_completion_snapshots row, written at completion time —
+-- campaign_completion_snapshots row, written at completion time --
 -- never from live campaign_members, so members leaving or joining
 -- between the completion and this start cannot rewrite history. If
 -- no snapshot row exists (the predecessor completed before the
@@ -1692,18 +2039,32 @@ create trigger achievements_story_copied
 -- story_worth_playing can count it) but the predecessor fields stay
 -- empty and the_story_continues cannot fire: fail closed.
 -- The payload is a SNAPSHOT taken at trigger time. The evaluator
--- reads only this payload — it never re-reads campaigns /
+-- reads only this payload -- it never re-reads campaigns /
 -- campaign_members, so later membership changes cannot rewrite
--- history. The payload's starter_id is the starter USER id
--- (campaigns.owner_id), NOT campaigns.starter_id, which is a
--- catalog id: the evaluator compares starter_id against user ids
--- to exclude self-starts, and a catalog id would never match
--- (fourth hold review, 2026-12-06).
--- LOCK ORDER: recipients looped in ascending user_id order (same
--- rule as every multi-recipient emitter; see the header note).
--- The loop covers roster ∪ {off-roster author} in ONE sorted pass
--- (fifth hold review, 2026-12-06); the author is never emitted
+-- history.
+-- LOCK ORDER: the full recipient list (roster plus author, when
+-- there is an author event) is locked in ascending user_id order
+-- BEFORE the first event is recorded, via
+-- achievement_lock_recipients() -- emitter lock first, then every
+-- recipient (sixth hold review, 2026-12-06). The author event is
+-- emitted in its sorted position inside the same pass, never
 -- after the loop.
+-- CANONICAL AUTHOR-EVENT KEY (sixth hold review, 2026-12-06):
+-- the author event's key is ALWAYS
+-- 'story-copy:<source>:<campaign>', whether the author is on the
+-- roster or off it. The old code gave an on-roster author a
+-- roster-keyed event ('story-start:<party>:<campaign>:<user>')
+-- carrying author_id, so when the copy arrived after the
+-- activation the copy trigger emitted a SECOND, copy-keyed event
+-- for the same author + campaign -- two events for one occurrence.
+-- Now the roster event never carries author_id, and the author
+-- event always carries the copy key: if the copy path already
+-- emitted it, this path's recorder call dedupes on the key
+-- (inserted = false); if the copy arrives later, the copy trigger
+-- emits the same key and dedupes the same way. Exactly one
+-- story_started event per (campaign, author) ever carries
+-- author_id, so the evaluator's story_worth_playing count
+-- (distinct campaign_id over author_id events) cannot double-count.
 create or replace function public.trg_achievement_story_started()
 returns trigger
 language plpgsql
@@ -1712,17 +2073,20 @@ set search_path = ''
 as $function$
 declare
   v_rec record;
-  v_author_off_roster boolean := false;
   v_key text;
-  -- Starter USER id (campaign owner). campaigns.starter_id is a
-  -- catalog id, NOT a user id — it must never go in the payload:
-  -- the evaluator compares payload starter_id against user ids
-  -- to exclude self-starts, and a catalog id would never match,
-  -- so an author starting their own story would wrongly earn
+  -- INITIATING account (sixth hold review, 2026-12-06): auth.uid()
+  -- at activation time. campaigns.owner_id is the creator, NOT
+  -- the initiator, and campaigns.starter_id is a catalog id --
+  -- neither may go in the payload as starter_id: the evaluator
+  -- compares payload starter_id against user ids to exclude
+  -- self-starts, and a catalog id would never match, so an author
+  -- starting their own story would wrongly earn
   -- a_story_worth_playing (fourth hold review, 2026-12-06).
   v_starter_user uuid;
   v_source uuid;
   v_author uuid;
+  v_copy_count integer;
+  v_author_event boolean := false;
   v_pred uuid;
   v_pred_completed timestamptz;
   v_pred_members jsonb;
@@ -1758,16 +2122,17 @@ begin
   -- AMBIGUOUS PRE-LAUNCH ACTIVATION (third hold review, 2026-12-06,
   -- extended by the fourth, 2026-12-06, to story_worth_playing):
   -- a campaign created before the tracker launched, with
-  -- first_started_at still NULL (§7 found no evidence for it), may
-  -- already have started before launch. The write path cannot prove
-  -- this activation is a genuine first start, so the predecessor
-  -- lookup below is skipped for it AND the author is blanked: the
-  -- start is still recorded (so the members' story_continues state
-  -- is visible) but with NO predecessor and NO author_id, so
-  -- neither the_story_continues nor a_story_worth_playing can fire
-  -- from it. Only a post-launch campaign, whose first activation
-  -- this trigger witnesses, gets a predecessor or an author. A
-  -- missing launch marker fails closed (ambiguous).
+  -- first_started_at still NULL (section 7 found no evidence for it),
+  -- may already have started before launch. The write path cannot
+  -- prove this activation is a genuine first start, so the
+  -- predecessor lookup below is skipped for it AND the author is
+  -- blanked: the start is still recorded (so the members'
+  -- story_continues state is visible) but with NO predecessor and
+  -- NO author_id, so neither the_story_continues nor
+  -- a_story_worth_playing can fire from it. Only a post-launch
+  -- campaign, whose first activation this trigger witnesses, gets
+  -- a predecessor or an author. A missing launch marker fails
+  -- closed (ambiguous).
   select launched_at into v_launched_at
     from public.achievement_tracker_launch where id = 1;
   select created_at into v_created_at
@@ -1775,38 +2140,44 @@ begin
   v_ambiguous := v_launched_at is null
     or v_created_at is null
     or v_created_at < v_launched_at;
-  -- Starter USER id: the campaign's owner is the user who started
-  -- it at this table (see the declaration note — the catalog
-  -- starter_id must not go in the payload).
-  select owner_id into v_starter_user
-    from public.campaigns where id = new.active_campaign_id;
-  select source_story_id into v_source
-    from public.stories
-   where campaign_id = new.active_campaign_id
-     and source_story_id is not null
-   limit 1;
-  -- author_id is the SOURCE story's author, not the snapshot row's
-  -- owner (the snapshot owner is the person who started it). Null
-  -- when this is not a copy, so a table start can never feed
-  -- story_worth_playing for its own starter. ALSO null on an
-  -- ambiguous pre-launch activation (fourth hold review,
-  -- 2026-12-06): an unprovable start must not credit the author
-  -- either — a copy row + a current member row do not prove a
-  -- qualifying start.
-  if v_source is not null then
-    select owner_id into v_author
-      from public.stories where id = v_source;
-  else
+  -- Initiating account: the session user who caused this activation.
+  -- NULL when the activation was made with no session (diagnostic
+  -- SQL): the author award fails closed, the roster events do not.
+  v_starter_user := auth.uid();
+  -- Source resolution -- deterministic, never LIMIT 1 (sixth hold
+  -- review, 2026-12-06). Exactly one copy row proves the source;
+  -- zero means no board start; more than one means the source is
+  -- ambiguous and no author event may fire from this activation.
+  -- Skipped entirely for an ambiguous pre-launch activation: the
+  -- author is blanked there regardless of what the copy rows say.
+  v_source := null;
+  v_author := null;
+  if not v_ambiguous then
+    select count(*)::integer into v_copy_count
+      from public.stories
+     where campaign_id = new.active_campaign_id
+       and source_story_id is not null;
+    if v_copy_count = 1 then
+      select source_story_id into v_source
+        from public.stories
+       where campaign_id = new.active_campaign_id
+         and source_story_id is not null;
+      select owner_id into v_author
+        from public.stories where id = v_source;
+    elsif v_copy_count > 1 then
+      raise warning 'achievements: % copy rows for campaign %; author event skipped (ambiguous source).',
+        v_copy_count, new.active_campaign_id;
+    end if;
+  end if;
+  -- A self-start earns nothing, and an unprovable starter earns
+  -- nothing either: the author starting their own story is not
+  -- "other people starting your story", and a NULL starter cannot
+  -- prove the starter is someone else.
+  if v_author is not null
+     and (v_starter_user is null or v_author = v_starter_user) then
     v_author := null;
   end if;
-  if v_ambiguous then
-    v_author := null;
-  end if;
-  -- A self-start earns nothing: the author starting their own
-  -- story is not "other people starting your story".
-  if v_author is not null and v_author = v_starter_user then
-    v_author := null;
-  end if;
+  v_author_event := v_author is not null and v_source is not null;
   -- The predecessor is the campaign active immediately before this
   -- switch. Anything else is not "the story we just finished".
   -- Skipped entirely for an ambiguous pre-launch activation (above):
@@ -1844,7 +2215,7 @@ begin
   end if;
   end if;
   -- New roster at start time, from party_members (correct on both
-  -- start paths — see the header comment above).
+  -- start paths -- see the header comment above).
   select coalesce(jsonb_agg(user_id order by user_id), '[]'::jsonb)
     into v_new_members
     from public.party_members
@@ -1859,53 +2230,91 @@ begin
        select user_id::text from public.party_members
         where party_id = new.id);
   end if;
-  -- LOCK ORDER (fifth hold review, 2026-12-06): the author event
-  -- used to be recorded AFTER the roster loop, so an off-roster
-  -- author whose id sorts before some roster member took its
-  -- advisory lock out of order. It is now emitted in its sorted
-  -- position inside ONE ascending pass over roster ∪ {author}:
-  -- v_author_off_roster is true only for a genuine, non-self
-  -- author who is not already a party member (a member author
-  -- already gets the roster event, with author_id set, and must
-  -- not get a second one). The copy-second path
-  -- (trg_achievement_story_copied) emits for the author alone,
-  -- so it takes one lock and has no ordering to break.
-  v_author_off_roster := v_author is not null
-    and v_source is not null
-    and v_starter_user is not null
-    and v_author <> v_starter_user
-    and not exists (
-      select 1 from public.party_members
-       where party_id = new.id and user_id = v_author);
+  -- Server-recorded association (sixth hold review, 2026-12-06):
+  -- one row per campaign, written here at genuine first activation.
+  -- The copy trigger reads starter_user_id from this row when the
+  -- copy arrives after the activation, and fills source_story_id /
+  -- author_id then. On conflict (a row already exists -- cannot
+  -- happen on a genuine first start, the resume check returns
+  -- first) the existing row is left alone, never overwritten.
+  insert into public.achievement_story_activations
+    (campaign_id, party_id, starter_user_id, activated_at,
+     source_story_id, author_id)
+  values
+    (new.active_campaign_id, new.id, v_starter_user, now(),
+     v_source, v_author)
+  on conflict (campaign_id) do nothing;
+  -- LOCK ORDER (sixth hold review, 2026-12-06): the FULL recipient
+  -- list -- roster plus the author, when there is an author event
+  -- -- is locked before the first event is recorded: emitter lock
+  -- first, then every recipient ascending. In the end-and-switch
+  -- transaction the completion emitter already holds the emitter
+  -- lock, so this re-acquires it (re-entrant) instead of taking
+  -- the activation recipients in a second, unknown order.
+  perform public.achievement_lock_recipients(
+    array(select user_id
+            from (select user_id from public.party_members
+                   where party_id = new.id
+                  union
+                  select v_author where v_author_event) s));
+  -- ONE ascending pass over roster plus {author} (fifth hold review,
+  -- 2026-12-06; canonical author key by the sixth, 2026-12-06).
+  -- A roster member gets a roster event (author_id NULL -- the
+  -- roster event is for the_story_continues only, and can never
+  -- earn a_story_worth_playing). The author -- on the roster or
+  -- off it -- gets ONE author event under the canonical key
+  -- 'story-copy:<source>:<campaign>', carrying the recorded
+  -- association. An on-roster author therefore gets two events
+  -- at their sorted position (roster, then author), one per badge;
+  -- an off-roster author gets only the author event. The
+  -- copy-second path (trg_achievement_story_copied) emits the
+  -- same key, so whichever path runs second dedupes on it.
   for v_rec in
     select user_id, false as is_author_event
       from public.party_members
      where party_id = new.id
     union all
-    select v_author, true where v_author_off_roster
+    select v_author, true where v_author_event
      order by 1
   loop
-    v_key := case when v_rec.is_author_event
-      then 'story-copy:' || v_source::text
+    if v_rec.is_author_event then
+      v_key := 'story-copy:' || v_source::text
+        || ':' || new.active_campaign_id::text;
+      perform public.record_achievement_event(
+        v_rec.user_id, 'story_started',
+        new.active_campaign_id, new.id, null,
+        jsonb_build_object(
+          'campaign_id', new.active_campaign_id,
+          'party_id', new.id,
+          'predecessor_campaign_id', v_pred,
+          'predecessor_members', v_pred_members,
+          'predecessor_roles', v_pred_roles,
+          'new_members', v_new_members,
+          'overlap', v_overlap,
+          'starter_id', v_starter_user::text,
+          'author_id', v_author::text,
+          'source_story_id', v_source),
+        v_key);
+    else
+      v_key := 'story-start:' || new.id::text
         || ':' || new.active_campaign_id::text
-      else 'story-start:' || new.id::text
-        || ':' || new.active_campaign_id::text
-        || ':' || v_rec.user_id::text end;
-    perform public.record_achievement_event(
-      v_rec.user_id, 'story_started',
-      new.active_campaign_id, new.id, null,
-      jsonb_build_object(
-        'campaign_id', new.active_campaign_id,
-        'party_id', new.id,
-        'predecessor_campaign_id', v_pred,
-        'predecessor_members', v_pred_members,
-        'predecessor_roles', v_pred_roles,
-        'new_members', v_new_members,
-        'overlap', v_overlap,
-        'starter_id', v_starter_user::text,
-        'author_id', v_author::text,
-        'source_story_id', v_source),
-      v_key);
+        || ':' || v_rec.user_id::text;
+      perform public.record_achievement_event(
+        v_rec.user_id, 'story_started',
+        new.active_campaign_id, new.id, null,
+        jsonb_build_object(
+          'campaign_id', new.active_campaign_id,
+          'party_id', new.id,
+          'predecessor_campaign_id', v_pred,
+          'predecessor_members', v_pred_members,
+          'predecessor_roles', v_pred_roles,
+          'new_members', v_new_members,
+          'overlap', v_overlap,
+          'starter_id', v_starter_user::text,
+          'author_id', null::text,
+          'source_story_id', v_source),
+        v_key);
+    end if;
   end loop;
   return new;
 end;
@@ -2126,6 +2535,12 @@ begin
         raise exception 'That campaign is no longer the one the party is playing.';
       end if;
     end if;
+    -- CHANGE (2) — whole-transaction advisory lock order. The
+    -- emitter lock comes FIRST (sixth hold review, 2026-12-06):
+    -- this transaction emits for two users, and the emitter lock
+    -- is what orders it against every other multi-recipient
+    -- transaction before either per-user lock is taken.
+    perform public.achievement_acquire_emitter_lock();
     -- CHANGE (2) — whole-transaction advisory lock order. This
     -- transaction is about to emit for TWO users in a fixed,
     -- unsorted order: the party_members INSERT below fires the
@@ -2145,6 +2560,11 @@ begin
     -- They go right into the campaign AND the party (both). The
     -- character they bring still needs DM approval through the
     -- existing pending flow; nothing here touches characters.
+    -- The insert counter is reset here, immediately before the
+    -- inserts it measures (sixth hold review, 2026-12-06): the
+    -- UPDATE below must only ever write THIS acceptance's result,
+    -- never a value left over from an earlier path in the call.
+    v_party_inserted := 0;
     insert into public.campaign_members (campaign_id, user_id, role)
     values (v_campaign, auth.uid(), 'player')
     on conflict (campaign_id, user_id) do nothing;
@@ -2223,13 +2643,16 @@ begin
       from public.stories where id = new.story_id;
     v_author_event := v_author is not null and v_author <> new.user_id;
   end if;
-  -- LOCK ORDER (third hold review, 2026-12-06): this trigger emits
-  -- for TWO users in one transaction (rater + author), so the pair
-  -- is emitted in ascending user_id order. A concurrent reciprocal
-  -- rating — the author rating the rater's story at the same time —
-  -- takes the same two advisory locks in the same order instead of
-  -- deadlocking. The events themselves are unchanged; only their
-  -- order is sorted.
+  -- LOCK ORDER (third hold review, 2026-12-06; emitter lock by the
+  -- sixth, 2026-12-06): this trigger emits for TWO users in one
+  -- transaction (rater + author), so the pair is locked in full,
+  -- in ascending user_id order, BEFORE the first event is
+  -- recorded -- the emitter lock first, then both recipients.
+  -- A concurrent reciprocal rating -- the author rating the
+  -- rater's story at the same time -- takes the same two advisory
+  -- locks in the same order instead of deadlocking. The events
+  -- themselves are unchanged; only their order is sorted.
+  perform public.achievement_lock_recipients(array[v_author, new.user_id]);
   if v_author_event and v_author < new.user_id then
     perform public.record_achievement_event(
       v_author, 'rating_received',
@@ -2403,9 +2826,117 @@ begin
        and column_name = 'membership_created') then
     raise exception 'campaign_invites.membership_created column is missing.';
   end if;
+  -- Sixth hold review (2026-12-06): a column-NAME check is not a
+  -- diff. The old assert passed whenever the string
+  -- 'membership_created' appeared anywhere in the body -- including
+  -- a comment, or a read that never wrote the flag. These asserts
+  -- check the actual WRITES, in the exact forms §5b must have:
+  --   * the accept UPDATE sets membership_created from THIS
+  --     acceptance's insert result: (v_party_inserted > 0);
+  --   * the decline UPDATE sets it false;
+  --   * the counter comes from GET DIAGNOSTICS after the
+  --     party_members INSERT (the actual row count, not a
+  --     timestamp and not a value carried in from elsewhere);
+  --   * the emitter lock is taken before the sorted pair locks.
+  -- A drifted copy that drops any of these fails the migration
+  -- loudly. The full body diff against profile-friends.sql is a
+  -- separate, manual clone-plan step (app-diff §2) -- these asserts
+  -- are the in-migration backstop, not a substitute for it.
   if pg_get_functiondef('public.respond_campaign_invite(uuid, boolean)'::regprocedure)
-     not like '%membership_created%' then
-    raise exception 'respond_campaign_invite does not set membership_created; re-diff §5b against profile-friends.sql.';
+     not like '%membership_created = (v_party_inserted > 0)%' then
+    raise exception 'respond_campaign_invite does not set membership_created from the insert result; re-diff §5b against profile-friends.sql.';
+  end if;
+  if pg_get_functiondef('public.respond_campaign_invite(uuid, boolean)'::regprocedure)
+     not like '%membership_created = false%' then
+    raise exception 'respond_campaign_invite decline path does not clear membership_created; re-diff §5b against profile-friends.sql.';
+  end if;
+  if pg_get_functiondef('public.respond_campaign_invite(uuid, boolean)'::regprocedure)
+     not like '%get diagnostics v_party_inserted = row_count%' then
+    raise exception 'respond_campaign_invite does not capture the party_members insert row count; re-diff §5b against profile-friends.sql.';
+  end if;
+  if pg_get_functiondef('public.respond_campaign_invite(uuid, boolean)'::regprocedure)
+     not like '%achievement_acquire_emitter_lock()%' then
+    raise exception 'respond_campaign_invite does not take the emitter lock before the recipient locks.';
+  end if;
+  -- Write boundary for the flag (sixth hold review, 2026-12-06):
+  -- exactly TWO functions may mention membership_created at all --
+  -- respond_campaign_invite (the only writer) and the invite
+  -- trigger (the only reader). If any other function -- a copy,
+  -- a helper, a later edit -- writes or reads it, the migration
+  -- fails here instead of silently widening the write boundary.
+  -- send_campaign_invite in particular must never set it: a new
+  -- invite row must start NULL, so a TRUE can never be carried
+  -- into a later acceptance from the send path.
+  if exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and pg_get_functiondef(p.oid) like '%membership_created%'
+      and p.proname not in ('respond_campaign_invite',
+                            'trg_achievement_invite_accepted')) then
+    raise exception 'membership_created is mentioned by a function other than respond_campaign_invite / trg_achievement_invite_accepted; the flag write boundary has widened.';
+  end if;
+  if pg_get_functiondef('public.send_campaign_invite(uuid, uuid)'::regprocedure)
+     like '%membership_created%' then
+    raise exception 'send_campaign_invite must never set membership_created; a new invite must start NULL.';
+  end if;
+  -- Effective browser privilege (sixth hold review, 2026-12-06):
+  -- a table GRANT is not the effective privilege under RLS. The
+  -- clone dump carries broad grants on campaign_invites, so this
+  -- assert does NOT check grants -- it checks POLICIES. There must
+  -- be no INSERT / UPDATE / DELETE policy on campaign_invites at
+  -- all (only the SELECT "Own invites read" policy): with RLS
+  -- enabled and no write policy, a browser UPDATE that sets
+  -- membership_created = true -- or a direct status = 'accepted'
+  -- write -- is denied by RLS whatever the grant says. The
+  -- behavioural probe (a signed-in session actually attempting
+  -- the write and being denied) is in the clone plan, app-diff
+  -- Step 2 probe 9; this assert is the migration-time half.
+  if exists (
+    select 1 from pg_policies
+     where schemaname = 'public'
+       and tablename = 'campaign_invites'
+       and cmd in ('INSERT', 'UPDATE', 'DELETE')) then
+    raise exception 'campaign_invites has a write policy; the browser must not be able to write membership_created (or status) directly.';
+  end if;
+  -- Server-recorded activation table (sixth hold review, 2026-12-06).
+  if not exists (
+    select 1 from information_schema.tables
+     where table_schema = 'public'
+       and table_name = 'achievement_story_activations') then
+    raise exception 'achievement_story_activations table is missing.';
+  end if;
+  if not exists (
+    select 1 from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'achievement_story_activations'
+      and c.relrowsecurity) then
+    raise exception 'achievement_story_activations must have RLS enabled.';
+  end if;
+  -- No unordered copy pick in the activation trigger (sixth hold
+  -- review, 2026-12-06): a SELECT ... LIMIT 1 anywhere in
+  -- trg_achievement_story_started is a fail -- the source must
+  -- come from the exactly-one-copy count check. (The trigger's
+  -- comments mention LIMIT 1 as the removed pattern, so the
+  -- check is a regex over SELECT ... LIMIT 1, not a plain
+  -- substring search.)
+  if pg_get_functiondef('public.trg_achievement_story_started()'::regprocedure)
+     ~* 'select[^;]*limit\s+1' then
+    raise exception 'trg_achievement_story_started must not pick a copy with LIMIT 1; use the exactly-one-copy check.';
+  end if;
+  if pg_get_functiondef('public.trg_achievement_story_started()'::regprocedure)
+     not like '%achievement_story_activations%' then
+    raise exception 'trg_achievement_story_started does not write the server-recorded activation row.';
+  end if;
+  -- Emitter-lock helpers exist and are server-only.
+  if has_function_privilege('authenticated',
+       'public.achievement_lock_recipients(uuid[])', 'execute') then
+    raise exception 'achievement_lock_recipients must be revoked from authenticated.';
+  end if;
+  if has_function_privilege('authenticated',
+       'public.achievement_acquire_emitter_lock()', 'execute') then
+    raise exception 'achievement_acquire_emitter_lock must be revoked from authenticated.';
   end if;
 end
 $do$;
