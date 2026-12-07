@@ -1,4 +1,13 @@
- 7 working
+layer`, `flawless_victory`, `last_one_standing` | No | No boss flag and no per-combat drop record exist historically. Start from launch day. |
+
+Backfill rule: **never award on a guess.** If the source row does
+not prove the moment happened, no event is written. A player who
+actually did it before launch and gets no badge is annoying; a
+player who gets a badge they did not earn breaks trust in every
+badge. The backfill report lists per-achievement counts so Nathan
+can see exactly what was and was not recovered.
+
+## Keeping the old 7 working
 
 `check_achievements()` stays as the entry point the app already
 calls (fire-and-forget after profile loads and campaign events).
