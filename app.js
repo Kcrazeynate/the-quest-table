@@ -14994,6 +14994,7 @@
   // Add entries here when more files arrive.
   // Treblo batch 2026-11-25: The Gathering Light -15.6 LUFS, While You Settle In -14.4 LUFS, The Gathering of Heroes -14.3 LUFS, Riverton -14.5 LUFS, As They Settle In -14.1 LUFS, Dripping Through the Catacombs -14.2 LUFS, Oubliette Echoes -14.7 LUFS, Relentless -13.9 LUFS, Riverton Hearth -14.9 LUFS, The Damp Halls of Durnholm -14.4 LUFS, The Dungeon -14.2 LUFS, The Gatekeeper's Halls -15.3 LUFS, The Hearth of Riverton -17.0 LUFS, By the Fire in Riverton -17.9 LUFS, Riverton Celebration -13.8 LUFS, Riverton Revelry -13.8 LUFS, The Hearth at Riverton -13.4 LUFS, Town of Riverton -13.9 LUFS, Town of Riverton (Violin) -14.8 LUFS, A Moment's Rest on the Road -15.9 LUFS, By the Campfire -14.2 LUFS, Descent into the Forgotten Crypt -14.2 LUFS.
   // Incompetech batch 2026-12-06: Midnight Tale -17.5 LUFS, Summer Day -14.5 LUFS, Cattails -12.3 LUFS, Dreamer -19.3 LUFS, Evening -13.4 LUFS, Morning -18.1 LUFS, Royal Coupling -11.9 LUFS, Adventures in Adventureland -13.1 LUFS, Call to Adventure -12.5 LUFS, Journey To Ascend -10.9 LUFS, On My Way -12.4 LUFS, Windswept -16.2 LUFS, Enchanted Valley -17.6 LUFS, Monkeys Spinning Monkeys -17.2 LUFS, Rainbows -15.2 LUFS, Quasi Motion -10.1 LUFS.
+  // Incompetech batch 2 2026-12-06: Second Coming - no percussion -13.3 LUFS, Procession of the King -23.8 LUFS, Mighty and Meek -15.6 LUFS, Americana -16.9 LUFS, Immersed -21.6 LUFS, The Parting -18.3 LUFS, Memory Lane -16.7 LUFS, Overture -27.3 LUFS, Ranz des Vaches -13.5 LUFS, Prelude in C - BWV 846 -15.1 LUFS, The Path of the Goblin King -22.7 LUFS, Enchanted Journey -18.3 LUFS, Old Road -16.5 LUFS, Cello Suite #1 in G - Prelude -15.5 LUFS, Pennsylvania Rose -19.0 LUFS, Galway -14.7 LUFS, Fiddles McGinty -10.8 LUFS, Village Consort -9.3 LUFS, Thatched Villagers -12.4 LUFS, Master of the Feast -15.8 LUFS, Lord of the Land -24.1 LUFS, Ave Marimba -14.7 LUFS, Volatile Reaction -7.9 LUFS, Egmont Overture Finale -9.3 LUFS, Oppressive Gloom -17.3 LUFS, Dream Culture -17.3 LUFS, Movement Proposition -11.7 LUFS.
   var MUSIC_TRACKS = {
     opening: [
       { file: "assets/music/opening-voyages-of-the-valiant.mp3", title: "Voyages of the Valiant", gain: 0.55 },
@@ -15008,6 +15009,11 @@
       { file: "assets/music/opening-royal-coupling.mp3", title: "Royal Coupling", gain: 0.47 },
       { file: "assets/music/opening-adventures-in-adventureland.mp3", title: "Adventures in Adventureland", gain: 0.54 },
       { file: "assets/music/opening-call-to-adventure.mp3", title: "Call to Adventure", gain: 0.5 },
+
+      { file: "assets/music/opening-second-coming-no-percussion.mp3", title: "Second Coming - no percussion", gain: 0.55 },
+      { file: "assets/music/opening-procession-of-the-king.mp3", title: "Procession of the King", gain: 1.83 },
+      { file: "assets/music/opening-mighty-and-meek.mp3", title: "Mighty and Meek", gain: 0.71 },
+      { file: "assets/music/opening-americana.mp3", title: "Americana", gain: 0.83 },
     ],
     travel: [
       { file: "assets/music/travel-the-north-wind.mp3", title: "The North Wind", gain: 0.62 },
@@ -15026,6 +15032,12 @@
       { file: "assets/music/travel-on-my-way.mp3", title: "On My Way", gain: 0.49 },
       { file: "assets/music/travel-windswept.mp3", title: "Windswept", gain: 0.77 },
       { file: "assets/music/travel-enchanted-valley.mp3", title: "Enchanted Valley", gain: 0.85 },
+
+      { file: "assets/music/travel-the-path-of-the-goblin-king.mp3", title: "The Path of the Goblin King", gain: 0.85 },
+      { file: "assets/music/travel-enchanted-journey.mp3", title: "Enchanted Journey", gain: 0.83 },
+      { file: "assets/music/travel-old-road.mp3", title: "Old Road", gain: 0.8 },
+      { file: "assets/music/travel-cello-suite-1-in-g-prelude.mp3", title: "Cello Suite #1 in G - Prelude", gain: 0.71 },
+      { file: "assets/music/travel-pennsylvania-rose.mp3", title: "Pennsylvania Rose", gain: 1.0 },
     ],
     combat: [
       { file: "assets/music/combat-to-crush-your-enemies.mp3", title: "To Crush Your Enemies", gain: 0.98 },
@@ -15046,6 +15058,9 @@
       { file: "assets/music/combat-brawl-at-the-castle-gates-the-endless-path.mp3", title: "Brawl at the Castle Gates - The Endless Path", gain: 0.71 },
 
       { file: "assets/music/combat-quasi-motion.mp3", title: "Quasi Motion", gain: 0.38 },
+
+      { file: "assets/music/combat-volatile-reaction.mp3", title: "Volatile Reaction", gain: 0.3 },
+      { file: "assets/music/combat-egmont-overture-finale.mp3", title: "Egmont Overture Finale", gain: 0.35 },
     ],
     dungeon: [
       { file: "assets/music/dungeon-blood-magic.mp3", title: "Blood Magic", gain: 1.0 },
@@ -15066,6 +15081,10 @@
       { file: "assets/music/dungeon-the-siege-of-night-the-witch.mp3", title: "The Siege of Night - The Witch", gain: 0.61 },
       { file: "assets/music/dungeon-the-siege-of-night-ominous-presence.mp3", title: "The Siege of Night - Ominous Presence", gain: 0.65 },
       { file: "assets/music/dungeon-brawl-at-the-castle-gates-gather-round-the-table.mp3", title: "Brawl at the Castle Gates - Gather Round the Table", gain: 0.6 },
+
+      { file: "assets/music/dungeon-oppressive-gloom.mp3", title: "Oppressive Gloom", gain: 0.87 },
+      { file: "assets/music/dungeon-dream-culture.mp3", title: "Dream Culture", gain: 0.87 },
+      { file: "assets/music/dungeon-movement-proposition.mp3", title: "Movement Proposition", gain: 0.46 },
     ],
     town: [
       { file: "assets/music/town-medieval-kitchen.mp3", title: "Medieval Kitchen", gain: 0.65 },
@@ -15085,6 +15104,14 @@
 
       { file: "assets/music/town-monkeys-spinning-monkeys.mp3", title: "Monkeys Spinning Monkeys", gain: 0.87 },
       { file: "assets/music/town-rainbows.mp3", title: "Rainbows", gain: 0.68 },
+
+      { file: "assets/music/town-galway.mp3", title: "Galway", gain: 0.64 },
+      { file: "assets/music/town-fiddles-mcginty.mp3", title: "Fiddles McGinty", gain: 0.41 },
+      { file: "assets/music/town-village-consort.mp3", title: "Village Consort", gain: 0.35 },
+      { file: "assets/music/town-thatched-villagers.mp3", title: "Thatched Villagers", gain: 0.5 },
+      { file: "assets/music/town-master-of-the-feast.mp3", title: "Master of the Feast", gain: 0.73 },
+      { file: "assets/music/town-lord-of-the-land.mp3", title: "Lord of the Land", gain: 1.08 },
+      { file: "assets/music/town-ave-marimba.mp3", title: "Ave Marimba", gain: 0.65 },
     ],
     rest: [
       { file: "assets/music/rest-magical-forest.mp3", title: "Magical Forest", gain: 0.66 },
@@ -15100,6 +15127,13 @@
       { file: "assets/music/rest-dreamer.mp3", title: "Dreamer", gain: 1.0 },
       { file: "assets/music/rest-evening.mp3", title: "Evening", gain: 0.56 },
       { file: "assets/music/rest-morning.mp3", title: "Morning", gain: 0.95 },
+
+      { file: "assets/music/rest-immersed.mp3", title: "Immersed", gain: 1.14 },
+      { file: "assets/music/rest-the-parting.mp3", title: "The Parting", gain: 0.85 },
+      { file: "assets/music/rest-memory-lane.mp3", title: "Memory Lane", gain: 0.82 },
+      { file: "assets/music/rest-overture.mp3", title: "Overture", gain: 1.62 },
+      { file: "assets/music/rest-ranz-des-vaches.mp3", title: "Ranz des Vaches", gain: 0.56 },
+      { file: "assets/music/rest-prelude-in-c-bwv-846.mp3", title: "Prelude in C - BWV 846", gain: 0.68 },
     ]
   };
   var MUSIC_FADE_MS = 4000;
