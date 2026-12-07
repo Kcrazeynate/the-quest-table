@@ -16252,6 +16252,58 @@
     document.querySelectorAll(".music-mode-row").forEach(function (row) { row.classList.toggle("hidden", !canControlMusic()); });
     musicTitleMarquee();
   }
+  // Music credits: the 16 Incompetech tracks (Kevin MacLeod, CC-BY 4.0,
+  // added 2026-12-06) are named by file; every other hub track was
+  // generated for The Quest Table with Treblo. The credits section in
+  // the Music tab is rendered from MUSIC_TRACKS, so it can never drift
+  // from what actually plays.
+  var MUSIC_INCOMPETECH = {
+    "opening-royal-coupling.mp3": 1,
+    "opening-adventures-in-adventureland.mp3": 1,
+    "opening-call-to-adventure.mp3": 1,
+    "travel-journey-to-ascend.mp3": 1,
+    "travel-on-my-way.mp3": 1,
+    "travel-windswept.mp3": 1,
+    "travel-enchanted-valley.mp3": 1,
+    "combat-quasi-motion.mp3": 1,
+    "town-monkeys-spinning-monkeys.mp3": 1,
+    "town-rainbows.mp3": 1,
+    "rest-midnight-tale.mp3": 1,
+    "rest-summer-day.mp3": 1,
+    "rest-cattails.mp3": 1,
+    "rest-dreamer.mp3": 1,
+    "rest-evening.mp3": 1,
+    "rest-morning.mp3": 1
+  };
+  function musicSourceFor(file) {
+    var base = String(file || "").split("/").pop();
+    return MUSIC_INCOMPETECH[base] ? "incompetech" : "treblo";
+  }
+  function renderMusicCredits() {
+    var box = $("music-credits-list");
+    if (!box) return;
+    var groups = [
+      { id: "incompetech", title: "Kevin MacLeod — Incompetech (CC-BY 4.0)", note: "By Kevin MacLeod, licensed under Creative Commons Attribution 4.0. Source: incompetech.com." },
+      { id: "treblo", title: "Generated with Treblo", note: "Generated for The Quest Table with Treblo." }
+    ];
+    box.innerHTML = groups.map(function (g) {
+      var rows = [];
+      MUSIC_MOODS.forEach(function (m) {
+        (MUSIC_TRACKS[m.id] || []).forEach(function (t) {
+          if (musicSourceFor(t.file) === g.id) {
+            var credit = g.id === "incompetech"
+              ? '"' + (t.title || t.file) + '" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License'
+              : (t.title || t.file);
+            rows.push('<li><span>' + escapeHtml(credit) + '</span><span class="meta">' + escapeHtml(m.label) + '</span></li>');
+          }
+        });
+      });
+      if (!rows.length) return "";
+      return '<div class="card"><p class="title">' + escapeHtml(g.title) + ' (' + rows.length + ')</p>' +
+        '<p class="meta">' + escapeHtml(g.note) + '</p>' +
+        '<ul class="music-tracks music-credits-tracks">' + rows.join("") + '</ul></div>';
+    }).join("");
+  }
   function renderMusicTab() {
     var list = $("music-mood-list");
     if (list) {
@@ -16282,6 +16334,7 @@
         });
       });
     }
+    renderMusicCredits();
     musicUpdateUI();
   }
 
@@ -17638,6 +17691,14 @@
     if (musicBtn) {
       musicBtn.addEventListener("click", toggleMusicPanel);
     }
+    document.querySelectorAll("[data-music-credits]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        closeMusicPanel();
+        switchTab("music");
+        var head = $("music-credits");
+        if (head) head.scrollIntoView();
+      });
+    });
 
     // ---------- Notifications bell + popup ----------
     // The bell sits fixed at the top right, like the other floating
