@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=188">
+<link rel="stylesheet" href="styles.css?v=189">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -803,7 +803,9 @@
       <p class="hint">Pick a mood and every device follows it. A fight flips to Combat on its own and back when the fight ends.</p>
       <p class="hint">Turn a song off and the shuffle skips it. Each device keeps its own off list.</p>
       <div id="music-mood-list" class="list"></div>
-      <p class="hint">Tracks are royalty-free MP3s Nathan adds under assets/music/. No tracks are loaded yet.</p>
+      <h3 id="music-credits">Music credits</h3>
+      <p class="hint">Every track playing on the Table, and where it came from. Incompetech tracks are by Kevin MacLeod, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a> — see <a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>. The rest were generated for The Quest Table with Treblo.</p>
+      <div id="music-credits-list" class="list"></div>
     </section>
 
     <section id="tab-campaigns" class="tab-panel">
@@ -1296,6 +1298,7 @@
         <option value="rest">Rest / Camp</option>
       </select>
     </div>
+    <p class="hint"><button type="button" class="link-btn" data-music-credits>Music credits</button></p>
   </div>
   <div id="aichat-panel" class="aichat-panel hidden" aria-label="AI Chat">
     <div class="aichat-panel-top">
@@ -1846,6 +1849,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=293"></script>
+<script src="app.js?v=294"></script>
 </body>
 </html>
