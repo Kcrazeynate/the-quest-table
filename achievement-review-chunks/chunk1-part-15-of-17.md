@@ -1,30 +1,4 @@
-arty_id is distinct from v_party then
-    raise exception 'character just moved; reload and try again';
-  end if;
-
-  v_member := public.is_party_member(v_char.party_id);
-  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
-  v_owner := (v_char.user_id = auth.uid());
-  v_ok := auth.uid() is not null
-    and (public.is_admin() or (v_member and (v_dm or v_owner)));
-  if v_ok is not true then
-    raise exception 'not allowed';
-  end if;
-
-  insert into public.character_changes
-    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
-    values (
-      v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, 'ritual',
-      'Cast ' || p_spell || ' as a ritual',
-      0, 'cast',
-      jsonb_build_object('spell', p_spell, 'revision', v_char.revision)
-    )
-    returning id into v_change_id;
-  return jsonb_build_object('change_id', v_change_id, 'revision', v_char.revision);
-end;
-$function$;
-
--- --- Ratings / reviews -------------------------------------------------------
+atings / reviews -------------------------------------------------------
 -- campaign_ratings: review only (five_star_story is about stories).
 -- story_ratings: review for the rater + rating_received for the author,
 -- emitted ONLY for a first QUALIFYING five-star (rating = 5). A rating
@@ -266,4 +240,16 @@ begin
      / length('achievement_check_story_switch_destination') <> 2 then
     raise exception 'set_party_active_campaign must call the destination check twice: before the lock and under the lock (eighth hold review).';
   end if;
-  -- Quest chain order (eighth h
+  -- Quest chain order (eighth hold review, 2026-12-06; party +
+  -- NO KEY UPDATE by the ninth, 2026-12-06): the quest trigger
+  -- must call the chain helper (party, then campaign, FOR NO KEY
+  -- UPDATE) before taking any achievement lock — the helper call
+  -- must come before the first achievement_lock_recipients call
+  -- in its body. A bare 'for update' on the campaign row alone
+  -- is NOT enough any more: the nested completion's snapshot
+  -- needs a KEY SHARE on the party row, which conflicts with a
+  -- switch holding the party FOR UPDATE.
+  if position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) = 0
+     or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure))
+       > position('achievement_lock_recipients' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) then
+    raise exception 'trg_achievement_quest_done must pre-lock the party+campaign chain before taking achievement locks
