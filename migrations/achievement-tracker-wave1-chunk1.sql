@@ -385,10 +385,57 @@
 --     and only then do the quest_done / campaign_completed
 --     triggers emit — campaign row first, emitters after, the
 --     same order as the story switch. The nested auto-complete
---     UPDATE re-locks the already-locked campaign row. No other
---     trigger locks a source row: the completion trigger only
---     INSERTs into campaign_completion_snapshots, and the rest
---     only read.
+--     UPDATE re-locks the already-locked row.
+--     FOREIGN-KEY LOCKS ARE ROW LOCKS TOO (ninth hold review,
+--     2026-12-06): every INSERT into achievement_events,
+--     campaign_completion_snapshots, or
+--     achievement_story_activations that references a party or a
+--     campaign takes a KEY SHARE lock on that referenced row.
+--     KEY SHARE conflicts with SELECT ... FOR UPDATE, and the
+--     story-switch RPCs hold the party row FOR UPDATE — so a
+--     quest auto-completion whose snapshot/event INSERTs need a
+--     KEY SHARE on the same party can deadlock against a switch
+--     that holds the party FOR UPDATE while waiting for the
+--     campaign row the quest trigger already locked (eighth-hold
+--     order moved the deadlock, it did not remove it). The fix
+--     is NOT to take FOR UPDATE on the party in the quest chain:
+--     FOR UPDATE would also block every other FK insert and
+--     could deadlock two chains upgrading KEY SHARE to FOR
+--     UPDATE against each other. The fix is FOR NO KEY UPDATE:
+--     it CONFLICTS with the switch's FOR UPDATE (so order is
+--     established — whoever holds a row lock first, the other
+--     waits before taking any advisory lock) but is COMPATIBLE
+--     with KEY SHARE (so the FK inserts the chain itself makes
+--     never wait on a lock the chain holds, and never block
+--     another chain's FK inserts). The canonical order is
+--     therefore: party FOR NO KEY UPDATE (triggers) / FOR UPDATE
+--     (switch RPCs, Phase B) FIRST, then campaign the same way,
+--     then emitter lock, then recipients ascending. Every chain
+--     that writes a party/campaign-referencing row takes its
+--     NO KEY UPDATE locks BEFORE its first advisory lock, via
+--     achievement_pre_lock_campaign_chain() (party, then
+--     campaign, derived from the campaign id, verified under
+--     the lock). Chains whose FK locks are already taken by the
+--     source-row write BEFORE any advisory lock is held need no
+--     extra call and must NOT add one: character_created /
+--     character_stats (characters.party_id / .campaign_id FKs
+--     take KEY SHARE at the character INSERT, before the trigger
+--     runs), table_joined (party_members.party_id FK at its
+--     INSERT), campaign_ratings (campaign_ratings.campaign_id
+--     FK at its INSERT), and invite_accepted (respond RPC
+--     already holds party + campaign FOR UPDATE). Story_started
+--     is covered the same way: the outer parties UPDATE holds
+--     the party row and the first_started_at UPDATE holds the
+--     campaign row, both before lock_recipients. The recorder
+--     does NOT take row locks centrally: in multi-recipient
+--     emitters it is called AFTER lock_recipients, so a
+--     recorder-side row lock would come after the advisory
+--     locks and break the order — the triggers pre-lock instead,
+--     and the recorder's row locks there are re-entrant no-ops
+--     (it locks nothing itself; see the recorder comment).
+--     No other trigger locks a source row: the completion
+--     trigger locks party + campaign via the chain helper
+--     before its snapshot INSERT, and the rest only read.
 --   * RECORDER AWARDS (fourth hold review, 2026-12-06):
 --     evaluate_achievements() collects each definition's awards
 --     in a per-definition accumulator and merges it into the
@@ -1111,6 +1158,19 @@ $function$;
 -- Single entry point for emitters (triggers + backfill). Inserts the
 -- event (idempotent on the key), evaluates it in the same transaction,
 -- and returns {"inserted": <boolean>, "awards": [{key, tier}, ...]}.
+-- ROW LOCKS (ninth hold review, 2026-12-06): this function takes NO
+-- row locks itself. Multi-recipient emitters call it AFTER
+-- achievement_lock_recipients(), so a row lock taken here would
+-- come AFTER the advisory locks and break the party -> campaign ->
+-- emitter -> recipients order. The triggers pre-lock instead
+-- (achievement_pre_lock_campaign_chain() before the first
+-- advisory lock; see the header FK rule), so by the time this
+-- function runs the referenced rows are already locked by this
+-- transaction and its INSERT's KEY SHARE locks are re-entrant
+-- no-ops. Single-recipient emitters whose source-row write
+-- already took the FK locks (character_created, table_joined,
+-- campaign_ratings) need no extra call; spell_cast and
+-- story_published pre-lock in their triggers.
 -- "inserted" says whether THIS call recorded the event (false on a
 -- duplicate key, or when p_user_id is null); "awards" is what the
 -- evaluator newly awarded for it, so a future toast can use it. The
@@ -1239,6 +1299,57 @@ $function$;
 revoke all on function public.achievement_acquire_emitter_lock()
   from public, anon, authenticated;
 revoke all on function public.achievement_lock_recipients(uuid[])
+  from public, anon, authenticated;
+
+-- Chain pre-lock (ninth hold review, 2026-12-06): party, then
+-- campaign, FOR NO KEY UPDATE — see the FK rule in the header.
+-- The party id is read plain (no lock) from the campaign row,
+-- the party row is locked, then the campaign row, then the
+-- party id is re-read under the campaign lock and must match
+-- the party just locked, or the transaction raises (fail
+-- closed). campaigns.party_id is effectively immutable — the
+-- Phase B guard rejects direct party_id writes — so a mismatch
+-- should not occur in practice; the check exists so a move
+-- between the plain read and the lock can never lock the wrong
+-- party's row and then emit against it. FOR NO KEY UPDATE (not
+-- FOR UPDATE): it conflicts with the switch RPCs' FOR UPDATE
+-- (order established) and is compatible with KEY SHARE (the FK
+-- inserts this chain makes, and other chains' FK inserts, never
+-- wait on it). Call BEFORE the first advisory lock in the
+-- transaction — quest_done, campaign_completed, spell_cast, and
+-- story_published all call it; see the FK rule for the chains
+-- that need no call.
+create or replace function public.achievement_pre_lock_campaign_chain(
+  p_campaign_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_party uuid;
+  v_party_under_lock uuid;
+begin
+  if p_campaign_id is null then
+    return;
+  end if;
+  select party_id into v_party
+    from public.campaigns where id = p_campaign_id;
+  if v_party is not null then
+    perform 1 from public.parties where id = v_party for no key update;
+  end if;
+  perform 1 from public.campaigns where id = p_campaign_id for no key update;
+  if v_party is not null then
+    select party_id into v_party_under_lock
+      from public.campaigns where id = p_campaign_id;
+    if v_party_under_lock is distinct from v_party then
+      raise exception 'achievement: campaign % moved parties mid-transaction; refusing to emit against a stale party.', p_campaign_id;
+    end if;
+  end if;
+end;
+$function$;
+
+revoke all on function public.achievement_pre_lock_campaign_chain(uuid)
   from public, anon, authenticated;
 
 -- re-evaluate the caller's own recent events (e.g. after a missed
@@ -1739,6 +1850,16 @@ begin
   if left(coalesce(v_player, ''), 4) = 'npc_' then
     return new;
   end if;
+  -- CHAIN PRE-LOCK (ninth hold review, 2026-12-06): the
+  -- spell_cast event references the campaign (KEY SHARE on the
+  -- campaign row at the recorder's INSERT), and the recorder
+  -- takes the caster's advisory lock BEFORE that INSERT — so a
+  -- cast racing a story switch holding the campaign FOR UPDATE
+  -- could hold the user lock the switch's phase E waits on
+  -- while waiting on the campaign KEY SHARE. Lock the chain
+  -- first (party, then campaign, FOR NO KEY UPDATE), before
+  -- the recorder call takes any advisory lock.
+  perform public.achievement_pre_lock_campaign_chain(new.campaign_id);
   perform public.record_achievement_event(
     v_user, 'spell_cast',
     new.campaign_id, null, new.character_id,
@@ -1791,19 +1912,23 @@ begin
   if tg_op = 'UPDATE' and old.status is not distinct from 'Done' then
     return new;
   end if;
-  -- SOURCE-ROW LOCK FIRST (eighth hold review, 2026-12-06): the
-  -- campaign row is locked FOR UPDATE BEFORE any achievement lock
-  -- is taken. The old trigger took the emitter lock + recipient
-  -- locks first, and only then did the nested auto-complete UPDATE
-  -- lock the campaign row — achievement locks before the
-  -- source-row lock, the reverse of the story-switch order
-  -- (campaign first). A concurrent end-and-switch holding that
-  -- campaign row could then deadlock against this trigger holding
-  -- recipient locks while waiting on the row. The quest row
-  -- itself is already locked by set_quest_status's UPDATE; this
-  -- locks the campaign row next, and the auto-complete UPDATE
-  -- below re-locks the already-locked row.
-  perform 1 from public.campaigns where id = new.campaign_id for update;
+  -- SOURCE-ROW LOCKS FIRST (eighth hold review, 2026-12-06;
+  -- party added by the ninth, 2026-12-06): party, then campaign,
+  -- FOR NO KEY UPDATE, BEFORE any achievement lock is taken.
+  -- The eighth-hold version locked only the campaign row, and
+  -- the nested completion's snapshot/event INSERTs still needed
+  -- a KEY SHARE lock on the PARTY row — which conflicts with a
+  -- story switch holding the party FOR UPDATE. A switch waiting
+  -- on the campaign row while the quest chain waited on the
+  -- party KEY SHARE was the deadlock the eighth hold moved
+  -- rather than removed. The chain helper locks the party first
+  -- (same order as the switch: party, then campaign), so
+  -- whichever transaction holds the party row first, the other
+  -- waits before taking any advisory lock. The quest row itself
+  -- is already locked by set_quest_status's UPDATE; the
+  -- auto-complete UPDATE below re-locks the already-locked
+  -- campaign row.
+  perform public.achievement_pre_lock_campaign_chain(new.campaign_id);
   -- Full recipient order BEFORE the first emitter acquires a lock
   -- (sixth hold review, 2026-12-06): the emitter lock first, then
   -- every member, ascending. The nested campaign completion in this
@@ -1866,6 +1991,15 @@ begin
   if old.completed_at is not null or new.completed_at is null then
     return new;
   end if;
+  -- CHAIN PRE-LOCK (ninth hold review, 2026-12-06): party, then
+  -- campaign, FOR NO KEY UPDATE, BEFORE the snapshot INSERT
+  -- below — the snapshot references the party (KEY SHARE on the
+  -- party row) and the events reference party + campaign, and
+  -- this trigger fires on the manual-complete path too, where
+  -- no quest trigger has locked anything yet. Without this call
+  -- a manual completion racing a story switch could deadlock
+  -- exactly the way the eighth-hold quest chain did.
+  perform public.achievement_pre_lock_campaign_chain(new.id);
   select count(*)::integer into v_member_count
     from public.campaign_members where campaign_id = new.id;
   select coalesce(jsonb_agg(user_id order by user_id), '[]'::jsonb),
@@ -1929,6 +2063,12 @@ begin
   if new.shared is not true or coalesce(old.shared, false) is true then
     return new;
   end if;
+  -- CHAIN PRE-LOCK (ninth hold review, 2026-12-06): same shape
+  -- as spell_cast — the story_published event references the
+  -- campaign, and the recorder takes the owner's advisory lock
+  -- before the INSERT that needs the campaign KEY SHARE. Lock
+  -- the chain first, before any advisory lock.
+  perform public.achievement_pre_lock_campaign_chain(new.campaign_id);
   perform public.record_achievement_event(
     new.owner_id, 'story_published',
     new.campaign_id, null, null,
@@ -2409,7 +2549,10 @@ create trigger achievements_invite_accepted
 -- respond_campaign_invite is ever edited without carrying the
 -- CHANGE lines with it. Before this chunk runs, RE-DIFF this
 -- function against profile-friends.sql and reconcile any drift
--- first; a stale copy silently reverts a later fix. The §6
+-- first; a stale copy silently reverts a later fix. The re-diff
+-- is the capture-and-diff GATE (app-diff Step 0b): it runs
+-- BEFORE this chunk, on the refreshed clone, not under
+-- 'Apply chunk 1'. The §6
 -- post-check asserts the live function definition contains
 -- 'membership_created', so a chunk run over a drifted copy that
 -- dropped the flag fails loudly instead of silently. Future edits
@@ -3204,14 +3347,53 @@ begin
      / length('achievement_check_story_switch_destination') <> 2 then
     raise exception 'set_party_active_campaign must call the destination check twice: before the lock and under the lock (eighth hold review).';
   end if;
-  -- Quest chain order (eighth hold review, 2026-12-06): the quest
-  -- trigger must lock its campaign row FOR UPDATE before taking
-  -- any achievement lock — the row-lock text must come before the
-  -- first achievement_lock_recipients call in its body.
-  if position('for update' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) = 0
-     or position('for update' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure))
+  -- Quest chain order (eighth hold review, 2026-12-06; party +
+  -- NO KEY UPDATE by the ninth, 2026-12-06): the quest trigger
+  -- must call the chain helper (party, then campaign, FOR NO KEY
+  -- UPDATE) before taking any achievement lock — the helper call
+  -- must come before the first achievement_lock_recipients call
+  -- in its body. A bare 'for update' on the campaign row alone
+  -- is NOT enough any more: the nested completion's snapshot
+  -- needs a KEY SHARE on the party row, which conflicts with a
+  -- switch holding the party FOR UPDATE.
+  if position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) = 0
+     or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure))
        > position('achievement_lock_recipients' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) then
-    raise exception 'trg_achievement_quest_done must lock its campaign row before taking achievement locks (eighth hold review).';
+    raise exception 'trg_achievement_quest_done must pre-lock the party+campaign chain before taking achievement locks (ninth hold review).';
+  end if;
+  -- Completion trigger (ninth hold review, 2026-12-06): the chain
+  -- helper must come before the snapshot INSERT (which needs the
+  -- party KEY SHARE) and before the first lock_recipients call.
+  if position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) = 0
+     or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure))
+       > position('campaign_completion_snapshots' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) then
+    raise exception 'trg_achievement_campaign_completed must pre-lock the party+campaign chain before its snapshot insert (ninth hold review).';
+  end if;
+  -- Single-recipient chains (ninth hold review, 2026-12-06):
+  -- spell_cast and story_published must call the chain helper
+  -- before their first record_achievement_event call (the
+  -- recorder takes the per-user advisory lock before the INSERT
+  -- that needs the campaign KEY SHARE).
+  if position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_spell_cast()'::regprocedure)) = 0
+     or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_spell_cast()'::regprocedure))
+       > position('record_achievement_event' in pg_get_functiondef('public.trg_achievement_spell_cast()'::regprocedure)) then
+    raise exception 'trg_achievement_spell_cast must pre-lock the chain before recording (ninth hold review).';
+  end if;
+  if position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_story_published()'::regprocedure)) = 0
+     or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_story_published()'::regprocedure))
+       > position('record_achievement_event' in pg_get_functiondef('public.trg_achievement_story_published()'::regprocedure)) then
+    raise exception 'trg_achievement_story_published must pre-lock the chain before recording (ninth hold review).';
+  end if;
+  -- The chain helper itself must use FOR NO KEY UPDATE, not FOR
+  -- UPDATE (ninth hold review, 2026-12-06): FOR UPDATE would
+  -- block other chains' FK inserts and could deadlock two chains
+  -- upgrading KEY SHARE to FOR UPDATE against each other.
+  if position('for no key update' in pg_get_functiondef('public.achievement_pre_lock_campaign_chain(uuid)'::regprocedure)) = 0 then
+    raise exception 'achievement_pre_lock_campaign_chain must lock FOR NO KEY UPDATE (ninth hold review).';
+  end if;
+  if has_function_privilege('authenticated',
+       'public.achievement_pre_lock_campaign_chain(uuid)', 'execute') then
+    raise exception 'achievement_pre_lock_campaign_chain must be revoked from authenticated.';
   end if;
   -- Phase helpers exist and are server-only.
   if has_function_privilege('authenticated',
@@ -3351,6 +3533,28 @@ begin
        and tablename = 'campaign_invites'
        and cmd in ('INSERT', 'UPDATE', 'DELETE')) then
     raise exception 'campaign_invites has a write policy; the browser must not be able to write membership_created (or status) directly.';
+  end if;
+  -- Ninth hold review (2026-12-06): the predicate above only
+  -- rejects explicit INSERT / UPDATE / DELETE policies — a
+  -- single FOR ALL policy would pass it while permitting every
+  -- write. Reject FOR ALL outright, and require RLS to be
+  -- enabled on the table at all (with RLS off, no policy
+  -- predicate means anything, and the browser could write the
+  -- flag directly whatever the policies say).
+  if not exists (
+    select 1 from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'campaign_invites'
+      and c.relrowsecurity) then
+    raise exception 'campaign_invites must have RLS enabled; the flag write boundary depends on it.';
+  end if;
+  if exists (
+    select 1 from pg_policies
+     where schemaname = 'public'
+       and tablename = 'campaign_invites'
+       and cmd = 'ALL') then
+    raise exception 'campaign_invites has a FOR ALL policy; the browser must not be able to write membership_created (or status) directly.';
   end if;
   -- Server-recorded activation table (sixth hold review, 2026-12-06).
   if not exists (
