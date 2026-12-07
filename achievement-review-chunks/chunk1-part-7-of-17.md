@@ -1,10 +1,4 @@
- party just locked, or the transaction raises (fail
--- closed). campaigns.party_id is effectively immutable — the
--- Phase B guard rejects direct party_id writes — so a mismatch
--- should not occur in practice; the check exists so a move
--- between the plain read and the lock can never lock the wrong
--- party's row and then emit against it. The re-read runs
--- UNCONDITIONALLY (tenth hold review): the old code only
+nly
 -- rechecked when the first read saw a party, so a null -> party
 -- transition sailed through with no party row locked, and a
 -- campaign deleted between the reads was never noticed. A
@@ -312,4 +306,16 @@ $do$;
 -- tightened by the third, 2026-12-06): migration-time validation
 -- does not protect a definition edited or inserted AFTER the
 -- migration runs. A BEFORE trigger validates the NEW row on every
--- insert/update, so a malformed definition can never be s
+-- insert/update, so a malformed definition can never be saved. (The
+-- old trigger re-validated the whole stored registry instead — which
+-- never saw NEW at all — so a malformed insert or update sailed
+-- through.) The evaluator's per-definition exception guard is the
+-- backstop if one ever slips through.
+create or replace function public.trg_validate_achievement_definition()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  -- Validate NEW, not the stored rows: on INSERT the new row is not
