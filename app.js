@@ -9279,11 +9279,15 @@
       return;
     }
     if (!res.data.length) {
+      autoMoodBoardRows = [];
+      maybeAutoMoodFromAll();
       list.innerHTML = '<p class="empty">No messages yet. Post the first one below.</p>';
       return;
     }
-    // Music Auto (v271): newest log entries drive the mood.
-    maybeAutoMoodFromLogs(res.data.slice(0, 8));
+    // Music Auto (v271, v308): newest board entries drive the mood,
+    // merged with the AI-chat DM narration (see maybeAutoMoodFromAll).
+    autoMoodBoardRows = res.data.map(autoMoodRow).filter(function (r) { return !!r; });
+    maybeAutoMoodFromAll();
     list.innerHTML = res.data.map(function (m) {
       var tag = messageTag(m.body);
       var bodyText = tag ? tag.text : m.body;
@@ -9343,10 +9347,15 @@
       return;
     }
     if (!res.data.length) {
+      autoMoodAiRows = [];
+      maybeAutoMoodFromAll();
       list.innerHTML = '<p class="empty">No messages yet. Say hello to the DM below.</p>';
       return;
     }
     aiChatCache = {};
+    // Music Auto (v308): AI-chat DM narration feeds the mood too.
+    autoMoodAiRows = res.data.map(autoMoodRow).filter(function (r) { return !!r; });
+    maybeAutoMoodFromAll();
     list.innerHTML = res.data.map(function (m) {
       aiChatCache[m.id] = aiChatText(m.body);
       var isRick = m.author === "Rick";
@@ -16280,9 +16289,48 @@
     dungeon: ["dungeon", "cave", "cavern", "crypt", "tomb", "ruins", "underground", "tunnel", "chamber", "corridor", "vault", "catacombs", "mine", "sewer", "lair", "trap", "sarcophagus"],
     travel: ["road", "trail", "journey", "travel", "forest", "mountain", "river", "bridge", "wilderness", "path", "horse", "wagon", "sail", "ship", "desert", "snow", "coast", "valley"],
     rest: ["rest", "campfire", "camp", "sleep", "slept", "night watch", "dawn", "breakfast", "recover", "long rest", "short rest", "bedroll", "tent"],
-    combat: ["attack", "battle", "fight", "enemy", "ambush", "initiative", "sword", "arrow", "damage", "wound", "kill", "goblin", "dragon", "monster", "charge"],
+    // v308: "attack" and "kill" are gone from this list on purpose.
+    // The matcher is a bare-word regex, so "attacks" never matched in
+    // the first place; the hits it did catch were backstory and quest
+    // orders ("it tried to attack you", "find it and kill it"), which
+    // flipped the mood to combat while nobody was fighting. A real
+    // fight already forces combat through battleActive, so these two
+    // words were noise, not signal.
+    combat: ["battle", "fight", "enemy", "ambush", "initiative", "sword", "arrow", "damage", "wound", "goblin", "dragon", "monster", "charge"],
     opening: ["adventure begins", "quest begins", "our story", "once upon"]
   };
+  // Music Auto feed (v308): the mood reads the newest DM narration
+  // from BOTH the board and the AI chat, merged newest-first. Before
+  // v308 only board posts fed it, and the board query excludes
+  // "[AI chat]" rows, so a whole session played in the AI chat left
+  // the mood (and the background) stuck. Eligibility mirrors the
+  // auto-log rules: Rick's narration counts, board or AI chat;
+  // [Decision] and scene posts count whoever wrote them; player
+  // questions, plain player posts, and AI-chat posts by anyone
+  // other than Rick do not.
+  var autoMoodBoardRows = [];
+  var autoMoodAiRows = [];
+  function autoMoodRow(m) {
+    if (!m || !m.body) return null;
+    var body = String(m.body);
+    if (body.indexOf(AI_CHAT_PREFIX) === 0) {
+      if (m.author !== "Rick") return null;
+      body = body.slice(AI_CHAT_PREFIX.length);
+    } else if (/^\[Question\]/.test(body)) {
+      return null;
+    } else if (/^\[(Decision|start of scene|end of scene)\]/.test(body)) {
+      // A decision / scene marker counts whoever posted it.
+    } else if (m.author !== "Rick") {
+      return null;
+    }
+    return { body: body, created_at: m.created_at };
+  }
+  function maybeAutoMoodFromAll() {
+    var rows = autoMoodBoardRows.concat(autoMoodAiRows)
+      .sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); })
+      .slice(0, 8);
+    maybeAutoMoodFromLogs(rows);
+  }
   function classifyLogMood(rows) {
     // Newest entry wins outright when it is clear on its own.
     if (rows && rows.length > 1) {
@@ -16341,6 +16389,7 @@
       var target = deriveAutoMood();
       setMusicMood(target);
       loadMessages(); // re-derive from newest logs
+      loadAiChat(); // and from the AI chat too (v308)
       return;
     }
     if (!MUSIC_TRACKS.hasOwnProperty(value)) return;
@@ -18182,11 +18231,29 @@
     // A small registry of actions that can live as floating buttons
     // stacked above the dice button. Adding a new one is one entry
     // here: no new layout code. Saved per device in localStorage as
-    // hub-pinned-buttons, max four. The chat button is the first
-    // test case; DM buttons (like DM effects) and a direct to
-    // Settings button can join later the same way.
+    // hub-pinned-buttons, max four. The chat button was the first
+    // test case; v308 made pinning general, so every log is
+    // pinnable the same way (Turn log, Campaign Log, Quest logs).
+    // Pinning is opt-in from Settings, Pinned buttons: a fresh
+    // device still starts with only AI Chat pinned. DM buttons
+    // (like DM effects) and a direct to Settings button can join
+    // later the same way.
+    // A pinned tab action closes any open popup first, like the
+    // floating dice/home buttons do, then switches to its tab.
+    function openPinnedTab(name) {
+      closeMenu();
+      closeMusicPanel();
+      closeAiChatPanel();
+      closeSpellbookPanel();
+      closeDmPanel();
+      closeNotificationsPanel();
+      switchTab(name);
+    }
     var PINNED_ACTIONS = [
-      { id: "aichat", label: "AI Chat", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4 4v-4H6a2 2 0 0 1-2-2V5z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8.5" cy="9.5" r="1.4" fill="#f0c96a"/><circle cx="12" cy="9.5" r="1.4" fill="#f0c96a"/><circle cx="15.5" cy="9.5" r="1.4" fill="#f0c96a"/></svg>', run: openAiChatPanel }
+      { id: "aichat", label: "AI Chat", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4 4v-4H6a2 2 0 0 1-2-2V5z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8.5" cy="9.5" r="1.4" fill="#f0c96a"/><circle cx="12" cy="9.5" r="1.4" fill="#f0c96a"/><circle cx="15.5" cy="9.5" r="1.4" fill="#f0c96a"/></svg>', run: openAiChatPanel },
+      { id: "board", label: "Turn log", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 4v-4H6a2 2 0 0 1-2-2V5z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 9h8M8 12.5h5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("board"); } },
+      { id: "log", label: "Campaign Log", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5c3-1.2 6-1.2 8 1 2-2.2 5-2.2 8-1v13c-3-1.2-6-1.2-8 1-2-2.2-5-2.2-8-1V5z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6v13" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("log"); } },
+      { id: "quests", label: "Quest logs", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="3" width="13" height="18" rx="2" fill="none" stroke="#f0c96a" stroke-width="1.8"/><path d="M10 8h5M10 12h5M10 16h3" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("quests"); } }
     ];
     var PINNED_MAX = 4;
     function readPinnedButtons() {
