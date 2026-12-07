@@ -226,4 +226,5 @@
 --       check is now a direct typeof on db.rpc(...).catch.
 --   (3) BACKFILL WRITER PAUSE (backfill file): pause/drain
 --       is a REQUIREMENT for the entire Part 1 write phase
---       (every
+--       (every section), not a per-section option; the
+--       per-section emitter
