@@ -1042,7 +1042,18 @@ $function$;
 -- Award one (key, tier) if not already earned; append to v_new when it
 -- is a genuinely new award (ON CONFLICT DO NOTHING ... RETURNING only
 -- returns a row on insert).
-create or replace function public.evaluate_achievements(p_event_id uuid)
+-- THIRTEENTH HOLD REVIEW (2026-12-07): strict mode. Live gameplay
+-- calls with p_strict = false (default) and keeps the fail-soft
+-- warning: one bad definition must not abort a gameplay
+-- transaction. The BACKFILL calls with p_strict = true: a definition
+-- failure there RAISES, the section transaction rolls back whole
+-- (no result row, no partial events), and the run can never
+-- complete clean — it must be marked failed, fixed, and re-run.
+-- That is what makes "zero inserts, zero awards" on a rerun prove
+-- evaluation succeeded, not just idempotency: a first-run failure
+-- cannot hide behind a duplicate-key skip, because a failed
+-- section inserted nothing at all.
+create or replace function public.evaluate_achievements(p_event_id uuid, p_strict boolean default false)
 returns jsonb
 language plpgsql
 security definer
@@ -1321,6 +1332,17 @@ begin
     -- Migration-time validation + the definitions row trigger catch
     -- bad definitions at write time; this is the last line of
     -- defence, not the first.
+    -- STRICT MODE (thirteenth hold review, 2026-12-07): the
+    -- backfill must NOT fail soft — a warning there would let the
+    -- recorder report an inserted event, the section count it,
+    -- and the run finish, while on rerun the duplicate key returns
+    -- without reevaluating. In strict mode the failure RAISES
+    -- instead, so the calling section transaction rolls back
+    -- whole and the run cannot complete until it is fixed.
+    if coalesce(p_strict, false) then
+      raise exception 'evaluate_achievements: definition % failed for event %: %',
+        v_def.key, p_event_id, sqlerrm;
+    end if;
     raise warning 'evaluate_achievements: skipping definition % for event %: %',
       v_def.key, p_event_id, sqlerrm;
   end;
@@ -1376,7 +1398,8 @@ create or replace function public.record_achievement_event(
   p_payload jsonb,
   p_idempotency_key text,
   p_created_at timestamptz default now(),
-  p_origin text default 'live')
+  p_origin text default 'live',
+  p_strict boolean default false)
 returns jsonb
 language plpgsql
 security definer
@@ -1423,10 +1446,15 @@ begin
   returning id into v_event_id;
   if not found then
     -- Duplicate key: this moment was already recorded. No re-evaluation;
-    -- the first recording already awarded anything due.
+    -- the first recording already awarded anything due. This is safe
+    -- for the backfill ONLY because a strict-mode failure aborts the
+    -- whole section transaction (thirteenth hold review, 2026-12-07):
+    -- a section that failed inserted nothing, so a rerun's duplicate
+    -- skip can only ever cover events whose first recording evaluated
+    -- successfully.
     return jsonb_build_object('inserted', false, 'awards', '[]'::jsonb);
   end if;
-  v_new := public.evaluate_achievements(v_event_id);
+  v_new := public.evaluate_achievements(v_event_id, p_strict);
   return jsonb_build_object('inserted', true, 'awards', v_new);
 end;
 $function$;
@@ -1777,9 +1805,9 @@ grant select on public.achievement_events to authenticated;
 grant select on public.achievement_definitions to authenticated;
 
 revoke all on function public.record_achievement_event(
-  uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)
+  uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text, boolean)
   from public, anon, authenticated;
-revoke all on function public.evaluate_achievements(uuid)
+revoke all on function public.evaluate_achievements(uuid, boolean)
   from public, anon, authenticated;
 revoke all on function public.recheck_achievements(integer)
   from public, anon;
@@ -1792,7 +1820,7 @@ grant execute on function public.recheck_achievements(integer)
 drop function if exists public.reconcile_achievements();
 
 -- Effective EXECUTE on EVERY overload (second hold review,
--- 2026-12-06): the 9-arg signature above is the only one this chunk
+-- 2026-12-06): the 10-arg signature above is the only one this chunk
 -- creates, but record_achievement_event's defaults also make it
 -- callable with fewer arguments, and an earlier draft may have left
 -- a shorter overload behind. Revoking one signature is not enough:
@@ -4189,12 +4217,12 @@ begin
   -- list — and the payload merge that carries the ids must be
   -- present. A recorder that still inserts the FKs reopens
   -- the stat-update deadlock on direct browser UPDATEs.
-  if position('(p_user_id, p_event_type, p_campaign_id, p_party_id, p_character_id,' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)'::regprocedure)) > 0 then
+  if position('(p_user_id, p_event_type, p_campaign_id, p_party_id, p_character_id,' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text, boolean)'::regprocedure)) > 0 then
     raise exception 'record_achievement_event must not insert campaign_id/party_id as FK values (eleventh hold review, §5g).';
   end if;
-  if position('(p_user_id, p_event_type, null, null, p_character_id,' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)'::regprocedure)) = 0
-     or position('jsonb_build_object(''campaign_id'', p_campaign_id)' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)'::regprocedure)) = 0
-     or position('jsonb_build_object(''party_id'', p_party_id)' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)'::regprocedure)) = 0 then
+  if position('(p_user_id, p_event_type, null, null, p_character_id,' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text, boolean)'::regprocedure)) = 0
+     or position('jsonb_build_object(''campaign_id'', p_campaign_id)' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text, boolean)'::regprocedure)) = 0
+     or position('jsonb_build_object(''party_id'', p_party_id)' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text, boolean)'::regprocedure)) = 0 then
     raise exception 'record_achievement_event must insert parent ids as NULL columns and merge them into the payload (eleventh hold review, §5g).';
   end if;
   -- (f) TWELFTH HOLD REVIEW (2026-12-07): the switch RPCs
@@ -4220,6 +4248,15 @@ begin
       raise exception 'switch RPC % must update characters exactly once, and before phase E (twelfth hold review).', v_fn.oid::regprocedure;
     end if;
   end loop;
+  -- (g) THIRTEENTH HOLD REVIEW (2026-12-07): strict evaluation
+  -- mode exists on the evaluator and the recorder, and the
+  -- recorder passes it through. Without it the backfill could
+  -- finish clean while an eligible event went unevaluated.
+  if position('p_strict boolean' in pg_get_functiondef('public.evaluate_achievements(uuid, boolean)'::regprocedure)) = 0
+     or position('p_strict boolean' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text, boolean)'::regprocedure)) = 0
+     or position('evaluate_achievements(v_event_id, p_strict)' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text, boolean)'::regprocedure)) = 0 then
+    raise exception 'strict evaluation mode (p_strict) must exist on evaluate_achievements and record_achievement_event, and the recorder must pass it through (thirteenth hold review).';
+  end if;
   -- Phase helpers exist and are server-only.
   if has_function_privilege('authenticated',
        'public.achievement_pre_lock_story_switch_rows(uuid, uuid)', 'execute')
