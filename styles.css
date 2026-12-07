@@ -16,6 +16,22 @@
 }
 
 html, body { overflow-x: clip; max-width: 100%; }
+
+/* Tab-switch layout shift (2026-12-06, Nathan: Vault, Tables, Stories
+   and Settings tabs all shift the page a little): switching tabs only
+   toggles .tab-panel display, but a tall tab makes the page taller
+   than the viewport, so the desktop vertical scrollbar appears, and
+   a short tab makes it vanish. The scrollbar takes ~15px out of the
+   layout viewport, so everything centred on it or sized in vw shifts
+   sideways: #app (margin auto), #bg-fade (left 50%), the right
+   background half (right: 0, 50vw), the floating buttons and the
+   profile pill (calc(50% ...)). The left background half looks
+   still because its left edge is pinned to the viewport's left edge.
+   Reserving the scrollbar gutter always keeps the layout viewport
+   the same width whether the scrollbar is drawn or not, so nothing
+   moves when a tab changes the page height. On phones / overlay
+   scrollbars this is a no-op. */
+html { scrollbar-gutter: stable; }
 img, video, canvas, table { max-width: 100%; }
 body {
   margin: 0;
@@ -2700,6 +2716,25 @@ body.hand-left .back-to-top {
    nothing to tap. */
 #party-switch-modal {
   z-index: 70;
+}
+
+/* "Your character for this campaign" (v303): the vault pick is a
+   dropdown, not one button per character, so ten vault characters
+   stay one short row instead of a tall wall of buttons. The select
+   and its Bring in button take the full width on their own line;
+   Make a new character and Not yet sit below them. */
+#party-char-choice-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+.party-char-choice-select {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+.party-char-choice-select select {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* Vault sheet (v257): the sheet reuses charCard, so hide every
