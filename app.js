@@ -16936,6 +16936,10 @@
   var MAP_ROWS = 32;
   var mapsList = [];
   var currentMapId = null;
+  var healedWorldMaps = {}; // map ids already healed from the table's
+  // explored state this session (v323): copyTableWorldState only ran
+  // when a map row was created, so rows created before v317 never got
+  // the table's older explored markers/fog. Heal once per map on load.
   var mapCells = {};
   var mapMarkers = [];
   var activeQuestTitles = []; // Active quest titles, for the Maps tab (v304)
@@ -17020,6 +17024,18 @@
     var switchHint = $("map-switch-hint");
     if (switchHint) switchHint.classList.toggle("hidden", !multiMap);
     $("map-view").classList.remove("hidden");
+    // Heal a pre-v317 map row (v323): a row created before the
+    // persistence copy existed never received the table's older
+    // explored state for its world (Dragon's Valenor row was seeded
+    // by v305 before v317, so the four explored Frozen Sick places
+    // never carried over). Best-effort, in the background, once per
+    // map per session; the Realtime map_cells/map_markers handlers
+    // re-render the view when the healed rows land.
+    var curMap = mapsList.find(function (m) { return m.id === currentMapId; });
+    if (curMap && !healedWorldMaps[curMap.id]) {
+      healedWorldMaps[curMap.id] = true;
+      copyTableWorldState(curMap.id, storyWorldMapId(curMap), campaignId());
+    }
     loadMapView();
     syncWorldMapSwitch();
     loadTableWorlds();
@@ -17034,7 +17050,7 @@
     // The DM sees the map art through the fog (see styles.css
     // .map-dm), so the map fills the frame at any zoom, including
     // full screen at 3x, instead of reading as a small lit patch in
-    // a dark frame. Players see solid fog; a DM previewing as a
+    // a dark frame. Players see the fog at 90% (v323); a DM previewing as a
     // visitor does too.
     $("map-view").classList.toggle("map-dm", isActingDm() && !previewMode);
     mapCells = {};
