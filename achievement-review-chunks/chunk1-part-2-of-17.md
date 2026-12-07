@@ -1,5 +1,4 @@
- section), not a per-section option; the
---       per-section emitter lock orders advisory locks
+ lock orders advisory locks
 --       only and cannot prevent conflicts with live
 --       transactions that already hold source rows. The
 --       remaining comments implying safe coexistence with
@@ -217,4 +216,6 @@
 --     no per-emitter sort can establish the transaction-wide
 --     order before the first live emitter acquires its locks --
 --     an author / new member sorting before a predecessor member
---     already locked wo
+--     already locked would take locks out of order against a
+--     concurrent transaction doing the same switch the other way.
+--     Fix (this chunk): a single
