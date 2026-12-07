@@ -212,9 +212,16 @@
 --     inviting the reader to subtract section totals to get live
 --     awards. That arithmetic was never valid: cumulative totals
 --     mix backfill awards, live awards, recheck awards, and the
---     legacy check_achievements awards. Live awards are reported
---     from achievement_events with origin = 'live' -- the only
---     place they are actually counted.
+--     legacy check_achievements awards. EVENT TOTALS AND AWARD
+--     TOTALS ARE DIFFERENT THINGS (tenth hold review,
+--     2026-12-07): achievement_events with origin = 'live'
+--     counts live EVENTS, not live awards — one event can award
+--     zero or several tiers, and a recheck award has no new
+--     event at all, so no event count is an award count. Live
+--     AWARDS are counted only where awards are recorded:
+--     backfill awards from achievement_backfill_runs (per run,
+--     per section); a live-award total is NOT derivable from
+--     the event query and must never be presented as one.
 --
 -- Third hold review (2026-12-06 ~11:39 PT) — what changed in this file:
 --   * STAGING IS OPERATOR-ONLY. achievement_backfill_candidates,
@@ -1674,17 +1681,20 @@ select event_type, count(*) as events, count(distinct user_id) as users
  where origin = 'backfill'
  group by event_type order by event_type;
 
--- Live vs backfill events, counted where they are actually
--- recorded (sixth hold review, 2026-12-06). There is NO
+-- Live vs backfill EVENTS, counted where they are actually
+-- recorded (sixth hold review, 2026-12-06; events-vs-awards
+-- distinction by the tenth, 2026-12-07). There is NO
 -- cumulative user_achievements query in this report any more:
 -- cumulative badge totals mix backfill awards, live awards,
 -- recheck awards, and legacy check_achievements awards, so
 -- subtracting section totals from them cannot produce the live
 -- awards -- that arithmetic was never valid, and the query that
--- invited it is deleted, not relabelled. If live awards are
--- wanted, count them from achievement_events with
--- origin = 'live' (below); a badge total on a profile is a
--- display total, not an audit input.
+-- invited it is deleted, not relabelled. The query below counts
+-- EVENTS by origin — it does NOT count awards: one live event
+-- can award zero or several tiers, and a recheck award has no
+-- new event, so a live-award total is not derivable from it
+-- and must never be presented as one. A badge total on a
+-- profile is a display total, not an audit input.
 select origin, event_type, count(*) as events,
        count(distinct user_id) as users
   from public.achievement_events
