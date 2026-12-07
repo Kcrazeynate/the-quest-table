@@ -3265,22 +3265,16 @@
 
   // What is going on, in a glance: where the party is, the situation,
   // the current goal, and what is waiting. Drawn from the Campaign
-  // State, which is the couples campaign only for now.
+  // State for the current campaign (per-campaign file, v314).
   async function loadHomeGlance() {
     var glance = $("home-glance");
     if (!glance) return;
-    if (campaignId() !== COUPLES_CAMPAIGN_ID) {
-      glance.innerHTML = '<p class="empty">Campaign State is not set up for this campaign yet. The state files on this Table still belong to the Nathan &amp; Angela campaign.</p>';
-      return;
-    }
     glance.innerHTML = '<p class="empty">Loading...</p>';
     try {
-      var res = await fetch("campaign-state.json?t=" + Date.now());
-      if (!res.ok) throw new Error("state fetch failed");
-      var s = await res.json();
+      var s = await fetchCampaignState(campaignId());
       glance.innerHTML = renderGlance(s);
     } catch (e) {
-      glance.innerHTML = '<p class="error">Could not load what is going on.</p>';
+      glance.innerHTML = '<p class="empty">No campaign state yet for this story.</p>';
     }
   }
 
@@ -4220,14 +4214,14 @@
       var story = c.name;
       var where = "Whereabouts unknown.";
       try {
-        if (c.id === COUPLES_CAMPAIGN_ID) {
-          var sRes = await fetch("campaign-state.json?t=" + Date.now());
-          if (sRes.ok) {
-            var s = await sRes.json();
-            if (s.situation) story = truncateText(s.situation, 160);
-            if (s.location) where = s.location;
-          }
-        } else {
+        var stateLoaded = false;
+        try {
+          var s = await fetchCampaignState(c.id);
+          if (s.situation) story = truncateText(s.situation, 160);
+          if (s.location) where = s.location;
+          stateLoaded = true;
+        } catch (se) {}
+        if (!stateLoaded) {
           var lRes = await db.from("log_entries").select("body").eq("campaign_id", c.id).order("created_at", { ascending: false }).limit(1);
           if (!lRes.error && lRes.data && lRes.data.length && lRes.data[0].body) story = truncateText(lRes.data[0].body, 160);
           var pRes = await db.from("party_locations").select("marker_id").eq("campaign_id", c.id).order("created_at", { ascending: false }).limit(1);
@@ -9956,35 +9950,51 @@
 
   // ---------- Campaign State (what the AIs read) ----------
 
+  // Campaign State is PER CAMPAIGN (v314): one file per campaign,
+  // campaign-state-<campaign_id>.json, with campaign-state.json
+  // mirroring the table's active campaign for older readers. The old
+  // code only ever read the one file, and only for the completed
+  // Frozen Sick campaign, so Dragon never had a State and the file
+  // froze on 2026-11-25. A file whose campaign_id does not match the
+  // campaign asked for is never used: a stale mirror is worse than
+  // no state at all.
+  async function fetchCampaignState(id) {
+    var res = await fetch("campaign-state-" + id + ".json?t=" + Date.now());
+    if (res.ok) {
+      var s = await res.json();
+      if (!s.campaign_id || s.campaign_id === id) return s;
+      throw new Error("state file is for another campaign");
+    }
+    var mirror = await fetch("campaign-state.json?t=" + Date.now());
+    if (!mirror.ok) throw new Error("state fetch failed");
+    var m = await mirror.json();
+    if (m.campaign_id && m.campaign_id !== id) throw new Error("state file is for another campaign");
+    return m;
+  }
+
+  async function fetchCampaignArchive(id) {
+    var res = await fetch("campaign-state-archive-" + id + ".json?t=" + Date.now());
+    if (!res.ok) throw new Error("archive fetch failed");
+    return await res.json();
+  }
+
   async function loadState() {
     var wrap = $("state-current");
     var arch = $("state-archive");
     if (!wrap) return;
-    // campaign-state.json is a repo file for the Nathan & Angela
-    // campaign only. Another campaign gets a notice instead of their
-    // state; per-campaign state files are a later step.
-    if (campaignId() !== COUPLES_CAMPAIGN_ID) {
-      wrap.innerHTML = '<p class="empty">Campaign State is not set up for this campaign yet. The state files on this Table still belong to the Nathan &amp; Angela campaign.</p>';
-      if (arch) arch.innerHTML = '<p class="empty">No archive for this campaign yet.</p>';
-      return;
-    }
     wrap.innerHTML = '<p class="empty">Loading state...</p>';
     try {
-      var res = await fetch("campaign-state.json?t=" + Date.now());
-      if (!res.ok) throw new Error("state fetch failed");
-      var s = await res.json();
+      var s = await fetchCampaignState(campaignId());
       wrap.innerHTML = renderState(s);
     } catch (e) {
-      wrap.innerHTML = '<p class="error">Could not load the campaign state.</p>';
+      wrap.innerHTML = '<p class="empty">No campaign state yet for this story. The State is written as you play; check back after the next scene.</p>';
     }
     if (!arch) return;
     try {
-      var res2 = await fetch("campaign-state-archive.json?t=" + Date.now());
-      if (!res2.ok) throw new Error("archive fetch failed");
-      var a = await res2.json();
+      var a = await fetchCampaignArchive(campaignId());
       arch.innerHTML = renderArchive(a);
     } catch (e) {
-      arch.innerHTML = '<p class="error">Could not load the archive.</p>';
+      arch.innerHTML = '<p class="empty">No archive for this campaign yet.</p>';
     }
   }
 
