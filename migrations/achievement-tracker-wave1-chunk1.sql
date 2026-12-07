@@ -133,6 +133,106 @@
 --       count of live awards — it counts live EVENTS. Awards
 --       are counted only where awards are recorded.
 --
+-- Eleventh hold review fixes (2026-12-07, this revision):
+--   (1) CHARACTER STAT UPDATES NEED NO PARENT LOCK AT ALL
+--       (§5g). The tenth-hold spell fix closed the RPC paths,
+--       but the reviewer found the remaining hole: a seated
+--       character's level/gold/dismissed update whose entry
+--       point never locked the parents. trg_achievement_
+--       character_stats runs AFTER the UPDATE has locked the
+--       character row, and record_achievement_event() inserted
+--       the event with campaign_id / party_id FOREIGN KEYS —
+--       KEY SHARE on the parent rows. The header rationale
+--       grouped creation and stat updates together because the
+--       character INSERT checks its FKs; that protects the
+--       INSERT transaction only, not a later gold/level/
+--       eligibility update that leaves the FK columns
+--       unchanged. WRITER INVENTORY (traced against the
+--       deployed Phase B bodies and app.js, 2026-12-07):
+--       apply_character_change locks party FOR UPDATE, then
+--       character, and undo_character_change does the same —
+--       party-first already serializes both against the
+--       switch RPCs (a switch must hold the party before the
+--       campaign, so it cannot hold a campaign row while
+--       either RPC holds the party); their own
+--       character_changes FK insert is ordered the same way.
+--       bring/move/leave/kick change the FK columns, so the
+--       UPDATE itself takes the KEY SHARE on the new parent
+--       rows before the trigger runs (recorder FKs on the
+--       same rows are KEY SHARE-compatible). INSERT paths
+--       (create_character_at_table, vault insert) take the
+--       FK KEY SHARE at the insert, before the trigger.
+--       The UNCOVERED path is direct browser UPDATEs
+--       (app.js, PostgREST, no locks at all before the
+--       character row): the character editor save — a seated
+--       DM/owner can change level/gold/dismissed there —
+--       while recruit/dismiss NPC and syncNpcLevels touch
+--       npc_* rows only (the trigger early-returns) and hit
+--       dice / death saves update columns the trigger does
+--       not watch. No RPC rewrite can order a write the
+--       server never sees as an RPC. FIX (§5g, the option
+--       the reviewer offered): remove the event's
+--       dependency on the parent locks instead of chasing
+--       every writer. record_achievement_event() now inserts
+--       campaign_id / party_id as NULL in the FK columns
+--       and merges the ids into the payload (payload keys
+--       win on conflict, so an existing payload
+--       campaign_id — e.g. campaign_completed — is never
+--       overwritten; null ids are omitted). The event
+--       INSERT's only remaining FKs are user_id (auth.users
+--       — never row-locked by any gameplay RPC) and
+--       character_id (the character row itself, already
+--       locked by the UPDATE/INSERT that fired the trigger,
+--       or locked by the RPC on spell paths; NULL
+--       elsewhere). AUDIT IS PRESERVED: the ids stay in
+--       the payload, queryable as payload->>'campaign_id' /
+--       'party_id'; the evaluator never reads the columns
+--       (verified 2026-12-07: evaluate_achievements()
+--       selects them into v_ev but uses only user_id,
+--       event_type, payload — zero uses of
+--       v_ev.campaign_id / v_ev.party_id /
+--       v_ev.character_id); no other code reads the
+--       columns (no index, no Part 2 query — Part 2 reads
+--       origin / event_type / user_id / idempotency_key
+--       only); the columns stay in the table, nullable,
+--       for backward compatibility; the recorder is the
+--       SOLE writer of achievement_events. The stats
+--       trigger therefore needs no pre-lock on ANY writer
+--       path — including direct browser UPDATEs and any
+--       future writer — and a pre-lock helper inside the
+--       AFTER UPDATE trigger would still be too late, so
+--       none is added. apply_character_change /
+--       undo_character_change are deliberately NOT
+--       rewritten: with §5g there is no parent lock left
+--       for them to take, and their party-first order
+--       already stands. §6 asserts the recorder's INSERT
+--       carries no parent FK columns and the payload
+--       merge is present.
+--   (2) REHEARSAL GAPS (app-diff): probe 11 gains explicit
+--       spell-vs-switch cases (slot, cantrip, ritual, each
+--       against BOTH switch RPCs) with expectations derived
+--       from the seat recheck — which is party-only, so a
+--       same-table switch does NOT reject a cast; the cast
+--       lands on whichever campaign was active when it
+--       acquired the party lock — plus a cast-vs-table-move
+--       rejection case (no log row, no event, no award)
+--       and a seated stat-update-vs-switch case (direct
+--       UPDATE racing a switch: no deadlock, event in
+--       payload). Step 0b stays a hard pre-apply gate with
+--       an explicit exit checklist (all nine capture files
+--       + all seven diffs + policy gate). Step 4's
+--       .catch() verification is corrected: .then().catch()
+--       proves nothing about db.rpc()'s own return — the
+--       check is now a direct typeof on db.rpc(...).catch.
+--   (3) BACKFILL WRITER PAUSE (backfill file): pause/drain
+--       is a REQUIREMENT for the entire Part 1 write phase
+--       (every section), not a per-section option; the
+--       per-section emitter lock orders advisory locks
+--       only and cannot prevent conflicts with live
+--       transactions that already hold source rows. The
+--       remaining comments implying safe coexistence with
+--       live writers are removed.
+--
 -- What this does
 --   * achievement_events: append-only server-written event log.
 --   * achievement_definitions: 22 badge rules as data (14 wave-1 active,
@@ -455,6 +555,12 @@
 --     way (§5f, tenth hold review, 2026-12-07): the spell RPCs
 --     lock party, then campaign, then character, so the spell
 --     trigger's chain call is a re-entrant no-op on those paths.
+--     Character stat updates need no parent lock at all (§5g,
+--     eleventh hold review, 2026-12-07): the recorder no longer
+--     inserts parent FKs, so the stats trigger's event insert
+--     cannot wait on a parent row on any writer path — the
+--     eleventh-hold correction to the character_stats grouping
+--     above, which wrongly treated an UPDATE like an INSERT.
 --     FOREIGN-KEY LOCKS ARE ROW LOCKS TOO (ninth hold review,
 --     2026-12-06): every INSERT into achievement_events,
 --     campaign_completion_snapshots, or
@@ -486,10 +592,10 @@
 --     campaign, derived from the campaign id, verified under
 --     the lock). Chains whose FK locks are already taken by the
 --     source-row write BEFORE any advisory lock is held need no
---     extra call and must NOT add one: character_created /
---     character_stats (characters.party_id / .campaign_id FKs
---     take KEY SHARE at the character INSERT, before the trigger
---     runs), table_joined (party_members.party_id FK at its
+--     extra call and must NOT add one: character_created
+--     (characters.party_id / .campaign_id FKs take KEY SHARE at
+--     the character INSERT, before the trigger runs),
+--     table_joined (party_members.party_id FK at its
 --     INSERT), campaign_ratings (campaign_ratings.campaign_id
 --     FK at its INSERT), and invite_accepted (respond RPC
 --     already holds party + campaign FOR UPDATE). Story_started
@@ -1227,8 +1333,9 @@ $function$;
 -- Single entry point for emitters (triggers + backfill). Inserts the
 -- event (idempotent on the key), evaluates it in the same transaction,
 -- and returns {"inserted": <boolean>, "awards": [{key, tier}, ...]}.
--- ROW LOCKS (ninth hold review, 2026-12-06): this function takes NO
--- row locks itself. Multi-recipient emitters call it AFTER
+-- ROW LOCKS (ninth hold review, 2026-12-06; §5g, eleventh hold
+-- review, 2026-12-07): this function takes NO row locks itself.
+-- Multi-recipient emitters call it AFTER
 -- achievement_lock_recipients(), so a row lock taken here would
 -- come AFTER the advisory locks and break the party -> campaign ->
 -- emitter -> recipients order. The triggers pre-lock instead
@@ -1239,7 +1346,19 @@ $function$;
 -- no-ops. Single-recipient emitters whose source-row write
 -- already took the FK locks (character_created, table_joined,
 -- campaign_ratings) need no extra call; spell_cast and
--- story_published pre-lock in their triggers.
+-- story_published pre-lock in their triggers. AND (§5g): the
+-- event INSERT carries NO parent FKs at all — campaign_id and
+-- party_id are inserted as NULL in the FK columns and merged
+-- into the payload instead (payload keys win, nulls omitted).
+-- That removes the last parent-row wait any achievement event
+-- could take: the stats trigger's event insert can no longer
+-- wait on a campaign/party row held by a story switch, on ANY
+-- writer path — including direct browser UPDATEs, which take
+-- no locks before the character row and cannot be fixed by
+-- rewriting RPCs. The INSERT's only remaining FKs are user_id
+-- (auth.users, never row-locked by gameplay) and character_id
+-- (the character row itself, already locked by the write that
+-- fired the trigger, or locked by the RPC on spell paths).
 -- "inserted" says whether THIS call recorded the event (false on a
 -- duplicate key, or when p_user_id is null); "awards" is what the
 -- evaluator newly awarded for it, so a future toast can use it. The
@@ -1266,6 +1385,7 @@ as $function$
 declare
   v_event_id uuid;
   v_new jsonb := '[]'::jsonb;
+  v_payload jsonb;
 begin
   if p_user_id is null then
     return jsonb_build_object('inserted', false, 'awards', '[]'::jsonb);
@@ -1278,12 +1398,24 @@ begin
   -- scoped (released at commit/rollback); per-user only, no
   -- source-table locks.
   perform pg_advisory_xact_lock(hashtext('achievement:' || p_user_id::text));
+  -- §5g (eleventh hold review, 2026-12-07): the parent ids travel
+  -- in the PAYLOAD, not in the FK columns. The payload's own keys
+  -- win (an existing payload campaign_id, e.g. campaign_completed,
+  -- is never overwritten) and null ids are omitted, so no
+  -- campaign_id/party_id key appears unless it names a real row.
+  v_payload := coalesce(p_payload, '{}'::jsonb);
+  if p_campaign_id is not null and not (v_payload ? 'campaign_id') then
+    v_payload := v_payload || jsonb_build_object('campaign_id', p_campaign_id);
+  end if;
+  if p_party_id is not null and not (v_payload ? 'party_id') then
+    v_payload := v_payload || jsonb_build_object('party_id', p_party_id);
+  end if;
   insert into public.achievement_events
     (user_id, event_type, campaign_id, party_id, character_id, payload,
      idempotency_key, created_at, origin)
   values
-    (p_user_id, p_event_type, p_campaign_id, p_party_id, p_character_id,
-     coalesce(p_payload, '{}'::jsonb), p_idempotency_key,
+    (p_user_id, p_event_type, null, null, p_character_id,
+     v_payload, p_idempotency_key,
      coalesce(p_created_at, now()), coalesce(p_origin, 'live'))
   -- Partial unique index: the arbiter must name its predicate, or
   -- Postgres rejects the ON CONFLICT clause outright.
@@ -1783,9 +1915,22 @@ create trigger achievements_character_created
   after insert on public.characters
   for each row execute function public.trg_achievement_character_created();
 
--- Level / gold changes arrive through apply_character_change (seated)
--- and through direct sheet UPDATEs (vault). One UPDATE trigger sees
--- both. Gold only fires on an increase; the evaluator reads the
+-- Level / gold changes arrive through apply_character_change and
+-- undo_character_change (seated RPCs — both party-first, party
+-- FOR UPDATE then character, so already serialized against the
+-- switch RPCs) and through direct sheet UPDATEs: the character
+-- editor save (a seated DM/owner can change level/gold/dismissed
+-- there) and vault edits (party/campaign null, so the recorder
+-- inserts null parents). One UPDATE trigger sees them all — and
+-- the direct browser UPDATEs take NO locks at all before the
+-- character row, which is the case the tenth-hold spell fix
+-- could not close. §5g (eleventh hold review, 2026-12-07)
+-- closes it in the recorder instead: the event INSERT carries
+-- no parent FKs (ids in the payload), so this trigger needs no
+-- pre-lock on ANY writer path, and no pre-lock helper is added
+-- here — inside an AFTER UPDATE trigger it would still be too
+-- late, the character row is already held. Gold only fires on
+-- an increase; the evaluator reads the
 -- balance from the event payload (gold_to), never a live re-read
 -- (Q1: current gold on hand; third hold review, 2026-12-06).
 -- Keys carry the from/to values AND the transaction id
@@ -1944,14 +2089,18 @@ begin
     return new;
   end if;
   -- CHAIN PRE-LOCK (ninth hold review, 2026-12-06): the
-  -- spell_cast event references the campaign (KEY SHARE on the
-  -- campaign row at the recorder's INSERT), and the recorder
-  -- takes the caster's advisory lock BEFORE that INSERT — so a
-  -- cast racing a story switch holding the campaign FOR UPDATE
-  -- could hold the user lock the switch's phase E waits on
-  -- while waiting on the campaign KEY SHARE. Lock the chain
-  -- first (party, then campaign, FOR NO KEY UPDATE), before
-  -- the recorder call takes any advisory lock.
+  -- spell_cast event USED TO reference the campaign (KEY SHARE
+  -- on the campaign row at the recorder's INSERT), and the
+  -- recorder takes the caster's advisory lock BEFORE that
+  -- INSERT — so a cast racing a story switch holding the
+  -- campaign FOR UPDATE could hold the user lock the switch's
+  -- phase E waits on while waiting on the campaign KEY SHARE.
+  -- SUPERSEDED IN PART by §5g (eleventh hold review,
+  -- 2026-12-07): the recorder now inserts NULL campaign /
+  -- party FKs (ids in the payload), so the event INSERT takes
+  -- no campaign KEY SHARE any more. The chain call stays as a
+  -- backstop ordering (party, then campaign, FOR NO KEY
+  -- UPDATE), before the recorder call takes any advisory lock.
   perform public.achievement_pre_lock_campaign_chain(new.campaign_id);
   perform public.record_achievement_event(
     v_user, 'spell_cast',
@@ -2824,6 +2973,24 @@ grant execute on function public.respond_campaign_invite(uuid, boolean) to authe
 --   Phase E (advisory locks):
 --     (4) the emitter lock (achievement_acquire_emitter_lock);
 --     (5) every recipient in ascending user_id order.
+--   (3b) CHARACTER MIRROR BEFORE PHASE E (twelfth hold review,
+--     2026-12-07): the switch RPCs' ONLY character write is the
+--     campaign_id mirror UPDATE (seated characters move to the new
+--     story). It runs AFTER phase R and BEFORE phase E, in both
+--     RPCs — so a switch never holds a recipient advisory lock
+--     while waiting on a character row. The mirror changes ONLY
+--     campaign_id / updated_at, so the stats trigger fires but
+--     emits nothing (level, gold, dismissed, player all
+--     unchanged), and it cannot emit before the emitter lock
+--     exists. The remaining cycle the eleventh hold left open
+--     was exactly this: a direct stat update holds the character
+--     row and waits for the recipient lock, while the switch
+--     held the recipient lock (phase E) and waited on the
+--     character (its mirror UPDATE, then after phase E). With
+--     the mirror before phase E the two serialize on the
+--     character row instead: whichever transaction locks the
+--     character first wins it, the other waits, and no advisory
+--     lock is ever held across a character wait.
 -- The phases are separate because create_party_campaign's new row
 -- does not exist when the transaction starts: the seventh-hold
 -- single helper took the emitter lock + recipient locks with a
@@ -2970,11 +3137,17 @@ revoke all on function public.achievement_check_story_switch_destination(uuid, u
 --     MOVED ABOVE the old campaign's completed_at block, so the
 --     new row exists and is locked before any emitter fires;
 --     (c) the phase-R re-lock of the new row + the phase-E call
---     between the INSERT and the completed_at block.
+--     between the INSERT and the completed_at block; (d) the
+--     campaign_id mirror UPDATE moved to between the phase-R
+--     re-lock and the phase-E call (twelfth hold review,
+--     2026-12-07) — it was after the campaign_members insert.
 --   set_party_active_campaign: (a) the destination check
 --     (achievement_check_story_switch_destination) BEFORE the
 --     phase-R lock; (b) the phase-R call; (c) the destination
---     re-check under the lock; (d) the phase-E call. The
+--     re-check under the lock; (c2) the campaign_id mirror UPDATE
+--     moved to between the re-check and the phase-E call
+--     (twelfth hold review, 2026-12-07) — it was after the
+--     campaign_members insert; (d) the phase-E call. The
 --     destination read + its three checks now live ONLY in the
 --     check helper, called twice — the inline read/check block
 --     from Phase B is gone, not duplicated.
@@ -3077,6 +3250,18 @@ begin
   -- parties UPDATE at the end (the activation emitter).
   perform public.achievement_pre_lock_story_switch_rows(
     null, v_new_id);
+  -- CHANGE (twelfth hold review, 2026-12-07) — MIRROR BEFORE
+  -- PHASE E (§5c (3b)): the campaign_id mirror UPDATE moves
+  -- here, after phase R and before phase E, so the switch locks
+  -- every seated character row BEFORE taking any recipient
+  -- advisory lock. It changes only campaign_id / updated_at
+  -- (companions sit at the table, approved Q6: no copy), so the
+  -- stats trigger emits nothing for it.
+  perform set_config('app.character_move', '1', true);
+  update public.characters
+  set campaign_id = v_new_id, updated_at = now()
+  where party_id = p_party_id;
+  perform set_config('app.character_move', '', true);
   perform public.achievement_pre_lock_story_switch_emitters(
     v_old_campaign, p_party_id);
   if v_old_campaign is not null then
@@ -3097,13 +3282,8 @@ begin
   from public.party_members where party_id = p_party_id
   on conflict (campaign_id, user_id) do nothing;
   -- Companions sit at the table (approved Q6): no copy. Seated
-  -- characters are already there; only the campaign_id mirror moves
-  -- to the new story.
-  perform set_config('app.character_move', '1', true);
-  update public.characters
-  set campaign_id = v_new_id, updated_at = now()
-  where party_id = p_party_id;
-  perform set_config('app.character_move', '', true);
+  -- characters are already there; the campaign_id mirror moved
+  -- above, before phase E (twelfth hold review, 2026-12-07).
   update public.parties set active_campaign_id = v_new_id where id = p_party_id;
   perform set_config('app.campaign_state_change', '', true);
   return v_new_id;
@@ -3159,6 +3339,19 @@ begin
   -- campaign through.
   perform public.achievement_check_story_switch_destination(
     p_campaign_id, p_party_id);
+  -- CHANGE (twelfth hold review, 2026-12-07) — MIRROR BEFORE
+  -- PHASE E (§5c (3b)): the campaign_id mirror UPDATE moves
+  -- here, after phase R + the destination re-check and before
+  -- phase E, so the switch locks every seated character row
+  -- BEFORE taking any recipient advisory lock. It changes only
+  -- campaign_id / updated_at, so the stats trigger emits
+  -- nothing for it. (A later raise in this RPC rolls the whole
+  -- transaction back, so a doomed mirror persists nothing.)
+  perform set_config('app.character_move', '1', true);
+  update public.characters
+  set campaign_id = p_campaign_id, updated_at = now()
+  where party_id = p_party_id;
+  perform set_config('app.character_move', '', true);
   -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
   -- protocol (§5c), phase E: emitter lock + the full recipient
   -- union BEFORE the completed_at UPDATE below (the first emitter
@@ -3204,11 +3397,6 @@ begin
     case when role = 'dm' then 'owner' else 'player' end
   from public.party_members where party_id = p_party_id
   on conflict (campaign_id, user_id) do nothing;
-  perform set_config('app.character_move', '1', true);
-  update public.characters
-  set campaign_id = p_campaign_id, updated_at = now()
-  where party_id = p_party_id;
-  perform set_config('app.character_move', '', true);
   perform set_config('app.campaign_state_change', '', true);
   return true;
 end;
@@ -3995,6 +4183,43 @@ begin
        'public.achievement_pre_lock_campaign_chain(uuid)', 'execute') then
     raise exception 'achievement_pre_lock_campaign_chain must be revoked from authenticated.';
   end if;
+  -- (e) Recorder payload-carry (§5g, eleventh hold review,
+  -- 2026-12-07): the event INSERT must carry NO parent FK
+  -- columns — campaign_id / party_id are NULL in the values
+  -- list — and the payload merge that carries the ids must be
+  -- present. A recorder that still inserts the FKs reopens
+  -- the stat-update deadlock on direct browser UPDATEs.
+  if position('(p_user_id, p_event_type, p_campaign_id, p_party_id, p_character_id,' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)'::regprocedure)) > 0 then
+    raise exception 'record_achievement_event must not insert campaign_id/party_id as FK values (eleventh hold review, §5g).';
+  end if;
+  if position('(p_user_id, p_event_type, null, null, p_character_id,' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)'::regprocedure)) = 0
+     or position('jsonb_build_object(''campaign_id'', p_campaign_id)' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)'::regprocedure)) = 0
+     or position('jsonb_build_object(''party_id'', p_party_id)' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text)'::regprocedure)) = 0 then
+    raise exception 'record_achievement_event must insert parent ids as NULL columns and merge them into the payload (eleventh hold review, §5g).';
+  end if;
+  -- (f) TWELFTH HOLD REVIEW (2026-12-07): the switch RPCs
+  -- must take their ONLY character lock BEFORE phase E. Each
+  -- body must contain exactly one 'update public.characters'
+  -- (the campaign_id mirror) and it must come before the
+  -- phase-E call — this is the Step 0b proof the reviewer
+  -- asked for (whether either switch locks or updates a shared
+  -- character AFTER phase E), not the event insert's FKs.
+  -- A second characters UPDATE, or one after phase E, means
+  -- the switch can hold a recipient advisory lock while
+  -- waiting on a character row — the stat-update cycle.
+  for v_fn in
+    select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in ('create_party_campaign', 'set_party_active_campaign')
+  loop
+    if (length(pg_get_functiondef(v_fn.oid))
+        - length(replace(pg_get_functiondef(v_fn.oid), 'update public.characters', '')))
+       / length('update public.characters') <> 1
+       or position('update public.characters' in pg_get_functiondef(v_fn.oid))
+         > position('achievement_pre_lock_story_switch_emitters' in pg_get_functiondef(v_fn.oid)) then
+      raise exception 'switch RPC % must update characters exactly once, and before phase E (twelfth hold review).', v_fn.oid::regprocedure;
+    end if;
+  end loop;
   -- Phase helpers exist and are server-only.
   if has_function_privilege('authenticated',
        'public.achievement_pre_lock_story_switch_rows(uuid, uuid)', 'execute')
