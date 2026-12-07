@@ -6596,3 +6596,33 @@ body.light #tab-quests .chat-composer {
   border-color: #cbb98e;
   box-shadow: 0 8px 24px rgba(43, 33, 19, 0.18);
 }
+
+/* Log search/filter (v321): one slim bar above each log list, same
+   pattern on all three tabs — a search box, and on the Turn Log an
+   author picker, since it is the only log with an author per entry.
+   It sits above the list, never in the composer, so typing never
+   fights with writing a new entry. */
+.log-filter {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.log-filter input[type="search"] {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: 999px;
+}
+
+.log-filter select {
+  flex: 0 1 auto;
+  max-width: 180px;
+  padding: 0.45rem;
+}
+
+.log-filter button {
+  margin-top: 0;
+}
