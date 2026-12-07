@@ -1,14 +1,4 @@
-ies row with source_story_id set may point at this campaign.
--- Zero copies means this is not a board start (no author). MORE
--- THAN ONE copy row means the source is ambiguous -- the trigger
--- emits no author event rather than picking one with an unordered
--- LIMIT 1 (sixth hold review, 2026-12-06). The old LIMIT 1 pick
--- is gone: it silently chose whichever copy row Postgres returned
--- first when a campaign had several.
--- the_story_continues is kept SEPARATE from the (deferred) author
--- award: the roster events carry author_id NULL and the
--- predecessor / new roster snapshot only. There is NO author
--- event in wave 1 (seventh hold review, 2026-12-06): a roster
+nt in wave 1 (seventh hold review, 2026-12-06): a roster
 -- event can never earn a_story_worth_playing, and no other
 -- story_started event carries author_id, so the evaluator's
 -- story_worth_playing branch — inert while the definition is
@@ -284,4 +274,22 @@ begin
 end;
 $function$;
 
-drop trigger if exists 
+drop trigger if exists achievements_story_started on public.parties;
+create trigger achievements_story_started
+  after update of active_campaign_id on public.parties
+  for each row execute function public.trg_achievement_story_started();
+
+-- --- Table joins -------------------------------------------------------------
+create or replace function public.trg_achievement_table_joined()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  perform public.record_achievement_event(
+    new.user_id, 'table_joined',
+    null, new.party_id, null,
+    jsonb_build_object('party_id', new.party_id),
+    'table-joined:' || new.party_id::text || ':' || new.user_id::text);
+  return 
