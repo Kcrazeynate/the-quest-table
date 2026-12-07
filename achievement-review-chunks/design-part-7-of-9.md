@@ -1,4 +1,35 @@
-trigger: source story + campaign +
+ge
+   earns from NO activation in wave 1.
+
+## Sixth hold review fixes (Perplexity, 2026-12-06 ~12:24 PT)
+
+The wave 1 draft was held a sixth time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`,
+`achievement-tracker-wave1-app-diff.md`, and this doc; nothing
+was run or deployed.
+
+1. **Transaction-wide recipient lock order.** Per-emitter sorting
+   was not enough: the end-and-switch transaction runs TWO
+   emitters (completion, then activation) in one RPC
+   (`create_party_campaign` / `set_party_active_campaign` with
+   `p_old_action = 'end'`), and the second emitter's recipients
+   are not known when the first locks. Fix: a single
+   transaction-scoped emitter lock (`achievement:emitter`).
+   Every multi-recipient emitter takes it FIRST, before its first
+   per-user lock, via `achievement_lock_recipients()`, which
+   takes the emitter lock and then the emitter's FULL recipient
+   list, sorted, before recording anything. Two multi-recipient
+   transactions serialize on it; single-recipient emitters never
+   take it. The backfill runs each section in its OWN transaction
+   and takes the emitter lock per section -- and still requires
+   the operator to pause writers and drain in-flight transactions
+   before Part 1; if pause/drain cannot be established, the
+   backfill does not run concurrently with live play.
+2. **A Story Worth Playing needs a server-recorded association.**
+   The author award is now awarded ONLY from
+   `achievement_story_activations`, one row per campaign written
+   by the activation trigger: source story + campaign +
    INITIATING account (`auth.uid()` at activation time, never
    `campaigns.owner_id`, never the catalog `starter_id`). The
    source is resolved deterministically -- exactly one copy row
@@ -198,23 +229,4 @@ list). No migration, no new function.
 create table public.achievement_definitions (
   key text primary key,              -- matches app ACHIEVEMENT_DEFS key
   name text not null,
-  image text not null,               -- assets/achievements/<image>.webp
-  how text not null,                 -- popup text, matches app def
-  rule_type text not null,           -- see rule types below
-  event_type text,                   -- which event this rule listens to
-  threshold integer,                 -- count / level / gold, per rule
-  tier_steps integer[] ,             -- e.g. {1,5,10,...100} or {5,10,15,20}
-  active boolean not null default true,
-  created_at timestamptz not null default now()
-);
-```
-
-Rule types — a fixed, small set. Every current and foreseeable badge
-fits one of these; a badge that fits none is a design smell, not a
-reason to add a one-off branch:
-
-| `rule_type` | Meaning | Example |
-|---|---|---|
-| `first_event` | First time this event happens for this user | `first_character`, `first_spell`, `natural_20`, `natural_1`, `published_storyteller`, `first_review` |
-| `count_events` | Nth event of this type (tiered) | `questing` (quests done), `new_tables_new_friends` is `count_distinct` instead |
-| `count_distinct` | N distinct values of a pa
+  image text not nul
