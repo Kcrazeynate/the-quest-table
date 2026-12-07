@@ -1,24 +1,22 @@
-old review, 2026-12-06; party +
-  -- NO KEY UPDATE by the ninth, 2026-12-06): the quest trigger
-  -- must call the chain helper (party, then campaign, FOR NO KEY
-  -- UPDATE) before taking any achievement lock — the helper call
-  -- must come before the first achievement_lock_recipients call
-  -- in its body. A bare 'for update' on the campaign row alone
-  -- is NOT enough any more: the nested completion's snapshot
-  -- needs a KEY SHARE on the party row, which conflicts with a
-  -- switch holding the party FOR UPDATE.
-  if position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) = 0
-     or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure))
-       > position('achievement_lock_recipients' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) then
-    raise exception 'trg_achievement_quest_done must pre-lock the party+campaign chain before taking achievement locks (ninth hold review).';
+ (ninth hold review).';
   end if;
-  -- Completion trigger (ninth hold review, 2026-12-06): the chain
-  -- helper must come before the snapshot INSERT (which needs the
-  -- party KEY SHARE) and before the first lock_recipients call.
+  -- Completion trigger (ninth hold review, 2026-12-06; BOTH
+  -- anchors by the fifteenth, 2026-12-07): the chain helper
+  -- must come before the snapshot INSERT (which needs the party
+  -- KEY SHARE) AND before the first lock_recipients call (the
+  -- first recipient advisory lock). The fourteenth-hold text
+  -- claimed both orderings but its predicate only checked the
+  -- snapshot anchor. Every anchor must exist: a missing
+  -- lock_recipients call (position 0) would otherwise make
+  -- "chain pos > 0" false and pass a trigger that takes no
+  -- ordered lock at all.
   if position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) = 0
      or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure))
-       > position('campaign_completion_snapshots' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) then
-    raise exception 'trg_achievement_campaign_completed must pre-lock the party+campaign chain before its snapshot insert (ninth hold review).';
+       > position('campaign_completion_snapshots' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure))
+     or position('achievement_lock_recipients' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) = 0
+     or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure))
+       > position('achievement_lock_recipients' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) then
+    raise exception 'trg_achievement_campaign_completed must pre-lock the party+campaign chain before its snapshot insert AND before its first recipient lock (ninth hold review; both anchors by the fifteenth, 2026-12-07).';
   end if;
   -- Single-recipient chains (ninth hold review, 2026-12-06):
   -- spell_cast and story_published must call the chain helper
@@ -68,9 +66,10 @@ old review, 2026-12-06; party +
     if position('perform 1 from public.campaigns where id = v_campaign for update' in pg_get_functiondef(v_fn.oid)) = 0
        or position('perform 1 from public.campaigns where id = v_campaign for update' in pg_get_functiondef(v_fn.oid))
          > position('if v_char.party_id is distinct from v_party then' in pg_get_functiondef(v_fn.oid))
+       or position('from public.parties where id = v_party for update' in pg_get_functiondef(v_fn.oid)) = 0
        or position('from public.parties where id = v_party for update' in pg_get_functiondef(v_fn.oid))
          > position('perform 1 from public.campaigns where id = v_campaign for update' in pg_get_functiondef(v_fn.oid)) then
-      raise exception 'spell RPC % must lock party, then campaign, before the character row (tenth hold review).', v_fn.oid::regprocedure;
+      raise exception 'spell RPC % must lock party, then campaign, before the character row (tenth hold review; party-lock existence by the fifteenth, 2026-12-07 — position() returns 0 for a missing lock, and 0 is not greater than the campaign-lock position, so a missing party lock used to pass).', v_fn.oid::regprocedure;
     end if;
   end loop;
   -- (d) The chain helper must recheck the campaign's party
@@ -173,7 +172,4 @@ old review, 2026-12-06; party +
   loop
     if has_function_privilege('authenticated', v_fn.oid, 'execute') then
       raise exception 'server-only function % must be revoked from authenticated (all overloads).',
-        v_fn.oid::regprocedure;
-    end if;
-  end loop;
-  if not
+        v_
