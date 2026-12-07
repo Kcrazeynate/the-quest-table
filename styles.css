@@ -4130,6 +4130,24 @@ body.light .npc-toggle.active { background: #d9a441; border-color: #d9a441; colo
   margin: 0.75rem 0;
 }
 
+/* "New messages" pill (v312): appears above the composer when new
+   chat messages arrive while the reader is scrolled up; tapping it
+   jumps to the bottom. Hidden otherwise (global .hidden). Gold on
+   dark text, readable in both themes. */
+.aichat-new-btn {
+  flex: none;
+  align-self: center;
+  background: #d9a441;
+  color: #241d10;
+  border: 1px solid #f0c96a;
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  font-size: 0.85rem;
+  font-weight: bold;
+  cursor: pointer;
+  margin: 0 0 0.5rem;
+}
+
 /* Composer pinned at the bottom: the textarea and its buttons
    never scroll away, like a phone texting screen. */
 #aichat-form {
