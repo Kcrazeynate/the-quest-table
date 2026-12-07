@@ -6025,12 +6025,40 @@
     if (!ids.length && currentCampaign) ids = [currentCampaign.id];
     storyMaps = [];
     if (ids.length) {
-      var res = await db.from("maps").select("id,name,image_url,campaign_id").in("campaign_id", ids).order("name");
+      var res = await db.from("maps").select("id,name,image_url,campaign_id,created_at").in("campaign_id", ids).order("created_at");
       if (!res.error) {
         var names = {};
         myCampaigns.forEach(function (c) { names[c.id] = c.name; });
-        storyMaps = (res.data || []).map(function (m) {
-          return { id: m.id, name: m.name, image_url: m.image_url, campaign_id: m.campaign_id, campaign_name: names[m.campaign_id] || "" };
+        var allMaps = (res.data || []).map(function (m) {
+          return { id: m.id, name: m.name, image_url: m.image_url, campaign_id: m.campaign_id, campaign_name: names[m.campaign_id] || "", created_at: m.created_at };
+        });
+        // One entry per world (v324, Nathan): a world map lives in
+        // a row per campaign, so Valenor showed up twice — once
+        // with just the couples-table markers, once with those
+        // plus Dragon's. A world is one place on the table, so
+        // its rows merge into a single picker entry whose markers
+        // are the union of every row for that world (see
+        // loadStoryMapMarkers). Canonical row is the current
+        // campaign's, else the newest; a location saved against
+        // an older row keeps working because storyMapById resolves
+        // any of the merged ids to this entry, and its section is
+        // a region id, which is the same on every row of a world.
+        storyMaps = [];
+        var byWorld = {};
+        allMaps.forEach(function (m) {
+          var wid = storyWorldMapId(m);
+          if (!wid) { storyMaps.push(m); return; }
+          var cur = byWorld[wid];
+          if (!cur) { byWorld[wid] = m; m.source_map_ids = [m.id]; storyMaps.push(m); return; }
+          cur.source_map_ids.push(m.id);
+          var curIsCurrent = currentCampaign && String(cur.campaign_id) === String(currentCampaign.id);
+          var mIsCurrent = currentCampaign && String(m.campaign_id) === String(currentCampaign.id);
+          if ((mIsCurrent && !curIsCurrent) || (!mIsCurrent && !curIsCurrent && String(m.created_at || "") > String(cur.created_at || ""))) {
+            var idx = storyMaps.indexOf(cur);
+            m.source_map_ids = cur.source_map_ids;
+            if (idx !== -1) storyMaps[idx] = m;
+            byWorld[wid] = m;
+          }
         });
       }
     }
@@ -6051,11 +6079,33 @@
   async function loadStoryMapMarkers(mapId) {
     if (!mapId) return [];
     if (String(mapId).indexOf("world:") === 0) return [];
-    if (storyMapMarkersCache[mapId]) return storyMapMarkersCache[mapId];
-    var res = await db.from("map_markers").select("id,label,x,y,kind").eq("map_id", mapId).order("label");
+    // A merged world entry (v324) draws its markers from every
+    // campaign row for that world, so the preview shows the places
+    // the table has explored in every story, not just one. Same
+    // place in two rows is one dot: deduped by name, visited if
+    // visited on any row, the canonical row's copy kept.
+    var entry = storyMapById(mapId);
+    var key = entry ? entry.id : mapId;
+    if (storyMapMarkersCache[key]) return storyMapMarkersCache[key];
+    var ids = (entry && entry.source_map_ids) ? entry.source_map_ids : [mapId];
+    var res = await db.from("map_markers").select("id,label,x,y,kind,visited,map_id").in("map_id", ids).order("label");
     var rows = (!res.error && res.data) ? res.data : [];
-    storyMapMarkersCache[mapId] = rows;
-    return rows;
+    rows.sort(function (a, b) {
+      var aCanon = String(a.map_id) === String(key) ? 0 : 1;
+      var bCanon = String(b.map_id) === String(key) ? 0 : 1;
+      if (aCanon !== bCanon) return aCanon - bCanon;
+      return String(a.label || "").localeCompare(String(b.label || ""));
+    });
+    var seen = {};
+    var merged = [];
+    rows.forEach(function (r) {
+      var k = normName(r.label);
+      if (seen[k]) { if (r.visited) seen[k].visited = true; return; }
+      seen[k] = r;
+      merged.push(r);
+    });
+    storyMapMarkersCache[key] = merged;
+    return merged;
   }
 
   // The eight worlds (v285). Valenor is the original live map
@@ -6095,6 +6145,17 @@
 
   function storyIsWorldMap(map) {
     return !!map && !!map.image_url && !!worldMapByFile(map.image_url);
+  }
+  // Resolve a map id to its Story Creator entry (v324): a world
+  // entry merges several campaign rows, so an id saved against an
+  // older row (or the canonical row) both resolve to the one entry.
+  function storyMapById(id) {
+    var found = null;
+    storyMaps.forEach(function (m) {
+      if (String(m.id) === String(id)) found = m;
+      else if (m.source_map_ids && m.source_map_ids.some(function (s) { return String(s) === String(id); })) found = m;
+    });
+    return found;
   }
 
   async function openStoryEditor(story) {
@@ -6549,8 +6610,7 @@
 
   function storySectionOptionsHtml(mapId, selected) {
     var html = '<option value="">No section picked</option>';
-    var map = null;
-    storyMaps.forEach(function (m) { if (String(m.id) === String(mapId)) map = m; });
+    var map = storyMapById(mapId);
     if (map && storyIsWorldMap(map)) {
       html += '<option value="__regions__"' + (selected === "__regions__" ? " selected" : "") + '>Regions (whole map)</option>';
       html += '<optgroup label="Regions">';
@@ -6567,7 +6627,7 @@
       }
       html += '</optgroup>';
     }
-    var markers = (mapId && storyMapMarkersCache[mapId]) || [];
+    var markers = (map && storyMapMarkersCache[map.id]) || [];
     markers.forEach(function (mk) {
       html += '<option value="' + mk.id + '"' + (String(selected) === String(mk.id) ? " selected" : "") + '>' + escapeHtml(mk.label || "Unnamed marker") + '</option>';
     });
@@ -6594,7 +6654,12 @@
       storyMaps.forEach(function (m) {
         var wid = storyWorldMapId(m);
         var label = wid ? (wid === "valenor" ? "Valenor — Quest Table map" : worldMapById(wid).name + " (world map)") : (m.name + (m.campaign_name ? " (" + m.campaign_name + ")" : ""));
-        var opt = '<option value="' + m.id + '"' + (String(value) === String(m.id) ? " selected" : "") + '>' + escapeHtml(label) + '</option>';
+        // A location saved against an older row of a merged world
+        // (v324) still counts as this entry being picked, so the
+        // picker shows it and the next save re-points it at the
+        // canonical row; its region section is the same on any row.
+        var isPicked = String(value) === String(m.id) || (m.source_map_ids && m.source_map_ids.some(function (s) { return String(s) === String(value); }));
+        var opt = '<option value="' + m.id + '"' + (isPicked ? " selected" : "") + '>' + escapeHtml(label) + '</option>';
         if (wid) worldOpts += opt; else ownOpts += opt;
       });
       html += '<select data-f="map_id" data-story-map>' +
@@ -6602,7 +6667,7 @@
         '<optgroup label="World maps">' + worldOpts + '</optgroup>' +
         (ownOpts ? '<optgroup label="Your maps">' + ownOpts + '</optgroup>' : '') +
         '</select>';
-      html += '<p class="hint">Pick a world map or one of your maps, then pick the section below. A world you pick is added to your current campaign, so its regions and markers stay with it.</p>';
+      html += '<p class="hint">Pick a world map or one of your maps, then pick the section below. Each world appears once, with the places your table has explored in every story on it. A world you pick is added to your current campaign, so its regions and markers stay with it.</p>';
       // Uploading a map is the primary path in the picker
       // (fix-batch #19): most DMs will use their own map, so the
       // upload sits here, not buried in the Maps tab.
@@ -6733,6 +6798,25 @@
           dots += '<div style="position:absolute;left:' + ll + '%;top:' + top + '%;transform:translate(-50%,14px);font-size:11px;background:rgba(0,0,0,0.65);color:#fff;padding:1px 5px;border-radius:8px;white-space:nowrap;">' + escapeHtml(mk.label || "") + '</div>';
         }
       });
+      // Regions work straight from this map too (v324, Nathan):
+      // before this, the regions only appeared after picking one
+      // in the section dropdown, so there was nothing to hover.
+      // Now every region has an invisible tap target over the map
+      // itself — hover it to see its name and outline, tap it to
+      // pick it for this location. The dropdown stays as the other
+      // way to pick. The buttons are transparent here on every
+      // world (unlike the regions overview, where other worlds show
+      // name chips), so the markers stay the thing you see.
+      if (storyIsWorldMap(map)) {
+        storyWorldRegions(map).forEach(function (rg) {
+          var w = (rg.label.length * 1.3 + 2).toFixed(1);
+          var left = Math.min(Math.max(rg.x, w / 2), 100 - w / 2).toFixed(1);
+          dots += '<button type="button" class="story-region-btn" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;">' + '</button>';
+        });
+        dots += '<div class="story-region-ring hidden"></div>';
+        dots += '<div class="story-region-hover-label hidden"></div>';
+        note = '<p class="hint">Hover a region on the map to see its name, tap it to pick it for this location. Markers are the places your table has explored.</p>';
+      }
     }
     return '<div style="position:relative;width:100%;margin-top:8px;">' +
       '<img src="' + escapeHtml(img) + '" alt="Map preview" style="display:block;width:100%;height:auto;" onerror="this.style.display=\'none\'">' + dots + '</div>' + note;
@@ -6749,14 +6833,13 @@
     var secSel = rowEl.querySelector('[data-f="map_section"]');
     var mapId = mapSel ? mapSel.value : "";
     var section = secSel ? secSel.value : "";
-    var map = null;
-    storyMaps.forEach(function (m) { if (String(m.id) === String(mapId)) map = m; });
+    var map = storyMapById(mapId);
     if (!map) { preview.innerHTML = ""; return; }
     if (!map.image_url) {
       preview.innerHTML = '<p class="hint">This map has no image to preview.</p>';
       return;
     }
-    var markers = storyMapMarkersCache[mapId] || [];
+    var markers = storyMapMarkersCache[map.id] || [];
     var imgUrl = await storyMapImageUrl(map);
     if (!preview.isConnected) return;
     var stillSel = rowEl.querySelector('[data-f="map_id"]');
@@ -6772,7 +6855,10 @@
       });
       // Hover outlines the region without picking it (mouse only;
       // on a phone the tap above is the pick, and the picked region
-      // is ringed in the single-region view).
+      // is ringed in the single-region view). On the plain map
+      // view (v324) the hover also shows the region's name, since
+      // the plain map has no baked labels; in the regions overview
+      // there is no label element and the name is already visible.
       btn.addEventListener("mouseenter", function () {
         var ring = preview.querySelector(".story-region-ring");
         var rg = null;
@@ -6781,10 +6867,20 @@
         ring.style.left = rg.x.toFixed(1) + "%";
         ring.style.top = rg.y.toFixed(1) + "%";
         ring.classList.remove("hidden");
+        var label = preview.querySelector(".story-region-hover-label");
+        if (label) {
+          var lw = (rg.label.length * 2.0 + 3).toFixed(1);
+          label.textContent = rg.label;
+          label.style.left = Math.min(Math.max(rg.x, lw / 2), 100 - lw / 2).toFixed(1) + "%";
+          label.style.top = rg.y.toFixed(1) + "%";
+          label.classList.remove("hidden");
+        }
       });
       btn.addEventListener("mouseleave", function () {
         var ring = preview.querySelector(".story-region-ring");
         if (ring) ring.classList.add("hidden");
+        var label = preview.querySelector(".story-region-hover-label");
+        if (label) label.classList.add("hidden");
       });
     });
   }
