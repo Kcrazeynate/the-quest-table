@@ -16338,23 +16338,42 @@
         '<ul class="music-tracks music-credits-tracks">' + rows.join("") + '</ul></div>';
     }).join("");
   }
+  // Music mood tabs (v297): the Music tab shows one mood at a time
+  // behind a folder-tab row (same look as the Settings tabs), so the
+  // page stays short. The selected tab sticks while browsing; it
+  // starts on the mood currently playing. Credits stay below the
+  // tabs in the HTML, so they are always at the very bottom.
+  var musicTabMood = null;
   function renderMusicTab() {
+    var tabs = $("music-mood-tabs");
+    var sel = (musicTabMood && MUSIC_TRACKS.hasOwnProperty(musicTabMood)) ? musicTabMood : musicMood;
+    if (tabs) {
+      tabs.innerHTML = MUSIC_MOODS.map(function (m) {
+        var n = (MUSIC_TRACKS[m.id] || []).length;
+        return '<button type="button" class="settings-tab' + (m.id === sel ? ' active' : '') + '" role="tab" aria-selected="' + (m.id === sel) + '" data-music-tab="' + escapeHtml(m.id) + '">' + escapeHtml(m.label) + ' (' + n + ')</button>';
+      }).join("");
+      tabs.querySelectorAll("[data-music-tab]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          musicTabMood = btn.dataset.musicTab;
+          renderMusicTab();
+        });
+      });
+    }
     var list = $("music-mood-list");
     if (list) {
-      list.innerHTML = MUSIC_MOODS.map(function (m) {
-        var tracks = MUSIC_TRACKS[m.id] || [];
-        var trackHtml = tracks.length
-          ? '<ul class="music-tracks">' + tracks.map(function (t) {
-              var off = musicIsDisabled(t.file);
-              return '<li class="' + (off ? 'music-track-off' : '') + '"><span>' + escapeHtml(t.title || t.file) + '</span>' +
-                '<button type="button" class="music-track-toggle" data-mode="interact" data-music-track-toggle="' + escapeHtml(t.file) + '" aria-pressed="' + (off ? 'false' : 'true') + '">' + (off ? 'Off' : 'On') + '</button></li>';
-            }).join("") + '</ul>'
-          : '<p class="empty">No tracks yet. Nathan will add MP3s for this mood.</p>';
-        return '<div class="card"><p class="title">' + escapeHtml(m.label) + '</p>' +
-          '<p class="meta">' + escapeHtml(m.desc) + '</p>' +
-          '<button type="button" class="mood-btn" data-mode="interact" data-music-mood-btn="' + m.id + '">Play ' + escapeHtml(m.label) + '</button>' +
-          trackHtml + '</div>';
-      }).join("");
+      var m = MUSIC_MOODS.find(function (x) { return x.id === sel; }) || MUSIC_MOODS[0];
+      var tracks = MUSIC_TRACKS[m.id] || [];
+      var trackHtml = tracks.length
+        ? '<ul class="music-tracks">' + tracks.map(function (t) {
+            var off = musicIsDisabled(t.file);
+            return '<li class="' + (off ? 'music-track-off' : '') + '"><span>' + escapeHtml(t.title || t.file) + '</span>' +
+              '<button type="button" class="music-track-toggle" data-mode="interact" data-music-track-toggle="' + escapeHtml(t.file) + '" aria-pressed="' + (off ? 'false' : 'true') + '">' + (off ? 'Off' : 'On') + '</button></li>';
+          }).join("") + '</ul>'
+        : '<p class="empty">No tracks yet. Nathan will add MP3s for this mood.</p>';
+      list.innerHTML = '<div class="card"><p class="title">' + escapeHtml(m.label) + '</p>' +
+        '<p class="meta">' + escapeHtml(m.desc) + '</p>' +
+        '<button type="button" class="mood-btn" data-mode="interact" data-music-mood-btn="' + m.id + '">Play ' + escapeHtml(m.label) + '</button>' +
+        trackHtml + '</div>';
       list.querySelectorAll("[data-music-mood-btn]").forEach(function (btn) {
         btn.addEventListener("click", function () { setMusicMood(btn.dataset.musicMoodBtn); });
       });
