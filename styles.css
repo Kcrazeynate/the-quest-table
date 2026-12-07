@@ -2605,7 +2605,12 @@ body.hand-left .back-to-top {
 }
 
 .map-cell.fog {
-  background: #211910;
+  /* Fog of war is not a complete blackout (v323, Nathan): 90%
+     opaque, so the map art shows faintly through and the frame
+     reads as a world instead of a black void. The DM still sees
+     through it further (0.45 below) to run the game and place
+     markers. */
+  background: rgba(33, 25, 16, 0.9);
 }
 
 /* The DM sees the map art through the fog, so the map fills the
@@ -2616,7 +2621,7 @@ body.hand-left .back-to-top {
    9x7-cell patch and the other 96% of the frame was solid fog.
    Lifting the fog for the DM (who runs the game and places markers)
    lets the art fill the viewport and zooming genuinely get closer.
-   Players still see solid fog outside Edit mode, and a DM previewing
+   Players see the fog at 90% outside Edit mode, and a DM previewing
    as a visitor does too. Edit mode is covered by the same rule: only
    the DM can edit, and the map-editing class is kept as its hook.
    (Selectors use #map-view: the div carries that id but no
