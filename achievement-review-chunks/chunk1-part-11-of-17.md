@@ -1,22 +1,4 @@
-achievements_story_started on public.parties;
-create trigger achievements_story_started
-  after update of active_campaign_id on public.parties
-  for each row execute function public.trg_achievement_story_started();
-
--- --- Table joins -------------------------------------------------------------
-create or replace function public.trg_achievement_table_joined()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $function$
-begin
-  perform public.record_achievement_event(
-    new.user_id, 'table_joined',
-    null, new.party_id, null,
-    jsonb_build_object('party_id', new.party_id),
-    'table-joined:' || new.party_id::text || ':' || new.user_id::text);
-  return new;
+new;
 end;
 $function$;
 
@@ -287,4 +269,16 @@ grant execute on function public.respond_campaign_invite(uuid, boolean) to authe
 --         the lock is about ORDER, not about the event);
 --     (3) NEW campaign row FOR UPDATE when it already exists.
 --   Phase E (advisory locks):
---     (4) the emitter lock (achievement_acquire_emit
+--     (4) the emitter lock (achievement_acquire_emitter_lock);
+--     (5) every recipient in ascending user_id order.
+--   (3b) CHARACTER MIRROR BEFORE PHASE E (twelfth hold review,
+--     2026-12-07): the switch RPCs' ONLY character write is the
+--     campaign_id mirror UPDATE (seated characters move to the new
+--     story). It runs AFTER phase R and BEFORE phase E, in both
+--     RPCs — so a switch never holds a recipient advisory lock
+--     while waiting on a character row. The mirror changes ONLY
+--     campaign_id / updated_at, so the stats trigger fires but
+--     emits nothing (level, gold, dismissed, player all
+--     unchanged), and it cannot emit before the emitter lock
+--     exists. The remaining cycle the eleventh hold left open
+--     was exactly this: a direct stat update holds the 
