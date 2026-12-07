@@ -1,21 +1,4 @@
-Live gold emitters are
-   eligibility-gated: no gold event fires for a dismissed
-   character — not at creation (gold ≥ 500 branch), not on a
-   gold increase while dismissed. The awardable event is the
-   eligibility event on un-dismissal. (b) Welcoming Table now
-   uses the actual membership INSERT result, not timestamp
-   equality: `respond_campaign_invite` (chunk-1 §5b — a verbatim
-   copy of `profile-friends.sql`'s function plus the flag and
-   the lock lines, with a re-diff warning and a §6 post-check
-   asserting the live body sets it) captures the party_members
-   INSERT's row count with GET DIAGNOSTICS into
-   `campaign_invites.membership_created`, and the invite trigger
-   reads that flag. A timestamp can be equal by coincidence or
-   by a manual write; the row count is the insert result. The
-   backfill requires the flag too, so pre-flag historical
-   invites are omitted as unprovable. (c) The launch marker now
-   also gates A Story Worth Playing: an ambiguous pre-launch
-   activation carries no author_id and earns the author nothing,
+,
    and the author-side event is emitted only for a genuine
    post-launch activation, at whichever of (copy, activation)
    happens second, under the shared key
@@ -221,4 +204,31 @@ was run or deployed.
    opened against. Fix: both functions take the run id
    EXPLICITLY from the operator (one id for the whole run);
    begin refuses an id that already exists and refuses while
-   
+   another run is 'running' — enforced by a partial unique index
+   as well as the check; a run records `freeze_hash`,
+   `candidate_count` AND `freeze_frozen_at` at begin, and every
+   section re-verifies the current seal against all three pinned
+   values plus a recomputed digest; finish requires the eight
+   DISTINCT expected sections (set check), and a unique index on
+   (`run_id`, `section`) makes a duplicate section result raise;
+   Part 2 now actually runs the seal verification the prose used
+   to promise (recomputed digest vs seal vs run).
+4. **Stable candidate digest.** The digest serialized
+   `source_created_at::text`, whose rendering depends on the
+   operator session's TimeZone / datestyle. Fix: explicit UTC
+   format (`to_char(... at time zone 'UTC',
+   'YYYY-MM-DD"T"HH24:MI:SS.US')`). `payload::text` is jsonb
+   output (canonical, keys sorted), so it is stable across
+   sessions. Event totals in the report stay labelled as events,
+   not awards.
+5. **Invite boundary, independently verified.** The replacement
+   RPC derives `membership_created` from the actual membership
+   insert and the post-check asserts the exact writes, but the
+   supplied files did not include the extracted deployed
+   function or the resulting diff. Fix: the clone plan now
+   requires the deployed body to be captured
+   (`pg_get_functiondef`) and the unified diff saved to the
+   rehearsal report, with the three CHANGE lines stripped — the
+   file is the evidence, not a claim a diff was run. The policy
+   check now also asserts no `FOR ALL` policy on
+   `campaign_invites` (a sing
