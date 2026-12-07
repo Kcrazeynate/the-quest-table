@@ -14993,6 +14993,7 @@
   // its own; it joins the shared track when Play is tapped.
   // Add entries here when more files arrive.
   // Treblo batch 2026-11-25: The Gathering Light -15.6 LUFS, While You Settle In -14.4 LUFS, The Gathering of Heroes -14.3 LUFS, Riverton -14.5 LUFS, As They Settle In -14.1 LUFS, Dripping Through the Catacombs -14.2 LUFS, Oubliette Echoes -14.7 LUFS, Relentless -13.9 LUFS, Riverton Hearth -14.9 LUFS, The Damp Halls of Durnholm -14.4 LUFS, The Dungeon -14.2 LUFS, The Gatekeeper's Halls -15.3 LUFS, The Hearth of Riverton -17.0 LUFS, By the Fire in Riverton -17.9 LUFS, Riverton Celebration -13.8 LUFS, Riverton Revelry -13.8 LUFS, The Hearth at Riverton -13.4 LUFS, Town of Riverton -13.9 LUFS, Town of Riverton (Violin) -14.8 LUFS, A Moment's Rest on the Road -15.9 LUFS, By the Campfire -14.2 LUFS, Descent into the Forgotten Crypt -14.2 LUFS.
+  // Incompetech batch 2026-12-06: Midnight Tale -17.5 LUFS, Summer Day -14.5 LUFS, Cattails -12.3 LUFS, Dreamer -19.3 LUFS, Evening -13.4 LUFS, Morning -18.1 LUFS, Royal Coupling -11.9 LUFS, Adventures in Adventureland -13.1 LUFS, Call to Adventure -12.5 LUFS, Journey To Ascend -10.9 LUFS, On My Way -12.4 LUFS, Windswept -16.2 LUFS, Enchanted Valley -17.6 LUFS, Monkeys Spinning Monkeys -17.2 LUFS, Rainbows -15.2 LUFS, Quasi Motion -10.1 LUFS.
   var MUSIC_TRACKS = {
     opening: [
       { file: "assets/music/opening-voyages-of-the-valiant.mp3", title: "Voyages of the Valiant", gain: 0.55 },
@@ -15003,6 +15004,10 @@
       { file: "assets/music/opening-while-you-settle-in.mp3", title: "While You Settle In", gain: 0.63 },
       { file: "assets/music/opening-the-gathering-of-heroes.mp3", title: "The Gathering of Heroes", gain: 0.62 },
       { file: "assets/music/opening-brawl-at-the-castle-gates-the-inn-at-dawn.mp3", title: "Brawl at the Castle Gates - The Inn at Dawn", gain: 0.6 },
+
+      { file: "assets/music/opening-royal-coupling.mp3", title: "Royal Coupling", gain: 0.47 },
+      { file: "assets/music/opening-adventures-in-adventureland.mp3", title: "Adventures in Adventureland", gain: 0.54 },
+      { file: "assets/music/opening-call-to-adventure.mp3", title: "Call to Adventure", gain: 0.5 },
     ],
     travel: [
       { file: "assets/music/travel-the-north-wind.mp3", title: "The North Wind", gain: 0.62 },
@@ -15016,6 +15021,11 @@
       { file: "assets/music/travel-the-road-goes-ever-on-north-by-foot.mp3", title: "The Road Goes Ever On (North by Foot)", gain: 0.61 },
       { file: "assets/music/travel-pine-forests-in-the-morning-sun.mp3", title: "Pine Forests in the Morning Sun", gain: 0.63 },
       { file: "assets/music/travel-brawl-at-the-castle-gates-walking-road-music.mp3", title: "Brawl at the Castle Gates - Walking Road Music", gain: 0.77 },
+
+      { file: "assets/music/travel-journey-to-ascend.mp3", title: "Journey To Ascend", gain: 0.42 },
+      { file: "assets/music/travel-on-my-way.mp3", title: "On My Way", gain: 0.49 },
+      { file: "assets/music/travel-windswept.mp3", title: "Windswept", gain: 0.77 },
+      { file: "assets/music/travel-enchanted-valley.mp3", title: "Enchanted Valley", gain: 0.85 },
     ],
     combat: [
       { file: "assets/music/combat-to-crush-your-enemies.mp3", title: "To Crush Your Enemies", gain: 0.98 },
@@ -15034,6 +15044,8 @@
       { file: "assets/music/combat-brawl-at-the-castle-gates-danger-lurks-on-the-path.mp3", title: "Brawl at the Castle Gates - Danger Lurks on the Path", gain: 0.59 },
       { file: "assets/music/combat-brawl-at-the-castle-gates-the-tipsy-tankard.mp3", title: "Brawl at the Castle Gates - The Tipsy Tankard", gain: 0.62 },
       { file: "assets/music/combat-brawl-at-the-castle-gates-the-endless-path.mp3", title: "Brawl at the Castle Gates - The Endless Path", gain: 0.71 },
+
+      { file: "assets/music/combat-quasi-motion.mp3", title: "Quasi Motion", gain: 0.38 },
     ],
     dungeon: [
       { file: "assets/music/dungeon-blood-magic.mp3", title: "Blood Magic", gain: 1.0 },
@@ -15070,6 +15082,9 @@
       { file: "assets/music/town-town-of-riverton.mp3", title: "Town of Riverton", gain: 0.59 },
       { file: "assets/music/town-town-of-riverton-alt.mp3", title: "Town of Riverton (Violin)", gain: 0.65 },
       { file: "assets/music/town-brawl-at-the-castle-gates-the-deepest-dungeons.mp3", title: "Brawl at the Castle Gates - The Deepest Dungeons", gain: 0.59 },
+
+      { file: "assets/music/town-monkeys-spinning-monkeys.mp3", title: "Monkeys Spinning Monkeys", gain: 0.87 },
+      { file: "assets/music/town-rainbows.mp3", title: "Rainbows", gain: 0.68 },
     ],
     rest: [
       { file: "assets/music/rest-magical-forest.mp3", title: "Magical Forest", gain: 0.66 },
@@ -15078,6 +15093,13 @@
       { file: "assets/music/rest-a-moments-rest-on-the-road.mp3", title: "A Moment's Rest on the Road", gain: 0.74 },
       { file: "assets/music/rest-by-the-campfire.mp3", title: "By the Campfire", gain: 0.61 },
       { file: "assets/music/rest-descent-into-the-forgotten-crypt.mp3", title: "Descent into the Forgotten Crypt", gain: 0.61 },
+
+      { file: "assets/music/rest-midnight-tale.mp3", title: "Midnight Tale", gain: 0.86 },
+      { file: "assets/music/rest-summer-day.mp3", title: "Summer Day", gain: 0.63 },
+      { file: "assets/music/rest-cattails.mp3", title: "Cattails", gain: 0.49 },
+      { file: "assets/music/rest-dreamer.mp3", title: "Dreamer", gain: 1.0 },
+      { file: "assets/music/rest-evening.mp3", title: "Evening", gain: 0.56 },
+      { file: "assets/music/rest-morning.mp3", title: "Morning", gain: 0.95 },
     ]
   };
   var MUSIC_FADE_MS = 4000;
