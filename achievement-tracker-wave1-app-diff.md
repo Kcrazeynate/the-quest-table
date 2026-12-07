@@ -20,10 +20,14 @@ plus the `membership_created` flag and the upfront sorted
 advisory locks, with a re-diff warning in the migration — and
 `create_party_campaign` + `set_party_active_campaign` (chunk-1
 §5c/§5d, seventh hold review, 2026-12-06) — verbatim copies of
-`table-model-phase-b.sql` plus the story-switch pre-lock
-(party row, old campaign row, new campaign row, emitter lock,
-recipients ascending, all before the first emitter), with a
-re-diff warning in the migration. No OTHER RPC body is rewritten
+`table-model-phase-b.sql` plus the two-phase story-switch
+pre-lock (eighth hold review, 2026-12-06: phase R source rows,
+phase E emitter lock + recipients; create INSERTs the new
+campaign before the old campaign's completion block, set verifies
+its destination before locking it), with a re-diff warning in the
+migration. The capture-and-diff for all three is a GATE BEFORE
+chunk 1 is applied (Step 0b), not a check under 'Apply chunk 1'.
+No OTHER RPC body is rewritten
 (`spend_spell_slot` untouched), so there is no other hand-copied
 body to drift out of sync.
 
@@ -510,8 +514,20 @@ badges keep their exact current behaviour.
    event is deferred, so the roster is the whole recipient list;
    the fifth-hold "one pass over roster ∪ {author}" is retired
    with it). The copy trigger is gone, so there is no
-   copy-second path. Quest completion nests campaign completion: the
-   quest trigger locks the quest's members (sorted), then
+   copy-second path. EIGHTH HOLD REVIEW (2026-12-06): the
+   pre-lock is TWO PHASES — phase R (source rows only) and phase
+   E (emitter lock + recipients). `create_party_campaign` locks
+   the old campaign row, INSERTs the new campaign (which locks
+   its row), then takes phase E, and only then does the
+   completed_at UPDATE fire the completion emitter — no emitter
+   or recipient lock is taken before the new campaign row exists
+   and is locked. `set_party_active_campaign` verifies the
+   destination belongs to the locked party BEFORE locking it
+   (check, lock, re-check under lock). Quest completion nests campaign completion: the
+   quest trigger locks its campaign row FOR UPDATE first (eighth
+   hold review, 2026-12-06 — campaign row before any achievement
+   lock, the same order as the story switch), then locks the
+   quest's members (sorted), then
    `maybe_auto_complete_campaign` sets `completed_at` and the
    campaign-completed trigger re-locks the SAME members in the SAME
    order, in the SAME transaction — advisory xact locks are
@@ -608,7 +624,10 @@ badges keep their exact current behaviour.
    the third hold's `joined_at >= responded_at` is retired);
    story-copy backfill requires the campaign's `first_started_at`
    set AND the starter a member of it AND the campaign created
-   after launch (`created_at >= launched_at`).
+   after launch (`created_at >= launched_at`). SUPERSEDED by the
+   sixth hold review, 2026-12-06: the `story_started` backfill
+   section is deleted entirely — no copy gate, however strong,
+   makes a copy a candidate.
 6h. **Session guard lives inside the helper (fourth hold review,
    2026-12-06; REAL auth generation by the fifth, 2026-12-06).**
    `refreshProfileScorecard(target, gen, auth, myId)` checks the
@@ -677,7 +696,10 @@ badges keep their exact current behaviour.
    `story_started` event is emitted only for a genuine
    post-launch activation, at whichever of (copy, activation)
    happens second, under the canonical `story-copy:` key (see
-   6p); ambiguous activations carry `author_id` NULL; the
+   6p). SUPERSEDED by the seventh hold review, 2026-12-06:
+   there is NO author-side event at all — the badge is deferred,
+   the copy trigger is removed, and the `story-copy:` key is
+   retired. Ambiguous activations carry `author_id` NULL; the
    payload's `starter_id` is the INITIATING account recorded in
    `achievement_story_activations`, not the campaign owner and
    not the catalog starter id.
@@ -689,6 +711,22 @@ badges keep their exact current behaviour.
    `ORDER BY user_id, source_created_at` (recipient lock order),
    not source timestamp order.
 6o. **Fifth hold review fixes (2026-12-06).** (a) The session
+   guard uses a real auth generation (`authGen`, bumped by the
+   single `onAuthStateChange` listener on session-replacing
+   events), not the user id — see 6h. (b) The story_started
+   trigger emits roster events ONLY in ONE ascending pass, and
+   the start RPCs pre-lock party + old + new campaign rows
+   before any emitter fires — see checklist item 4 (seventh
+   hold review, 2026-12-06; the fifth-hold off-roster author
+   pass is retired with the deferred author event; two-phase
+   pre-lock by the eighth hold review, 2026-12-06). (c) The
+   "no RPC body is rewritten" claim is REMOVED: chunk 1
+   rewrites exactly three RPCs, `respond_campaign_invite`
+   (§5b) plus `create_party_campaign` +
+   `set_party_active_campaign` (§5c/§5d); see §1. (d) Step 4's
+   refresh wording is "when EITHER RPC returned a new award",
+   with legacy-only / replay-only / both / neither /
+   one-success-one-error cases.
 6p. **Sixth hold review fixes (2026-12-06).** (a) Emitter lock:
    every multi-recipient emitter takes `achievement:emitter`
    first, then its full recipient list sorted, before its first
@@ -712,7 +750,10 @@ badges keep their exact current behaviour.
    against frozen counts; no cumulative-totals subtraction.
    (e) Canonical author key: `story-copy:<source>:<campaign>`
    whether the author is on or off the roster; roster events
-   carry `author_id` NULL. (f) Clone plan: same-account fresh
+   carry `author_id` NULL. SUPERSEDED by the seventh hold review,
+   2026-12-06: there is NO author event at all in wave 1 — the
+   `story-copy:` key is retired and the copy trigger is removed.
+   (f) Clone plan: same-account fresh
    sign-in tested separately from token refresh, responses
    delayed at both the initial fetch and the optional refetch,
    UI verified after the auth transition (see Step 4).
@@ -723,22 +764,10 @@ badges keep their exact current behaviour.
    cleaner long-term form of the transaction-wide lock order,
    but it requires rewriting both RPCs, so it is NOT done in
    this chunk; the emitter lock is what makes their
-   end-and-switch transaction safe for now.
-   guard uses a real auth generation (`authGen`, bumped by the
-   single `onAuthStateChange` listener on session-replacing
-   events), not the user id — see 6h. (b) The story_started
-   trigger emits roster events ONLY in ONE ascending pass, and
-   the start RPCs pre-lock party + old + new campaign rows
-   before any emitter fires — see checklist item 4 (seventh
-   hold review, 2026-12-06; the fifth-hold off-roster author
-   pass is retired with the deferred author event). (c) The
-   "no RPC body is rewritten" claim is REMOVED: chunk 1
-   rewrites exactly three RPCs, `respond_campaign_invite`
-   (§5b) plus `create_party_campaign` +
-   `set_party_active_campaign` (§5c/§5d); see §1. (d) Step 4's
-   refresh wording is "when EITHER RPC returned a new award",
-   with legacy-only / replay-only / both / neither /
-   one-success-one-error cases.
+   end-and-switch transaction safe for now. CLOSED by the
+   seventh hold review, 2026-12-06: both RPCs ARE rewritten in
+   this chunk (§5c/§5d) with the pre-lock; two-phase by the
+   eighth hold review, 2026-12-06.
 6e. **Overloads.** `record_achievement_event()` has defaults, so it
    is callable with fewer than 9 arguments, and an earlier draft
    may have left a shorter overload behind. The migration revokes
@@ -787,6 +816,64 @@ Run via the clone Management API helper
 (`~/workspace/custom-connectors/custom.supabase-clone/`), never by
 hand in the clone SQL editor with prod credentials. Do NOT run any
 of this against production until Nathan + reviewer approve.
+
+### Step 0b — Capture-and-diff gate (BEFORE chunk 1 is applied)
+
+Eighth hold review (2026-12-06): the capture-and-diff is a GATE,
+not a check buried under 'Apply chunk 1'. NOTHING in Step 1 runs
+until this gate passes — the deployed bodies must be captured from
+the REFRESHED clone (Step 0) and diffed BEFORE chunk 1 replaces
+them, or there is nothing left to diff against.
+
+- Capture the DEPLOYED body of each rewritten RPC from the clone:
+  `select pg_get_functiondef('public.respond_campaign_invite(uuid, boolean)'::regprocedure);`
+  → save as `deployed-respond_campaign_invite.sql`;
+  `select pg_get_functiondef('public.create_party_campaign(uuid, text, text, text, uuid)'::regprocedure);`
+  → save as `deployed-create_party_campaign.sql`;
+  `select pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure);`
+  → save as `deployed-set_party_active_campaign.sql`.
+- Diff each deployed body against the chunk-1 replacement (§5b /
+  §5c / §5d) with the CHANGE lines stripped, and save the unified
+  diffs to the rehearsal report. The file is the evidence, not a
+  claim that a diff was run.
+- EXPECTED DIFF — anything else is drift in the source file that
+  the chunk has not carried, and the chunk must be reconciled
+  before it runs:
+  - `respond_campaign_invite`: exactly the three CHANGE additions
+    (flag + GET DIAGNOSTICS, emitter lock + sorted pair locks,
+    counter reset) — re-diffed 2026-12-06, re-diff again if
+    `profile-friends.sql` has moved since.
+  - `create_party_campaign`: the two-phase pre-lock calls + the
+    INSERT block moved above the old campaign's completed_at
+    block (eighth hold review, 2026-12-06).
+  - `set_party_active_campaign`: the destination check (before
+    the row lock) + phase-R + re-check + phase-E calls, with the
+    inline destination read/check block replaced by the check
+    helper (eighth hold review, 2026-12-06).
+- POLICY GATE (same gate, same moment): `pg_policies` on
+  `campaign_invites` has NO INSERT / UPDATE / DELETE policy
+  (SELECT only), AND no `FOR ALL` policy —
+  `select count(*) from pg_policies where tablename =
+  'campaign_invites' and cmd = 'ALL';` → `0`. A single
+  `FOR ALL USING (true)` row would satisfy 'no INSERT/UPDATE/
+  DELETE policy' while permitting every write. Also verify the
+  CHECK constraint `campaign_invites_membership_created_state`
+  exists.
+- EFFECTIVE PRIVILEGES (eighth hold review, 2026-12-06): the §6
+  post-check asserts policies, but the gate also proves them
+  behaviourally — as the scratch user via PostgREST (the user's
+  own JWT, not privileged SQL), attempt a direct UPDATE of a
+  pending invite setting `membership_created = true`, a direct
+  UPDATE setting `status = 'accepted'`, and a direct INSERT of an
+  invite row with `membership_created = true`. Each attempt must
+  leave the row UNCHANGED and emit NO `invite_accepted` event. An
+  explicit permission error (42501) is sufficient but NOT
+  required: an RLS-filtered write that affects 0 rows with no
+  error is also a pass, PROVIDED the row is unchanged and no event
+  fired — assert the row and the event log, not the error. (Full
+  probe in Step 2 probe 9f.)
+- If the gate fails, STOP: do not apply chunk 1. Reconcile the
+  drift in the chunk first, then re-run the gate.
 
 ### Step 1 — Apply chunk 1 on the refreshed clone
 - Run `migrations/achievement-tracker-wave1-chunk1.sql` as one
@@ -839,50 +926,21 @@ of this against production until Nathan + reviewer approve.
   - `campaign_invites.membership_created` exists (fourth hold
     review, 2026-12-06) and the §6 post-check passed, which
     asserts the live `respond_campaign_invite` body sets it —
-    re-diff chunk-1 §5b against `profile-friends.sql` first if
-    the post-check raises here.
-  - RE-DIFF (sixth hold review, 2026-12-06): extract the DEPLOYED
-    `respond_campaign_invite` body from the clone
-    (`pg_get_functiondef('public.respond_campaign_invite(uuid,
-    boolean)'::regprocedure)`) and diff it against chunk-1 §5b
-    with the three CHANGE additions stripped: any remaining
-    difference is drift in `profile-friends.sql` that §5b has
-    not carried, and the chunk must be reconciled before it
-    runs. The §6 post-check asserts the exact writes
+    the gate in Step 0b already re-diffed §5b; if the post-check
+    raises here, the deployed body moved after the gate.
+  - GATE PASSED IN STEP 0b (eighth hold review, 2026-12-06): the
+    capture-and-diff for all three rewritten RPCs ran BEFORE this
+    step, on the refreshed clone, with the deployed bodies and the
+    unified diffs saved to the rehearsal report. Do NOT apply
+    chunk 1 if the gate failed — reconcile the drift first, then
+    re-run the gate. The §6 post-check asserts the exact writes
     (`membership_created = (v_party_inserted > 0)`, `= false`
-    on decline, `GET DIAGNOSTICS`), but it cannot see a drifted
-    line elsewhere in the body — only the diff can. Also verify
-    the flag write boundary in the clone: `pg_policies` on
-    `campaign_invites` has NO INSERT / UPDATE / DELETE policy
-    (SELECT only), and the CHECK constraint
-    `campaign_invites_membership_created_state` exists.
-    CAPTURE THE DIFF AS EVIDENCE (seventh hold review,
-    2026-12-06): save the deployed body and the unified diff to
-    the rehearsal report — do not just eyeball it in the console:
-    `select pg_get_functiondef('public.respond_campaign_invite
-    (uuid, boolean)'::regprocedure);` → save as
-    `deployed-respond_campaign_invite.sql`, diff against §5b
-    with the three CHANGE lines stripped, and keep the diff
-    output with the report. The review cannot verify a boundary
-    from a claim that a diff was run; the file is the evidence.
-    FOR ALL POLICIES: the policy check must also catch a `FOR
-    ALL` policy — a single `FOR ALL USING (true)` row would
-    satisfy 'no INSERT/UPDATE/DELETE policy' while permitting
-    every write. Assert explicitly: `select count(*) from
-    pg_policies where tablename = 'campaign_invites' and cmd =
-    'ALL';` → `0`, AND the full policy list for the table is
-    SELECT only.
-  - RE-DIFF §5c/§5d (seventh hold review, 2026-12-06): extract
-    the DEPLOYED `create_party_campaign` and
-    `set_party_active_campaign` bodies from the clone
-    (`pg_get_functiondef(...)`) and diff each against chunk-1
-    §5c/§5d with the CHANGE pre-lock blocks stripped: any
-    remaining difference is drift in `table-model-phase-b.sql`
-    that the chunk has not carried, and the chunk must be
-    reconciled before it runs. Save both deployed bodies and
-    both diffs to the rehearsal report. The §6 post-check
-    asserts the pre-lock call is present, but it cannot see a
-    drifted line elsewhere in either body — only the diff can.
+    on decline, `GET DIAGNOSTICS`) and the pre-lock calls, but it
+    cannot see a drifted line elsewhere in any body — only the
+    diff can. The policy gate (no INSERT / UPDATE / DELETE policy
+    on `campaign_invites`, no `FOR ALL` policy, CHECK constraint
+    `campaign_invites_membership_created_state` present) also ran
+    in Step 0b.
   - `achievement_story_activations` exists with RLS enabled and
     no policies; `achievement_acquire_emitter_lock()` and
     `achievement_lock_recipients(uuid[])` exist and are revoked
@@ -1087,6 +1145,16 @@ award is expected behaviour rather than a masked miss.
    the row again: the flag is TRUE only because THAT acceptance
    inserted the membership. Decline a second invite the same
    way: the flag is FALSE, not carried over from the first.
+   EFFECTIVE PRIVILEGES (eighth hold review, 2026-12-06): after
+   EACH denied attempt above, assert the invite row is UNCHANGED
+   (`status` still 'pending', `membership_created` still NULL)
+   and NO `invite_accepted` event exists for it. An explicit
+   permission error (42501) is sufficient but NOT required: an
+   RLS-filtered write that affects 0 rows with no error is also
+   a pass, PROVIDED the row is unchanged and no event fired —
+   assert the row and the event log, not the error. A write
+   that silently changes the row, or fires the trigger, is a
+   FAIL even if it returned no error.
 10. **Story Continues, four cases:** (a) genuine start: finish
     story A (all quests Done → auto-complete), then start story B
     at the same table with the same party (player + DM) → the
@@ -1118,16 +1186,24 @@ award is expected behaviour rather than a masked miss.
     and NO `the_story_continues` award fires. The campaign is now marked,
     so switching away and back again is a resume (no event).
     (e) AUTHOR DEFERRED — ACTIVATION THEN COPY (seventh hold
-    review, 2026-12-06): the app's real shared-story order is
+    review, 2026-12-06; audit-row assertion corrected by the
+    eighth, 2026-12-06): the app's real shared-story order is
     activation FIRST, then the copy arrives. Activate a fresh
     campaign at a table (no copy yet), then copy a shared story
     to it afterwards → the author's `story_started` events are
     ROSTER events only (`author_id` NULL); NO author event and
     NO `a_story_worth_playing` award, in either order. Read
-    `achievement_story_activations`: the row is written with the
-    recorded starter (`auth.uid()` at activation, NOT the
-    campaign owner) and the source/author filled in — audit
-    only, nothing awards from it.
+    `achievement_story_activations` right after activation: the
+    row is written with the recorded starter (`auth.uid()` at
+    activation, NOT the campaign owner) and `source_story_id` /
+    `author_id` NULL (no copy existed yet). Then RE-READ the row
+    after the copy arrives and assert it is UNCHANGED —
+    `source_story_id` / `author_id` still NULL, no author event,
+    no award. The copy trigger is REMOVED, so NOTHING fills the
+    audit row in when the copy arrives late: a row that gains a
+    source/author after activation is a FAIL (the seventh-hold
+    text used to say "the source/author filled in" — that
+    described the removed copy trigger, not the current code).
     (f) AUTHOR DEFERRED — NO SOURCE (seventh hold review,
     2026-12-06): activate a campaign with NO story selected at
     all (a blank/original story, no copy row) → roster events
@@ -1193,6 +1269,20 @@ award is expected behaviour rather than a masked miss.
     call must be present in both RPC bodies), not by a timing
     probe: a timing probe cannot distinguish 'locked in the right
     order' from 'locked late but uncontended'.
+    QUEST AUTO-COMPLETION VS END-AND-SWITCH (eighth hold review,
+    2026-12-06): the two-switches case above does not exercise
+    the quest chain. Two sessions sharing a member: one completes
+    the FINAL quest of its campaign (auto-completing it — the
+    quest trigger locks the campaign row, then the quest + nested
+    completion emitters fire), while the other end-and-switches
+    its party (`create_party_campaign` with `p_old_action =
+    'end'`). Assert no deadlock / no lock-timeout failure, and
+    after BOTH commit assert the events and tiers are exactly
+    right immediately — before any recheck: the quest's
+    `quest_done` events, the auto-completed campaign's
+    `campaign_completed` events, the switch's predecessor
+    `campaign_completed` events, and the new campaign's
+    `story_started` roster events, with NO author event anywhere.
 12. **Recheck only:** disable the quest trigger, complete a
     quest, re-enable it, call `recheck_achievements` → still
     missing (recheck cannot invent the event — it is event replay
@@ -1218,7 +1308,10 @@ clone stays clean for the next rehearsal.
   found zero candidates — and that it carries `candidates_hash`
   and `candidate_count`, and that the candidate table still
   hashes to the sealed value (`select
-  public.achievement_backfill_candidates_hash();`).
+  public.achievement_backfill_candidates_hash();`), and that
+  `achievement_backfill_freeze_sections` has 9 rows whose digests
+  match (Part 0's per-section seal check, eighth hold review,
+  2026-12-06).
 - WRITER PAUSE / DRAIN (sixth hold review, 2026-12-06): before
   Part 1, pause live writers and run the Part 1 header's
   `pg_stat_activity` check — proceed only with zero in-flight
@@ -1253,6 +1346,7 @@ clone stays clean for the next rehearsal.
   totals (Part 2 no longer reports those at all).
 - SEAL GUARD (fourth hold review, 2026-12-06; hash + run guards
   by the sixth; explicit run id + pinned snapshot by the seventh,
+  2026-12-06; pinned snapshot + failing Part 2 by the eighth,
   2026-12-06): before Part 1, prove the guards work — call
   `run_backfill_section('<run_id>', '<section>')` for one section
   on a scratch clone state with NO freeze seal row (or in a
@@ -1269,14 +1363,40 @@ clone stays clean for the next rehearsal.
   RAISE; call `begin_backfill_run('<same-id>')` twice with the
   SAME id and expect the second to RAISE (a run id is single-use);
   open a second run while one is 'running' and expect it to
-  RAISE; re-seal the freeze (new frozen_at) after opening a run,
-  then call a section under that run and expect it to RAISE (the
-  pinned snapshot no longer matches the seal); call the SAME
-  section twice under one run and expect the second to RAISE
-  (unique (run_id, section)); call `finish_backfill_run` on a
-  run with 9 section ROWS but only 8 distinct sections and
-  expect it to RAISE (build that state by hand in a scratch
-  clone, not by running Part 1).
+  RAISE (the partial unique index on one 'running' run — and a
+  direct INSERT of a second 'running' row into
+  `achievement_backfill_run_log` must raise a unique violation
+  at the INDEX, not just at the function check); re-seal the
+  freeze (new frozen_at) after opening a run, then call a
+  section under that run and expect it to RAISE (the pinned
+  snapshot no longer matches the seal); call the SAME section
+  twice under one run and expect the second to RAISE (unique
+  (run_id, section) — and a direct INSERT of a duplicate
+  (run_id, section) row into `achievement_backfill_runs` must
+  raise a unique violation at the INDEX); TAMPER (eighth hold):
+  change one candidate row's payload (in a scratch clone, or in
+  a rolled-back transaction) and call the section — expect it to
+  RAISE on the per-section digest mismatch BEFORE consuming
+  anything; RUN-FAILED SERIALIZATION (eighth hold): in one
+  session hold the run row lock (`SELECT ... FOR UPDATE` on the
+  run_log row, transaction left open), then call
+  run_backfill_section in a second session — it must BLOCK (not
+  pass the 'running' check) until the first session commits;
+  have the first session mark the run failed and commit, then
+  the blocked section call must RAISE (status 'failed'), not
+  run; FINISH, DISTINCT SECTIONS (eighth hold): hand-build a run
+  with nine DISTINCT section rows where one name is UNEXPECTED
+  (e.g. 'story_started') and one expected section is MISSING
+  (e.g. no 'gold_snapshot'), then call finish_backfill_run and
+  expect it to RAISE (missing expected section). NOTE: the old
+  test — 9 rows but only 8 distinct sections — is UNBUILDABLE
+  under the unique index on (run_id, section) (a duplicate
+  section row cannot be inserted at all), so it is replaced by
+  this test; do not try to build the old state. PART 2 FAILS
+  (eighth hold): delete the seal row (scratch clone, or
+  rolled-back) and run Part 2 — expect the verification DO block
+  to RAISE and the report to be suppressed (no report queries
+  print); restore the seal and re-run for a clean report.
 - Re-run the SAME Part 1 (same frozen set, no re-freeze) as a NEW
   run (new run_id). Pass criteria, PER RUN ID (fourth hold
   review, 2026-12-06; per run_id by the sixth, 2026-12-06): the
@@ -1285,10 +1405,14 @@ clone stays clean for the next rehearsal.
   section. `skipped` (already recorded) MAY be nonzero — that is
   the expected idempotency signal, not a failure; do NOT require
   skipped = 0. A new all-zero (inserted/awards) run row under
-  the new run_id is the proof, not the absence of rows. Never
-  sum across run_ids, and never derive live awards by
-  subtracting section totals from cumulative badge totals
-  (Part 2 no longer reports cumulative totals at all).
+  the new run_id is the proof, not the absence of rows. The rerun
+  must itself FINISH: `finish_backfill_run('<new-run_id>')` must
+  succeed and the run_log row must read status 'complete' with 9
+  distinct sections — a rerun that cannot finish is not a pass
+  (eighth hold review, 2026-12-06). Never sum across run_ids,
+  and never derive live awards by subtracting section totals
+  from cumulative badge totals (Part 2 no longer reports
+  cumulative totals at all).
 
 ### Step 4 — App smoke (clone-pointed local build, as in Phase B)
 - Point a local copy of the app at the clone (Phase B precedent).
@@ -1463,4 +1587,4 @@ same rule as Phase B.
 
 - [achievement-tracker-wave1-chunk1.sql](sandbox://workspace/dnd-hub/migrations/achievement-tracker-wave1-chunk1.sql)
 - [achievement-backfill-wave1.sql](sandbox://workspace/dnd-hub/migrations/achievement-backfill-wave1.sql)
-- [achievement-tracker-design.md](sandbox://workspace/dnd-hub/achievement-tracker-design.md) (updated: Q1 locked, wave counts corrected 14/7, a_story_worth_playing deferred)
+- [achievement-tracker-design.md](sandbox://workspace/dnd-hub/achievement-tracker-design.md) (updated: Q1 locked, wave counts corrected 14/7, a_story_worth_playing deferred, eighth-hold lock-order + backfill-integrity fixes)
