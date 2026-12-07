@@ -653,7 +653,7 @@ was run or deployed.
    as well as the check; a run records `freeze_hash`,
    `candidate_count` AND `freeze_frozen_at` at begin, and every
    section re-verifies the current seal against all three pinned
-   values plus a recomputed digest; finish requires the nine
+   values plus a recomputed digest; finish requires the eight
    DISTINCT expected sections (set check), and a unique index on
    (`run_id`, `section`) makes a duplicate section result raise;
    Part 2 now actually runs the seal verification the prose used
@@ -773,7 +773,7 @@ was run or deployed.
    nothing in). Backfill negative tests use states the schema
    can represent: a second running run and a duplicate section
    result fail at their unique indexes; finish is tested with
-   nine DISTINCT section names, one unexpected and one expected
+   eight DISTINCT section names, one unexpected and one expected
    missing. A successful rerun must itself finish 'complete'
    under a NEW run id with 0 inserted / 0 new awards in every
    expected section (nonzero skips fine).
@@ -786,6 +786,136 @@ was run or deployed.
    gates) is now marked SUPERSEDED / RETIRED wherever it appears
    in a dated hold-review record, and corrected outright wherever
    it appeared as live design.
+
+## Twelfth hold review fixes (Perplexity, 2026-12-07 ~13:27 PT)
+
+1. **Switch RPCs lock characters before Phase E (§5c (3b)).**
+   The twelfth hold found the cycle §5g left open: a direct
+   stat update holds the character row and waits for the
+   recipient advisory lock, while the switch RPCs took the
+   recipient locks in Phase E and THEN updated seated
+   characters (the campaign_id mirror UPDATE, after Phase E).
+   The proof the reviewer asked for is whether either switch
+   body locks or updates a shared character after Phase E —
+   and both did. Fix: the mirror UPDATE moves to between
+   Phase R and Phase E in both `create_party_campaign` and
+   `set_party_active_campaign`. It changes only campaign_id /
+   updated_at, so the stats trigger emits nothing for it, and
+   the switch now serializes on the character row before any
+   advisory lock is taken. §6 assert (f) checks each switch
+   body has exactly one `update public.characters` and that it
+   comes before the Phase E call; Step 0b gains the same check
+   as an explicit gate item.
+2. **First Spell backfill omitted — ownership unprovable.**
+   The backfill assigned each logged cast to the character's
+   CURRENT `user_id` and current player slot, but
+   `character_changes` has no actor column, and the live
+   trigger reads the owner AT CAST TIME — which the backfill
+   cannot replicate. No supported path changes `user_id`
+   after creation and none converts player/companion, but
+   neither is provable from the surviving tables. Precedent:
+   questing, both_sides, table_regular, story_continues were
+   all removed for the same reason. `first_spell` now earns
+   from launch only; the seal expects EIGHT sections, not
+   nine. Prod has 0 logged casts, so nobody's prod awards
+   change.
+3. **`noteAchievements()` is independent per RPC.** Each call
+   now goes through its own `fireAchievementRpc()` helper with
+   its own try/catch and its own `.catch()` guard, so a first
+   builder lacking `.catch()` cannot swallow the second call.
+   Step 4 smoke gains a runtime check: count dispatched RPCs
+   with a wrapped `db.rpc` and force one to reject, and assert
+   the other still fires.
+4. **Cast-vs-move probe is order-specific.** Rejection is
+   expected only when the move wins AFTER the cast read the
+   old seat but BEFORE its locked recheck; a cast that locks
+   first legitimately commits. The probe asserts no log /
+   event / award for the rejected cast and must not require
+   an uncontrolled race to reject every time.
+5. **Emitter-lock deadlock claim superseded.** The old note
+   that the emitter lock prevents deadlocks with live
+   multi-recipient play is marked SUPERSEDED in the backfill
+   file: the lock orders advisory locks only. Writer
+   pause/drain for the whole Part 1 write phase stays a
+   requirement.
+
+## Eleventh hold review fixes (Perplexity, 2026-12-07 ~13:19 PT)
+
+The wave 1 draft was held an eleventh time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`,
+`achievement-tracker-wave1-app-diff.md`, and this doc; nothing
+was run or deployed.
+
+1. **Character stat updates could take parent locks too late.**
+   The tenth-hold spell fix closed the RPC paths, but a seated
+   character's level/gold/dismissed update whose entry point
+   never locked the parents was still open:
+   `trg_achievement_character_stats` runs AFTER the UPDATE has
+   locked the character row, and `record_achievement_event()`
+   inserted the event with campaign_id / party_id FOREIGN KEYS
+   (KEY SHARE on the parent rows). The draft's rationale grouped
+   creation and stat updates together because the character
+   INSERT checks its FKs — that protects the INSERT transaction
+   only, not a later update that leaves the FK columns unchanged.
+   WRITER INVENTORY (traced against the deployed Phase B bodies
+   and `app.js`, 2026-12-07): `apply_character_change` and
+   `undo_character_change` lock party `FOR UPDATE`, then
+   character — party-first already serializes both against the
+   switch RPCs (a switch must hold the party before the
+   campaign). Bring/move/leave/kick change the FK columns, so
+   the UPDATE itself takes the KEY SHARE on the new parent rows
+   before the trigger runs. INSERT paths take the FK KEY SHARE
+   at the insert. The uncovered path is direct browser UPDATEs:
+   the character editor save (a seated DM/owner can change
+   level/gold/dismissed; NPC recruit/dismiss and level sync
+   touch `npc_*` rows only and the trigger early-returns; hit
+   dice / death saves update columns the trigger does not
+   watch). No RPC rewrite can order a write the server never
+   sees as an RPC, and a pre-lock helper inside the AFTER
+   UPDATE trigger would still be too late. FIX (§5g, the option
+   the reviewer offered): remove the event's dependency on the
+   parent locks. The recorder now inserts campaign_id /
+   party_id as NULL in the FK columns and merges the ids into
+   the payload (payload keys win, nulls omitted). The event
+   INSERT's only remaining FKs are user_id (auth.users — never
+   row-locked by gameplay) and character_id (the character row
+   itself, already locked by the triggering write). Audit is
+   preserved: the ids stay in the payload
+   (`payload->>'campaign_id'` / `'party_id'`); the evaluator
+   never reads the columns (verified: zero uses of
+   `v_ev.campaign_id` / `v_ev.party_id` /
+   `v_ev.character_id`); no other code reads them (no index,
+   no Part 2 query); the columns stay, nullable, for backward
+   compatibility; the recorder is the sole writer of
+   `achievement_events`. `apply_character_change` /
+   `undo_character_change` are deliberately NOT rewritten:
+   with §5g there is no parent lock left for them to take.
+   §6 asserts the recorder's INSERT carries no parent FK
+   columns and the payload merge is present.
+2. **Rehearsal gaps.** Probe 11 gains explicit spell-vs-switch
+   cases (slot, cantrip, ritual, each against BOTH switch RPCs)
+   with expectations derived from the seat recheck — which is
+   party-only, so a same-table switch does NOT reject a cast;
+   the cast lands on whichever campaign was active when it
+   acquired the party lock (exactly one log row, one event,
+   event payload campaign = log row campaign, no deadlock) —
+   plus a cast-vs-table-move rejection case (seat recheck
+   raises; no log row, no event, no award) and a seated
+   stat-update-vs-switch case (direct UPDATE racing a switch:
+   no deadlock, both commit, event in payload). Step 0b stays
+   a hard pre-apply gate with an explicit exit checklist (all
+   nine capture files + all seven diffs + policy gate). Step 4's
+   `.catch()` verification is corrected: `.then().catch()`
+   proves nothing about `db.rpc()`'s own return — the check is
+   now a direct `typeof db.rpc(...).catch` in the console.
+3. **Backfill writer pause is a whole-phase requirement.**
+   Pause/drain is required for the entire Part 1 write phase
+   (every section), not a per-section option. The per-section
+   emitter lock orders advisory locks only; it cannot prevent
+   conflicts with live transactions that already hold source
+   rows. The remaining comments implying safe coexistence with
+   live writers are removed.
 
 ## Tenth hold review fixes (Perplexity, 2026-12-07 ~09:13 PT)
 
@@ -936,13 +1066,19 @@ was run or deployed.
    post-check asserts the call sites and the NO KEY UPDATE mode.
    Chains whose FK locks are already taken by the source-row
    write before any advisory lock is held need no call:
-   character_created / character_stats (characters FKs at the
-   character INSERT), table_joined (party_members FK at its
-   INSERT), campaign_ratings (campaign_ratings FK at its
-   INSERT), invite_accepted (respond RPC already holds party +
-   campaign FOR UPDATE), and story_started (the outer parties
-   UPDATE holds the party row, the first_started_at UPDATE holds
-   the campaign row, both before lock_recipients). The recorder
+   character_created (characters FKs at the character INSERT),
+   table_joined (party_members FK at its INSERT), campaign_ratings
+   (campaign_ratings FK at its INSERT), invite_accepted (respond
+   RPC already holds party + campaign FOR UPDATE), and
+   story_started (the outer parties UPDATE holds the party row,
+   the first_started_at UPDATE holds the campaign row, both
+   before lock_recipients). (SUPERSEDED IN PART by the eleventh
+   hold review, 2026-12-07: character_stats was wrongly grouped
+   with character_created here — an UPDATE leaves the FK columns
+   unchanged, so the INSERT's KEY SHARE protects nothing on a
+   later stat update. §5g removes the parent FKs from event
+   inserts instead; the stats trigger needs no pre-lock on any
+   writer path. See "Eleventh hold review fixes" item 1.) The recorder
    takes no row locks centrally — in multi-recipient emitters it
    is called after `lock_recipients()`. The clone plan adds
    SAME-PARTY contention: quest auto-completion vs end-and-switch
@@ -970,8 +1106,8 @@ was run or deployed.
    READ transaction (BEGIN ... SET TRANSACTION ISOLATION LEVEL
    REPEATABLE READ ... COMMIT around the verification DO block
    and every report SELECT). Its seal check also requires the
-   SET of sealed sections to be exactly the nine expected names
-   — counting nine rows and checking each digest does not catch
+   SET of sealed sections to be exactly the eight expected names
+   — counting eight rows and checking each digest does not catch
    an empty expected section replaced by an empty unexpected one
    (both hash the empty set the same way). `finish_backfill_run()`
    now raises on an unknown run id and on a run whose status is
