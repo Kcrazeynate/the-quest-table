@@ -1,6 +1,4 @@
-uld take locks out of order against a
---     concurrent transaction doing the same switch the other way.
---     Fix (this chunk): a single transaction-scoped EMITTER LOCK.
+ transaction-scoped EMITTER LOCK.
 --     achievement_acquire_emitter_lock() takes one advisory xact
 --     lock ('achievement:emitter') and every multi-recipient
 --     emitter takes it FIRST, before its first per-user lock
@@ -212,4 +210,8 @@ uld take locks out of order against a
 --     time (a start-flow change, not a tracker change). The
 --     activation row is still written (audit only).
 --     the_story_continues is unaffected: roster events still
---     emit, and an ambiguous pre-launch activation still 
+--     emit, and an ambiguous pre-launch activation still carries
+--     no predecessor.
+--   * STARTING LEVEL (fourth hold review, 2026-12-06 — DECISION):
+--     a character CREATED at level 5+ DOES qualify for
+--     Seasoned Adventurer. The creation trigger emit
