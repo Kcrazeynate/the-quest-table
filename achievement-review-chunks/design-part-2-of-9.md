@@ -1,13 +1,4 @@
-afety net is event-replay-only `recheck_achievements()`. The
-   approved current-state rules are listed in Review fixes §5 and
-   in the chunk-1 header; every other derivation from current state
-   is gone.
-2. **Scorecard refresh is conditional and non-recursive.** The app
-   re-fetches the scorecard at most once per profile load, only
-   when `recheck_achievements()` actually returned a new award,
-   through a scorecard-only fetch that does NOT re-run
-   `check_achievements()` (the old snippet called a
-   `loadProfileScorecard()` that does not exist in `app.js` — only
+ard()` that does not exist in `app.js` — only
    `loadProfileRecord()` does, and it re-runs the check). Returned
    RPC errors and thrown exceptions are handled separately; a
    recheck award is honoured even if a later step fails. Campaign
@@ -212,4 +203,21 @@ The wave 1 draft was held a fourth time. All fixes below are in
    `onAuthStateChange` listener on session-replacing events), so
    a replacement session for the SAME account also invalidates a
    pending load; see "Fifth hold review fixes" below.
-2. **Event evidence, tightened.** (a) 
+2. **Event evidence, tightened.** (a) Live gold emitters are
+   eligibility-gated: no gold event fires for a dismissed
+   character — not at creation (gold ≥ 500 branch), not on a
+   gold increase while dismissed. The awardable event is the
+   eligibility event on un-dismissal. (b) Welcoming Table now
+   uses the actual membership INSERT result, not timestamp
+   equality: `respond_campaign_invite` (chunk-1 §5b — a verbatim
+   copy of `profile-friends.sql`'s function plus the flag and
+   the lock lines, with a re-diff warning and a §6 post-check
+   asserting the live body sets it) captures the party_members
+   INSERT's row count with GET DIAGNOSTICS into
+   `campaign_invites.membership_created`, and the invite trigger
+   reads that flag. A timestamp can be equal by coincidence or
+   by a manual write; the row count is the insert result. The
+   backfill requires the flag too, so pre-flag historical
+   invites are omitted as unprovable. (c) The launch marker now
+   also gates A Story Worth Playing: an ambiguous pre-launch
+   activation carries no author_id and earns the author nothing
