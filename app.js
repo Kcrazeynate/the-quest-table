@@ -15269,11 +15269,12 @@
   // together instead of each shuffling its own track within the mood.
   // musicSharedTrack / musicSharedStartedAt are the latest values from
   // the row; musicCurrentFile is the file this phone is playing now.
-  // musicSharedPlaying is the row's playing flag (null when unknown):
-  // the other phone paused when it is false.
+  // Pause is per-device only (the Music tab says so too): pausing
+  // here writes nothing shared, and this phone never pauses because
+  // the other phone paused. The row's `playing` flag is retired —
+  // nothing reads or writes it for pause sync any more.
   var musicSharedTrack = null;
   var musicSharedStartedAt = null;
-  var musicSharedPlaying = null;
   var musicCurrentFile = "";
   try {
     var mv = parseFloat(localStorage.getItem("hub-music-volume"));
@@ -15595,18 +15596,12 @@
     }
     return roller || null;
   }
-  // Tell the shared state whether music is playing, so the other phone
-  // can be notified when music starts. A separate update from the track
-  // write, so it fails silently (and the track sync keeps working) until
-  // the playing and started_by columns exist in the database.
-  async function musicWritePlaying(playing) {
-    if (!musicReady) return;
-    try {
-      var patch = { playing: !!playing, updated_at: new Date().toISOString() };
-      if (playing) patch.started_by = musicDeviceName();
-      await db.from("music_state").update(patch).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
-    } catch (e) { /* columns not added yet, or offline: ignore */ }
-  }
+  // Pause is per-device: it used to write playing:false to the shared
+  // music_state row, and the other phone paused on seeing it (Realtime
+  // loadMusicState and the 15s resync tick both paused when the flag
+  // was false). That is gone now — there is no shared pause flag, so
+  // pausing here silences only this phone. The shared track and mood
+  // are still shared: Play rejoins the shared track at its offset.
   // Join the track the other phone already started, at the right offset
   // so both phones hear the same song together. Returns true when it
   // started a follow. A phone that is paused never follows on its own;
@@ -15995,7 +15990,7 @@
   // reshuffles the queue if the mood changed.
   async function musicRefreshShared() {
     try {
-      var res = await db.from("music_state").select("mood, track, started_at, playing").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
+      var res = await db.from("music_state").select("mood, track, started_at").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
       if (res.error || !res.data) return;
       var mood = res.data.mood;
       if (!MUSIC_TRACKS.hasOwnProperty(mood)) return;
@@ -16006,13 +16001,13 @@
       }
       musicSharedTrack = res.data.track || null;
       musicSharedStartedAt = res.data.started_at ? Date.parse(res.data.started_at) : null;
-      musicSharedPlaying = (typeof res.data.playing === "boolean") ? res.data.playing : null;
     } catch (e) { /* offline: fall back to the cached shared track */ }
   }
   // Pull a drifting phone back to the shared song: if the other phone
   // moved to a different song, join it; if it is the same song but this
   // phone's position is more than a few seconds off the shared spot,
-  // seek to the shared spot; if the other phone paused, pause here too.
+  // seek to the shared spot. Pause is per-device, so a paused other
+  // phone never pauses this one: there is no shared pause flag to read.
   // Runs on the 15s tick and whenever the page comes back into view, so
   // a phone that missed a Realtime update (sleep, background tab) does
   // not sit a whole song behind the other phone. A paused phone only
@@ -16023,7 +16018,6 @@
     if (!musicReady || musicAdvancing) return;
     try { await musicRefreshShared(); } catch (e) { return; }
     if (!musicPlaying) return;
-    if (musicSharedPlaying === false && musicSharedTrack) { musicPause(); return; }
     if (!musicSharedTrack || !musicSharedStartedAt) return;
     if (musicSharedTrack !== musicCurrentFile) { musicFollowShared(); return; }
     var el = musicActive === "A" ? musicAudioA : musicAudioB;
@@ -16130,31 +16124,18 @@
     // switch and only plays when Play is tapped; this is that tap.
     try { await musicRefreshShared(); } catch (e) { /* offline: fall back to the cached shared track */ }
     musicPlaying = true;
-    musicWritePlaying(true);
     if (musicSharedTrack) {
-      if (musicSharedPlaying === false) {
-        // Nobody is playing: the shared offset ticked through the pause,
-        // so it no longer says where the music actually is. This phone
-        // is the driver now: if it is already playing the shared track,
-        // reset the shared clock to its actual position; otherwise
-        // restart the shared track from the top with a fresh clock.
+      var sharedOffset = musicSharedStartedAt ? (Date.now() - musicSharedStartedAt) / 1000 : 0;
+      if (sharedOffset > 600) {
+        // Shared clock is stale: no live track can be 10 minutes in
+        // (hub tracks run about 2-4 minutes), so the other phone is
+        // not mid-song on it — restart the shared track from the top
+        // with a fresh clock instead of joining a dead offset.
         var shared = null;
         var sharedList = MUSIC_TRACKS[musicMood] || [];
         for (var si = 0; si < sharedList.length; si++) if (sharedList[si].file === musicSharedTrack) shared = sharedList[si];
         if (shared && !musicIsDisabled(musicSharedTrack)) {
-          if (musicCurrentFile === musicSharedTrack) {
-            var el = musicActive === "A" ? musicAudioA : musicAudioB;
-            var pos = (el && !isNaN(el.currentTime)) ? el.currentTime : 0;
-            var at = new Date(Date.now() - pos * 1000).toISOString();
-            musicSharedStartedAt = Date.parse(at);
-            try { await db.from("music_state").update({ started_at: at, updated_at: at }).eq("campaign_id", campaignId()).eq("id", musicMainRowId()); } catch (e) { /* offline: the clock stays stale until the next write */ }
-            // v259: this path starts no track, so the unlock element
-            // from the tap is not taken over below. Pause it again so
-            // it never sits playing the old source silently at 0.
-            try { unlockEl.pause(); } catch (e) {}
-          } else {
-            musicPlayTrack(shared, 0, false, true);
-          }
+          musicPlayTrack(shared, 0, false, true);
           musicUpdateUI();
           musicVerifyAudible();
           return;
@@ -16181,10 +16162,10 @@
   }
   function musicPause() {
     musicPlaying = false;
-    musicWritePlaying(false);
-    // Forget which file this phone was on, so tapping Play again rejoins
-    // the shared track where the other phone is, instead of starting a
-    // different track. Pause is per-phone: the other phone keeps playing.
+    // Pause is local only: it writes nothing to the shared row, so the
+    // other phone keeps playing. Forget which file this phone was on,
+    // so tapping Play again rejoins the shared track where the other
+    // phone is, instead of starting a different track.
     musicCurrentFile = "";
     if (musicAudioA) musicAudioA.pause();
     if (musicAudioB) musicAudioB.pause();
@@ -16202,12 +16183,12 @@
     musicUpdateUI();
   }
   async function loadMusicState(forceFollow) {
-    var res = await db.from("music_state").select("mood, track, started_at, playing").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
+    var res = await db.from("music_state").select("mood, track, started_at").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
     if (res.error || !res.data) {
       // No row for this campaign yet (a new campaign has none): create
       // it with the Opening mood, so the shared mood has somewhere to
       // live. The id is a per-campaign integer (see campaignIntId).
-      var ins = await db.from("music_state").insert({ id: musicMainRowId(), campaign_id: campaignId(), mood: "opening", track: null, started_at: null, started_by: null, playing: false, updated_at: new Date().toISOString() }).select("mood, track, started_at, playing").single();
+      var ins = await db.from("music_state").insert({ id: musicMainRowId(), campaign_id: campaignId(), mood: "opening", track: null, started_at: null, started_by: null, playing: false, updated_at: new Date().toISOString() }).select("mood, track, started_at").single();
       if (ins.error || !ins.data) return; // table not there yet (SQL not run): local mood only
       res = ins;
     }
@@ -16219,29 +16200,23 @@
     // Remember the shared track so Play and advances can follow it.
     musicSharedTrack = res.data.track || null;
     musicSharedStartedAt = res.data.started_at ? Date.parse(res.data.started_at) : null;
-    musicSharedPlaying = (typeof res.data.playing === "boolean") ? res.data.playing : null;
     if (musicPlaying) {
-      // The other phone paused: pause here too, so pause syncs. A fresh
-      // row (no shared track yet) is not a pause, it is a campaign with
-      // no music yet, so it falls through to start one.
-      if (musicSharedPlaying === false && musicSharedTrack) {
-        musicPause();
+      // Pause is per-device: a paused other phone never pauses this
+      // one, so there is no shared-playing check here any more.
+      if (changed) musicShuffleQueue(musicMood);
+      if (forceFollow) {
+        // Nathan's switch rule: switching campaigns while music is
+        // playing treats it like a pause and resyncs to wherever the
+        // music is playing in that campaign. Join the shared track
+        // at its offset even when it is the same file (re-seek) and
+        // even when the offset is old. If that cannot join, fall
+        // through to the normal advance below.
+        if (!musicForceFollowShared()) musicAdvance();
+      } else if (changed) {
+        musicAdvance();
       } else {
-        if (changed) musicShuffleQueue(musicMood);
-        if (forceFollow) {
-          // Nathan's switch rule: switching campaigns while music is
-          // playing treats it like a pause and resyncs to wherever the
-          // music is playing in that campaign. Join the shared track
-          // at its offset even when it is the same file (re-seek) and
-          // even when the offset is old. If that cannot join, fall
-          // through to the normal advance below.
-          if (!musicForceFollowShared()) musicAdvance();
-        } else if (changed) {
-          musicAdvance();
-        } else {
-          // Same mood, but the other phone moved to a new track: follow it.
-          musicFollowShared();
-        }
+        // Same mood, but the other phone moved to a new track: follow it.
+        musicFollowShared();
       }
     }
     musicUpdateUI();
