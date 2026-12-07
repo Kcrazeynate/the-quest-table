@@ -436,36 +436,6 @@ create table if not exists public.achievement_backfill_freeze (
 -- values carry microsecond precision, and to_char 'US' prints
 -- them; two rows that differ only below a microsecond cannot
 -- exist in timestamptz, so the encoding is injective here.
--- Seventh hold review (2026-12-06): the timestamp is formatted
--- EXPLICITLY in UTC (to_char(..., 'YYYY-MM-DD"T"HH24:MI:SS.US'))
--- instead of source_created_at::text, whose rendering depends on
--- the operator session's TimeZone / datestyle — the same frozen
--- set must hash the same in any session. payload::text is jsonb
--- output, which is canonical (keys sorted), so it is stable
--- across sessions. The one remaining format note: timestamptz
--- values carry microsecond precision, and to_char 'US' prints
--- them; two rows that differ only below a microsecond cannot
--- exist in timestamptz, so the encoding is injective here.
--- Seventh hold review (2026-12-06): the timestamp is formatted
--- EXPLICITLY in UTC (to_char(..., 'YYYY-MM-DD"T"HH24:MI:SS.US'))
--- instead of source_created_at::text, whose rendering depends on
--- the operator session's TimeZone / datestyle — the same frozen
--- set must hash the same in any session. payload::text is jsonb
--- output, which is canonical (keys sorted), so it is stable
--- across sessions. The one remaining format note: timestamptz
--- values carry microsecond precision, and to_char 'US' prints
--- them; two rows that differ only below a microsecond cannot
--- exist in timestamptz, so the encoding is injective here.
--- Seventh hold review (2026-12-06): the timestamp is formatted
--- EXPLICITLY in UTC (to_char(..., 'YYYY-MM-DD"T"HH24:MI:SS.US'))
--- instead of source_created_at::text, whose rendering depends on
--- the operator session's TimeZone / datestyle — the same frozen
--- set must hash the same in any session. payload::text is jsonb
--- output, which is canonical (keys sorted), so it is stable
--- across sessions. The one remaining format note: timestamptz
--- values carry microsecond precision, and to_char 'US' prints
--- them; two rows that differ only below a microsecond cannot
--- exist in timestamptz, so the encoding is injective here.
 create or replace function public.achievement_backfill_candidates_hash()
 returns text
 language sql
@@ -1007,10 +977,6 @@ select section, count(*) as already_recorded
 -- NOT granted to any role: only the database owner running this file
 -- can execute it. A browser caller must never be able to run the
 -- backfill.
--- Backfill-only tooling. Security definer (it writes events), but
-    -- NOT granted to any role: only the database owner running this file
-    -- can execute it. A browser caller must never be able to run the
-    -- backfill.
     -- SEVENTH HOLD REVIEW (2026-12-06): this function takes the run id
     -- EXPLICITLY (p_run_id) instead of picking the newest 'running'
     -- run. The old LIMIT 1 pick could attribute a section to the wrong
@@ -1124,27 +1090,17 @@ select section, count(*) as already_recorded
     revoke all on function public.run_backfill_section(uuid, text)
       from public, anon, authenticated;
 
--- Run lifecycle (sixth hold review, 2026-12-06). begin opens ONE
--- run and returns its run_id; finish closes it. A run is the
--- unit Part 2 reports and the rerun criterion is judged by.
--- begin refuses when the seal is missing, when the sealed hash
--- is NULL (older draft) or no longer matches the candidate
--- table, or when another run is still 'running' (two runs must
--- never consume the same frozen set concurrently). finish marks
--- the run 'complete' only when every section has a row under
--- that run_id -- a run that stopped halfway is 'failed', never
--- silently 'complete', and a rerun is a NEW run_id.
 -- Run lifecycle (sixth hold review, 2026-12-06; explicit run id
-    -- by the seventh, 2026-12-06). begin opens ONE run and returns its
-    -- run_id; finish closes it. A run is the unit Part 2 reports and
-    -- the rerun criterion is judged by. begin refuses when the seal is
-    -- missing, when the sealed hash is NULL (older draft) or no longer
-    -- matches the candidate table, or when another run is still
-    -- 'running' (two runs must never consume the same frozen set
-    -- concurrently). finish marks the run 'complete' only when every
-    -- DISTINCT expected section has a row under that run_id -- a run
-    -- that stopped halfway is 'failed', never silently 'complete',
-    -- and a rerun is a NEW run_id.
+-- by the seventh, 2026-12-06). begin opens ONE run and returns its
+-- run_id; finish closes it. A run is the unit Part 2 reports and
+-- the rerun criterion is judged by. begin refuses when the seal is
+-- missing, when the sealed hash is NULL (older draft) or no longer
+-- matches the candidate table, or when another run is still
+-- 'running' (two runs must never consume the same frozen set
+-- concurrently). finish marks the run 'complete' only when every
+-- DISTINCT expected section has a row under that run_id -- a run
+-- that stopped halfway is 'failed', never silently 'complete',
+-- and a rerun is a NEW run_id.
     create or replace function public.begin_backfill_run(p_run_id uuid)
     returns uuid
     language plpgsql
@@ -1184,6 +1140,53 @@ select section, count(*) as already_recorded
     drop function if exists public.begin_backfill_run();
     revoke all on function public.begin_backfill_run(uuid)
       from public, anon, authenticated;
+
+    create or replace function public.finish_backfill_run(p_run_id uuid, p_failed boolean default false)
+    returns void
+    language plpgsql
+    security definer
+    set search_path = ''
+    as $function$
+    declare
+      v_sections integer;
+      v_missing text;
+    begin
+      if p_run_id is null then
+        raise exception 'finish_backfill_run requires a run_id (the value begin_backfill_run() was opened with).';
+      end if;
+      -- DISTINCT sections (seventh hold review, 2026-12-06): the old
+      -- check counted ROWS, so nine rows for one section and none for
+      -- another passed as complete. Count distinct sections, then
+      -- prove the SET is exactly the nine expected ones — a duplicate
+      -- section result cannot hide an omitted section any more (the
+      -- unique index on (run_id, section) already prevents the
+      -- duplicate row from existing; this is the belt).
+      select count(distinct section)::integer into v_sections
+        from public.achievement_backfill_runs where run_id = p_run_id;
+      if p_failed then
+        update public.achievement_backfill_run_log
+           set status = 'failed', completed_at = now()
+         where run_id = p_run_id and status = 'running';
+        raise notice 'backfill run % marked failed (% distinct section rows). Re-run as a NEW run.', p_run_id, v_sections;
+        return;
+      end if;
+      select string_agg(e.section, ', ' order by e.section) into v_missing
+        from (values ('character_created'), ('level_snapshot'), ('gold_snapshot'),
+                     ('spell_cast'), ('story_published'), ('table_joined'),
+                     ('invite_accepted'), ('review_submitted'), ('rating_received')) as e(section)
+       where not exists (
+         select 1 from public.achievement_backfill_runs r
+          where r.run_id = p_run_id and r.section = e.section);
+      if v_sections <> 9 or v_missing is not null then
+        raise exception 'backfill run % has % distinct sections, expected 9; missing: % — it stopped halfway; mark it failed with finish_backfill_run(%, true) instead of completing it.', p_run_id, v_sections, coalesce(v_missing, '(none — duplicate rows?)'), p_run_id;
+      end if;
+      update public.achievement_backfill_run_log
+         set status = 'complete', completed_at = now()
+       where run_id = p_run_id and status = 'running';
+      raise notice 'backfill run % complete (9 distinct sections).', p_run_id;
+    end;
+    $function$;
+
 revoke all on function public.finish_backfill_run(uuid, boolean)
   from public, anon, authenticated;
 
@@ -1273,18 +1276,6 @@ select run_id, started_at, completed_at, status, freeze_hash,
 -- run_id's rows only: inserted_events = 0 AND new_awards = 0 in
 -- every section of THAT run. Never sum across run_ids, and never
 -- compare one run's totals against another's to derive anything.
--- One row per (run_id, section) is enforced by the unique index
--- (seventh hold review, 2026-12-06), so each sum below is a
--- single-row value — the sums exist only so the shape of this
--- report did not change.
--- One row per (run_id, section) is enforced by the unique index
--- (seventh hold review, 2026-12-06), so each sum below is a
--- single-row value — the sums exist only so the shape of this
--- report did not change.
--- One row per (run_id, section) is enforced by the unique index
--- (seventh hold review, 2026-12-06), so each sum below is a
--- single-row value — the sums exist only so the shape of this
--- report did not change.
 -- One row per (run_id, section) is enforced by the unique index
 -- (seventh hold review, 2026-12-06), so each sum below is a
 -- single-row value — the sums exist only so the shape of this
