@@ -212,4 +212,13 @@ The wave 1 draft was held a second time. All fixes below are in
 
 1. **No reconcile.** `reconcile_achievements()` deleted outright
    (function, grants, post-check assert, app calls). The app's only
-   s
+   safety net is event-replay-only `recheck_achievements()`. The
+   approved current-state rules are listed in Review fixes §5 and
+   in the chunk-1 header; every other derivation from current state
+   is gone.
+2. **Scorecard refresh is conditional and non-recursive.** The app
+   re-fetches the scorecard at most once per profile load, only
+   when `recheck_achievements()` actually returned a new award,
+   through a scorecard-only fetch that does NOT re-run
+   `check_achievements()` (the old snippet called a
+   `loadProfileScorec
