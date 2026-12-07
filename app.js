@@ -10181,8 +10181,10 @@
     var title = $("log-title").value.trim();
     var body = $("log-body").value.trim();
     if (!title || !body) return;
-    var isMechanics = $("log-mechanics") ? $("log-mechanics").checked : false;
-    var entryData = { campaign_id: campaignId(), title: title, body: body, is_mechanics: isMechanics };
+    // No "mechanics note" checkbox any more (v313): whether an entry
+    // starts the campaign is decided by the entry itself, not by a
+    // toggle the DM has to remember — see recruitmentLocked().
+    var entryData = { campaign_id: campaignId(), title: title, body: body };
     if (logAreaMapReady) {
       var areaMapSel = $("log-area-map");
       if (areaMapSel && areaMapSel.value) entryData.area_map_url = areaMapSel.value;
@@ -10224,7 +10226,6 @@
     }
     $("log-title").value = "";
     $("log-body").value = "";
-    if ($("log-mechanics")) $("log-mechanics").checked = false;
     if ($("log-area-map")) $("log-area-map").value = "";
     clearLogEffectRows();
     clearLogLocationRows();
@@ -13285,14 +13286,30 @@
 
   async function recruitmentLocked() {
     // Locked once the table has a companion or any of its stories
-    // has a non-mechanics log entry.
+    // has real play behind it. No checkbox (v313): an entry counts
+    // as play when it proves play on its own — auto-logged from
+    // board or chat narration (source_message_id set), or carrying
+    // character changes or a party location. A hand-written entry
+    // with none of those is a note (rules, prep) and does not start
+    // the campaign on its own. The old is_mechanics flag survives
+    // only on old rows (shown as "Mechanics note" in the list);
+    // nothing new writes or reads it. Known edge, fail-open: a
+    // table played entirely through hand-written plain entries, with
+    // no board/chat play and no changes or locations, stays
+    // recruitable until real play lands — the next narration,
+    // decision, change or move locks it.
     var comp = await db.from("characters").select("id").eq("party_id", tableId()).like("player", "npc_%").limit(1);
     if (!comp.error && comp.data && comp.data.length) return true;
     var camps = await db.from("campaigns").select("id").eq("party_id", tableId());
     var ids = (!camps.error && camps.data && camps.data.length) ? camps.data.map(function (c) { return c.id; }) : [campaignId()];
-    var res = await db.from("log_entries").select("id").in("campaign_id", ids).or("is_mechanics.is.null,is_mechanics.eq.false").limit(1);
-    if (res.error) return true;
-    return !!(res.data && res.data.length);
+    var auto = await db.from("log_entries").select("id").in("campaign_id", ids).not("source_message_id", "is", null).limit(1);
+    if (auto.error) return true;
+    if (auto.data && auto.data.length) return true;
+    var fx = await db.from("log_effects").select("id").in("campaign_id", ids).limit(1);
+    if (!fx.error && fx.data && fx.data.length) return true;
+    var loc = await db.from("party_locations").select("id").in("campaign_id", ids).limit(1);
+    if (!loc.error && loc.data && loc.data.length) return true;
+    return false;
   }
 
   function joinModeLabel(mode) {
@@ -14292,13 +14309,40 @@
       list.innerHTML = '<p class="empty">No rolls yet.</p>';
       return;
     }
-    list.innerHTML = res.data.map(function (r) {
-      return '<div class="card">' +
-        '<p class="meta">' + escapeHtml(r.roller) + ' - ' + escapeHtml(fmtTime(r.created_at)) + '</p>' +
-        '<p class="title">' + escapeHtml(r.label) + ': ' + escapeHtml(String(r.result)) + '</p>' +
-        '<p>' + escapeHtml(r.detail) + '</p>' +
-        '</div>';
-    }).join("");
+    list.innerHTML = res.data.map(rollRowHtml).join("");
+  }
+
+  // Roll log, compact (v313): one tight row per roll instead of a tall
+  // three-line card. Left: roller + time on one line, breakdown under
+  // it. Right: the big total, so the number is what the eye lands on
+  // while playing. All info kept: die, modifier, natural die/dice,
+  // total, roller, time. Detail is always "XdY + mod = total
+  // [rolls a, b]"; unparseable rows fall back to the raw detail text.
+  // A natural 20 on a single d20 gets a gold total, a natural 1 a red
+  // one, so crits read at a glance.
+  function rollRowHtml(r) {
+    var detail = String((r && r.detail) || "");
+    var m = detail.match(/^(\S+)\s*\+\s*(-?\d+)\s*=\s*(-?\d+)\s*\[rolls ([^\]]+)\]/);
+    var dice = m ? m[1] : String((r && r.label) || "");
+    var mod = m ? parseInt(m[2], 10) : null;
+    var rolls = m ? m[4].split(",").map(function (s) { return s.trim(); }) : [];
+    var breakdown = m
+      ? dice + " " + (mod >= 0 ? "+" : "-") + " " + Math.abs(mod) +
+        " \u00b7 " + (rolls.length > 1 ? "dice " : "die ") + rolls.join(", ")
+      : detail;
+    var cls = "roll-row";
+    if (dice === "d20" && rolls.length === 1) {
+      if (rolls[0] === "20") cls += " roll-nat20";
+      if (rolls[0] === "1") cls += " roll-nat1";
+    }
+    return '<div class="' + cls + '">' +
+      '<div class="roll-main">' +
+        '<div class="roll-top"><span class="roll-who">' + escapeHtml(r.roller) + '</span>' +
+        '<span class="roll-time">' + escapeHtml(fmtTime(r.created_at)) + '</span></div>' +
+        '<div class="roll-detail">' + escapeHtml(breakdown) + '</div>' +
+      '</div>' +
+      '<span class="roll-total">' + escapeHtml(String(r.result)) + '</span>' +
+    '</div>';
   }
 
   async function loadRolls() {
