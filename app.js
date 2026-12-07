@@ -17211,15 +17211,20 @@
     renderMapFog();
   }
 
-  // One full-map fog mask (v326, Nathan): instead of a square on
-  // every grid cell, a single canvas over the whole map is painted
-  // solid fog, then a soft round feathered hole is punched at each
-  // revealed cell. Covered ground stays solid with no feathering;
-  // the edge of each revealed cluster is a round feathered rim.
-  // The canvas never takes taps (pointer-events: none in CSS), so
-  // the grid cells underneath still get every tap. Redrawn on
-  // every grid render (load, reveal, hide, clear) and on zoom /
-  // resize, because the canvas bitmap is sized to the wrap.
+  // One full-map fog mask (v326/v327, Nathan): instead of a square
+  // on every grid cell, a single canvas over the whole map is
+  // painted fog, then a soft round hole is punched for each
+  // revealed cluster. v326 punched one small circle per cell, so a
+  // rectangular block of cells still read as a square; v327 groups
+  // connected revealed cells into one cluster and punches ONE big
+  // circle per cluster (centroid + farthest cell corner), exactly
+  // the round clearings Nathan drew. Covered ground stays fog with
+  // no feathering; the edge of each revealed cluster is a round
+  // feathered rim. The canvas never takes taps (pointer-events:
+  // none in CSS), so the grid cells underneath still get every
+  // tap. Redrawn on every grid render (load, reveal, hide, clear)
+  // and on zoom / resize, because the canvas bitmap is sized to
+  // the wrap.
   function renderMapFog() {
     var canvas = $("map-fog-canvas");
     var wrap = $("map-wrap");
@@ -17236,29 +17241,47 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = "source-over";
     ctx.clearRect(0, 0, w, h);
-    // Solid fog for players; the DM still sees through it further
-    // (0.45) to run the game and place markers, and a DM previewing
-    // as a visitor sees solid fog too.
-    var fogAlpha = (isActingDm() && !previewMode) ? 0.45 : 1;
+    // 90% opaque fog for players (v327: v326 made it solid, Nathan
+    // wants the map art faintly visible through, as in v323); the
+    // DM still sees through it further (0.45) to run the game and
+    // place markers, and a DM previewing as a visitor sees 90% fog.
+    var fogAlpha = (isActingDm() && !previewMode) ? 0.45 : 0.9;
     ctx.fillStyle = "rgba(33,25,16," + fogAlpha + ")";
     ctx.fillRect(0, 0, w, h);
-    // Punch one soft round hole per revealed cell. Radius 1.3x a
-    // cell: neighbouring holes overlap, so a cluster's inside is
-    // fully clear (a cell corner is 0.71 cell-widths from its own
-    // centre, inside the fully-clear core), and the feather spills
-    // about 3/4 of a cell past the cluster edge, so the boundary
-    // reads as a round soft rim, not square steps.
+    // Group revealed cells into connected clusters (8-neighbour),
+    // then punch one soft round hole per cluster.
     ctx.globalCompositeOperation = "destination-out";
     var cellW = w / MAP_COLS, cellH = h / MAP_ROWS;
-    var r = Math.max(cellW, cellH) * 1.3;
-    Object.keys(mapCells).forEach(function (key) {
-      if (!mapCells[key]) return;
-      var parts = key.split(",");
-      var cx = (parseInt(parts[0], 10) + 0.5) * cellW;
-      var cy = (parseInt(parts[1], 10) + 0.5) * cellH;
+    var cellR = Math.max(cellW, cellH);
+    var seen = {};
+    Object.keys(mapCells).forEach(function (startKey) {
+      if (!mapCells[startKey] || seen[startKey]) return;
+      var stack = [startKey], cells = [];
+      seen[startKey] = true;
+      while (stack.length) {
+        var key = stack.pop();
+        cells.push(key);
+        var p = key.split(",");
+        var x = parseInt(p[0], 10), y = parseInt(p[1], 10);
+        for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+          if (!dx && !dy) continue;
+          var nk = (x + dx) + "," + (y + dy);
+          if (mapCells[nk] && !seen[nk]) { seen[nk] = true; stack.push(nk); }
+        }
+      }
+      var cx = 0, cy = 0;
+      cells.forEach(function (k) { var q = k.split(","); cx += (parseInt(q[0], 10) + 0.5) * cellW; cy += (parseInt(q[1], 10) + 0.5) * cellH; });
+      cx /= cells.length; cy /= cells.length;
+      var r = cellR * 1.3;
+      cells.forEach(function (k) {
+        var q = k.split(",");
+        var ccx = (parseInt(q[0], 10) + 0.5) * cellW, ccy = (parseInt(q[1], 10) + 0.5) * cellH;
+        var d = Math.sqrt(Math.pow(ccx - cx, 2) + Math.pow(ccy - cy, 2)) + cellR * 0.71;
+        if (d > r) r = d;
+      });
       var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
       g.addColorStop(0, "rgba(0,0,0,1)");
-      g.addColorStop(0.55, "rgba(0,0,0,1)");
+      g.addColorStop(0.6, "rgba(0,0,0,1)");
       g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
