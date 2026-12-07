@@ -9374,7 +9374,10 @@
     // merged with the AI-chat DM narration (see maybeAutoMoodFromAll).
     autoMoodBoardRows = res.data.map(autoMoodRow).filter(function (r) { return !!r; });
     maybeAutoMoodFromAll();
-    list.innerHTML = res.data.map(function (m) {
+    // Chat order (v320): oldest at the top, newest at the bottom
+    // right above the composer. The query above stays newest-first
+    // because the Auto-mood rows are built from it.
+    list.innerHTML = res.data.slice().reverse().map(function (m) {
       var tag = messageTag(m.body);
       var bodyText = tag ? tag.text : parseMoodTag(m.body).text;
       return '<div class="card">' +
@@ -10025,7 +10028,9 @@
         (effectsByLog[fx.log_id] = effectsByLog[fx.log_id] || []).push(fx);
       });
     }
-    list.innerHTML = res.data.map(function (entry) {
+    // Chat order (v320): oldest at the top, newest at the bottom
+    // right above the composer.
+    list.innerHTML = res.data.slice().reverse().map(function (entry) {
       var fxs = effectsByLog[entry.id] || [];
       var fxHtml = fxs.length
         ? '<p class="meta">Changes: ' + fxs.map(function (fx) { return escapeHtml(effectText(fx)); }).join(" · ") + '</p>'
@@ -14266,7 +14271,9 @@
       list.innerHTML = '<p class="empty">No quests yet.</p>';
       return;
     }
-    list.innerHTML = res.data.map(function (q) {
+    // Chat order (v320): oldest at the top, newest at the bottom
+    // right above the composer.
+    list.innerHTML = res.data.slice().reverse().map(function (q) {
       var done = q.status === "Done";
       return '<div class="card">' +
         '<p class="title">' + escapeHtml(q.title) + ' <span class="badge' + (done ? " done" : "") + '">' + escapeHtml(q.status) + '</span></p>' +
