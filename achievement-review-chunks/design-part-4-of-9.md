@@ -1,31 +1,4 @@
-another run is 'running' — enforced by a partial unique index
-   as well as the check; a run records `freeze_hash`,
-   `candidate_count` AND `freeze_frozen_at` at begin, and every
-   section re-verifies the current seal against all three pinned
-   values plus a recomputed digest; finish requires the eight
-   DISTINCT expected sections (set check), and a unique index on
-   (`run_id`, `section`) makes a duplicate section result raise;
-   Part 2 now actually runs the seal verification the prose used
-   to promise (recomputed digest vs seal vs run).
-4. **Stable candidate digest.** The digest serialized
-   `source_created_at::text`, whose rendering depends on the
-   operator session's TimeZone / datestyle. Fix: explicit UTC
-   format (`to_char(... at time zone 'UTC',
-   'YYYY-MM-DD"T"HH24:MI:SS.US')`). `payload::text` is jsonb
-   output (canonical, keys sorted), so it is stable across
-   sessions. Event totals in the report stay labelled as events,
-   not awards.
-5. **Invite boundary, independently verified.** The replacement
-   RPC derives `membership_created` from the actual membership
-   insert and the post-check asserts the exact writes, but the
-   supplied files did not include the extracted deployed
-   function or the resulting diff. Fix: the clone plan now
-   requires the deployed body to be captured
-   (`pg_get_functiondef`) and the unified diff saved to the
-   rehearsal report, with the three CHANGE lines stripped — the
-   file is the evidence, not a claim a diff was run. The policy
-   check now also asserts no `FOR ALL` policy on
-   `campaign_invites` (a single `FOR ALL USING (true)` row
+le `FOR ALL USING (true)` row
    would satisfy 'no INSERT/UPDATE/DELETE policy' while
    permitting every write). The same capture-and-diff treatment
    now applies to the §5c/§5d start RPCs.
@@ -221,4 +194,41 @@ was run or deployed.
    `set_campaign_complete` re-stamped `now()` on a repeat
    completion while the trigger suppressed the second event —
    the stored timestamp lied while the event count told the
-   truth, and the switch-wins pr
+   truth, and the switch-wins probe's "losing completion is a
+   no-op" expectation was false against the deployed body.
+   Decided: preserve (`coalesce(completed_at, now())`); §6
+   assert (h) enforces it; the probe asserts the stored
+   timestamp and the snapshot, not just the event count.
+4. **Backfill invite party attribution omitted.** The freeze
+   took `party_id` from the campaign's association at freeze
+   time. `campaign_invites` has no party column, and
+   `campaigns.party_id` was changed once by the Phase A
+   backfill with no constraint forbidding a privileged change,
+   so it is not acceptance-time evidence. The candidate's
+   party_id is NULL and the payload carries no party_id key.
+   The live trigger keeps its party — it reads it in the same
+   transaction as the acceptance. `welcoming_table` never
+   reads party_id, so no award changes.
+5. **Strict mode's completion claim narrowed; Part 1c audit.**
+   A complete run proves newly inserted events were evaluated
+   successfully. Pre-existing keys were not re-evaluated by
+   the run — a live event could already exist after a
+   fail-soft evaluation warned and skipped a definition.
+   `audit_live_events_strict()` (Part 1c) re-evaluates every
+   live-origin event in strict mode, repairs missed awards,
+   and logs a passed/failed row per seal hash; Part 2's DO
+   block requires a passing audit for the seal. SUPERSEDED
+   by the fifteenth hold review (2026-12-07): the audit does
+   NOT raise on a failure — a raise rolled the log row and
+   every repair back. Failures are reported through the
+   COMMITTED audit row, and Part 2 requires the LATEST audit
+   row for the seal to be 'passed'. A controlled pre-existing
+   fail-soft event case is added to the test plan; the
+   new-insert rollback case does not cover it.
+6. **Part 2 acceptance is a named-run check.**
+   `verify_backfill_acceptance(first_run, rerun, audit_id)`
+   raises unless both runs are 'complete' and pinned to the
+   current seal, the rerun started after the first run
+   completed, each run has exactly the eight expected
+   sections, per-section inserted+skipped equals the sealed
+   candidate c
