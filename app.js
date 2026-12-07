@@ -17987,9 +17987,29 @@
     // the chat closes the music panel, and opening the music panel
     // closes the chat. The Settings AI Chat button opens it.
     var aiChatPanel = $("aichat-panel");
+    // v307: the chat is a texting screen, not a settings page. The
+    // "who is texting" picker and the voice/language picks live in a
+    // collapsible drawer under the header chip, hidden by default;
+    // the conversation list and composer own the panel. While the
+    // chat is open the body carries aichat-open, which hides the
+    // floating buttons, profile pill, and bell so nothing overlaps
+    // the panel (they sat above it at z-index 41 vs the panel's 40).
+    function syncAiChatWhoLabel() {
+      var btn = $("aichat-who-btn");
+      var sel = $("aichat-author");
+      var drawer = $("aichat-settings");
+      if (!btn || !sel) return;
+      var open = drawer && !drawer.classList.contains("hidden");
+      btn.innerHTML = escapeHtml(sel.value) + (open ? " &#9652;" : " &#9662;");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
     function closeAiChatPanel() {
       if (!aiChatPanel) return;
       aiChatPanel.classList.add("hidden");
+      document.body.classList.remove("aichat-open");
+      var drawer = $("aichat-settings");
+      if (drawer) drawer.classList.add("hidden");
+      syncAiChatWhoLabel();
       if (menuBackdrop) menuBackdrop.classList.add("hidden");
     }
     function openAiChatPanel() {
@@ -18000,6 +18020,8 @@
       closeDmPanel();
       closeNotificationsPanel();
       aiChatPanel.classList.remove("hidden");
+      document.body.classList.add("aichat-open");
+      syncAiChatWhoLabel();
       if (menuBackdrop) menuBackdrop.classList.remove("hidden");
       loadAiChat();
     }
@@ -18419,6 +18441,19 @@
     $("aichat-form").addEventListener("submit", postAiChat);
     $("aichat-refresh").addEventListener("click", loadAiChat);
     $("aichat-dictate").addEventListener("click", aiChatDictate);
+    // v307: header chip toggles the sender/voice drawer; the X
+    // closes the panel (tap outside / Escape already did).
+    var aiChatWhoBtn = $("aichat-who-btn");
+    if (aiChatWhoBtn) aiChatWhoBtn.addEventListener("click", function () {
+      var drawer = $("aichat-settings");
+      if (!drawer) return;
+      drawer.classList.toggle("hidden");
+      syncAiChatWhoLabel();
+    });
+    var aiChatCloseBtn = $("aichat-close-btn");
+    if (aiChatCloseBtn) aiChatCloseBtn.addEventListener("click", closeAiChatPanel);
+    var aiChatAuthorSel = $("aichat-author");
+    if (aiChatAuthorSel) aiChatAuthorSel.addEventListener("change", syncAiChatWhoLabel);
     var aiChatVoiceSel = $("aichat-voice");
     if (aiChatVoiceSel) {
       aiChatVoiceSel.addEventListener("change", function () {
