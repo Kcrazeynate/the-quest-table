@@ -1,8 +1,4 @@
-carries
---     no predecessor.
---   * STARTING LEVEL (fourth hold review, 2026-12-06 — DECISION):
---     a character CREATED at level 5+ DOES qualify for
---     Seasoned Adventurer. The creation trigger emits a
+s a
 --     level_changed event (key 'level-start:<id>') when
 --     level >= 5, so the tier is awarded at creation, not only on
 --     a later level change.
@@ -275,4 +271,11 @@ values
    'story_worth_playing', false),
 
   ('new_tables_new_friends', 'New Tables, New Friends', 'new-tables-new-friends',
-   'P
+   'Play at five different tables.',
+   'count_distinct', 'table_joined',
+   null, array[5], null, null, 'party_id', null, 'payload',
+   null, null, null, true),
+
+  ('table_regular', 'Table Regular', 'table-regular',
+   'Complete 3 stories at the same table.',
+   'state_check', 'c
