@@ -1,0 +1,75 @@
+{
+  "current_goal": "The Frozen Sick mission is done; the party is in Riverton with no new task yet.",
+  "key_facts": [
+    "Both carved stones are back in the ring and the ring is whole; the dead rest again.",
+    "The dead figure spoke: the ring is whole, the dead sleep again, the cold stops drinking when the stones sit in their places, and what was drunk does not come back.",
+    "Ferol never took a stone; the cold got into her anyway just from being in the chamber.",
+    "A dead hunter on the ridge died of the same sickness (thin blue lines, no wounds) and carried a second carved stone, the same kind as Milo's.",
+    "Milo carries the first stone no longer; both stones are in the ring, neither is carried now.",
+    "Sylvie has the hunter's shortbow and a quiver with 10 arrows.",
+    "The party has 18 rations and 3 full waterskins plus a half-full one.",
+    "Level 3 is at 900 XP; the party is at 711, so 189 to go.",
+    "The carved stone is a keeper of the dead; it drinks warmth, which is the blue lines.",
+    "Verla Pelc is sick with the blue lines; the warming tonic holds but does not cure.",
+    "Ferol is the healer, Dain is the guard; they are not brothers.",
+    "There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign.",
+    "The missing guide is named Emric; the party found him alive in a hollow in the hills east of the old road and brought him back to the road.",
+    "Emric's leg is hurt; he can move with help, but it still hurts and drags a little. Thin blue lines remain faint on his fingers.",
+    "Liora and Sylvie have both healed Emric; his swelling eased, his breathing steadied, and color came back to his face, but the thin blue lines remain faint on his fingers.",
+    "Emric left a marker: his walking staff snapped in two, the top half stuck upright with a strip of green cloth tied to it. Wolf prints circled beside the trail, and a smear of blood was on a rock.",
+    "Emric has been reunited with Dain and Ferol and arrived in Riverton with the party.",
+    "Milo bought the farmer's sturdy cart and strong draft horse outright for 65 gold (15 for the cart, 50 for the horse); Milo now has 414 gold 7 copper.",
+    "The town rewarded the party for the cure and for bringing Ferol and Emric home alive: 100 gold from town funds, free room and board at the Lantern Inn for three nights (meals included), and a tenth off at Tilda's General Goods and Wren's Herbs and Remedies from now on.",
+    "The party has a sturdy cart and a strong draft horse.",
+    "The party returned to Riverton by afternoon, entering through the north gate with Ferol and Emric alive in the cart; the guard captain saw them coming and waved them in.",
+    "The four warming tonic bottles stayed in Riverton with Wren for Verla, one a day in the morning with hot water; Wren looks in on her herself.",
+    "The party reported their findings about the ruins and the cure to the north gate guard captain.",
+    "The mission to the ruins is complete; the road north is quiet again, the stones sit in their ring, the dead sleep, and the cold has stopped drinking.",
+    "Ferol and Emric are back in Riverton, warm by a fire, the blue lines fading slow.",
+    "Verla has heard the cure: warm them, rest them, keep them from the cold. Wren carries her tonics in the morning, and the town knows what to do."
+  ],
+  "last_scene": "Town Reward",
+  "location": "Riverton",
+  "open_threads": [
+    "Verla Pelc is sick with the blue lines in Riverton; the warming tonic holds but does not cure, and what was drunk does not come back."
+  ],
+  "party": [
+    {
+      "hp": "21/21",
+      "level": 2,
+      "name": "Milo",
+      "xp": 711
+    },
+    {
+      "hp": "17/17",
+      "level": 2,
+      "name": "Sylvie",
+      "xp": 711
+    },
+    {
+      "hp": "18/18",
+      "level": 2,
+      "name": "Liora",
+      "xp": 711
+    },
+    {
+      "hp": "14/14",
+      "level": 2,
+      "name": "Finn",
+      "xp": 711
+    },
+    {
+      "hp": "24/24",
+      "level": 2,
+      "name": "Bram",
+      "xp": 711
+    }
+  ],
+  "situation": "The mission is done. The party is back in Riverton with Ferol and Emric, who are warm by a fire with the blue lines fading slow. Verla has heard the cure of warmth and rest, Wren carries her tonics in the morning, and the town knows what to do. The road north is quiet again, the stones sit in their ring, the dead sleep, and the cold has stopped drinking. The captain rewarded the party with 100 gold from town funds, free room and board at the Lantern Inn for three nights, and a tenth off at Tilda's and Wren's.",
+  "updated_at": "2026-11-25T05:17:57Z",
+  "waiting_on": "The party is in Riverton; the mission is done. Ferol and Emric are recovering warm by a fire, and the town knows the cure.",
+  "campaign_id": "a752cf4c-cbac-4ae2-bdb2-eba9e86cbb3d",
+  "campaign_name": "Couples Campaign (Frozen Sick)",
+  "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
+  "party_name": "Nathan & Angela"
+}
