@@ -1,11 +1,4 @@
-events e
-         where e.user_id = v_ev.user_id
-           and e.event_type = 'campaign_completed'
-           and e.payload ->> 'party_id' = v_ev.payload ->> 'party_id'
-           and coalesce(public.achievement_safe_int(e.payload, 'member_count'), 0) >= 2;
-        v_ok := v_count >= 3;
-      elsif v_def.state_rule = 'story_continues' then
-        -- Q4 LOCKED, snapshot-based: everything comes from this
+      -- Q4 LOCKED, snapshot-based: everything comes from this
         -- story_started event's own payload (predecessor roster and
         -- new roster snapshotted at trigger time). No live reads of
         -- campaigns / campaign_members here.
@@ -275,4 +268,10 @@ revoke all on function public.achievement_lock_recipients(uuid[])
 -- The party id is read plain (no lock) from the campaign row,
 -- the party row is locked, then the campaign row, then the
 -- party id is re-read under the campaign lock and must match
--- the
+-- the party just locked, or the transaction raises (fail
+-- closed). campaigns.party_id is effectively immutable — the
+-- Phase B guard rejects direct party_id writes — so a mismatch
+-- should not occur in practice; the check exists so a move
+-- between the plain read and the lock can never lock the wrong
+-- party's row and then emit against it. The re-read runs
+-- UNCONDITIONALLY (tenth hold review): the old code o
