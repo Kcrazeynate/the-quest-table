@@ -19464,12 +19464,21 @@
         // A locked map cannot be panned or pinched by accident on
         // the table screen. Taps still work (they open places).
         if (mapLocked) return;
-        try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
+        // Do NOT capture the pointer here (v325): capturing on
+        // pointerdown retargets the tap's click to the viewport, so
+        // a tap on a marker never reaches the marker's own click
+        // handler and no tooltip opens — same for taps on map
+        // squares. Capture only once a pan or pinch actually starts
+        // (see pointermove / second pointer below), when the
+        // gesture is no longer a tap.
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (pointers.size === 1) {
           panStart = { x: e.clientX, y: e.clientY, scrollLeft: viewport.scrollLeft, scrollTop: viewport.scrollTop };
           dragged = false;
         } else if (pointers.size === 2) {
+          // A pinch is never a tap, so capturing the second pointer
+          // cannot eat a marker/cell click.
+          try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
           var pts = Array.from(pointers.values());
           pinchStart = {
             dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
@@ -19493,7 +19502,13 @@
         if (pointers.size === 1 && panStart) {
           var dx = e.clientX - panStart.x;
           var dy = e.clientY - panStart.y;
-          if (Math.abs(dx) + Math.abs(dy) > 8) dragged = true;
+          if (Math.abs(dx) + Math.abs(dy) > 8) {
+            // The gesture is a pan, not a tap: capture now so the
+            // pointer stream keeps coming to the viewport even if
+            // the finger slides off the starting square/marker.
+            if (!dragged) { try { viewport.setPointerCapture(e.pointerId); } catch (err) {} }
+            dragged = true;
+          }
           if (dragged) {
             viewport.scrollLeft = panStart.scrollLeft - dx;
             viewport.scrollTop = panStart.scrollTop - dy;
