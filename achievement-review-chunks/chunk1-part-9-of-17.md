@@ -1,13 +1,4 @@
-ment_spell_cast();
-
--- --- Quests ----------------------------------------------------------------
--- set_quest_status is the only writer (direct writes are guarded), and
--- maybe_auto_complete_campaign fires on the same status change. The
--- trigger awards every current campaign member (see A3/A4: live awards
--- are exact; only backfill history is approximate).
--- LOCK ORDER (second hold review, 2026-12-06): recipients are looped
--- in ASCENDING user_id order, so concurrent quest completions take
--- the same users' advisory locks in the same order. The nested
+er. The nested
 -- campaign completion below (maybe_auto_complete_campaign sets
 -- completed_at in this same transaction) re-locks the same members
 -- in the same order — advisory xact locks are re-entrant within a
@@ -275,4 +266,14 @@ drop function if exists public.trg_achievement_story_copied();
 -- for the_story_continues still emit, because that badge needs
 -- only the rosters, not the starter.
 -- The source story is resolved deterministically: exactly ONE
--- stor
+-- stories row with source_story_id set may point at this campaign.
+-- Zero copies means this is not a board start (no author). MORE
+-- THAN ONE copy row means the source is ambiguous -- the trigger
+-- emits no author event rather than picking one with an unordered
+-- LIMIT 1 (sixth hold review, 2026-12-06). The old LIMIT 1 pick
+-- is gone: it silently chose whichever copy row Postgres returned
+-- first when a campaign had several.
+-- the_story_continues is kept SEPARATE from the (deferred) author
+-- award: the roster events carry author_id NULL and the
+-- predecessor / new roster snapshot only. There is NO author
+-- eve
