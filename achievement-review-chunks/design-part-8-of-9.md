@@ -1,4 +1,23 @@
-yload field | `new_tables_new_friends` (distinct `party_id`), `character_for_every_occasion` (distinct `class`) |
+l,               -- assets/achievements/<image>.webp
+  how text not null,                 -- popup text, matches app def
+  rule_type text not null,           -- see rule types below
+  event_type text,                   -- which event this rule listens to
+  threshold integer,                 -- count / level / gold, per rule
+  tier_steps integer[] ,             -- e.g. {1,5,10,...100} or {5,10,15,20}
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+```
+
+Rule types — a fixed, small set. Every current and foreseeable badge
+fits one of these; a badge that fits none is a design smell, not a
+reason to add a one-off branch:
+
+| `rule_type` | Meaning | Example |
+|---|---|---|
+| `first_event` | First time this event happens for this user | `first_character`, `first_spell`, `natural_20`, `natural_1`, `published_storyteller`, `first_review` |
+| `count_events` | Nth event of this type (tiered) | `questing` (quests done), `new_tables_new_friends` is `count_distinct` instead |
+| `count_distinct` | N distinct values of a payload field | `new_tables_new_friends` (distinct `party_id`), `character_for_every_occasion` (distinct `class`) |
 | `threshold` | A payload value reaches a number | `seasoned_adventurer` (`level >= 5`, tiers 5/10/15/20), `treasure_hunter` (current gold on hand, tiers every 500 GP — LOCKED) |
 | `event_flag` | An event arrives with a flag true | `boss_slayer` (`boss_defeated`), `flawless_victory` (`anyone_dropped = false`), `last_one_standing` (`survivors = [me]`), `lifesaver` (`target_was_down`), `back_from_the_brink` (`stabilized`) |
 | `state_check` | A state condition, evaluated on a trigger event | `both_sides_of_the_screen` (on `campaign_completed`: have I completed one as player AND one as DM?), `the_story_continues`, `table_regular`, `five_star_story`, `welcoming_table` (plus `a_story_worth_playing`, DEFERRED — seventh hold review, 2026-12-06) |
@@ -98,13 +117,4 @@ backfilled.
 | `natural_20`, `natural_1` | Partial | `rolls` rows — **only if** the natural die value is recoverable (see Decision 5). Rolls saved as totals cannot be un-mixed from their modifier. |
 | `treasure_hunter` | Yes, from live balances | Snapshot at backfill time (created_at = backfill run, payload `snapshot: true`), not a gain from zero dated to the last sheet edit. Current `characters.gold` per user (richest non-companion, non-dismissed character). No one reaches 500 on live data (max: Nathan 414, Angela 19, Rick 15), so backfill awards no Treasure Hunter. |
 | `lifesaver`, `back_from_the_brink` | No | No historical record of "was at 0 HP then healed" or death-save sequences survives in a queryable form (`characters` holds current death-save counts, not the moment of stabilizing). These start earning from launch day. |
-| `boss_slayer`, `flawless_victory`, `last_one_standing` | No | No boss flag and no per-combat drop record exist historically. Start from launch day. |
-
-Backfill rule: **never award on a guess.** If the source row does
-not prove the moment happened, no event is written. A player who
-actually did it before launch and gets no badge is annoying; a
-player who gets a badge they did not earn breaks trust in every
-badge. The backfill report lists per-achievement counts so Nathan
-can see exactly what was and was not recovered.
-
-## Keeping the old
+| `boss_s
