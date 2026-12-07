@@ -407,14 +407,20 @@ completed before proceeding (verified: the sites await it and then
 move on to navigation / notification reloads, none of which reads
 awards), so fire-and-forget loses nothing.
 
-`.catch()` dispatch is VERIFIED, not assumed (fourth hold review,
-2026-12-06): `index.html` line 16 loads `@supabase/supabase-js@2`,
-and `app.js` already calls `db.rpc("is_admin").then(...).catch(...)`
-(lines 2397–2402) on the same `db` client — so `db.rpc()` returns
-a thenable with `.catch` in this app, and the draft's
-`.catch(function () {})` attaches to it. The try/catch belt covers
-the remaining hole: a SYNCHRONOUS throw from `db.rpc()` itself
-(client misconfigured) would never reach `.catch`, so it is caught
+`.catch()` dispatch is VERIFIED, not assumed — CORRECTED
+(eleventh hold review, 2026-12-07): the fourth-hold evidence
+was WRONG. `db.rpc("is_admin").then(...).catch(...)` attaches
+`.catch` to the promise `.then()` RETURNS, not to the object
+`db.rpc()` itself returns — so it proves nothing about
+`db.rpc()`'s own return. The verification is now DIRECT, run
+in the clone-pointed app console: `typeof
+db.rpc("check_achievements").catch === "function"` must be
+`true` (this reads `.catch` ON the object `db.rpc()` returns),
+and the exact app expression
+`db.rpc("check_achievements").catch(function () {});` must run
+without a TypeError. The try/catch belt covers the remaining
+hole: a SYNCHRONOUS throw from `db.rpc()` itself (client
+misconfigured) would never reach `.catch`, so it is caught
 here instead of propagating to the awaiting call site.
 
 ```js
@@ -422,17 +428,28 @@ here instead of propagating to the awaiting call site.
 // background and their results are ignored. A returned { error }
 // and a thrown exception are both just "no awards" — the .catch
 // swallows transport failures so nothing rejects unhandled.
-// VERIFIED (fourth hold review, 2026-12-06): db.rpc() returns a
-// thenable with .catch in this app — supabase-js@2 (index.html:16)
-// and app.js:2397 db.rpc("is_admin").then(...).catch(...) on the
-// same client. The try/catch belt is for a synchronous throw from
+// VERIFIED (eleventh hold review, 2026-12-07): typeof
+// db.rpc("check_achievements").catch === "function" in the
+// clone-pointed app console — checked DIRECTLY on db.rpc()'s
+// own return, not on a .then() result (the fourth-hold
+// .then().catch() evidence proved nothing about db.rpc()).
+// The try/catch belt is for a synchronous throw from
 // db.rpc() itself, which .catch could never see.
+// Twelfth hold review (2026-12-07): each RPC gets its OWN
+// helper with its OWN try/catch and its OWN .catch() guard, so
+// a first builder that lacks .catch() (or throws synchronously)
+// cannot swallow the second call. The two dispatches are
+// independent: either may fail without suppressing the other.
+function fireAchievementRpc(makeRpc) {
+  try {
+    var p = makeRpc();
+    if (p && typeof p.catch === "function") p.catch(function () {});
+  } catch (e) {}
+}
 function noteAchievements() {
   if (!configured || !currentUser) return;
-  try {
-    db.rpc("check_achievements").catch(function () {});
-    db.rpc("recheck_achievements").catch(function () {});
-  } catch (e) {}
+  fireAchievementRpc(function () { return db.rpc("check_achievements"); });
+  fireAchievementRpc(function () { return db.rpc("recheck_achievements"); });
 }
 ```
 
@@ -665,12 +682,26 @@ badges keep their exact current behaviour.
    newly-awarded array (verified in `profile-friends.sql`), so
    its signal is reliable. `loadProfileRecord` has exactly one
    call site (`showProfilePanel`, unawaited); no call-site change.
+6k1. **`noteAchievements()` dispatches BOTH RPCs independently
+   (twelfth hold review, 2026-12-07).** Step 4 smoke, runtime
+   evidence — not wording: in the clone-pointed app console,
+   wrap `db.rpc` with a counter, call `noteAchievements()`,
+   and assert BOTH `check_achievements` and
+   `recheck_achievements` were dispatched. Then force one to
+   reject (stub `db.rpc` to return a rejected promise for one
+   name only) and assert the other STILL dispatches. Either
+   call failing — or lacking `.catch()` — must not suppress
+   the other. The `fireAchievementRpc` helper (one try/catch
+   per call) is what makes this true; the smoke proves it.
 6k. **`noteAchievements()` `.catch()` is verified (fourth hold
-   review, 2026-12-06).** `index.html:16` loads
-   `@supabase/supabase-js@2`, and `app.js:2397` already uses
-   `db.rpc("is_admin").then(...).catch(...)` on the same client
-   — `db.rpc()` returns a thenable with `.catch` here. The
-   try/catch belt covers a synchronous throw from `db.rpc()`.
+   review, 2026-12-06; CORRECTED eleventh hold review,
+   2026-12-07).** The fourth-hold evidence
+   (`db.rpc("is_admin").then(...).catch(...)`) was wrong:
+   `.catch` there attaches to `.then()`'s return, not to
+   `db.rpc()`'s own return. Verification is now direct, in the
+   console: `typeof db.rpc("check_achievements").catch ===
+   "function"` must be `true`. The try/catch belt covers a
+   synchronous throw from `db.rpc()`.
 6l. **Dismissed gold + distinct keys + starting level (fourth
    hold review, 2026-12-06).** No gold event fires for a dismissed
    character (creation branch and increase branch both gated);
@@ -802,7 +833,7 @@ badges keep their exact current behaviour.
    enabled on `campaign_invites` and rejects `FOR ALL`
    policies. (c) Part 2 runs as ONE REPEATABLE READ transaction
    (verification + reporting, one snapshot) and its seal check
-   requires the exact nine expected section names. (d)
+   requires the exact eight expected section names. (d)
    `finish_backfill_run()` raises on an unknown or non-running
    run id instead of printing a success notice after updating
    zero rows. (e) Tamper probes are split: whole-set tamper
@@ -813,6 +844,49 @@ badges keep their exact current behaviour.
    switch/sign-out clears it via `clearRenderedScorecard()`.
    (g) The present-tense 'earns from live activations only'
    for the deferred badge is removed everywhere.
+6t. **Eleventh hold review fixes (2026-12-07).** (a) Character
+   stat updates need no parent lock at all (§5g): the recorder
+   inserts campaign_id / party_id as NULL in the FK columns and
+   merges the ids into the payload (payload keys win, nulls
+   omitted), so the stats trigger's event insert cannot wait on
+   a parent row on any writer path — including direct browser
+   UPDATEs (character editor save), which take no locks before
+   the character row and cannot be fixed by rewriting RPCs.
+   Writer inventory traced against deployed Phase B bodies and
+   `app.js`: `apply_character_change` / `undo_character_change`
+   are already party-first (party `FOR UPDATE`, then character)
+   and are deliberately NOT rewritten; bring/move/leave/kick
+   take the FK KEY SHARE in the UPDATE itself; INSERT paths
+   take it at the insert. Audit preserved in payload; the
+   evaluator never reads the columns; §6 asserts the recorder
+   shape. (b) Probe 11 gains spell-vs-switch cases (slot,
+   cantrip, ritual × both switch RPCs) with seat-recheck-derived
+   expectations (same-table switch does NOT reject a cast), a
+   cast-vs-table-move rejection case, and a seated
+   stat-update-vs-switch case. (c) Step 0b keeps its hard-gate
+   status with an explicit exit checklist. (d) Step 4's
+   `.catch()` check is now a direct `typeof db.rpc(...).catch`
+   — `.then().catch()` proved nothing about `db.rpc()`'s own
+   return. (e) Backfill pause/drain is a requirement for the
+   entire Part 1 write phase; coexistence-with-live-writers
+   comments removed.
+6u. **Twelfth hold review fixes (2026-12-07).** (a) Switch
+   RPCs lock characters before Phase E: the campaign_id mirror
+   UPDATE moves to between Phase R and Phase E in both switch
+   RPCs (§5c (3b)), closing the stat-update cycle §5g left
+   open; §6 assert (f) and a new Step 0b gate item check the
+   deployed bodies for any character UPDATE after Phase E.
+   (b) `first_spell` backfill omitted: the spell_cast section
+   is deleted — the cast log has no cast-time actor, so it
+   cannot prove the recipient; the seal now expects EIGHT
+   sections. (c) `noteAchievements()` dispatches each RPC
+   through its own `fireAchievementRpc()` helper, and Step 4
+   smoke proves both dispatch even when one rejects. (d)
+   Cast-vs-move probe is order-specific (rejection only when
+   the move wins between the cast's seat read and its locked
+   recheck). (e) The emitter-lock deadlock claim is marked
+   SUPERSEDED in the backfill file; writer pause/drain for
+   the whole Part 1 write phase stays a requirement.
 6s. **Tenth hold review fixes (2026-12-07).** (a) Manual
    completion is party-first: chunk 1 rewrites
    `set_campaign_complete` verbatim from
@@ -941,11 +1015,15 @@ them, or there is nothing left to diff against.
     `profile-friends.sql` has moved since.
   - `create_party_campaign`: the two-phase pre-lock calls + the
     INSERT block moved above the old campaign's completed_at
-    block (eighth hold review, 2026-12-06).
+    block (eighth hold review, 2026-12-06) + the campaign_id
+    mirror UPDATE moved to between the phase-R re-lock and the
+    phase-E call (twelfth hold review, 2026-12-07).
   - `set_party_active_campaign`: the destination check (before
     the row lock) + phase-R + re-check + phase-E calls, with the
     inline destination read/check block replaced by the check
-    helper (eighth hold review, 2026-12-06).
+    helper (eighth hold review, 2026-12-06) + the campaign_id
+    mirror UPDATE moved to between the re-check and the phase-E
+    call (twelfth hold review, 2026-12-07).
   - `set_campaign_complete` (§5e, tenth hold review,
     2026-12-07): exactly the declare-block additions
     (`v_party` / `v_locked_party`) + the party-first lock
@@ -986,6 +1064,33 @@ them, or there is nothing left to diff against.
   enabled).
 - If the gate fails, STOP: do not apply chunk 1. Reconcile the
   drift in the chunk first, then re-run the gate.
+- CHARACTER-WRITE CHECK (twelfth hold review, 2026-12-07):
+  in BOTH captured switch bodies, the ONLY `update
+  public.characters` (the campaign_id mirror) must come BEFORE
+  the `achievement_pre_lock_story_switch_emitters` call — grep
+  the positions in the captured definitions. Any character
+  UPDATE after Phase E is a GATE FAILURE: the switch would
+  hold a recipient advisory lock while waiting on a character
+  row, which is the stat-update cycle §5g left open. This is
+  the proof the reviewer asked for, and it is checked here on
+  the DEPLOYED bodies, not on the chunk's copies.
+- GATE-EXIT CHECKLIST (eleventh hold review, 2026-12-07): Step
+  0b passes ONLY when all three hold — (1) all NINE capture
+  files are saved to the rehearsal report: the seven rewritten
+  RPCs (`respond_campaign_invite`, `create_party_campaign`,
+  `set_party_active_campaign`, `set_campaign_complete`,
+  `spend_spell_slot`, `log_cantrip_cast`, `log_ritual_cast`)
+  PLUS the two read-only captures (`set_quest_status`,
+  `maybe_auto_complete_campaign`); (2) all SEVEN unified diffs
+  are saved to the rehearsal report and match the EXPECTED DIFF
+  above, with nothing else; (3) the policy gate passed (no
+  INSERT / UPDATE / DELETE policy, no `FOR ALL` policy, RLS
+  enabled on `campaign_invites`). A missing file, a missing
+  diff, or an unexpected diff line is a GATE FAILURE, not a
+  note — nothing in Step 1 runs until the checklist is green.
+  The §6 post-checks support this gate; they do not replace
+  it, because they cannot see a drifted line elsewhere in any
+  body — only the diff can.
 
 ### Step 1 — Apply chunk 1 on the refreshed clone
 - Run `migrations/achievement-tracker-wave1-chunk1.sql` as one
@@ -1522,6 +1627,62 @@ award is expected behaviour rather than a masked miss.
     manual completion is the one completion path whose
     party-first order used to come only from the trigger,
     after the campaign row was already held.
+    SPELL VS SWITCH (eleventh hold review, 2026-12-07): run a
+    cast against an end-and-switch on the SAME party, for EACH
+    cast path separately — slot (`spend_spell_slot`), cantrip
+    (`log_cantrip_cast`), ritual (`log_ritual_cast`) — and
+    against BOTH switch RPCs in separate runs. EXPECTATION,
+    DERIVED FROM THE SEAT RECHECK (do not assume rejection):
+    the spell RPCs' seat recheck is PARTY-only (`v_char.party_id
+    is distinct from v_party`), and the cast reads the active
+    campaign under the party lock it already holds — so a
+    same-table story switch does NOT reject a cast. Assert NO
+    deadlock and NO lock-timeout failure, and after BOTH commit
+    assert exactly ONE `character_changes` row (kind slot /
+    cantrip / ritual) and exactly ONE `spell_cast` event for
+    that cast, with the event's payload `campaign_id` EQUAL to
+    the log row's `campaign_id` — whichever campaign was active
+    when the cast acquired the party lock (old or new) — and no
+    duplicate event. A missing cast or a second event is a FAIL.
+    CAST VS TABLE MOVE (same review, ORDER-SPECIFIC by the
+    twelfth hold review, 2026-12-07): the rejection case the
+    seat recheck DOES cover — but ONLY when the move wins AFTER
+    the cast has read the old seat and BEFORE its locked
+    recheck. If the cast gets its lock first, it can
+    legitimately commit before the move, and that is NOT a
+    failure. Drive the race in the ordered form (hold the move
+    behind the cast's seat read, release it before the
+    recheck): assert the rejection is ATOMIC — NO
+    `character_changes` row, NO `spell_cast` event, and NO
+    award from the rejected cast. A log row or event surviving
+    a rejected cast is a FAIL. Do NOT require an uncontrolled
+    race to reject every time — the winner is commit order,
+    and a cast-first commit is a PASS with exactly one log row
+    and one event.
+    SEATED STAT-UPDATE VS SWITCH — OUTCOME WITH THE FIX (same
+    review, twelfth hold review, 2026-12-07): with the mirror
+    UPDATE before Phase E, the switch locks the seated
+    character rows BEFORE taking any recipient advisory lock,
+    so the two transactions serialize on the character row:
+    whichever locks it first proceeds, the other waits — NO
+    deadlock (no 40P01) either way, and after BOTH commit the
+    gold/level event is recorded with `campaign_id` /
+    `party_id` in the PAYLOAD and `gold_to` / `level_to`
+    matching the final character row. A deadlock here, or an
+    event missing its payload ids, is a FAIL.
+    SEATED STAT-UPDATE VS SWITCH (same review): the case the
+    tenth-hold spell fix could not close. Two sessions on the
+    SAME party: one performs a direct authenticated UPDATE on
+    a seated character's `level` / `gold` (the character editor
+    save path — PostgREST `UPDATE characters`, no parent locks,
+    exactly as the app does it), the other end-and-switches the
+    party (against BOTH switch RPCs in separate runs). Assert
+    NO deadlock (no 40P01) and NO lock-timeout failure, and
+    after BOTH commit assert the gold/level event was recorded
+    with `campaign_id` / `party_id` in the PAYLOAD (the FK
+    columns are NULL by §5g) and `gold_to` / `level_to`
+    matching the final character row. A deadlock here, or an
+    event missing its payload ids, is a FAIL.
 12. **Recheck only:** disable the quest trigger, complete a
     quest, re-enable it, call `recheck_achievements` → still
     missing (recheck cannot invent the event — it is event replay
@@ -1548,7 +1709,7 @@ clone stays clean for the next rehearsal.
   and `candidate_count`, and that the candidate table still
   hashes to the sealed value (`select
   public.achievement_backfill_candidates_hash();`), and that
-  `achievement_backfill_freeze_sections` has 9 rows whose digests
+  `achievement_backfill_freeze_sections` has 8 rows whose digests
   match (Part 0's per-section seal check, eighth hold review,
   2026-12-06).
 - WRITER PAUSE / DRAIN (sixth hold review, 2026-12-06): before
@@ -1561,7 +1722,7 @@ clone stays clean for the next rehearsal.
   call and into finish), then each section as its OWN transaction
   (separate SELECTs, never wrapped in BEGIN ... COMMIT), e.g.
   `select public.run_backfill_section('<run_id>', 'character_created');`,
-  then `select public.finish_backfill_run('<run_id>');` — 9 sections,
+  then `select public.finish_backfill_run('<run_id>');` — 8 sections,
   no `story_started` call (that section is omitted, sixth hold
   review, 2026-12-06). If a section fails, close the run as
   failed and re-run as a NEW run_id.
@@ -1635,7 +1796,7 @@ clone stays clean for the next rehearsal.
   have the first session mark the run failed and commit, then
   the blocked section call must RAISE (status 'failed'), not
   run; FINISH, DISTINCT SECTIONS (eighth hold): hand-build a run
-  with nine DISTINCT section rows where one name is UNEXPECTED
+  with eight DISTINCT section rows where one name is UNEXPECTED
   (e.g. 'story_started') and one expected section is MISSING
   (e.g. no 'gold_snapshot'), then call finish_backfill_run and
   expect it to RAISE (missing expected section). NOTE: the old
