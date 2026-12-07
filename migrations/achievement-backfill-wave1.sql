@@ -815,20 +815,34 @@ begin
   --    member from before the invite, or a member who joined by
   --    code and then accepted, has membership_created FALSE and
   --    earns nothing.
+  --    PARTY ATTRIBUTION OMITTED (fourteenth hold review,
+  --    2026-12-07): the candidate used to take party_id from the
+  --    campaign's association AT FREEZE TIME. That is not
+  --    acceptance-time evidence: campaign_invites carries no
+  --    party column, party_members.joined_at is a timestamp not
+  --    linked to an invite, and campaigns.party_id CAN change —
+  --    the Phase A backfill set it once (phase4-parties.sql),
+  --    and no constraint forbids a privileged change, so no
+  --    demonstration that it "cannot change" exists. The live
+  --    trigger reads the party in the SAME transaction as the
+  --    acceptance, so live events keep their party; the backfill
+  --    cannot replicate that, so its party_id is NULL and the
+  --    payload carries no party_id key. welcoming_table is a
+  --    first_event on invite_accepted and never reads party_id,
+  --    so no award changes. If a future migration records the
+  --    party on the invite row, restore the attribution then.
   insert into public.achievement_backfill_candidates
     (section, idempotency_key, user_id, event_type, campaign_id,
      party_id, character_id, payload, source_created_at, frozen_at)
   select 'invite_accepted',
          'invite-accepted:' || i.id::text,
          i.from_user_id, 'invite_accepted',
-         i.campaign_id, c.party_id, null,
+         i.campaign_id, null, null,
          jsonb_build_object(
            'joiner_id', i.to_user_id::text,
-           'campaign_id', i.campaign_id,
-           'party_id', c.party_id),
+           'campaign_id', i.campaign_id),
          i.responded_at, v_frozen_at
     from public.campaign_invites i
-    join public.campaigns c on c.id = i.campaign_id
    where i.status = 'accepted'
      and i.from_user_id <> i.to_user_id
      and i.responded_at is not null
@@ -968,7 +982,7 @@ select f.frozen_at, f.candidates_hash as sealed_hash,
 -- Per-section seal check (eighth hold review, 2026-12-06): every
 -- section's sealed digest + count must match the live candidate
 -- rows for that section. hash_matches / count_matches must be
--- true in every row, and there must be 9 rows — a false here
+-- true in every row, and there must be 8 rows — a false here
 -- stops Part 1 before it runs.
 select fs.section, fs.candidates_hash as sealed_hash,
        fs.candidate_count as sealed_count,
@@ -1116,8 +1130,14 @@ select section, count(*) as already_recorded
 -- (sixth hold review, 2026-12-06; REQUIREMENT for the entire
 -- Part 1 write phase, eleventh hold review, 2026-12-07).
 -- Writer pause/drain is a REQUIREMENT for the whole Part 1
--- write phase (every section), not a per-section option and
--- not a property of the runner. Before opening a run, pause
+-- write phase (every section) AND for the Part 1c live-event
+-- strict audit that follows it (fifteenth hold review,
+-- 2026-12-07): the audit also writes awards, so it is an
+-- award-writing path too, and it must run under the same
+-- pause/drain — not after writers have resumed. Keep the
+-- pause in force through the audit; only then run Part 2.
+-- Not a per-section option and not a property of the runner.
+-- Before opening a run, pause
 -- live writers (or
 -- run in a maintenance window) and drain in-flight transactions:
 -- run the check below and proceed ONLY when it returns zero
@@ -1158,12 +1178,16 @@ select section, count(*) as already_recorded
 -- writes NO result row, so finish_backfill_run() can never mark
 -- the run 'complete'. The operator must mark the run failed,
 -- fix the cause, and re-run as a NEW run_id. A run that
--- completes with zero inserts / zero awards in every section
--- therefore proves every eligible event evaluated successfully,
--- not just that the keys were already recorded: a failed first
--- evaluation cannot hide behind a duplicate-key skip, because
--- the failed section inserted nothing to skip. Live gameplay
--- keeps fail-soft behaviour (a warning, other definitions still
+-- completes proves NEWLY INSERTED events were evaluated
+-- successfully in strict mode (fourteenth hold review,
+-- narrowed, 2026-12-07): a failed first evaluation cannot hide
+-- behind a duplicate-key skip, because the failed section
+-- inserted nothing to skip. It does NOT prove that for
+-- PRE-EXISTING keys, which the duplicate-key path returns
+-- without reevaluating — those are covered by the separate
+-- Part 1c strict audit, which must pass (latest audit for the
+-- seal) before Part 2 acceptance. Live gameplay keeps
+-- fail-soft behaviour (a warning, other definitions still
 -- evaluate); only the backfill is strict.
 -- Each call reports ACTUALS for that run: events this run inserted
 -- (from the recorder's own {"inserted": ...} return — third hold
@@ -1187,7 +1211,14 @@ select section, count(*) as already_recorded
 -- finished sections insert nothing the second time. A call
 -- before the freeze seal exists raises instead of running
 -- (run_backfill_section requires the seal AND an open run under
--- the explicit run_id).
+-- the explicit run_id). A run that recovers work a failed run
+-- already committed is a RECOVERY run, not an idempotency
+-- rerun: judge it by first + recovery inserted sums equalling
+-- the sealed counts, not by the rerun's zeros. And inserted
+-- counts alone need not equal the sealed counts: a section
+-- whose candidates already had recorded keys legitimately
+-- inserts fewer than the sealed count, with the rest skipped
+-- (fifteenth hold review, 2026-12-07).
 
 -- Backfill-only tooling. Security definer (it writes events), but
 -- NOT granted to any role: only the database owner running this file
@@ -1381,6 +1412,18 @@ select section, count(*) as already_recorded
         -- duplicate-key skip on rerun is safe only because a
         -- failed section inserted nothing: skipped rows are
         -- events whose first recording evaluated successfully.
+        -- COMPLETION CLAIM, NARROWED (fourteenth hold review,
+        -- 2026-12-07): a complete run proves NEWLY INSERTED
+        -- events were evaluated successfully in strict mode. It
+        -- does NOT prove that for PRE-EXISTING keys: a live event
+        -- could already exist after a fail-soft evaluation warned
+        -- and skipped a definition, and the backfill's duplicate-
+        -- key path returns it without reevaluating. Those events
+        -- are covered by the SEPARATE live-events strict audit
+        -- (Part 1c, audit_live_events_strict), which must PASS
+        -- before Part 2 acceptance — the run's completion claim
+        -- is "newly inserted events evaluated successfully;
+        -- pre-existing keys were not re-evaluated by this run".
         v_result := public.record_achievement_event(
           v_c.user_id, v_c.event_type,
           v_c.campaign_id, v_c.party_id, v_c.character_id,
@@ -1538,6 +1581,329 @@ select section, count(*) as already_recorded
 revoke all on function public.finish_backfill_run(uuid, boolean)
   from public, anon, authenticated;
 
+-- ===========================================================================
+-- PART 1c — LIVE-EVENT STRICT AUDIT (fourteenth hold review, 2026-12-07)
+-- ===========================================================================
+-- A complete backfill run proves newly inserted events were
+-- evaluated successfully. It cannot prove that about events
+-- that ALREADY existed: the duplicate-key path returns them
+-- without reevaluating, so a live event recorded under
+-- fail-soft evaluation — a definition warned and was skipped —
+-- would sail through a zero-insert / zero-award rerun
+-- undetected. This audit is the separate, separately reported
+-- path for those events: it re-evaluates EVERY live-origin
+-- event in strict mode and REPAIRS it (evaluate_achievements
+-- inserts only awards the first evaluation missed — already-
+-- earned awards hit ON CONFLICT DO NOTHING and are not
+-- re-reported). A failure is counted per event and logged as
+-- a COMMITTED 'failed' audit row (fifteenth hold review,
+-- 2026-12-07: the fourteenth-hold version inserted the row
+-- and then RAISED, which rolled the row and every repair back
+-- — a failed audit now reports through the row, it does not
+-- raise). Part 2 refuses the seal until the LATEST audit row
+-- for the seal hash is 'passed'. Run it as its own
+-- transaction after Part 1 and before Part 2, UNDER THE SAME
+-- writer pause/drain as Part 1 (the audit writes awards):
+--   select public.audit_live_events_strict();
+-- On prod at launch there may be zero live events — then it
+-- passes trivially with evaluated = 0, which is the correct
+-- result, not a gap. Live events recorded AFTER the audit are
+-- evaluated live at record time (fail-soft, by design); the
+-- audit is a point-in-time check of LIVE-ORIGIN events only —
+-- not proof about future events, and not proof about skipped
+-- keys of other origins (backfill-origin keys are covered by
+-- the run's own strict evaluation). The audit walks events in
+-- recipient order (user_id, created_at, id), the same lock
+-- order live emitters use.
+create table if not exists public.achievement_live_audit_log (
+  id uuid primary key default gen_random_uuid(),
+  freeze_hash text not null,
+  audited_at timestamptz not null default now(),
+  evaluated integer not null default 0,
+  repaired_awards integer not null default 0,
+  failures integer not null default 0,
+  first_failure text,
+  status text not null check (status in ('passed', 'failed'))
+);
+-- OPERATOR-ONLY (fifteenth hold review, 2026-12-07): the same
+-- controls as the other staging tables — RLS enabled, NO
+-- policies, all grants revoked from public/anon/authenticated.
+-- A 'passed' row authorizes Part 2 to report, and
+-- first_failure can expose internal diagnostics, so a browser
+-- caller must never read or write this log. Only the operator
+-- running this file (the table owner) can.
+alter table public.achievement_live_audit_log enable row level security;
+revoke all on public.achievement_live_audit_log from public, anon, authenticated;
+do $do$
+begin
+  if not exists (select 1 from pg_class
+                  where relname = 'achievement_live_audit_log'
+                    and relrowsecurity) then
+    raise exception 'achievement_live_audit_log must have RLS enabled (fifteenth hold review).';
+  end if;
+  if has_table_privilege('anon', 'public.achievement_live_audit_log', 'select')
+     or has_table_privilege('anon', 'public.achievement_live_audit_log', 'insert')
+     or has_table_privilege('authenticated', 'public.achievement_live_audit_log', 'select')
+     or has_table_privilege('authenticated', 'public.achievement_live_audit_log', 'insert') then
+    raise exception 'achievement_live_audit_log must be operator-only: anon/authenticated hold a privilege on it (fifteenth hold review).';
+  end if;
+end
+$do$;
+
+create or replace function public.audit_live_events_strict()
+returns table(evaluated integer, repaired_awards integer, failures integer)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_ev record;
+  v_awards jsonb;
+  v_evaluated integer := 0;
+  v_repaired integer := 0;
+  v_failures integer := 0;
+  v_first_failure text := null;
+  v_hash text;
+begin
+  select candidates_hash into v_hash
+    from public.achievement_backfill_freeze where id = 1;
+  if v_hash is null then
+    raise exception 'live audit: no freeze seal row — run PART 0a (FREEZE) first.';
+  end if;
+  -- RECIPIENT ORDER (fifteenth hold review, 2026-12-07): walk
+  -- live events in user_id, created_at, id order — the same
+  -- recipient lock order live emitters and run_backfill_section
+  -- use — not created_at, id. The audit calls the evaluator,
+  -- which takes per-recipient advisory locks; walking in
+  -- recipient order is what makes that path order-safe.
+  for v_ev in
+    select id from public.achievement_events
+     where origin = 'live' order by user_id, created_at, id
+  loop
+    begin
+      v_awards := public.evaluate_achievements(v_ev.id, true);
+      v_evaluated := v_evaluated + 1;
+      v_repaired := v_repaired + coalesce(jsonb_array_length(v_awards), 0);
+    exception when others then
+      -- One bad event must not abort the audit of the rest:
+      -- count it, remember the first failure, keep going.
+      -- The per-event subtransaction rolls back that event's
+      -- partial awards, so a failed event repairs nothing
+      -- silently — but repairs for events that PASSED before
+      -- the failure are kept (see below).
+      v_failures := v_failures + 1;
+      if v_first_failure is null then
+        v_first_failure := sqlerrm;
+      end if;
+    end;
+  end loop;
+  -- COMMITTED RESULT, NOT A RAISE (fifteenth hold review,
+  -- 2026-12-07): the fourteenth-hold version inserted a
+  -- 'failed' row and then RAISED — the raise rolled back the
+  -- log row AND every award repair the call had made, so a
+  -- probe expecting both a raised error and a persisted
+  -- 'failed' row could never pass, and a passing repair was
+  -- lost with the failure. Failures are now reported through
+  -- the COMMITTED audit row (status 'failed', with the
+  -- first_failure text) and the returned failures count; the
+  -- function does NOT raise on a failed event. Part 2 refuses
+  -- the seal unless the LATEST audit row for the seal hash is
+  -- 'passed' — an older pass does not survive a later failed
+  -- repeat audit. Fix the cause, re-run the audit, and the
+  -- new (latest) row is what the gate reads.
+  insert into public.achievement_live_audit_log
+    (freeze_hash, evaluated, repaired_awards, failures, first_failure, status)
+  values (v_hash, v_evaluated, v_repaired, v_failures, v_first_failure,
+          case when v_failures = 0 then 'passed' else 'failed' end);
+  return query select v_evaluated, v_repaired, v_failures;
+end;
+$function$;
+
+revoke all on function public.audit_live_events_strict()
+  from public, anon, authenticated;
+
+-- ACCEPTANCE (fourteenth hold review, 2026-12-07): Part 2's DO
+-- block verifies the SEAL, not a successful named run — it can
+-- print valid seal checks and result rows for an incomplete or
+-- failed run, and a failed run can leave earlier sections
+-- committed, so a later run legitimately skips work the failed
+-- run already wrote. This function is the explicit acceptance
+-- check for the two named runs, called by the operator after
+-- the rerun (see Part 2 header):
+--   select public.verify_backfill_acceptance('<first_run_id>', '<rerun_id>', '<audit_id>');
+-- It RAISES unless: both runs exist with status 'complete'
+-- and are pinned to the CURRENT seal; the rerun started after
+-- the first run completed; each run has EXACTLY the eight
+-- expected sections (no extras — independently re-established
+-- here, not inherited from finish_); per section,
+-- inserted + skipped equals the sealed candidate count for
+-- that section; and the RERUN inserted ZERO and awarded ZERO
+-- in every section (fifteenth hold review, 2026-12-07: the
+-- fourteenth-hold verifier never read new_awards, so zero
+-- inserts + nonzero awards passed — that is the negative
+-- case now). A rerun that inserted or awarded anything was a
+-- RECOVERY run, not an idempotency rerun — do not report it
+-- as one; name the failed run it recovered from in the report
+-- instead, and judge the recovery by first + recovery
+-- inserted sums equalling the sealed counts, not by the
+-- rerun's zeros. The named audit id must be a 'passed' row
+-- for this seal AND the latest audit row for it — a failed
+-- repeat audit after an older pass does not satisfy the gate.
+create or replace function public.verify_backfill_acceptance(p_first_run uuid, p_rerun uuid, p_audit_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_expected text[] := array['character_created', 'level_snapshot', 'gold_snapshot',
+                             'story_published', 'table_joined',
+                             'invite_accepted', 'review_submitted', 'rating_received'];
+  v_section text;
+  v_run uuid;
+  v_sealed integer;
+  v_first_ins integer;
+  v_first_awd integer;
+  v_first_skip integer;
+  v_rerun_ins integer;
+  v_rerun_awd integer;
+  v_rerun_skip integer;
+  v_status text;
+  v_hash text;
+  v_count integer;
+  v_frozen_at timestamptz;
+  v_run_hash text;
+  v_run_count integer;
+  v_run_frozen timestamptz;
+  v_first_started timestamptz;
+  v_first_completed timestamptz;
+  v_rerun_started timestamptz;
+  v_audit_hash text;
+  v_audit_status text;
+  v_audit_at timestamptz;
+  v_audit_evaluated integer;
+  v_audit_repaired integer;
+  v_audit_failures integer;
+  v_n_sections integer;
+begin
+  if p_first_run is null or p_rerun is null or p_audit_id is null then
+    raise exception 'acceptance: first run id, rerun id, and audit id are all required.';
+  end if;
+  if p_first_run = p_rerun then
+    raise exception 'acceptance: first run and rerun must be different run ids.';
+  end if;
+  -- BOTH RUNS PINNED TO THE CURRENT SEAL (fifteenth hold review,
+  -- 2026-12-07): the fourteenth-hold verifier never checked
+  -- which seal the runs consumed. A run opened against an older
+  -- seal must not pass against the current one.
+  select candidates_hash, candidate_count, frozen_at
+    into v_hash, v_count, v_frozen_at
+    from public.achievement_backfill_freeze where id = 1;
+  if v_hash is null then
+    raise exception 'acceptance: no freeze seal row.';
+  end if;
+  for v_run in
+    select r.run_id from (values (p_first_run), (p_rerun)) as r(run_id)
+  loop
+    select status, freeze_hash, candidate_count, freeze_frozen_at,
+           started_at, completed_at
+      into v_status, v_run_hash, v_run_count, v_run_frozen,
+           v_first_started, v_first_completed
+      from public.achievement_backfill_run_log
+     where run_id = v_run;
+    if v_status is null then
+      raise exception 'acceptance: run % was never opened.', v_run;
+    end if;
+    if v_status <> 'complete' then
+      raise exception 'acceptance: run % is % (not complete).', v_run, v_status;
+    end if;
+    if v_run_hash is distinct from v_hash
+       or v_run_count <> v_count
+       or v_run_frozen is distinct from v_frozen_at then
+      raise exception 'acceptance: run % was pinned to a different seal than the current one.', v_run;
+    end if;
+    -- EXACT SECTION SET (fifteenth hold review): finish_ covers
+    -- the set at finish time, but this standalone verifier must
+    -- independently establish it — eight rows, exactly the
+    -- expected names, no extras.
+    select count(distinct section) into v_n_sections
+      from public.achievement_backfill_runs where run_id = v_run;
+    if v_n_sections <> 8 then
+      raise exception 'acceptance: run % has % distinct sections, expected 8.', v_run, v_n_sections;
+    end if;
+    if exists (select 1 from public.achievement_backfill_runs r
+                where r.run_id = v_run
+                  and r.section <> all (v_expected)) then
+      raise exception 'acceptance: run % has a section outside the eight expected names.', v_run;
+    end if;
+  end loop;
+  -- RERUN FOLLOWS THE FIRST RUN (fifteenth hold review): the
+  -- named rerun must be a LATER, DISTINCT, completed run
+  -- against the same seal — started after the first run
+  -- completed — not the same run, and not a run from before it.
+  select completed_at into v_first_completed
+    from public.achievement_backfill_run_log where run_id = p_first_run;
+  select started_at into v_rerun_started
+    from public.achievement_backfill_run_log where run_id = p_rerun;
+  if v_rerun_started is null or v_first_completed is null
+     or v_rerun_started <= v_first_completed then
+    raise exception 'acceptance: rerun % did not start after first run % completed (rerun must follow the first run).', p_rerun, p_first_run;
+  end if;
+  foreach v_section in array v_expected loop
+    select candidate_count into v_sealed
+      from public.achievement_backfill_freeze_sections
+     where section = v_section;
+    if v_sealed is null then
+      raise exception 'acceptance: no sealed count for section % — the freeze predates per-section seals.', v_section;
+    end if;
+    select coalesce(sum(inserted_events), -1), coalesce(sum(new_awards), -1), coalesce(sum(skipped), -1)
+      into v_first_ins, v_first_awd, v_first_skip
+      from public.achievement_backfill_runs
+     where run_id = p_first_run and section = v_section;
+    select coalesce(sum(inserted_events), -1), coalesce(sum(new_awards), -1), coalesce(sum(skipped), -1)
+      into v_rerun_ins, v_rerun_awd, v_rerun_skip
+      from public.achievement_backfill_runs
+     where run_id = p_rerun and section = v_section;
+    if v_first_ins + v_first_skip <> v_sealed then
+      raise exception 'acceptance: first run section % inserted % + skipped % = %, expected sealed count % (a section result is missing or a run was reported against the wrong seal).', v_section, v_first_ins, v_first_skip, v_first_ins + v_first_skip, v_sealed;
+    end if;
+    -- ZERO INSERTS *AND* ZERO AWARDS (fifteenth hold review):
+    -- the fourteenth-hold verifier never read new_awards, so a
+    -- rerun with zero inserts but a nonzero award count passed.
+    -- That is the negative case: zero inserts + nonzero awards
+    -- is NOT an idempotency rerun.
+    if v_rerun_ins <> 0 or v_rerun_awd <> 0 or v_rerun_skip <> v_sealed then
+      raise exception 'acceptance: rerun section % inserted % + new awards % + skipped % (expected inserted 0 + awards 0 + skipped % = sealed count). This rerun did work — it was a RECOVERY run, not an idempotency rerun; report it as such with the failed run it recovered from.', v_section, v_rerun_ins, v_rerun_awd, v_rerun_skip, v_sealed;
+    end if;
+  end loop;
+  -- AUDIT: the named audit must be 'passed' AND the LATEST
+  -- audit row for this seal (fifteenth hold review). A failed
+  -- repeat audit after an older pass must not be masked by it.
+  select freeze_hash, status, audited_at, evaluated, repaired_awards, failures
+    into v_audit_hash, v_audit_status, v_audit_at,
+         v_audit_evaluated, v_audit_repaired, v_audit_failures
+    from public.achievement_live_audit_log where id = p_audit_id;
+  if v_audit_hash is null then
+    raise exception 'acceptance: audit % does not exist.', p_audit_id;
+  end if;
+  if v_audit_hash <> v_hash then
+    raise exception 'acceptance: audit % is for a different seal hash than the current one.', p_audit_id;
+  end if;
+  if v_audit_status <> 'passed' then
+    raise exception 'acceptance: audit % is % (not passed) — the latest audit for this seal must pass.', p_audit_id, v_audit_status;
+  end if;
+  if exists (select 1 from public.achievement_live_audit_log a
+              where a.freeze_hash = v_hash
+                and (a.audited_at, a.id) > (v_audit_at, p_audit_id)) then
+    raise exception 'acceptance: audit % is not the latest audit for this seal — a later audit row exists; the latest one must pass.', p_audit_id;
+  end if;
+  raise notice 'acceptance: first run % and rerun % are both complete against seal %, 8 sections each, per-section inserted+skipped = sealed counts, rerun inserted 0 and awarded 0 everywhere; audit % passed (evaluated %, repaired %, failures %).', p_first_run, p_rerun, v_hash, p_audit_id, v_audit_evaluated, v_audit_repaired, v_audit_failures;
+end;
+$function$;
+
+revoke all on function public.verify_backfill_acceptance(uuid, uuid, uuid)
+  from public, anon, authenticated;
+
 -- ONE run (sixth hold review, 2026-12-06). Open it, run each
 -- section as its OWN transaction (its own SELECT, autocommit --
 -- never wrap these in BEGIN ... COMMIT), then close it. The
@@ -1607,6 +1973,24 @@ select public.run_backfill_section('<run_id>', 'rating_received');
 -- snapshot.
 -- The SELECTs after the DO block are the visible evidence of the
 -- same comparisons, for the report.
+-- ONE SNAPSHOT (ninth hold review, 2026-12-06): Part 2 runs as-- ACCEPTANCE (fourteenth hold review, 2026-12-07; THREE
+-- ARGUMENTS by the fifteenth, 2026-12-07): this DO block
+-- verifies the SEAL, not a successful named run — but it
+-- CALLS the acceptance function in the same REPEATABLE READ
+-- snapshot (see the perform inside the DO block), so the
+-- acceptance and the report cannot disagree. The call takes
+-- BOTH run ids AND the audit id:
+--   select public.verify_backfill_acceptance('<first_run_id>', '<rerun_id>', '<audit_id>');
+-- It raises unless both runs are complete and pinned to the
+-- current seal, the rerun started after the first run
+-- completed, each run has exactly the eight expected
+-- sections, per-section inserted+skipped equals the sealed
+-- count, and the rerun inserted zero AND awarded zero
+-- everywhere. A rerun that inserted or awarded anything was
+-- a recovery run — report it as one, with the failed run it
+-- recovered from, not as the idempotency rerun. The named
+-- audit must be 'passed' AND the latest audit row for the
+-- seal.
 -- ONE SNAPSHOT (ninth hold review, 2026-12-06): Part 2 runs as
 -- ONE REPEATABLE READ transaction — the BEGIN / SET TRANSACTION
 -- below, through the COMMIT at the end of this file. The
@@ -1622,6 +2006,7 @@ declare
   v_seal record;
   v_bad_section text;
   v_bad_run uuid;
+  v_audit record;
 begin
   select frozen_at, candidates_hash, candidate_count
     into v_seal
@@ -1677,6 +2062,34 @@ begin
   if v_bad_run is not null then
     raise exception 'backfill report: run % was pinned to a different sealed snapshot than the current seal — the report is suppressed.', v_bad_run;
   end if;
+  -- LIVE-AUDIT GATE (fourteenth hold review, 2026-12-07;
+  -- LATEST-ROW RULE by the fifteenth, 2026-12-07): the seal
+  -- proves the frozen set, not that pre-existing live events
+  -- were evaluated successfully. The LATEST audit row for THIS
+  -- seal hash must be 'passed' — ANY earlier passed row does
+  -- not count: a failed repeat audit after an older pass
+  -- invalidates the gate until a new audit passes. The
+  -- report below prints that audit's identity, scope,
+  -- evaluated count, and repair count.
+  select a.id, a.audited_at, a.evaluated, a.repaired_awards, a.failures, a.status
+    into v_audit
+    from public.achievement_live_audit_log a
+   where a.freeze_hash = v_seal.candidates_hash
+   order by a.audited_at desc, a.id desc limit 1;
+  if v_audit is null then
+    raise exception 'backfill report: no live-events strict audit (Part 1c, audit_live_events_strict) for this seal — run the audit first; the report is suppressed.';
+  end if;
+  if v_audit.status <> 'passed' then
+    raise exception 'backfill report: the latest live-events strict audit for this seal is % (audit %, % failures, first: run the audit again after fixing the cause) — an older pass does not satisfy the gate.', v_audit.status, v_audit.id, v_audit.failures;
+  end if;
+  -- NAMED-RUN ACCEPTANCE IN THE SAME SNAPSHOT (fifteenth hold
+  -- review, 2026-12-07): the seal check above verifies the
+  -- seal, not a successful named run. verify_ checks the two
+  -- named runs AND the named audit in this same REPEATABLE
+  -- READ snapshot, so the acceptance and the report below
+  -- cannot disagree. Fill in the three ids from the rehearsal
+  -- before running Part 2.
+  perform public.verify_backfill_acceptance('<first_run_id>', '<rerun_id>', '<audit_id>');
 end
 $do$;
 
@@ -1686,6 +2099,15 @@ select f.frozen_at as seal_frozen_at, f.candidates_hash as seal_hash,
        (f.candidates_hash = public.achievement_backfill_candidates_hash())
          as seal_matches_table
   from public.achievement_backfill_freeze f where f.id = 1;
+-- Latest live-events strict audit for this seal (fifteenth hold
+-- review, 2026-12-07): the DO block above already required this
+-- row to be 'passed'; this SELECT prints its identity, scope,
+-- evaluated count, and repair count into the report.
+select id as audit_id, freeze_hash, audited_at, evaluated,
+       repaired_awards, failures, first_failure, status
+  from public.achievement_live_audit_log
+ where freeze_hash = (select candidates_hash from public.achievement_backfill_freeze where id = 1)
+ order by audited_at desc, id desc limit 1;
 select run_id, started_at, status, freeze_hash, candidate_count,
        freeze_frozen_at,
        (freeze_hash = (select candidates_hash from public.achievement_backfill_freeze where id = 1))
