@@ -154,10 +154,32 @@ deployed.
    campaign's completed_at UPDATE fire the completion emitter.
    `set_party_active_campaign` verifies the destination belongs
    to the locked party BEFORE locking it (check, lock, re-check
-   under lock). The quest trigger locks its campaign row FOR
-   UPDATE before taking any achievement lock, so the quest chain
-   matches the story-switch order: campaign row first, emitters
-   after. See "Eighth hold review fixes" item 1.
+   under lock). The quest trigger locks its party row, then its
+   campaign row, FOR NO KEY UPDATE before taking any achievement
+   lock — see "Ninth hold review fixes" item 1 for why NO KEY
+   UPDATE and not FOR UPDATE. FOREIGN-KEY LOCKS ARE ROW LOCKS
+   TOO (ninth hold review, 2026-12-06): every INSERT into
+   `achievement_events`, `campaign_completion_snapshots`, or
+   `achievement_story_activations` that references a party or a
+   campaign takes a KEY SHARE lock on that referenced row, and
+   KEY SHARE conflicts with SELECT ... FOR UPDATE — which the
+   story-switch RPCs hold on the party row. A chain that only
+   locked the campaign row could still deadlock: its snapshot /
+   event INSERTs need a KEY SHARE on the party while the switch
+   waits on the campaign row. The chain helper
+   `achievement_pre_lock_campaign_chain()` locks party, then
+   campaign, FOR NO KEY UPDATE before the first advisory lock:
+   NO KEY UPDATE conflicts with the switch's FOR UPDATE (so
+   order is established — whoever holds a row lock first, the
+   other waits before taking any advisory lock) and is
+   compatible with KEY SHARE (so the FK inserts the chain
+   itself makes never wait on a lock the chain holds). The
+   recorder takes no row locks centrally — in multi-recipient
+   emitters it is called after `lock_recipients()`, so a
+   recorder-side row lock would come after the advisory locks.
+   See "Eighth hold review fixes" item 1 for the two-phase
+   pre-lock, and "Ninth hold review fixes" item 1 for the FK
+   rule.
 6. **Evaluator validation.** Definitions are validated at migration
    time (`validate_achievement_definitions()`): rule-specific
    fields, positive ascending tier steps, tier_step/tier_cap
