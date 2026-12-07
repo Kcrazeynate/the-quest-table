@@ -6523,3 +6523,76 @@ body.light .story-page {
   pointer-events: none;
   z-index: 2;
 }
+
+/* Chat-style log composers (v320): Turn Log, Campaign Log and Quest
+   Logs all share one layout now — list above, composer pinned at the
+   bottom like the AI Chat, newest entry right above the entry box.
+   The composer is sticky, so it stays put at the bottom of the
+   screen while the list scrolls under it. Fields are unchanged,
+   only restyled and reordered. */
+.chat-composer {
+  position: sticky;
+  bottom: 0.5rem;
+  z-index: 5;
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(240, 201, 106, 0.12);
+}
+
+/* The three small picks (Posting as / Type / Mood) sit side by side
+   in one slim row instead of three stacked full-width rows, like
+   the who-is-texting chip in the AI Chat. */
+.chat-composer .composer-meta {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.chat-composer .composer-field {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+
+.chat-composer .composer-field label {
+  margin: 0 0 0.2rem;
+  font-size: 0.8rem;
+}
+
+.chat-composer .composer-field select {
+  padding: 0.45rem;
+  font-size: 0.9rem;
+}
+
+/* The message/entry textarea reads like the chat box: rounded,
+   roomy, and the buttons sit in a slim row under it. */
+.chat-composer textarea {
+  border-radius: 10px;
+  margin-bottom: 0.5rem;
+}
+
+.chat-composer input[type="text"] {
+  border-radius: 10px;
+}
+
+.chat-composer .row button {
+  margin-top: 0;
+}
+
+/* Chat-order lists: entries are closer together than the old
+   newest-first cards, so a long log reads like a conversation. */
+#messages-list .card,
+#log-list .card,
+#quests-list .card {
+  margin-bottom: 0.5rem;
+  padding: 0.6rem 0.75rem;
+}
+
+/* Light mode: the Quest composer sits on parchment like the rest
+   of light mode (the Board and Log keep their warm dark forms in
+   light mode by the older rule above, so only Quests needs this). */
+body.light #tab-quests .chat-composer {
+  background: #fffdf6;
+  border-color: #cbb98e;
+  box-shadow: 0 8px 24px rgba(43, 33, 19, 0.18);
+}
