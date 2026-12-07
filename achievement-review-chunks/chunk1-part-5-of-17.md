@@ -1,11 +1,4 @@
-lay at five different tables.',
-   'count_distinct', 'table_joined',
-   null, array[5], null, null, 'party_id', null, 'payload',
-   null, null, null, true),
-
-  ('table_regular', 'Table Regular', 'table-regular',
-   'Complete 3 stories at the same table.',
-   'state_check', 'campaign_completed',
+ampaign_completed',
    null, null, null, null, null, null, 'payload', null, null,
    'table_regular', true),
 
@@ -321,4 +314,11 @@ begin
         -- into the campaign_completed payload at trigger time.
         select count(distinct (e.payload ->> 'campaign_id'))::integer
           into v_count
-          from public.achievement_
+          from public.achievement_events e
+         where e.user_id = v_ev.user_id
+           and e.event_type = 'campaign_completed'
+           and e.payload ->> 'party_id' = v_ev.payload ->> 'party_id'
+           and coalesce(public.achievement_safe_int(e.payload, 'member_count'), 0) >= 2;
+        v_ok := v_count >= 3;
+      elsif v_def.state_rule = 'story_continues' then
+  
