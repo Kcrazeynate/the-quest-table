@@ -1,0 +1,220 @@
+ section), not a per-section option; the
+--       per-section emitter lock orders advisory locks
+--       only and cannot prevent conflicts with live
+--       transactions that already hold source rows. The
+--       remaining comments implying safe coexistence with
+--       live writers are removed.
+--
+-- What this does
+--   * achievement_events: append-only server-written event log.
+--   * achievement_definitions: 22 badge rules as data (14 wave-1 active,
+--     7 wave-2 inactive until wave 2 lands). Adding a badge later is one
+--     INSERT here (+ art + one app display line), not a code change.
+--   * record_achievement_event() / evaluate_achievements(): one generic
+--     evaluator dispatched on rule_type. No `if key = ...` branches.
+--   * recheck_achievements(): the ONLY safety net the app calls, after
+--     check_achievements(); re-evaluates the caller's recent events
+--     (event replay only, bounded 1-30 days). There is NO
+--     reconcile-from-source-tables function in this chunk: the second
+--     hold review (2026-12-06) removed reconcile_achievements()
+--     outright. A missing historical event stays missing unless
+--     authoritative evidence reconstructs it (see the backfill file);
+--     a reconcile that derived awards from current source tables
+--     credited quests to members who joined later, roles and member
+--     counts as they stand now, and invites with no membership proof.
+--     The only current-state derivations the tracker allows are the
+--     explicitly approved ones, and they run at event/backfill time,
+--     never in a reconcile scan (see "Approved current-state rules"
+--     below).
+--   * campaign_completion_snapshots: roster + roles + member count
+--     captured at completion time by the campaign_completed trigger.
+--     The story_started trigger reads the PREDECESSOR's snapshot,
+--     never live campaign_members, so membership changes between a
+--     completion and the next start cannot rewrite history.
+--   * campaigns.first_started_at: set by the story_started trigger
+--     on a campaign's first genuine start at its table. A later
+--     switch back to the same campaign is a resume, not a start,
+--     and emits no story_started event. An unmarked PRE-LAUNCH
+--     campaign's first post-launch activation is ambiguous: it is
+--     recorded, but with no predecessor, so the_story_continues
+--     cannot fire from it (third hold review, 2026-12-06).
+--     a_story_worth_playing is deferred outright (seventh hold
+--     review, 2026-12-06) and earns from no activation at all.
+--   * achievement_tracker_launch: one row, the moment the tracker
+--     went live. The story_started trigger uses it to tell a
+--     pre-launch campaign (which may have started before the
+--     tracker existed, with no surviving proof) from a post-launch
+--     one (whose first activation the trigger itself witnesses).
+--   * achievement_story_activations: one server-recorded row per
+--     campaign, written by the story_started trigger at genuine
+--     first activation (sixth hold review, 2026-12-06): the
+--     campaign, the party, the INITIATING account (auth.uid() at
+--     activation time -- NOT campaigns.owner_id), and the single
+--     source story / author when exactly one copy row proves them.
+--     This row is an AUDIT record only in wave 1 (seventh hold
+--     review, 2026-12-06): a_story_worth_playing is DEFERRED and
+--     no author event is emitted from it. The activation trigger
+--     never picks a copy with an unordered LIMIT 1, and the
+--     backfill writes no story_started events at all
+--     (see achievement-backfill-wave1.sql).
+--
+-- Approved current-state rules (second hold review, 2026-12-06).
+-- These are the ONLY derivations from current state the tracker
+-- allows, and each is provable from the state it reads:
+--   * treasure_hunter — the rule IS current state, but only as
+--     RECORDED IN THE EVENT: the evaluator reads gold_to from the
+--     gold event's payload (the balance at the moment it changed),
+--     never a fresh max(gold) over live characters. A gold event
+--     is the only thing that can award it, so recheck is strictly
+--     event-only: a balance that reached 500 GP with no gold event
+--     earns nothing on recheck. The backfill reads the same balance
+--     as a snapshot dated at run time. value_source
+--     'max_gold_on_hand' is RETIRED (third hold review,
+--     2026-12-06): no definition may use it, and the validator
+--     rejects it.
+--   * seasoned_adventurer tiers — a character currently at level L
+--     proves the level >= tier condition holds now (the rule is a
+--     threshold on current level, not a memory of reaching it).
+--     Live: level_changed events carry level_to. Backfill: a level
+--     snapshot dated at run time.
+--   * first_character — a non-companion, non-dismissed character row
+--     existing now proves a character was created. (Event log is the
+--     primary source; the backfill seeds it from the same rows.)
+--   * character_for_every_occasion — the classes on the player's
+--     current characters prove those classes were created.
+--   * new_tables_new_friends — a party_members row proves the user
+--     joined that table (joining is the decided proxy). Current rows
+--     under-count tables a player left; that fails closed.
+--   * published_storyteller / first_review / five_star_story —
+--     a shared story row / a rating row proves the publication /
+--     rating happened (rating rows are append-only evidence).
+-- NOT approved from current state (removed with reconcile):
+--   questing (a Done quest + current membership does not prove the
+--   user was a member when it completed — quests carry no completion
+--   time), welcoming_table (an accepted invite row does not prove
+--   the membership was created), both_sides_of_the_screen and
+--   table_regular (current role / member count are not the role /
+--   count at completion — campaign_members.role IS updated by DM
+--   handoff paths), the_story_continues (needs start sequence and
+--   rosters at two moments; only live snapshots prove them).
+--   * Triggers emit events at the point the thing already happens, so
+--     SEVEN existing RPC bodies are rewritten in this chunk:
+--     respond_campaign_invite (§5b, fourth hold review, 2026-12-06),
+--     replaced verbatim from profile-friends.sql plus the
+--     membership_created flag and the upfront sorted advisory locks
+--     (re-diff §5b against profile-friends.sql before running — the
+--     copy drifts); create_party_campaign +
+--     set_party_active_campaign (§5c/§5d, seventh hold review,
+--     2026-12-06; two-phase pre-lock by the eighth, 2026-12-06),
+--     replaced verbatim from table-model-phase-b.sql
+--     plus the story-switch pre-lock (re-diff §5c/§5d against
+--     table-model-phase-b.sql before running — the copy drifts);
+--     set_campaign_complete (§5e, tenth hold review, 2026-12-07),
+--     replaced verbatim from phase4-parties.sql plus the
+--     party-first lock before the completed_at UPDATE; and
+--     spend_spell_slot + log_cantrip_cast + log_ritual_cast
+--     (§5f, tenth hold review, 2026-12-07), replaced verbatim
+--     from table-model-phase-b.sql plus the campaign lock
+--     between the party lock and the character lock.
+--     The capture-and-diff for all seven is a GATE BEFORE this
+--     chunk runs on the clone (app-diff Step 0b), not a check
+--     under 'Apply chunk 1'. No OTHER RPC body is rewritten.
+--
+-- Locked decisions (Nathan, 2026-12-06, see
+-- achievement-tracker-design.md)
+--   Q1 Treasure Hunter: CURRENT gold on hand, tiered every 500 GP
+--      (500, 1000, 1500, ... capped at 10,000 GP / 20 tiers). Not lifetime
+--      earned, not a single gain. Awards are permanent once earned.
+--   Q2 Questing tiers 1, then every 5 to 100.
+--   Q3 Table Regular: 3 completed stories at the same table.
+--   Q4 The Story Continues: same table + at least 2 of the same players.
+--   Q5 rolls.natural column: wave 2 (not this chunk).
+--   Q6 First Review: a story rating OR a campaign rating counts.
+--   Q7 Back from the Brink: wave 2.
+--   Q8 Boss flag: wave 2.
+--   Q9 Waves: wave 1 = these 14, wave 2 = 7 combat/rolls badges
+--      (+ a_story_worth_playing deferred — see below).
+--
+-- Wave 1 (14, active): first_character, seasoned_adventurer,
+--   published_storyteller, both_sides_of_the_screen, the_story_continues,
+--   welcoming_table, first_spell, questing, treasure_hunter, first_review,
+--   five_star_story, new_tables_new_friends,
+--   table_regular, character_for_every_occasion.
+-- DEFERRED (seventh hold review, 2026-12-06): a_story_worth_playing
+--   is INACTIVE in wave 1 (active = false). The seventh hold found
+--   that no copy row can prove the initiator SELECTED that story at
+--   activation — a single copy linked to a campaign is not proof
+--   the initiator chose it, especially when the copy arrives AFTER
+--   activation and fills the record in. The badge is deferred until
+--   the authorized start flow binds the selected source story to
+--   the campaign + the initiating account at start time (a
+--   start-flow change, not a tracker change). Until then NO author
+--   event is emitted anywhere: the copy trigger is removed and the
+--   activation trigger emits roster events only. The activation
+--   row is still recorded (audit only), and the evaluator's
+--   story_worth_playing branch stays in place, inert while the
+--   definition is inactive.
+-- Wave 2 (7, active = false here): natural_20, natural_1, boss_slayer,
+--   flawless_victory, lifesaver, back_from_the_brink, last_one_standing.
+--
+-- Reviewer assumptions — RESOLVED (2026-12-06, verified against live
+-- prod schema/code; see the review notes in the design doc)
+--   A1 character_for_every_occasion: 3 distinct classes. LOCKED by the
+--      backfill expectation: Nathan has 4 distinct classes, so the
+--      backfill awards him this badge.
+--   A2 Treasure Hunter tier cap 10,000 GP (20 tiers). Unbounded tiers
+--      would mint a new user_achievements row per 500 GP forever.
+--   A3/A4 story_continues overlap is SNAPSHOT-based, not read from
+--      current membership. The campaign_completed trigger writes the
+--      roster + roles + member count into
+--      campaign_completion_snapshots AT COMPLETION TIME; the
+--      story_started trigger reads the PREDECESSOR's snapshot row,
+--      never live campaign_members. Membership changes between a
+--      completion and the next start cannot rewrite history. The
+--      predecessor is the campaign that was active immediately
+--      before the switch (old.active_campaign_id), not "the latest
+--      completed campaign at the party" — an unfinished story saved
+--      in between must not let an older completion stand in for it.
+--      A switch back to a campaign that already started at this
+--      table (campaigns.first_started_at is set) is a RESUME and
+--      emits no story_started event at all, even with overlap >= 2.
+--      The backfill does NOT backfill the_story_continues and does
+--      NOT write completion snapshots — surviving data cannot prove
+--      start sequence / roster at completion (see the backfill file).
+--      quest_done / campaign_completed backfill was REMOVED by the
+--      second hold review (2026-12-06): current members, current
+--      roles, and current member counts cannot prove who was there
+--      at completion time. Live triggers fire at the real moment,
+--      so live awards are exact.
+--   A5 check_achievements() (the old 7) is NOT touched in this chunk.
+--      The app keeps calling it; recheck_achievements() is called
+--      alongside it (see achievement-tracker-wave1-app-diff.md).
+--      There is no reconcile_achievements() any more (second hold
+--      review, 2026-12-06): see the header note above.
+--
+-- Safety notes
+--   * Events are server-written only: no INSERT/UPDATE/DELETE grants on
+--     achievement_events to anon/authenticated; only security-definer
+--     functions write it. Reads: own rows only.
+--   * Trigger functions are SECURITY DEFINER (they must read
+--     campaign_members / party_members regardless of the caller's RLS)
+--     with search_path = '' and fully qualified public.* names.
+--   * LOCK ORDER (second hold review, 2026-12-06, tightened by the
+--     third, 2026-12-06, and the fourth, 2026-12-06 — the old
+--     "triggers take no locks" claim was wrong and is withdrawn).
+--     record_achievement_event() takes a per-user advisory lock
+--     (pg_advisory_xact_lock on 'achievement:<user_id>') for every
+--     recipient, so a multi-recipient emitter DOES take locks.
+--     SIXTH HOLD REVIEW (2026-12-06) -- per-emitter sorting is NOT
+--     enough for a transaction that runs TWO emitters. The
+--     end-and-switch transaction does exactly that in one RPC
+--     (create_party_campaign / set_party_active_campaign with
+--     p_old_action = 'end'): it completes the predecessor campaign
+--     (campaign_completed trigger locks the predecessor members)
+--     and then activates the new campaign (story_started trigger
+--     locks the new roster plus {author}). The second emitter's
+--     recipients are NOT known when the first emitter locks, so
+--     no per-emitter sort can establish the transaction-wide
+--     order before the first live emitter acquires its locks --
+--     an author / new member sorting before a predecessor member
+--     already locked wo
