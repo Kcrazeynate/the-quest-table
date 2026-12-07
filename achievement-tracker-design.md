@@ -894,20 +894,31 @@ was run or deployed.
    fail-soft evaluation warned and skipped a definition.
    `audit_live_events_strict()` (Part 1c) re-evaluates every
    live-origin event in strict mode, repairs missed awards,
-   logs a passed/failed row per seal hash, and raises on any
-   failure; Part 2's DO block requires a passing audit for the
-   seal. A controlled pre-existing fail-soft event case is
-   added to the test plan; the new-insert rollback case does
-   not cover it.
+   and logs a passed/failed row per seal hash; Part 2's DO
+   block requires a passing audit for the seal. SUPERSEDED
+   by the fifteenth hold review (2026-12-07): the audit does
+   NOT raise on a failure — a raise rolled the log row and
+   every repair back. Failures are reported through the
+   COMMITTED audit row, and Part 2 requires the LATEST audit
+   row for the seal to be 'passed'. A controlled pre-existing
+   fail-soft event case is added to the test plan; the
+   new-insert rollback case does not cover it.
 6. **Part 2 acceptance is a named-run check.**
-   `verify_backfill_acceptance(first_run, rerun)` raises
-   unless both runs are 'complete', eight sections each,
-   per-section inserted+skipped equals the sealed candidate
-   count, and the rerun inserted zero everywhere. A rerun
-   that inserted anything was a recovery run and must be
-   reported as one, with the failed run it recovered from —
-   not as the idempotency rerun. Part 2's DO block verifies
-   the seal only.
+   `verify_backfill_acceptance(first_run, rerun, audit_id)`
+   raises unless both runs are 'complete' and pinned to the
+   current seal, the rerun started after the first run
+   completed, each run has exactly the eight expected
+   sections, per-section inserted+skipped equals the sealed
+   candidate count, and the rerun inserted zero AND awarded
+   zero everywhere — updated by the fifteenth hold review
+   (2026-12-07); the fourteenth-hold form never read
+   new_awards and did not check the seal pin, the rerun
+   ordering, or the audit. A rerun that inserted or awarded
+   anything was a recovery run and must be reported as one,
+   with the failed run it recovered from — not as the
+   idempotency rerun. Part 2's DO block verifies the seal
+   only; the verifier is called in the same snapshot as the
+   report.
 7. **Test-plan contradictions fixed.** The requirement that
    `db.rpc()` itself expose `.catch()` is removed — the
    implementation relies on `Promise.resolve()` consumption,
@@ -924,6 +935,81 @@ was run or deployed.
    `achievement_story_activations` is an audit observation,
    not proof the initiator selected that source — that is why
    no author event is emitted from either path.
+
+## Fifteenth hold review fixes (Perplexity, 2026-12-07 ~15:19 PT)
+
+1. **Part 1c audit reports through a committed row, not a
+   raise.** The fourteenth-hold `audit_live_events_strict()`
+   inserted a 'failed' row and then raised — the raise rolled
+   back the row and every award repair the call had made, so
+   a probe expecting both a raised error and a persisted
+   'failed' row could never pass, and a passing repair was
+   lost with the failure. Decided: failures are reported
+   through the COMMITTED audit row (status 'failed', with the
+   first_failure text) and the returned failures count; the
+   function does not raise on a failed event. Part 2 requires
+   the LATEST audit row for the seal hash to be 'passed' —
+   an older pass does not survive a failed repeat audit — and
+   the report prints that audit's identity, scope, evaluated
+   count, and repair count. The audit walks live events in
+   recipient order (`user_id, created_at, id`), the same lock
+   order live emitters use.
+2. **Acceptance is a three-argument named-run check.**
+   `verify_backfill_acceptance(first_run, rerun, audit_id)`
+   raises unless both runs are 'complete' and pinned to the
+   CURRENT seal, the rerun started after the first run
+   completed, each run has EXACTLY the eight expected
+   sections (no extras, independently re-established, not
+   inherited from finish_), per-section inserted+skipped
+   equals the sealed candidate count, and the rerun inserted
+   ZERO and awarded ZERO in every section. The negative case
+   — zero inserts but a nonzero award count — is now a
+   rejection; the fourteenth-hold verifier never read
+   new_awards. The named audit must be 'passed' AND the
+   latest audit row for the seal. Part 2 calls the verifier
+   in the same REPEATABLE READ snapshot as the report, so
+   acceptance and reporting cannot disagree.
+3. **Writer pause covers Part 1c.** The audit writes awards,
+   so it is an award-writing path too. The pause/drain stays
+   in force through the audit; the gate covers every
+   award-writing path, not just source-table mutations. The
+   audit is a point-in-time check of live-origin events, not
+   proof about future events or skipped keys of other
+   origins. The `pg_stat_activity` query is a drain check,
+   not a way to prevent new writers.
+4. **Audit log is operator-only.** The submitted
+   `achievement_live_audit_log` DDL had no RLS and no
+   browser-role revocation, while a 'passed' row authorizes
+   Part 2 to report and first_failure can expose internal
+   diagnostics. The DDL now enables RLS, revokes all from
+   public/anon/authenticated, and a DO assert verifies
+   effective access for both anon and authenticated before
+   the gate is trusted.
+5. **§6 lock asserts tightened.** The spell-RPC check could
+   pass with the party-lock text absent (`position()` returns
+   0, and 0 is not greater than the campaign-lock position).
+   The completion-trigger check claimed both orderings but
+   its predicate only checked the snapshot anchor. Both are
+   fixed, and every anchor is required to exist. The
+   capture-and-diff gate stays: substring checks do not prove
+   executable control flow or downstream lock order.
+6. **Test-plan fixes.** Step 0b's expected diff for
+   `set_campaign_complete` lists the
+   `coalesce(completed_at, now())` preservation as an
+   expected delta when the captured body re-stamps it.
+   Same-party races force EACH ordering separately; the
+   stat-update probe asserts the event's campaign against
+   the campaign at stat-write time; the manual probe captures
+   the winner's `completed_at` before releasing the loser.
+   The stale sentence treating a lock timeout as an
+   undetected deadlock is removed. Step 4's last `.catch()`
+   requirement is replaced by the §6k1 thenable-consumption
+   and independent-dispatch check. The audit repair case
+   uses a fault in a valid, qualifying definition that fails
+   during live evaluation, removed without removing the
+   definition. Recovery runs are not idempotency reruns, and
+   inserted counts alone need not equal sealed counts when
+   some candidates already had recorded keys.
 
 ## Thirteenth hold review fixes (Perplexity, 2026-12-07 ~14:49 PT)
 
