@@ -9260,10 +9260,11 @@
 
   function messageTag(body) {
     if (!body) return null;
-    if (body.indexOf("[Question] ") === 0) return { tag: "Question", cls: "tag-question", text: body.slice(11) };
-    if (body.indexOf("[Decision] ") === 0) return { tag: "Decision", cls: "tag-decision", text: body.slice(11) };
-    if (body.indexOf("[start of scene]") === 0) return { tag: "Scene start", cls: "tag-scene-start", text: body.slice(16).replace(/^\s+/, "") };
-    if (body.indexOf("[end of scene]") === 0) return { tag: "Scene end", cls: "tag-scene-end", text: body.slice(14).replace(/^\s+/, "") };
+    var clean = parseMoodTag(body).text; // mood tag first, then the type
+    if (clean.indexOf("[Question] ") === 0) return { tag: "Question", cls: "tag-question", text: clean.slice(11) };
+    if (clean.indexOf("[Decision] ") === 0) return { tag: "Decision", cls: "tag-decision", text: clean.slice(11) };
+    if (clean.indexOf("[start of scene]") === 0) return { tag: "Scene start", cls: "tag-scene-start", text: clean.slice(16).replace(/^\s+/, "") };
+    if (clean.indexOf("[end of scene]") === 0) return { tag: "Scene end", cls: "tag-scene-end", text: clean.slice(14).replace(/^\s+/, "") };
     return null;
   }
 
@@ -9290,7 +9291,7 @@
     maybeAutoMoodFromAll();
     list.innerHTML = res.data.map(function (m) {
       var tag = messageTag(m.body);
-      var bodyText = tag ? tag.text : m.body;
+      var bodyText = tag ? tag.text : parseMoodTag(m.body).text;
       return '<div class="card">' +
         '<p class="meta">' + escapeHtml(m.author) + ' - ' + escapeHtml(fmtTime(m.created_at)) + '</p>' +
         (tag ? '<p><span class="badge ' + tag.cls + '">' + tag.tag + '</span></p>' : '') +
@@ -9310,6 +9311,8 @@
     if (type === "decision") body = "[Decision] " + body;
     if (type === "scene-start") body = "[start of scene] " + body;
     if (type === "scene-end") body = "[end of scene] " + body;
+    var moodSel = $("message-mood");
+    if (moodSel && moodSel.value) body = "[mood:" + moodSel.value + "] " + body;
     var res = await db.from("messages").insert({ campaign_id: campaignId(),  author: author, body: body });
     if (res.error) {
       appAlert("Could not post the message. Check the connection and try again.");
@@ -9326,6 +9329,22 @@
   // them, and the chat query only fetches them. The prefix is stripped
   // before rendering, so the player never sees it.
   var AI_CHAT_PREFIX = "[AI chat] ";
+  // Hidden mood tag (v312): DM narration carries "[mood:town]" (or
+  // travel/combat/dungeon/rest/opening) right after the "[AI chat] "
+  // prefix, or first on a board post. The AI DM picks it for the scene
+  // it is narrating — see the mood-tag rule in the DM Code
+  // (dnd-campaign-couples/dm-code.md) and mood-tag-convention.md.
+  // Auto reads the newest tag instead of guessing from keywords.
+  // Players never see the tag: every renderer below strips it, the
+  // auto-log trigger strips it, and TTS reads the stripped text.
+  var MOOD_TAG_RE = /\[mood:(opening|travel|combat|dungeon|town|rest)\]/;
+  function parseMoodTag(body) {
+    if (!body) return { text: body || "", mood: null };
+    var m = String(body).match(MOOD_TAG_RE);
+    var mood = m ? m[1] : null;
+    var text = String(body).replace(/\[mood:(opening|travel|combat|dungeon|town|rest)\]\s*/g, "");
+    return { text: text, mood: mood };
+  }
   var aiChatCache = {};
 
   // Chat scroll (v311): the list re-renders on every 15s poll, and it
@@ -9359,8 +9378,9 @@
 
   function aiChatText(body) {
     if (!body) return "";
-    if (body.indexOf(AI_CHAT_PREFIX) === 0) return body.slice(AI_CHAT_PREFIX.length);
-    return body;
+    var text = body;
+    if (text.indexOf(AI_CHAT_PREFIX) === 0) text = text.slice(AI_CHAT_PREFIX.length);
+    return parseMoodTag(text).text;
   }
 
   async function loadAiChat() {
@@ -16350,7 +16370,11 @@
     town: ["town", "village", "tavern", "inn", "innkeeper", "market", "shop", "merchant", "blacksmith", "mayor", "street", "square", "festival", "guild", "ale", "barmaid", "stable"],
     dungeon: ["dungeon", "cave", "cavern", "crypt", "tomb", "ruins", "underground", "tunnel", "chamber", "corridor", "vault", "catacombs", "mine", "sewer", "lair", "trap", "sarcophagus"],
     travel: ["road", "trail", "journey", "travel", "forest", "mountain", "river", "bridge", "wilderness", "path", "horse", "wagon", "sail", "ship", "desert", "snow", "coast", "valley"],
-    rest: ["rest", "campfire", "camp", "sleep", "slept", "night watch", "dawn", "breakfast", "recover", "long rest", "short rest", "bedroll", "tent"],
+    // v312: bare "rest" is gone on purpose. It matched "like the rest"
+    // (meaning "the others") in a wine-room narration and flipped the
+    // whole table to the camp background while the party stood in
+    // Gnomengarde. "long rest" / "short rest" still count as resting.
+    rest: ["campfire", "camp", "sleep", "slept", "night watch", "dawn", "breakfast", "recover", "long rest", "short rest", "bedroll", "tent"],
     // v308: "attack" and "kill" are gone from this list on purpose.
     // The matcher is a bare-word regex, so "attacks" never matched in
     // the first place; the hits it did catch were backstory and quest
@@ -16374,7 +16398,9 @@
   var autoMoodAiRows = [];
   function autoMoodRow(m) {
     if (!m || !m.body) return null;
-    var body = String(m.body);
+    var parsed = parseMoodTag(String(m.body));
+    var mood = parsed.mood;
+    var body = parsed.text;
     if (body.indexOf(AI_CHAT_PREFIX) === 0) {
       if (m.author !== "Rick") return null;
       body = body.slice(AI_CHAT_PREFIX.length);
@@ -16385,20 +16411,24 @@
     } else if (m.author !== "Rick") {
       return null;
     }
-    return { body: body, created_at: m.created_at };
+    return { body: body, created_at: m.created_at, mood: mood };
   }
   function maybeAutoMoodFromAll() {
     var rows = autoMoodBoardRows.concat(autoMoodAiRows)
       .sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); })
       .slice(0, 8);
+    // A mood tag on the newest narration wins outright: the DM picked
+    // it for the scene, so there is nothing to guess. Keywords below
+    // are only the fallback for untagged posts.
+    if (rows.length && rows[0].mood) {
+      var tagged = rows[0].mood;
+      musicLogMood = tagged;
+      if (!musicMoodManual && typeof battleActive !== "undefined" && !battleActive && tagged !== musicMood && canControlMusic()) setMusicMood(tagged);
+      return;
+    }
     maybeAutoMoodFromLogs(rows);
   }
-  function classifyLogMood(rows) {
-    // Newest entry wins outright when it is clear on its own.
-    if (rows && rows.length > 1) {
-      var newest = classifyLogMood([rows[0]]);
-      if (newest) return newest;
-    }
+  function classifyLogMoodScores(rows) {
     var scores = {};
     (rows || []).forEach(function (m, i) {
       var body = " " + String((m && m.body) || m || "").toLowerCase() + " ";
@@ -16416,7 +16446,18 @@
       if (scores[mood] > bestScore) { second = bestScore; bestScore = scores[mood]; best = mood; }
       else if (scores[mood] > second) second = scores[mood];
     });
-    return (best && bestScore >= 2 && bestScore > second) ? best : null;
+    return { mood: (best && bestScore >= 2 && bestScore > second) ? best : null, score: bestScore, second: second };
+  }
+  function classifyLogMood(rows) {
+    // Newest entry wins outright only when it is clear on its own:
+    // at least two keyword hits (score >= 6 at weight 3). One stray
+    // word — "like the rest" flipping Gnomengarde to camp, v312 —
+    // must never flip the mood on its own.
+    if (rows && rows.length > 1) {
+      var newest = classifyLogMoodScores([rows[0]]);
+      if (newest.mood && newest.score >= 6) return newest.mood;
+    }
+    return classifyLogMoodScores(rows).mood;
   }
   function maybeAutoMoodFromLogs(rows) {
     var mood = classifyLogMood(rows);
