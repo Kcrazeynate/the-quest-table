@@ -17065,7 +17065,6 @@
       });
     }
     closeMapTooltip();
-    hideRegionHighlight();
     measureA = null;
     measureB = null;
     renderMapGrid();
@@ -17094,19 +17093,6 @@
         // the square it falls in.
         var pt = mapPointFromEvent(ev);
         if (!pt) { onMapCellClick(parseInt(cell.dataset.x, 10), parseInt(cell.dataset.y, 10)); return; }
-        if (mapMode === "view" && !suppressMapClick) {
-          // Tap a region to pin its name and ring; tap the same
-          // region again, or open ground, to dismiss it. Edit and
-          // measure modes fall through untouched.
-          var rg = regionAtPoint(pt.fx / MAP_COLS * 100, pt.fy / MAP_ROWS * 100);
-          if (rg && regionVisible(rg)) {
-            closeMapTooltip();
-            if (activeRegion && activeRegion.id === rg.id && regionPinned) hideRegionHighlight();
-            else showRegionHighlight(rg, true);
-            return;
-          }
-          hideRegionHighlight();
-        }
         onMapCellClick(pt.x, pt.y, pt.fx, pt.fy);
       });
     });
@@ -17163,65 +17149,11 @@
     tip.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  // Region hover/tap labels on world maps (v290). Regions are stored
-  // as centre points only (no boundary polygons), so the "outline" is
-  // a soft gold ring around the region's centre, about one region
-  // wide, with the name in a label under it. Nothing is drawn
-  // permanently: ring and label only appear on hover (mouse) or tap
-  // (touch), so the map stays uncluttered. Hit-testing is by nearest
-  // centre within 8 percent-of-width units (y scaled 2/3, since y
-  // percents span the shorter side of the 3:2 map); both elements are
-  // pointer-events none, so they never block taps on places or
-  // squares, and taps in edit/measure modes are untouched.
-  var activeRegion = null;   // region object currently highlighted
-  var regionPinned = false;  // true when a touch tap pinned it open
-  function currentWorldRegions() {
-    var map = mapsList.find(function (m) { return m.id === currentMapId; });
-    if (!map || !storyIsWorldMap(map)) return null;
-    return storyWorldRegions(map);
-  }
-  function regionAtPoint(px, py) { // px, py are 0-100 percent positions
-    var regions = currentWorldRegions();
-    if (!regions) return null;
-    var best = null, bestD = 8;
-    regions.forEach(function (rg) {
-      var dx = px - rg.x;
-      var dy = (py - rg.y) * 2 / 3;
-      var d = Math.sqrt(dx * dx + dy * dy);
-      if (d < bestD) { bestD = d; best = rg; }
-    });
-    return best;
-  }
-  function regionVisible(rg) {
-    // A player only learns a region's name where the fog is lifted;
-    // the DM sees the whole map through the fog.
-    if (isActingDm() && !previewMode) return true;
-    var cx = Math.floor(rg.x / 100 * MAP_COLS), cy = Math.floor(rg.y / 100 * MAP_ROWS);
-    return !!mapCells[cx + "," + cy];
-  }
-  function showRegionHighlight(rg, pinned) {
-    var ring = $("map-region-ring"), label = $("map-region-label");
-    if (!ring || !label || !rg) return;
-    activeRegion = rg; regionPinned = !!pinned;
-    ring.style.left = rg.x.toFixed(1) + "%";
-    ring.style.top = rg.y.toFixed(1) + "%";
-    ring.classList.remove("hidden");
-    label.textContent = rg.label;
-    label.style.left = Math.min(Math.max(rg.x, 8), 92).toFixed(1) + "%";
-    // Label under the ring (radius is ~11% of map height); above it
-    // when the ring is near the bottom edge.
-    var below = rg.y + 12 < 96;
-    label.style.top = (below ? Math.min(rg.y + 12, 96) : Math.max(rg.y - 12, 4)).toFixed(1) + "%";
-    label.style.transform = below ? "translate(-50%, 4px)" : "translate(-50%, calc(-100% - 4px))";
-    label.classList.remove("hidden");
-  }
-  function hideRegionHighlight() {
-    var ring = $("map-region-ring"), label = $("map-region-label");
-    if (ring) ring.classList.add("hidden");
-    if (label) label.classList.add("hidden");
-    activeRegion = null; regionPinned = false;
-  }
-
+  // Region name chips / hover-tap rings used to live on this
+  // Maps tab too (v290/v291). Removed in v322: they belong only in
+  // the Story Creator regions preview, where they help pick an area
+  // before a story is created. See storyMapPreviewHtml /
+  // .story-region-ring there.
   // World map marker icons. One small gold glyph per place kind, so a marker
   // shows what the place is instead of just a dot. Kinds come from the
   // map_markers.kind column; anything unrecognised falls back to the dot.
@@ -17443,7 +17375,6 @@
     layer.querySelectorAll(".map-marker").forEach(function (el) {
       el.addEventListener("click", function (e) {
         e.stopPropagation();
-        hideRegionHighlight();
         if (suppressMapClick) return;
         if (mapMode === "measure") {
           var mk = mapMarkers.find(function (m) { return m.id === el.dataset.markerId; });
@@ -19259,7 +19190,6 @@
         });
         btn.classList.add("selected");
         mapMode = btn.id.replace("map-mode-", "");
-        hideRegionHighlight();
         $("map-mode-hint").textContent =
           mapMode === "reveal" ? "Tap a dark square to reveal it." :
           mapMode === "hide" ? "Tap a revealed square to cover it with fog again." :
@@ -19386,28 +19316,6 @@
       e.preventDefault();
       setMapZoom(mapZoom + (e.deltaY < 0 ? 0.5 : -0.5));
     }, { passive: false });
-    // Region hover (v290): mouse only, view mode only. The ring and
-    // label are pointer-events none and hit-testing is by coordinate,
-    // so hovering never blocks a tap on a place or a square. A pinned
-    // (touch-tapped) region stays up until it is tapped again, the
-    // map is tapped elsewhere, or the pointer leaves with a new
-    // region under it; leaving the map clears an unpinned one.
-    var mapWrapEl = $("map-wrap");
-    if (mapWrapEl) {
-      mapWrapEl.addEventListener("pointermove", function (e) {
-        if (e.pointerType !== "mouse") return;
-        if (mapMode !== "view") { if (!regionPinned) hideRegionHighlight(); return; }
-        var pt = mapPointFromEvent(e);
-        if (!pt) return;
-        var rg = regionAtPoint(pt.fx / MAP_COLS * 100, pt.fy / MAP_ROWS * 100);
-        if (rg && regionVisible(rg)) {
-          if (!activeRegion || activeRegion.id !== rg.id) showRegionHighlight(rg, false);
-        } else if (!regionPinned) hideRegionHighlight();
-      });
-      mapWrapEl.addEventListener("pointerleave", function () {
-        if (!regionPinned) hideRegionHighlight();
-      });
-    }
     $("map-edit-toggle").addEventListener("click", function () {
       mapEdit = !mapEdit;
       var toggle = $("map-edit-toggle");
@@ -19423,14 +19331,13 @@
         b.classList.remove("selected");
       });
       closeMapTooltip();
-      hideRegionHighlight();
       if (mapEdit) {
         mapMode = "reveal";
         $("map-mode-reveal").classList.add("selected");
         $("map-mode-hint").textContent = "Tap a dark square to reveal it.";
       } else {
         mapMode = "view";
-        $("map-mode-hint").textContent = "Tap a place to see it. Hover or tap a region to see its name. Tap Edit map to change the map.";
+        $("map-mode-hint").textContent = "Tap a place to see it. Tap Edit map to change the map.";
       }
     });
     initMapGestures();
