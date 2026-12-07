@@ -2262,6 +2262,14 @@
     // profile prompt, home button), so only run initApp once. Sign-out
     // reloads the page, so the flag resets with the session.
     if (!appStarted) { appStarted = true; initApp(); }
+    // v319: the profile pill and bell start hidden in the HTML and
+    // are only unhidden by refreshNotificationBadge(), which nothing
+    // at startup ever called — after any page reload they stayed gone
+    // until Profile/Friends was visited, and the bell itself was
+    // hidden so it could not be tapped to fix it. Refresh here on
+    // every entry into the app so they always come back; signed-out
+    // it hides them, which is the correct state there.
+    refreshNotificationBadge();
   }
 
   async function initGate() {
@@ -5675,6 +5683,26 @@
         storyRequestLeave(function () { switchTab(name, push); });
         return;
       }
+    }
+    // v319: every tab switch closes the AI Chat popup and drops the
+    // aichat-open body class that hides the profile pill and bell.
+    // switchTab is the one choke point every switch goes through
+    // (tab buttons, Home quick buttons, profile cards, back/forward),
+    // and several of those callers never closed the chat — the v307
+    // comment said switching tabs closes it, but only some paths did.
+    // Done here by id/class, not via closeAiChatPanel(), which lives
+    // inside initApp and is out of scope here. The backdrop is hidden
+    // too, but only when the chat was actually open: the backdrop is
+    // shared with the music panel, and a switch while music is open
+    // must not strip it.
+    var aiChatPanelEl = document.getElementById("aichat-panel");
+    if (aiChatPanelEl && !aiChatPanelEl.classList.contains("hidden")) {
+      aiChatPanelEl.classList.add("hidden");
+      document.body.classList.remove("aichat-open");
+      var aiChatBackdropEl = document.getElementById("menu-backdrop");
+      if (aiChatBackdropEl) aiChatBackdropEl.classList.add("hidden");
+    } else {
+      document.body.classList.remove("aichat-open");
     }
     document.querySelectorAll(".tab-btn").forEach(function (b) {
       b.classList.toggle("active", b.dataset.tab === name);
