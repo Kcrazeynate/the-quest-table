@@ -1,19 +1,4 @@
----------------------------
--- spend_spell_slot + log_cantrip_cast + log_ritual_cast, replaced
--- VERBATIM from migrations/table-model-phase-b.sql (the deployed
--- bodies, including their comments) plus the CHANGE below in each
--- — and ONLY that change. Re-diff this section against
--- table-model-phase-b.sql before running — the copy drifts, and a
--- drifted line elsewhere in a body is exactly what the §6
--- post-check cannot see (same lesson as §5b / profile-friends.sql).
--- The capture-and-diff is a GATE BEFORE this chunk runs on the
--- clone (app-diff Step 0b).
--- EXPECTED DIFF (all three) — anything else is drift: (a) the
--- campaign FOR UPDATE block (guarded on v_campaign not null)
--- between the party lock and the character lock. The deployed
--- bodies already lock party FOR UPDATE before the character
--- FOR UPDATE (verified in table-model-phase-b.sql, 2026-12-07:
--- the unlocked seat read, the parties FOR UPDATE, then the
+ked seat read, the parties FOR UPDATE, then the
 -- characters FOR UPDATE, in all three) — the missing lock was
 -- the CAMPAIGN row, which the trigger used to take after the
 -- character was already held. Grants: unchanged (CREATE OR
@@ -336,4 +321,30 @@ begin
   if not found then
     raise exception 'character not found';
   end if;
-  if v_char.p
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
+  end if;
+
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
+  v_owner := (v_char.user_id = auth.uid());
+  v_ok := auth.uid() is not null
+    and (public.is_admin() or (v_member and (v_dm or v_owner)));
+  if v_ok is not true then
+    raise exception 'not allowed';
+  end if;
+
+  insert into public.character_changes
+    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
+    values (
+      v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, 'ritual',
+      'Cast ' || p_spell || ' as a ritual',
+      0, 'cast',
+      jsonb_build_object('spell', p_spell, 'revision', v_char.revision)
+    )
+    returning id into v_change_id;
+  return jsonb_build_object('change_id', v_change_id, 'revision', v_char.revision);
+end;
+$function$;
+
+-- --- R
