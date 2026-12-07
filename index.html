@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=193">
+<link rel="stylesheet" href="styles.css?v=194">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1305,29 +1305,34 @@
   <div id="aichat-panel" class="aichat-panel hidden" aria-label="AI Chat">
     <div class="aichat-panel-top">
       <h2>AI Chat</h2>
+      <button type="button" id="aichat-who-btn" class="aichat-who-btn" aria-expanded="false" aria-controls="aichat-settings">Nathan &#9662;</button>
+      <button type="button" id="aichat-close-btn" class="aichat-close-btn" aria-label="Close AI Chat">&times;</button>
     </div>
-    <p class="hint">Talk to the DM without leaving the Table. Ask what is happening, say what your hero does, or ask a rules question. The DM answers here, usually within a minute or two.</p>
-    <div class="row aichat-voice-row">
-      <label for="aichat-voice-lang">Language</label>
-      <select id="aichat-voice-lang">
-        <option value="">All languages</option>
-      </select>
-      <label for="aichat-voice">Narration voice</label>
-      <select id="aichat-voice">
-        <option value="">Default voice</option>
-      </select>
+    <div id="aichat-settings" class="aichat-settings hidden">
+      <div class="row aichat-voice-row">
+        <label for="aichat-author">Chatting as</label>
+        <select id="aichat-author">
+          <option value="Nathan">Nathan</option>
+          <option value="Angela">Angela</option>
+        </select>
+      </div>
+      <div class="row aichat-voice-row">
+        <label for="aichat-voice-lang">Language</label>
+        <select id="aichat-voice-lang">
+          <option value="">All languages</option>
+        </select>
+        <label for="aichat-voice">Narration voice</label>
+        <select id="aichat-voice">
+          <option value="">Default voice</option>
+        </select>
+      </div>
+      <p class="hint">On iPhone, the best voices are the Enhanced ones. Download them in Settings, Accessibility, Read &amp; Speak, Voices, English, and they will show up here.</p>
     </div>
-    <p class="hint">On iPhone, the best voices are the Enhanced ones. Download them in Settings, Accessibility, Read &amp; Speak, Voices, English, and they will show up here.</p>
     <div id="aichat-list" class="aichat-list"></div>
     <form id="aichat-form" class="form" data-mode="interact">
-      <label for="aichat-author">Chatting as</label>
-      <select id="aichat-author">
-        <option value="Nathan">Nathan</option>
-        <option value="Angela">Angela</option>
-      </select>
-      <label for="aichat-body">Message the DM</label>
-      <textarea id="aichat-body" rows="3" placeholder="Say what your hero does, or ask the DM a question"></textarea>
-      <div class="row">
+      <label for="aichat-body" class="sr-only">Message the DM</label>
+      <textarea id="aichat-body" rows="2" placeholder="Message the DM"></textarea>
+      <div class="row aichat-composer-row">
         <button type="submit">Send</button>
         <button type="button" id="aichat-dictate">Dictate</button>
         <button type="button" id="aichat-refresh">Refresh</button>
@@ -1851,6 +1856,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=305"></script>
+<script src="app.js?v=306"></script>
 </body>
 </html>
