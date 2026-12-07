@@ -663,7 +663,7 @@ begin
     -- have one. A whole-set hash match with a swapped section
     -- digest — or a seal from before per-section digests existed
     -- (no freeze_sections rows) — must not be consumed silently.
-    if (select count(*) from public.achievement_backfill_freeze_sections) <> 9
+    if (select count(*) from public.achievement_backfill_freeze_sections) <> 8
        or exists (
          select 1
            from public.achievement_backfill_freeze_sections fs
@@ -1500,13 +1500,13 @@ select section, count(*) as already_recorded
        where not exists (
          select 1 from public.achievement_backfill_runs r
           where r.run_id = p_run_id and r.section = e.section);
-      if v_sections <> 9 or v_missing is not null then
+      if v_sections <> 8 or v_missing is not null then
         raise exception 'backfill run % has % distinct sections, expected 8; missing: % — it stopped halfway; mark it failed with finish_backfill_run(%, true) instead of completing it.', p_run_id, v_sections, coalesce(v_missing, '(none — duplicate rows?)'), p_run_id;
       end if;
       update public.achievement_backfill_run_log
          set status = 'complete', completed_at = now()
        where run_id = p_run_id and status = 'running';
-      raise notice 'backfill run % complete (9 distinct sections).', p_run_id;
+      raise notice 'backfill run % complete (8 distinct sections).', p_run_id;
     end;
     $function$;
 
