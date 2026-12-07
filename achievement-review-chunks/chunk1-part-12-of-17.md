@@ -1,16 +1,4 @@
-ter_lock);
---     (5) every recipient in ascending user_id order.
---   (3b) CHARACTER MIRROR BEFORE PHASE E (twelfth hold review,
---     2026-12-07): the switch RPCs' ONLY character write is the
---     campaign_id mirror UPDATE (seated characters move to the new
---     story). It runs AFTER phase R and BEFORE phase E, in both
---     RPCs — so a switch never holds a recipient advisory lock
---     while waiting on a character row. The mirror changes ONLY
---     campaign_id / updated_at, so the stats trigger fires but
---     emits nothing (level, gold, dismissed, player all
---     unchanged), and it cannot emit before the emitter lock
---     exists. The remaining cycle the eleventh hold left open
---     was exactly this: a direct stat update holds the character
+character
 --     row and waits for the recipient lock, while the switch
 --     held the recipient lock (phase E) and waited on the
 --     character (its mirror UPDATE, then after phase E). With
@@ -263,4 +251,19 @@ begin
   -- takes the new row's lock, and the phase-R re-lock + phase-E
   -- calls below complete the canonical order before any emitter
   -- fires. (An exception in the block below rolls the whole
-  -- transaction back, so the early INSE
+  -- transaction back, so the early INSERT persists nothing on
+  -- failure.)
+  insert into public.campaigns (name, owner_id, party_id, starter_id)
+  values (btrim(p_name), auth.uid(), p_party_id, v_starter_id)
+  returning id into v_new_id;
+  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
+  -- protocol (§5c), phase R for the new row + phase E: the new row
+  -- now exists and is locked (this re-acquires its lock); then the
+  -- emitter lock + the full recipient union (old campaign members
+  -- + party members, ascending) BEFORE the completed_at UPDATE
+  -- below (the first emitter in this transaction) and before the
+  -- parties UPDATE at the end (the activation emitter).
+  perform public.achievement_pre_lock_story_switch_rows(
+    null, v_new_id);
+  -- CHANGE (twelfth hold review, 2026-12-07) — MIRROR BEFORE
+  -- PHASE E (§5c (3b)): the campai
