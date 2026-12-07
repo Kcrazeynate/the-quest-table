@@ -9328,6 +9328,35 @@
   var AI_CHAT_PREFIX = "[AI chat] ";
   var aiChatCache = {};
 
+  // Chat scroll (v311): the list re-renders on every 15s poll, and it
+  // used to snap to the bottom on every render, so reading a long
+  // narration up top was impossible — a poll mid-read yanked the
+  // reader down to the newest message. Now the scroll position is
+  // the reader's: a render only scrolls to the bottom when the reader
+  // was already near the bottom, or just sent a message, or just
+  // opened the chat. When new messages arrive while the reader is
+  // scrolled up, the position is kept and a "New messages" pill
+  // appears above the composer instead; tapping it jumps to the
+  // bottom. A render with no new messages restores the exact
+  // position it had before, so a poll never moves the reader at all.
+  var aiChatSig = "";
+  var aiChatForceBottom = false;
+  var aiChatHasUnseen = false;
+  function aiChatNearBottom(list) {
+    return list.scrollHeight - list.scrollTop - list.clientHeight <= 80;
+  }
+  function aiChatShowNewBtn(show) {
+    var btn = $("aichat-new-btn");
+    if (btn) btn.classList.toggle("hidden", !show);
+  }
+  function aiChatScrollToBottom() {
+    var list = $("aichat-list");
+    if (!list) return;
+    list.scrollTop = list.scrollHeight;
+    aiChatHasUnseen = false;
+    aiChatShowNewBtn(false);
+  }
+
   function aiChatText(body) {
     if (!body) return "";
     if (body.indexOf(AI_CHAT_PREFIX) === 0) return body.slice(AI_CHAT_PREFIX.length);
@@ -9346,9 +9375,21 @@
       list.innerHTML = '<p class="error">Could not load the chat.</p>';
       return;
     }
+    // v311: note where the reader was before this render, and whether
+    // the reader asked to be taken to the bottom (just opened the chat
+    // or just sent a message). The flag is consumed here so a later
+    // poll behaves normally.
+    var wasNearBottom = aiChatNearBottom(list);
+    var prevScrollTop = list.scrollTop;
+    var prevSig = aiChatSig;
+    var forceBottom = aiChatForceBottom;
+    aiChatForceBottom = false;
     if (!res.data.length) {
       autoMoodAiRows = [];
       maybeAutoMoodFromAll();
+      aiChatSig = "";
+      aiChatHasUnseen = false;
+      aiChatShowNewBtn(false);
       list.innerHTML = '<p class="empty">No messages yet. Say hello to the DM below.</p>';
       return;
     }
@@ -9366,7 +9407,25 @@
         (isRick ? '<button type="button" class="aichat-play" data-aichat-id="' + escapeHtml(String(m.id)) + '">' + playLabel + '</button>' : '') +
         '</div>';
     }).join("");
-    list.scrollTop = list.scrollHeight;
+    // v311: decide where the reader lands after this render. Same
+    // messages as before: put them back exactly where they were, so
+    // a 15s poll never moves the reader. New messages and the reader
+    // already near the bottom (or forced there): go to the bottom.
+    // New messages and the reader up top reading: hold the position
+    // and show the "New messages" pill instead of yanking them down.
+    var newSig = res.data.length + ":" + res.data[res.data.length - 1].id;
+    aiChatSig = newSig;
+    if (newSig === prevSig) {
+      list.scrollTop = prevScrollTop;
+    } else if (wasNearBottom || forceBottom) {
+      list.scrollTop = list.scrollHeight;
+      aiChatHasUnseen = false;
+      aiChatShowNewBtn(false);
+    } else {
+      list.scrollTop = prevScrollTop;
+      aiChatHasUnseen = true;
+      aiChatShowNewBtn(true);
+    }
   }
 
   async function postAiChat(e) {
@@ -9381,6 +9440,9 @@
       return;
     }
     $("aichat-body").value = "";
+    // v311: the reader just sent this message, so the render that
+    // follows takes them to the bottom to see it land.
+    aiChatForceBottom = true;
     loadAiChat();
   }
 
@@ -18072,6 +18134,8 @@
       document.body.classList.add("aichat-open");
       syncAiChatWhoLabel();
       if (menuBackdrop) menuBackdrop.classList.remove("hidden");
+      // v311: opening the chat fresh shows the newest messages.
+      aiChatForceBottom = true;
       loadAiChat();
     }
     document.querySelectorAll("[data-open-aichat]").forEach(function (btn) {
@@ -18234,6 +18298,7 @@
     // hub-pinned-buttons, max four. The chat button was the first
     // test case; v308 made pinning general, so every log is
     // pinnable the same way (Turn log, Campaign Log, Quest logs).
+    // v311 adds Maps the same way, with its own folded-map icon.
     // Pinning is opt-in from Settings, Pinned buttons: a fresh
     // device still starts with only AI Chat pinned. DM buttons
     // (like DM effects) and a direct to Settings button can join
@@ -18253,7 +18318,8 @@
       { id: "aichat", label: "AI Chat", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4 4v-4H6a2 2 0 0 1-2-2V5z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8.5" cy="9.5" r="1.4" fill="#f0c96a"/><circle cx="12" cy="9.5" r="1.4" fill="#f0c96a"/><circle cx="15.5" cy="9.5" r="1.4" fill="#f0c96a"/></svg>', run: openAiChatPanel },
       { id: "board", label: "Turn log", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/><path d="M20 3.5v4.5h-4.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>', run: function () { openPinnedTab("board"); } },
       { id: "log", label: "Campaign Log", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5c3-1.2 6-1.2 8 1 2-2.2 5-2.2 8-1v13c-3-1.2-6-1.2-8 1-2-2.2-5-2.2-8-1V5z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6v13" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("log"); } },
-      { id: "quests", label: "Quest logs", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="3" width="13" height="18" rx="2" fill="none" stroke="#f0c96a" stroke-width="1.8"/><path d="M10 8h5M10 12h5M10 16h3" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("quests"); } }
+      { id: "quests", label: "Quest logs", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="3" width="13" height="18" rx="2" fill="none" stroke="#f0c96a" stroke-width="1.8"/><path d="M10 8h5M10 12h5M10 16h3" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("quests"); } },
+      { id: "maps", label: "Maps", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("maps"); } }
     ];
     var PINNED_MAX = 4;
     function readPinnedButtons() {
@@ -18507,6 +18573,24 @@
     $("messages-refresh").addEventListener("click", loadMessages);
     $("aichat-form").addEventListener("submit", postAiChat);
     $("aichat-refresh").addEventListener("click", loadAiChat);
+
+    // Chat scroll (v311): track whether the reader is at the bottom.
+    // Scrolling back down hides the "New messages" pill (its job is
+    // done); tapping the pill jumps to the bottom. Registered once
+    // here, not in loadAiChat, so a re-render never stacks handlers.
+    var aiChatListEl = $("aichat-list");
+    if (aiChatListEl) {
+      aiChatListEl.addEventListener("scroll", function () {
+        if (aiChatNearBottom(aiChatListEl)) {
+          aiChatHasUnseen = false;
+          aiChatShowNewBtn(false);
+        }
+      });
+    }
+    var aiChatNewBtn = $("aichat-new-btn");
+    if (aiChatNewBtn) aiChatNewBtn.addEventListener("click", function () {
+      aiChatScrollToBottom();
+    });
     $("aichat-dictate").addEventListener("click", aiChatDictate);
     // v307: header chip toggles the sender/voice drawer; the X
     // closes the panel (tap outside / Escape already did).
