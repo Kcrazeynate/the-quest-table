@@ -4113,6 +4113,34 @@ body.light .npc-toggle.active { background: #d9a441; border-color: #d9a441; colo
   text-decoration: line-through;
 }
 
+/* Music credits: titles one per line in two columns (movie-credits
+   style), one column on narrow screens so titles never squeeze. */
+.music-credits-tracks {
+  columns: 2;
+  column-gap: 24px;
+}
+
+.music-credits-tracks li {
+  display: block;
+  break-inside: avoid;
+  margin-bottom: 4px;
+}
+
+.music-credits-tracks li span {
+  display: inline;
+}
+
+.music-credits-tracks li .meta {
+  font-size: 12px;
+  color: #b3a284;
+}
+
+@media (max-width: 640px) {
+  .music-credits-tracks {
+    columns: 1;
+  }
+}
+
 .music-track-toggle {
   flex: none;
   background: #342f27;
