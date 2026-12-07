@@ -36,6 +36,46 @@
 --       must not stay visible under a new account after a
 --       switch/sign-out; the auth listener now clears it.
 --
+-- Eighth hold review fixes (2026-12-06 ~17:58 PT, this revision):
+--   (1) SOURCE-ROW LOCK ORDER, FULL TRANSACTION (§5c/§5d + quest
+--       trigger). The seventh-hold pre-lock still took
+--       emitter/recipient locks before the new campaign row
+--       existed (create calls the helper with a NULL destination)
+--       and before the nested auto-complete UPDATE locked the
+--       campaign row (the quest trigger emits before that UPDATE
+--       runs). Fix: the pre-lock is TWO PHASES — phase R locks
+--       source rows only (party, old campaign, new campaign when
+--       it exists), phase E takes the emitter lock + recipient
+--       union — and create_party_campaign INSERTs the new campaign
+--       (which locks its row) BEFORE the old campaign's
+--       completed_at UPDATE, so no emitter fires before the new
+--       row exists and is locked. set_party_active_campaign
+--       verifies the destination belongs to the locked party
+--       BEFORE locking it (check, lock, re-check under lock).
+--       The quest trigger locks its campaign row FOR UPDATE
+--       before taking any achievement lock, so the quest chain
+--       matches the story-switch order: campaign row first,
+--       emitters after. The §5c/§5d re-diff now expects exactly
+--       these changes on top of the verbatim Phase B bodies: the
+--       two-phase pre-lock calls, the moved INSERT block in
+--       create, and the check-lock-recheck in set — anything else
+--       is drift.
+--   (2) BACKFILL INTEGRITY (separate file). run_backfill_section
+--       holds the run row FOR UPDATE for the section's duration
+--       (serializing with finish/mark-failed), pins the candidate
+--       table with a SHARE lock, materializes the section's rows
+--       ONCE into a temp snapshot, and recomputes the digest from
+--       the consumed rows against a per-section digest sealed at
+--       freeze time (achievement_backfill_freeze_sections). Part 2
+--       raises — and the report is suppressed — on a missing or
+--       mismatched seal.
+--   (3) CLONE PLAN (app-diff): the capture-and-diff of the three
+--       rewritten RPCs is a GATE BEFORE chunk 1 is applied, not a
+--       check under 'Apply chunk 1'; quest auto-completion is
+--       rehearsed against end-and-switch; the activation-then-copy
+--       probe asserts the audit row stays unchanged; backfill
+--       negative tests use states the schema can represent.
+--
 -- What this does
 --   * achievement_events: append-only server-written event log.
 --   * achievement_definitions: 22 badge rules as data (14 wave-1 active,
@@ -136,9 +176,13 @@
 --     (re-diff §5b against profile-friends.sql before running — the
 --     copy drifts); and create_party_campaign +
 --     set_party_active_campaign (§5c/§5d, seventh hold review,
---     2026-12-06), replaced verbatim from table-model-phase-b.sql
+--     2026-12-06; two-phase pre-lock by the eighth, 2026-12-06),
+--     replaced verbatim from table-model-phase-b.sql
 --     plus the story-switch pre-lock (re-diff §5c/§5d against
 --     table-model-phase-b.sql before running — the copy drifts).
+--     The capture-and-diff for all three is a GATE BEFORE this
+--     chunk runs on the clone (app-diff Step 0b), not a check
+--     under 'Apply chunk 1'.
 --     No OTHER RPC body is rewritten: spend_spell_slot is
 --     untouched, by hand-copying nothing for it.
 --
@@ -267,6 +311,11 @@
 --     those RPCs before the end step is the cleaner long-term
 --     form -- open judgment call, see the design doc -- but it
 --     requires rewriting both RPCs, so it is NOT claimed here.
+--     (SUPERSEDED by the seventh hold review, 2026-12-06: both
+--     RPCs ARE rewritten in this chunk, §5c/§5d, with the
+--     pre-lock; the open judgment call is closed. The eighth hold
+--     review, 2026-12-06, then split that pre-lock into two
+--     phases — see the canonical protocol below.)
 --     Deadlock rule, for the WHOLE TRANSACTION, not per emitter:
 --     every advisory lock in a transaction is taken in ASCENDING
 --     user_id order. Every multi-recipient emitter loops its
@@ -304,26 +353,42 @@
 --     achievement work "never locks a party, campaign, character,
 --     or quest row" was wrong. The story_started trigger DOES take
 --     a row lock on a source table: its first_started_at UPDATE
---     locks the newly active campaign's row. That is the ONLY
---     source-row lock in the tracker, it is a single row — AND,
---     since the seventh hold review (2026-12-06), it is
---     PRE-LOCKED: the start RPCs (§5c/§5d) lock the new campaign
---     row in step (3) of the canonical protocol BEFORE any
---     emitter in the transaction fires, so the trigger's UPDATE
---     runs on an already-locked row. THE CANONICAL PROTOCOL
---     (seventh hold review, 2026-12-06) — one order across the
---     whole RPC + trigger chain, all taken BEFORE the first
---     emitter: (1) party row(s) FOR UPDATE (id order when
---     several); (2) OLD campaign row FOR UPDATE; (3) NEW campaign
---     row FOR UPDATE (or, for create_party_campaign, the row
---     about to be inserted — the insert takes its lock);
---     (4) emitter lock; (5) recipients in ascending user_id
---     order. Quest chain: the quest row is locked by
---     set_quest_status's UPDATE, the campaign row by the
---     auto-complete UPDATE, and only then do the quest_done /
---     campaign_completed triggers emit. No other trigger locks a
---     source row: the completion trigger only INSERTs into
---     campaign_completion_snapshots, and the rest only read.
+--     locks the newly active campaign's row. That is NOT the only
+--     source-row lock any more (eighth hold review, 2026-12-06):
+--     the start RPCs (§5c/§5d) lock the party row, the old
+--     campaign row, and the new campaign row, and the quest
+--     trigger locks its campaign row — all BEFORE any emitter in
+--     the transaction fires, so the trigger's UPDATE runs on an
+--     already-locked row. THE CANONICAL PROTOCOL (seventh hold
+--     review, 2026-12-06; TWO PHASES by the eighth, 2026-12-06)
+--     — one order across the whole RPC + trigger chain, all taken
+--     BEFORE the first emitter:
+--     Phase R (source rows only, no advisory locks): (1) party
+--     row(s) FOR UPDATE (id order when several); (2) OLD campaign
+--     row FOR UPDATE; (3) NEW campaign row FOR UPDATE when it
+--     exists. Phase E (advisory locks): (4) emitter lock;
+--     (5) recipients in ascending user_id order. The phases are
+--     separate because create_party_campaign's new row does not
+--     exist when the transaction starts: phase R locks the old
+--     row, the INSERT creates (and locks) the new row, phase E
+--     follows, and only then does the old campaign's
+--     completed_at UPDATE fire the completion emitter — so no
+--     emitter or recipient lock is ever taken before the new
+--     campaign row exists and is locked. In
+--     set_party_active_campaign the destination is VERIFIED
+--     (belongs to the locked party, not finished) BEFORE phase R
+--     locks it, and re-verified under the lock before phase E.
+--     Quest chain: the quest row is locked by
+--     set_quest_status's UPDATE, the campaign row is locked by
+--     the quest trigger itself (SELECT ... FOR UPDATE, eighth
+--     hold review, 2026-12-06) BEFORE it takes the emitter lock,
+--     and only then do the quest_done / campaign_completed
+--     triggers emit — campaign row first, emitters after, the
+--     same order as the story switch. The nested auto-complete
+--     UPDATE re-locks the already-locked campaign row. No other
+--     trigger locks a source row: the completion trigger only
+--     INSERTs into campaign_completion_snapshots, and the rest
+--     only read.
 --   * RECORDER AWARDS (fourth hold review, 2026-12-06):
 --     evaluate_achievements() collects each definition's awards
 --     in a per-definition accumulator and merges it into the
@@ -544,9 +609,14 @@ $do$;
 -- author_id are filled only when exactly one copy row proves them
 -- (see the trigger); a campaign with no copy, or with more than
 -- one copy row, leaves them NULL and earns the author nothing.
--- The copy trigger fills them in when the copy arrives AFTER the
--- activation (the app's shared-story flow activates first, then
--- copies). RLS enabled with no policies and no grants: only the
+-- DEFERRED (seventh hold review, 2026-12-06) and the copy trigger
+-- is REMOVED, so NOTHING fills source_story_id / author_id in
+-- when the copy arrives AFTER the activation (the app's
+-- shared-story flow activates first, then copies): a later copy
+-- leaves this row UNCHANGED — source/author stay NULL, no author
+-- event is emitted, and the deferred badge earns nothing. The
+-- clone plan (app-diff Step 2 probe 10e) asserts exactly that.
+-- RLS enabled with no policies and no grants: only the
 -- migration owner / security-definer triggers read or write it;
 -- the browser can neither write it nor read it.
 create table if not exists public.achievement_story_activations (
@@ -1721,6 +1791,19 @@ begin
   if tg_op = 'UPDATE' and old.status is not distinct from 'Done' then
     return new;
   end if;
+  -- SOURCE-ROW LOCK FIRST (eighth hold review, 2026-12-06): the
+  -- campaign row is locked FOR UPDATE BEFORE any achievement lock
+  -- is taken. The old trigger took the emitter lock + recipient
+  -- locks first, and only then did the nested auto-complete UPDATE
+  -- lock the campaign row — achievement locks before the
+  -- source-row lock, the reverse of the story-switch order
+  -- (campaign first). A concurrent end-and-switch holding that
+  -- campaign row could then deadlock against this trigger holding
+  -- recipient locks while waiting on the row. The quest row
+  -- itself is already locked by set_quest_status's UPDATE; this
+  -- locks the campaign row next, and the auto-complete UPDATE
+  -- below re-locks the already-locked row.
+  perform 1 from public.campaigns where id = new.campaign_id for update;
   -- Full recipient order BEFORE the first emitter acquires a lock
   -- (sixth hold review, 2026-12-06): the emitter lock first, then
   -- every member, ascending. The nested campaign completion in this
@@ -2492,36 +2575,59 @@ $function$;
 revoke execute on function public.respond_campaign_invite(uuid, boolean) from public, anon;
 grant execute on function public.respond_campaign_invite(uuid, boolean) to authenticated;
 
--- --- §5c. Story-switch pre-lock (seventh hold review, 2026-12-06) ----
+-- --- §5c. Story-switch pre-lock (seventh hold review, 2026-12-06;
+--       TWO PHASES by the eighth, 2026-12-06) ----
 -- THE CANONICAL LOCK PROTOCOL for a story switch. One order, across
 -- the whole RPC + trigger chain, taken BEFORE the first emitter in
--- the transaction can fire:
---   (1) party row FOR UPDATE (id order when several parties);
---   (2) OLD campaign row FOR UPDATE (even when already completed --
---       the lock is about ORDER, not about the event);
---   (3) NEW campaign row FOR UPDATE (or, for create_party_campaign,
---       the row about to be inserted -- the insert takes its lock,
---       and the activation trigger's first_started_at UPDATE runs
---       on that already-locked row);
---   (4) the emitter lock (achievement_acquire_emitter_lock);
---   (5) every recipient in ascending user_id order.
--- The two start RPCs (§5c/§5d) call this helper immediately after
--- the party lock + DM check and BEFORE any write that can emit:
+-- the transaction can fire, in TWO PHASES:
+--   Phase R (source rows only, NO advisory locks):
+--     (1) party row FOR UPDATE (id order when several parties);
+--     (2) OLD campaign row FOR UPDATE (even when already completed --
+--         the lock is about ORDER, not about the event);
+--     (3) NEW campaign row FOR UPDATE when it already exists.
+--   Phase E (advisory locks):
+--     (4) the emitter lock (achievement_acquire_emitter_lock);
+--     (5) every recipient in ascending user_id order.
+-- The phases are separate because create_party_campaign's new row
+-- does not exist when the transaction starts: the seventh-hold
+-- single helper took the emitter lock + recipient locks with a
+-- NULL destination, before the INSERT created (and locked) the new
+-- row — emitter locks before the source row existed. Now phase R
+-- locks the old row, the INSERT creates and locks the new row,
+-- phase E follows, and only then does the old campaign's
+-- completed_at UPDATE fire the completion emitter. In
+-- set_party_active_campaign the destination is VERIFIED before
+-- phase R locks it (check, lock, re-check under lock — see
+-- achievement_check_story_switch_destination): locking a
+-- destination that belongs to another party would take a row
+-- lock outside this party's chain.
+-- The two start RPCs (§5c/§5d) call the phase helpers at the
+-- points the protocol names, BEFORE any write that can emit:
 -- the old campaign's completion emitter fires from the
 -- completed_at UPDATE, and the activation emitter fires from the
--- parties UPDATE -- both AFTER this pre-lock. A concurrent
+-- parties UPDATE -- both AFTER the pre-lock. A concurrent
 -- end-and-switch in another transaction takes the same rows in the
 -- same order, so the two cannot deadlock, and no transaction can
 -- reach a single-recipient emitter first: every emitter in the
--- chain re-acquires locks this helper already holds (advisory
+-- chain re-acquires locks these helpers already hold (advisory
 -- xact locks are re-entrant; row locks are held to commit).
 -- Quest chain, for the record: set_quest_status UPDATEs the quest
--- row, maybe_auto_complete_campaign UPDATEs the campaign row, and
--- only then do the quest_done / campaign_completed triggers emit
--- (emitter lock, then recipients ascending) -- source-row locks
--- first, emitters after, in every chain.
-create or replace function public.achievement_pre_lock_story_switch(
-  p_old_campaign uuid, p_party_id uuid, p_new_campaign uuid)
+-- row, the quest trigger locks the campaign row FOR UPDATE
+-- (eighth hold review, 2026-12-06), and only then do the
+-- quest_done / campaign_completed triggers emit (emitter lock,
+-- then recipients ascending) — source-row locks first, emitters
+-- after, in every chain. The nested auto-complete UPDATE re-locks
+-- the already-locked campaign row.
+-- The seventh-hold single helper achievement_pre_lock_story_switch
+-- (uuid, uuid, uuid) is RETIRED by the eighth hold review: it
+-- took phase R and phase E together, which is exactly what put
+-- emitter locks before the new row in create. It is dropped below
+-- so a stale copy can never be called; the §6 post-check asserts
+-- it does not exist and that both RPCs call the two phase helpers.
+-- Phase R: source-row locks only. No advisory lock is taken here,
+-- so this phase can run before the new campaign row exists.
+create or replace function public.achievement_pre_lock_story_switch_rows(
+  p_old_campaign uuid, p_new_campaign uuid)
 returns void
 language plpgsql
 security definer
@@ -2532,14 +2638,30 @@ begin
   if p_old_campaign is not null then
     perform 1 from public.campaigns where id = p_old_campaign for update;
   end if;
-  -- (3) new campaign row, when it already exists (set path).
+  -- (3) new campaign row, when it already exists (set path, or the
+  -- row create just inserted — the INSERT already locked it, and
+  -- this re-acquires the same lock in the same transaction).
   if p_new_campaign is not null then
     perform 1 from public.campaigns where id = p_new_campaign for update;
   end if;
-  -- (4)+(5) emitter lock, then the full recipient union: old
-  -- campaign members (completion recipients) + party members
-  -- (activation roster), ascending. achievement_lock_recipients
-  -- takes the emitter lock first, then each recipient.
+end;
+$function$;
+
+-- Phase E: emitter lock, then the full recipient union: old
+-- campaign members (completion recipients) + party members
+-- (activation roster), ascending. achievement_lock_recipients
+-- takes the emitter lock first, then each recipient. Call only
+-- AFTER phase R has locked every source row the emitters touch —
+-- in create, after the INSERT; in set, after the destination has
+-- been verified and locked.
+create or replace function public.achievement_pre_lock_story_switch_emitters(
+  p_old_campaign uuid, p_party_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
   perform public.achievement_lock_recipients(
     array(select user_id from (
       select user_id from public.campaign_members
@@ -2551,18 +2673,75 @@ begin
 end;
 $function$;
 
-revoke all on function public.achievement_pre_lock_story_switch(uuid, uuid, uuid)
+-- Destination verification for set_party_active_campaign (eighth
+-- hold review, 2026-12-06). Plain read, NO row lock: the caller
+-- runs this BEFORE phase R locks the destination, then runs it
+-- AGAIN after phase R (the second read sees the locked row, so a
+-- move or completion between the plain read and the lock is
+-- caught). Raises unless the campaign exists, belongs to the
+-- locked party, and is not finished. The RPC keeps no other copy
+-- of these checks: this helper is the check, called twice.
+create or replace function public.achievement_check_story_switch_destination(
+  p_campaign_id uuid, p_party_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_party uuid;
+  v_completed timestamptz;
+begin
+  select party_id, completed_at into v_party, v_completed
+    from public.campaigns where id = p_campaign_id;
+  if not found then
+    raise exception 'Campaign not found.';
+  end if;
+  if v_party is distinct from p_party_id then
+    raise exception 'That campaign is not in this party.';
+  end if;
+  if v_completed is not null then
+    raise exception 'That campaign is finished.';
+  end if;
+end;
+$function$;
+
+drop function if exists public.achievement_pre_lock_story_switch(uuid, uuid, uuid);
+
+revoke all on function public.achievement_pre_lock_story_switch_rows(uuid, uuid)
+  from public, anon, authenticated;
+revoke all on function public.achievement_pre_lock_story_switch_emitters(uuid, uuid)
+  from public, anon, authenticated;
+revoke all on function public.achievement_check_story_switch_destination(uuid, uuid)
   from public, anon, authenticated;
 
--- --- §5d. Start RPCs, rewritten (seventh hold review, 2026-12-06) --------
+-- --- §5d. Start RPCs, rewritten (seventh hold review, 2026-12-06;
+--       two-phase pre-lock + reorder by the eighth, 2026-12-06) --------
 -- create_party_campaign + set_party_active_campaign, replaced
 -- VERBATIM from migrations/table-model-phase-b.sql (the deployed
--- bodies, including their comments) plus ONE CHANGE each: the
--- pre-lock call (§5c) after the party lock + DM check, before any
--- write that can emit. Re-diff this section against
+-- bodies, including their comments) plus the CHANGEs below — and
+-- ONLY those changes. Re-diff this section against
 -- table-model-phase-b.sql before running — the copy drifts, and a
 -- drifted line elsewhere in the body is exactly what the §6
 -- post-check cannot see (same lesson as §5b / profile-friends.sql).
+-- The capture-and-diff is a GATE BEFORE this chunk runs on the
+-- clone (app-diff Step 0b), not a check under 'Apply chunk 1'.
+-- EXPECTED DIFF (eighth hold review, 2026-12-06) — anything else
+-- in the diff is drift, not a CHANGE:
+--   create_party_campaign: (a) the phase-R pre-lock call after the
+--     party lock + DM check (old campaign row only — the new row
+--     does not exist yet); (b) the INSERT of the new campaign
+--     MOVED ABOVE the old campaign's completed_at block, so the
+--     new row exists and is locked before any emitter fires;
+--     (c) the phase-R re-lock of the new row + the phase-E call
+--     between the INSERT and the completed_at block.
+--   set_party_active_campaign: (a) the destination check
+--     (achievement_check_story_switch_destination) BEFORE the
+--     phase-R lock; (b) the phase-R call; (c) the destination
+--     re-check under the lock; (d) the phase-E call. The
+--     destination read + its three checks now live ONLY in the
+--     check helper, called twice — the inline read/check block
+--     from Phase B is gone, not duplicated.
 -- Grants: unchanged from Phase B (see the end of each function).
 -- Behaviour is unchanged apart from lock order: same signatures,
 -- same defaults, same errors, same writes, same return values.
@@ -2600,18 +2779,16 @@ begin
   if public.is_party_dm(p_party_id) is not true then
     raise exception 'Only the party DM can start a campaign for the party.';
   end if;
-  -- CHANGE (seventh hold review, 2026-12-06) — canonical lock
-  -- protocol (§5c): pre-lock the old campaign row + the full
-  -- recipient union BEFORE the completed_at UPDATE below (the
-  -- first emitter in this transaction) and before the parties
-  -- UPDATE at the end (the activation emitter). The new campaign
-  -- row does not exist yet: its lock is taken by the INSERT
-  -- below, and the activation trigger's first_started_at UPDATE
-  -- runs on that already-locked row. p_new_campaign is NULL here;
-  -- the helper takes the emitter lock + recipient locks anyway,
-  -- so the full order holds even with no old campaign.
-  perform public.achievement_pre_lock_story_switch(
-    v_old_campaign, p_party_id, null);
+  -- CHANGE (seventh hold review, 2026-12-06; TWO PHASES by the
+  -- eighth, 2026-12-06) — canonical lock protocol (§5c), phase R:
+  -- lock the OLD campaign row only, BEFORE any write that can
+  -- emit. NO advisory lock is taken here: the new campaign row
+  -- does not exist yet, so phase E (emitter lock + recipients)
+  -- cannot run until after the INSERT below. The old single
+  -- helper took phase E here with a NULL destination — emitter
+  -- locks before the new row existed.
+  perform public.achievement_pre_lock_story_switch_rows(
+    v_old_campaign, null);
   -- Stale-start check: reject a request whose view of the active
   -- campaign no longer matches the locked row. The default for
   -- p_expected_active_id is the nil UUID
@@ -2643,6 +2820,29 @@ begin
   -- rejects direct completed_at / party_id writes). Set the flag for
   -- the rest of this call and clear it before returning.
   perform set_config('app.campaign_state_change', '1', true);
+  -- CHANGE (eighth hold review, 2026-12-06) — MOVED: the INSERT
+  -- runs BEFORE the old campaign's completed_at block below. In
+  -- Phase B the completion UPDATE came first, so the completion
+  -- emitter fired before the new campaign row existed. The INSERT
+  -- takes the new row's lock, and the phase-R re-lock + phase-E
+  -- calls below complete the canonical order before any emitter
+  -- fires. (An exception in the block below rolls the whole
+  -- transaction back, so the early INSERT persists nothing on
+  -- failure.)
+  insert into public.campaigns (name, owner_id, party_id, starter_id)
+  values (btrim(p_name), auth.uid(), p_party_id, v_starter_id)
+  returning id into v_new_id;
+  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
+  -- protocol (§5c), phase R for the new row + phase E: the new row
+  -- now exists and is locked (this re-acquires its lock); then the
+  -- emitter lock + the full recipient union (old campaign members
+  -- + party members, ascending) BEFORE the completed_at UPDATE
+  -- below (the first emitter in this transaction) and before the
+  -- parties UPDATE at the end (the activation emitter).
+  perform public.achievement_pre_lock_story_switch_rows(
+    null, v_new_id);
+  perform public.achievement_pre_lock_story_switch_emitters(
+    v_old_campaign, p_party_id);
   if v_old_campaign is not null then
     select completed_at into v_old_completed
     from public.campaigns where id = v_old_campaign;
@@ -2655,9 +2855,6 @@ begin
       end if;
     end if;
   end if;
-  insert into public.campaigns (name, owner_id, party_id, starter_id)
-  values (btrim(p_name), auth.uid(), p_party_id, v_starter_id)
-  returning id into v_new_id;
   insert into public.campaign_members (campaign_id, user_id, role)
   select v_new_id, user_id,
     case when role = 'dm' then 'owner' else 'player' end
@@ -2690,8 +2887,6 @@ AS $function$
 declare
   v_old_campaign uuid;
   v_old_completed timestamptz;
-  v_new_party uuid;
-  v_new_completed timestamptz;
 begin
   if auth.uid() is null then
     raise exception 'set_party_active_campaign requires a signed-in user.';
@@ -2708,26 +2903,35 @@ begin
   if public.is_party_dm(p_party_id) is not true then
     raise exception 'Only the party DM can switch the party''s active campaign.';
   end if;
-  -- CHANGE (seventh hold review, 2026-12-06) — canonical lock
-  -- protocol (§5c): pre-lock BOTH campaign rows + the full
-  -- recipient union BEFORE the completed_at UPDATE below (the
-  -- first emitter in this transaction) and before the parties
-  -- UPDATE at the end (the activation emitter). The new campaign
-  -- row is locked here, so the activation trigger's
-  -- first_started_at UPDATE runs on an already-locked row.
-  perform public.achievement_pre_lock_story_switch(
-    v_old_campaign, p_party_id, p_campaign_id);
-  select party_id, completed_at into v_new_party, v_new_completed
-  from public.campaigns where id = p_campaign_id;
-  if not found then
-    raise exception 'Campaign not found.';
-  end if;
-  if v_new_party is distinct from p_party_id then
-    raise exception 'That campaign is not in this party.';
-  end if;
-  if v_new_completed is not null then
-    raise exception 'That campaign is finished.';
-  end if;
+  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
+  -- protocol (§5c), destination CHECK BEFORE any destination
+  -- lock: verify the supplied campaign belongs to this locked
+  -- party and is not finished, with a plain read (no row lock).
+  -- The seventh-hold helper locked the destination first and
+  -- checked it after, so a switch to another party's campaign
+  -- took a row lock outside this party's chain.
+  perform public.achievement_check_story_switch_destination(
+    p_campaign_id, p_party_id);
+  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
+  -- protocol (§5c), phase R: lock BOTH campaign rows (old + new).
+  perform public.achievement_pre_lock_story_switch_rows(
+    v_old_campaign, p_campaign_id);
+  -- CHANGE (eighth hold review, 2026-12-06) — destination
+  -- RE-CHECK under the lock: the row may have moved or finished
+  -- between the plain read above and the lock. The second call
+  -- reads the locked row, so a stale check cannot let a moved
+  -- campaign through.
+  perform public.achievement_check_story_switch_destination(
+    p_campaign_id, p_party_id);
+  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
+  -- protocol (§5c), phase E: emitter lock + the full recipient
+  -- union BEFORE the completed_at UPDATE below (the first emitter
+  -- in this transaction) and before the parties UPDATE at the end
+  -- (the activation emitter). The new campaign row is locked by
+  -- phase R above, so the activation trigger's first_started_at
+  -- UPDATE runs on an already-locked row.
+  perform public.achievement_pre_lock_story_switch_emitters(
+    v_old_campaign, p_party_id);
   -- An 'end' confirmation must name the story it expected to end,
   -- same stale-check shape as create_party_campaign, so an old
   -- confirmation cannot end a newer story. The argument is required
@@ -2967,11 +3171,56 @@ begin
   if position('story-copy:' in pg_get_functiondef('public.trg_achievement_story_started()'::regprocedure)) > 0 then
     raise exception 'trg_achievement_story_started must not emit an author event (deferred, seventh hold review).';
   end if;
-  -- Start RPCs carry the pre-lock (seventh hold review, 2026-12-06):
-  -- the canonical protocol is taken before the first emitter.
-  if position('achievement_pre_lock_story_switch' in pg_get_functiondef('public.create_party_campaign(uuid, text, text, text, uuid)'::regprocedure)) = 0
-     or position('achievement_pre_lock_story_switch' in pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure)) = 0 then
-    raise exception 'start RPCs must call achievement_pre_lock_story_switch (seventh hold review).';
+  -- Start RPCs carry the two-phase pre-lock (seventh hold review,
+  -- 2026-12-06; TWO PHASES by the eighth, 2026-12-06): phase R
+  -- (source rows) and phase E (emitter lock + recipients) are both
+  -- called in each RPC, before the first emitter. The retired
+  -- single helper must not exist any more — it took phase E before
+  -- the new row in create.
+  if position('achievement_pre_lock_story_switch_rows' in pg_get_functiondef('public.create_party_campaign(uuid, text, text, text, uuid)'::regprocedure)) = 0
+     or position('achievement_pre_lock_story_switch_emitters' in pg_get_functiondef('public.create_party_campaign(uuid, text, text, text, uuid)'::regprocedure)) = 0
+     or position('achievement_pre_lock_story_switch_rows' in pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure)) = 0
+     or position('achievement_pre_lock_story_switch_emitters' in pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure)) = 0 then
+    raise exception 'start RPCs must call both pre-lock phases (achievement_pre_lock_story_switch_rows + _emitters, eighth hold review).';
+  end if;
+  if exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'achievement_pre_lock_story_switch') then
+    raise exception 'achievement_pre_lock_story_switch (single helper) must not exist (retired, eighth hold review); use the two phase helpers.';
+  end if;
+  -- Destination check before destination lock (eighth hold review,
+  -- 2026-12-06): set_party_active_campaign must call the
+  -- destination check BEFORE the phase-R row lock, and call it
+  -- twice (before the lock and under the lock).
+  if position('achievement_check_story_switch_destination' in pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure)) = 0
+     or position('achievement_check_story_switch_destination' in pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure))
+       > position('achievement_pre_lock_story_switch_rows' in pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure)) then
+    raise exception 'set_party_active_campaign must verify the destination before locking it (eighth hold review).';
+  end if;
+  if (length(pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure))
+      - length(replace(pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure),
+                       'achievement_check_story_switch_destination', '')))
+     / length('achievement_check_story_switch_destination') <> 2 then
+    raise exception 'set_party_active_campaign must call the destination check twice: before the lock and under the lock (eighth hold review).';
+  end if;
+  -- Quest chain order (eighth hold review, 2026-12-06): the quest
+  -- trigger must lock its campaign row FOR UPDATE before taking
+  -- any achievement lock — the row-lock text must come before the
+  -- first achievement_lock_recipients call in its body.
+  if position('for update' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) = 0
+     or position('for update' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure))
+       > position('achievement_lock_recipients' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) then
+    raise exception 'trg_achievement_quest_done must lock its campaign row before taking achievement locks (eighth hold review).';
+  end if;
+  -- Phase helpers exist and are server-only.
+  if has_function_privilege('authenticated',
+       'public.achievement_pre_lock_story_switch_rows(uuid, uuid)', 'execute')
+     or has_function_privilege('authenticated',
+       'public.achievement_pre_lock_story_switch_emitters(uuid, uuid)', 'execute')
+     or has_function_privilege('authenticated',
+       'public.achievement_check_story_switch_destination(uuid, uuid)', 'execute') then
+    raise exception 'story-switch pre-lock helpers must be revoked from authenticated.';
   end if;
   -- Privilege asserts: the server-only entry points must not be
   -- callable by authenticated users, on ANY overload; the only
