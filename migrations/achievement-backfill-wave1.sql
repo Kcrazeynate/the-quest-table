@@ -1157,6 +1157,33 @@ select section, count(*) as already_recorded
 -- No section runs while any live writer is active. A rerun
 -- after a failed run still needs the same drain, for the
 -- entire write phase again.
+-- PAUSE ATTESTATION (sixteenth hold review, 2026-12-07) — the
+-- pause is a HARD GATE in the report, not a note: record it,
+-- or acceptance refuses. (0) The attestation table is created
+-- by the Part 1c DDL block — if that block has not been applied
+-- yet when you pause, create the table now (idempotent; the
+-- Part 1c block re-asserts the same definition and the RLS):
+--   create table if not exists public.achievement_writer_pause_attestation (
+--     id uuid primary key default gen_random_uuid(),
+--     started_at timestamptz not null, ended_at timestamptz,
+--     scope text not null default 'wave1-backfill', note text,
+--     recorded_at timestamptz not null default now());
+--   alter table public.achievement_writer_pause_attestation enable row level security;
+--   revoke all on public.achievement_writer_pause_attestation from public, anon, authenticated;
+-- (1) When writers are paused, BEFORE
+-- opening the first run, insert the attestation row:
+--   insert into public.achievement_writer_pause_attestation
+--     (started_at, ended_at, scope, note)
+--   values (now(), null, 'wave1-backfill', 'writers paused before Part 1');
+-- (2) After the Part 1c audit passes, set its end:
+--   update public.achievement_writer_pause_attestation
+--      set ended_at = now() where ended_at is null and scope = 'wave1-backfill';
+-- (3) Part 2 / verify_backfill_acceptance() requires that row
+-- to cover [first run started_at, audit audited_at]. A second
+-- pause (rerun, or a re-audit) gets its OWN attestation row;
+-- the acceptance needs one row covering the whole span, so if
+-- the pause lapsed and was re-established, record the interval
+-- that actually covers it — do not back-date a row.
 --
 -- Run the section calls in order below. EACH SECTION IS ITS OWN
 -- TRANSACTION -- run the statements below one at a time, as
@@ -1485,8 +1512,17 @@ select section, count(*) as already_recorded
       if not exists (select 1 from public.achievement_backfill_freeze where id = 1) then
         raise exception 'backfill: no freeze seal row — run PART 0a (FREEZE) before PART 1.';
       end if;
+      -- FREEZE-ROW LOCK (sixteenth hold review, 2026-12-07):
+      -- FOR UPDATE holds the seal row for this call, so a
+      -- concurrent re-seal cannot slip between the hash check
+      -- below and the run_log insert in THIS call. It does NOT
+      -- protect across calls (each call is its own transaction,
+      -- so the lock is released when begin returns) — the
+      -- cross-call protection is still the pinned-values check
+      -- in run_backfill_section, which refuses a run whose
+      -- pinned seal no longer matches. Low risk, honestly scoped.
       select candidates_hash, candidate_count, frozen_at into v_hash, v_n, v_frozen_at
-        from public.achievement_backfill_freeze where id = 1;
+        from public.achievement_backfill_freeze where id = 1 for update;
       if v_hash is null or v_hash <> public.achievement_backfill_candidates_hash() then
         raise exception 'backfill: sealed hash does not match the candidate table — the frozen set changed after the freeze.';
       end if;
@@ -1601,7 +1637,15 @@ revoke all on function public.finish_backfill_run(uuid, boolean)
 -- and then RAISED, which rolled the row and every repair back
 -- — a failed audit now reports through the row, it does not
 -- raise). Part 2 refuses the seal until the LATEST audit row
--- for the seal hash is 'passed'. Run it as its own
+-- for the seal hash is 'passed'. SIXTEENTH HOLD REVIEW
+-- (2026-12-07): the audit row also stores the live-event
+-- scope it covered (live_event_count and the (created_at, id)
+-- maximum of the live events it saw), acceptance requires
+-- audited_at > first run completed_at AND the live set to be
+-- unchanged since the audit, and a writer-pause attestation
+-- row must cover [first run started_at, audit audited_at] —
+-- without it the pause is unrecorded and acceptance refuses.
+-- Run it as its own
 -- transaction after Part 1 and before Part 2, UNDER THE SAME
 -- writer pause/drain as Part 1 (the audit writes awards):
 --   select public.audit_live_events_strict();
@@ -1623,8 +1667,25 @@ create table if not exists public.achievement_live_audit_log (
   repaired_awards integer not null default 0,
   failures integer not null default 0,
   first_failure text,
-  status text not null check (status in ('passed', 'failed'))
+  status text not null check (status in ('passed', 'failed')),
+  -- SCOPE (sixteenth hold review, 2026-12-07): what the audit
+  -- actually covered, so acceptance can prove no live write
+  -- landed after it. live_event_count is the number of
+  -- live-origin events that existed when the audit ran;
+  -- live_event_max_at / live_event_max_id are the
+  -- (created_at, id) maximum of those events — the newest live
+  -- event the audit saw. If a live event is recorded after the
+  -- audit, the count or the max moves, and acceptance refuses.
+  live_event_count integer not null default 0,
+  live_event_max_at timestamptz,
+  live_event_max_id uuid
 );
+alter table if exists public.achievement_live_audit_log
+  add column if not exists live_event_count integer not null default 0;
+alter table if exists public.achievement_live_audit_log
+  add column if not exists live_event_max_at timestamptz;
+alter table if exists public.achievement_live_audit_log
+  add column if not exists live_event_max_id uuid;
 -- OPERATOR-ONLY (fifteenth hold review, 2026-12-07): the same
 -- controls as the other staging tables — RLS enabled, NO
 -- policies, all grants revoked from public/anon/authenticated.
@@ -1650,6 +1711,43 @@ begin
 end
 $do$;
 
+-- WRITER-PAUSE ATTESTATION (sixteenth hold review, 2026-12-07):
+-- the pause/drain is an operator gate and leaves no record — a
+-- lapse would pass every check. This table is the record: the
+-- operator inserts one row when writers are paused (started_at =
+-- now(), ended_at NULL, scope 'wave1-backfill') and sets ended_at
+-- = now() only after the Part 1c audit has passed and writers are
+-- about to resume. verify_backfill_acceptance() requires an
+-- attestation whose interval covers [first run started_at, audit
+-- audited_at]; without it the acceptance raises and Part 2 is
+-- refused. Operator-only, same controls as the other staging
+-- tables. Part 2's report prints the attestation row.
+create table if not exists public.achievement_writer_pause_attestation (
+  id uuid primary key default gen_random_uuid(),
+  started_at timestamptz not null,
+  ended_at timestamptz,
+  scope text not null default 'wave1-backfill',
+  note text,
+  recorded_at timestamptz not null default now()
+);
+alter table public.achievement_writer_pause_attestation enable row level security;
+revoke all on public.achievement_writer_pause_attestation from public, anon, authenticated;
+do $do$
+begin
+  if not exists (select 1 from pg_class
+                  where relname = 'achievement_writer_pause_attestation'
+                    and relrowsecurity) then
+    raise exception 'achievement_writer_pause_attestation must have RLS enabled (sixteenth hold review).';
+  end if;
+  if has_table_privilege('anon', 'public.achievement_writer_pause_attestation', 'select')
+     or has_table_privilege('anon', 'public.achievement_writer_pause_attestation', 'insert')
+     or has_table_privilege('authenticated', 'public.achievement_writer_pause_attestation', 'select')
+     or has_table_privilege('authenticated', 'public.achievement_writer_pause_attestation', 'insert') then
+    raise exception 'achievement_writer_pause_attestation must be operator-only: anon/authenticated hold a privilege on it (sixteenth hold review).';
+  end if;
+end
+$do$;
+
 create or replace function public.audit_live_events_strict()
 returns table(evaluated integer, repaired_awards integer, failures integer)
 language plpgsql
@@ -1664,12 +1762,28 @@ declare
   v_failures integer := 0;
   v_first_failure text := null;
   v_hash text;
+  -- SCOPE (sixteenth hold review, 2026-12-07): snapshot of the
+  -- live-event set this audit covers, taken before the loop.
+  v_live_count integer := 0;
+  v_live_max_at timestamptz := null;
+  v_live_max_id uuid := null;
 begin
   select candidates_hash into v_hash
     from public.achievement_backfill_freeze where id = 1;
   if v_hash is null then
     raise exception 'live audit: no freeze seal row — run PART 0a (FREEZE) first.';
   end if;
+  -- SCOPE SNAPSHOT (sixteenth hold review, 2026-12-07): count
+  -- every live-origin event and take the (created_at, id)
+  -- maximum — the newest live event this audit covers. These
+  -- values are stored on the audit row; acceptance requires
+  -- the live set to be unchanged (same count, same max) when
+  -- Part 2 runs, so a live write after the audit is caught.
+  select count(*) into v_live_count
+    from public.achievement_events where origin = 'live';
+  select created_at, id into v_live_max_at, v_live_max_id
+    from public.achievement_events where origin = 'live'
+   order by created_at desc, id desc limit 1;
   -- RECIPIENT ORDER (fifteenth hold review, 2026-12-07): walk
   -- live events in user_id, created_at, id order — the same
   -- recipient lock order live emitters and run_backfill_section
@@ -1712,9 +1826,11 @@ begin
   -- repeat audit. Fix the cause, re-run the audit, and the
   -- new (latest) row is what the gate reads.
   insert into public.achievement_live_audit_log
-    (freeze_hash, evaluated, repaired_awards, failures, first_failure, status)
+    (freeze_hash, evaluated, repaired_awards, failures, first_failure, status,
+     live_event_count, live_event_max_at, live_event_max_id)
   values (v_hash, v_evaluated, v_repaired, v_failures, v_first_failure,
-          case when v_failures = 0 then 'passed' else 'failed' end);
+          case when v_failures = 0 then 'passed' else 'failed' end,
+          v_live_count, v_live_max_at, v_live_max_id);
   return query select v_evaluated, v_repaired, v_failures;
 end;
 $function$;
@@ -1785,6 +1901,14 @@ declare
   v_audit_repaired integer;
   v_audit_failures integer;
   v_n_sections integer;
+  -- SCOPE / ATTESTATION (sixteenth hold review, 2026-12-07)
+  v_audit_count integer;
+  v_audit_max_at timestamptz;
+  v_audit_max_id uuid;
+  v_live_count_now integer;
+  v_live_max_at_now timestamptz;
+  v_live_max_id_now uuid;
+  v_first_started2 timestamptz;
 begin
   if p_first_run is null or p_rerun is null or p_audit_id is null then
     raise exception 'acceptance: first run id, rerun id, and audit id are all required.';
@@ -1879,9 +2003,11 @@ begin
   -- AUDIT: the named audit must be 'passed' AND the LATEST
   -- audit row for this seal (fifteenth hold review). A failed
   -- repeat audit after an older pass must not be masked by it.
-  select freeze_hash, status, audited_at, evaluated, repaired_awards, failures
+  select freeze_hash, status, audited_at, evaluated, repaired_awards, failures,
+         live_event_count, live_event_max_at, live_event_max_id
     into v_audit_hash, v_audit_status, v_audit_at,
-         v_audit_evaluated, v_audit_repaired, v_audit_failures
+         v_audit_evaluated, v_audit_repaired, v_audit_failures,
+         v_audit_count, v_audit_max_at, v_audit_max_id
     from public.achievement_live_audit_log where id = p_audit_id;
   if v_audit_hash is null then
     raise exception 'acceptance: audit % does not exist.', p_audit_id;
@@ -1896,6 +2022,49 @@ begin
               where a.freeze_hash = v_hash
                 and (a.audited_at, a.id) > (v_audit_at, p_audit_id)) then
     raise exception 'acceptance: audit % is not the latest audit for this seal — a later audit row exists; the latest one must pass.', p_audit_id;
+  end if;
+  -- AUDIT MUST POSTDATE THE FIRST RUN (sixteenth hold review,
+  -- 2026-12-07): an audit that ran BEFORE the first run
+  -- completed cannot have covered the first run's events. The
+  -- audit is a point-in-time check bound only to the seal hash
+  -- until this check ties it to the run timeline.
+  select started_at, completed_at into v_first_started2, v_first_completed
+    from public.achievement_backfill_run_log where run_id = p_first_run;
+  if v_audit_at is null or v_first_completed is null
+     or v_audit_at <= v_first_completed then
+    raise exception 'acceptance: audit % ran at % — it must postdate the first run % completing at % (the audit must cover the first run, not precede it).', p_audit_id, v_audit_at, p_first_run, v_first_completed;
+  end if;
+  -- LIVE SCOPE UNCHANGED SINCE THE AUDIT (sixteenth hold
+  -- review, 2026-12-07): the audit's stored live-event count
+  -- and (created_at, id) maximum must still equal the live
+  -- events that exist NOW (in Part 2's snapshot, since this
+  -- function is called inside it). A live write after the
+  -- audit — a new event, or any event at all — moves the count
+  -- or the max, and acceptance refuses. The pause is an
+  -- operator gate; this comparison is the check that the gate
+  -- actually held.
+  select count(*) into v_live_count_now
+    from public.achievement_events where origin = 'live';
+  select created_at, id into v_live_max_at_now, v_live_max_id_now
+    from public.achievement_events where origin = 'live'
+   order by created_at desc, id desc limit 1;
+  if v_live_count_now <> v_audit_count
+     or v_live_max_at_now is distinct from v_audit_max_at
+     or v_live_max_id_now is distinct from v_audit_max_id then
+    raise exception 'acceptance: live events changed after audit % (audit covered % live events, newest % / %; now % live events, newest % / %) — a live write landed after the audit; re-run the audit under the pause before reporting.', p_audit_id, v_audit_count, v_audit_max_at, v_audit_max_id, v_live_count_now, v_live_max_at_now, v_live_max_id_now;
+  end if;
+  -- PAUSE ATTESTATION (sixteenth hold review, 2026-12-07):
+  -- the pause/drain leaves no record on its own, so a lapse
+  -- would pass every check above. Require one attestation row
+  -- whose interval covers [first run started_at, audit
+  -- audited_at]. The pause is a HARD GATE in the report, not
+  -- a note: no attestation, no acceptance, no Part 2 report.
+  if not exists (select 1 from public.achievement_writer_pause_attestation a
+                  where a.scope = 'wave1-backfill'
+                    and a.started_at <= v_first_started2
+                    and a.ended_at is not null
+                    and a.ended_at >= v_audit_at) then
+    raise exception 'acceptance: no writer-pause attestation covers [first run started %, audit %] — the pause is a hard gate; record the attestation (started_at at pause, ended_at after the audit) and re-run Part 2.', v_first_started2, v_audit_at;
   end if;
   raise notice 'acceptance: first run % and rerun % are both complete against seal %, 8 sections each, per-section inserted+skipped = sealed counts, rerun inserted 0 and awarded 0 everywhere; audit % passed (evaluated %, repaired %, failures %).', p_first_run, p_rerun, v_hash, p_audit_id, v_audit_evaluated, v_audit_repaired, v_audit_failures;
 end;
@@ -1973,7 +2142,9 @@ select public.run_backfill_section('<run_id>', 'rating_received');
 -- snapshot.
 -- The SELECTs after the DO block are the visible evidence of the
 -- same comparisons, for the report.
--- ONE SNAPSHOT (ninth hold review, 2026-12-06): Part 2 runs as-- ACCEPTANCE (fourteenth hold review, 2026-12-07; THREE
+-- ONE SNAPSHOT (ninth hold review, 2026-12-06): Part 2 runs as
+-- ONE REPEATABLE READ transaction (see below).
+-- ACCEPTANCE (fourteenth hold review, 2026-12-07; THREE
 -- ARGUMENTS by the fifteenth, 2026-12-07): this DO block
 -- verifies the SEAL, not a successful named run — but it
 -- CALLS the acceptance function in the same REPEATABLE READ
@@ -2071,7 +2242,8 @@ begin
   -- invalidates the gate until a new audit passes. The
   -- report below prints that audit's identity, scope,
   -- evaluated count, and repair count.
-  select a.id, a.audited_at, a.evaluated, a.repaired_awards, a.failures, a.status
+  select a.id, a.audited_at, a.evaluated, a.repaired_awards, a.failures, a.status,
+         a.live_event_count, a.live_event_max_at, a.live_event_max_id
     into v_audit
     from public.achievement_live_audit_log a
    where a.freeze_hash = v_seal.candidates_hash
@@ -2082,6 +2254,16 @@ begin
   if v_audit.status <> 'passed' then
     raise exception 'backfill report: the latest live-events strict audit for this seal is % (audit %, % failures, first: run the audit again after fixing the cause) — an older pass does not satisfy the gate.', v_audit.status, v_audit.id, v_audit.failures;
   end if;
+  -- LIVE SCOPE STILL EQUAL (sixteenth hold review, 2026-12-07):
+  -- the audit's stored live-event count and (created_at, id)
+  -- maximum must still match the live events in THIS snapshot.
+  -- verify_backfill_acceptance() below checks the same thing
+  -- against the NAMED audit id; this check ties it to the
+  -- LATEST audit row the gate just read, so the two cannot
+  -- disagree. A live write after the audit refuses the report.
+  if (select count(*) from public.achievement_events where origin = 'live') <> v_audit.live_event_count then
+    raise exception 'backfill report: live events changed after audit % (audit covered % live events; the live set now differs) — re-run the audit under the pause before reporting.', v_audit.id, v_audit.live_event_count;
+  end if;
   -- NAMED-RUN ACCEPTANCE IN THE SAME SNAPSHOT (fifteenth hold
   -- review, 2026-12-07): the seal check above verifies the
   -- seal, not a successful named run. verify_ checks the two
@@ -2089,6 +2271,10 @@ begin
   -- READ snapshot, so the acceptance and the report below
   -- cannot disagree. Fill in the three ids from the rehearsal
   -- before running Part 2.
+  if '<first_run_id>' like '<%' or '<rerun_id>' like '<%'
+     or '<audit_id>' like '<%' then
+    raise exception 'backfill report: fill in the first-run, rerun, and audit ids in the verify_backfill_acceptance call below before running Part 2 (the placeholders are still in place).';
+  end if;
   perform public.verify_backfill_acceptance('<first_run_id>', '<rerun_id>', '<audit_id>');
 end
 $do$;
@@ -2104,10 +2290,22 @@ select f.frozen_at as seal_frozen_at, f.candidates_hash as seal_hash,
 -- row to be 'passed'; this SELECT prints its identity, scope,
 -- evaluated count, and repair count into the report.
 select id as audit_id, freeze_hash, audited_at, evaluated,
-       repaired_awards, failures, first_failure, status
+       repaired_awards, failures, first_failure, status,
+       live_event_count as audited_live_events,
+       live_event_max_at as audited_newest_live_event_at,
+       live_event_max_id as audited_newest_live_event_id,
+       (select count(*) from public.achievement_events where origin = 'live') as live_events_now,
+       (select max(created_at) from public.achievement_events where origin = 'live') as newest_live_event_at_now
   from public.achievement_live_audit_log
  where freeze_hash = (select candidates_hash from public.achievement_backfill_freeze where id = 1)
  order by audited_at desc, id desc limit 1;
+-- Writer-pause attestation (sixteenth hold review, 2026-12-07):
+-- the hard gate. The row below must cover [first run started_at,
+-- audit audited_at]; acceptance already raised without it.
+select id as attestation_id, started_at, ended_at, scope, note, recorded_at
+  from public.achievement_writer_pause_attestation
+ where scope = 'wave1-backfill'
+ order by started_at desc limit 1;
 select run_id, started_at, status, freeze_hash, candidate_count,
        freeze_frozen_at,
        (freeze_hash = (select candidates_hash from public.achievement_backfill_freeze where id = 1))
