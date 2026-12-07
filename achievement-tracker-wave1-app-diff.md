@@ -505,15 +505,12 @@ badges keep their exact current behaviour.
    and then the emitter's FULL recipient list, sorted, before
    recording anything — so the full recipient order is
    established before the first live emitter acquires its locks.
-   Single-recipient emitters never take the emitter lock. The story_started trigger emits the roster AND an
-   off-roster author in ONE ascending pass over roster ∪ {author}
-   (fifth hold review, 2026-12-06): the author event is emitted in
-   its sorted position inside the loop, never after it — the old
-   post-loop author event took the author's lock out of order
-   whenever the author sorted before a roster member. The
-   copy-second path (`trg_achievement_story_copied`) emits for
-   the author alone, so it takes one lock and has no ordering to
-   break. Quest completion nests campaign completion: the
+   Single-recipient emitters never take the emitter lock. The story_started trigger emits the roster ONLY, in ONE
+   ascending pass (seventh hold review, 2026-12-06 — the author
+   event is deferred, so the roster is the whole recipient list;
+   the fifth-hold "one pass over roster ∪ {author}" is retired
+   with it). The copy trigger is gone, so there is no
+   copy-second path. Quest completion nests campaign completion: the
    quest trigger locks the quest's members (sorted), then
    `maybe_auto_complete_campaign` sets `completed_at` and the
    campaign-completed trigger re-locks the SAME members in the SAME
@@ -561,11 +558,12 @@ badges keep their exact current behaviour.
    still NULL gets its start recorded with NO predecessor —
    `the_story_continues` cannot fire from it. Only a post-launch
    campaign, whose first activation the trigger witnesses, gets a
-   predecessor. SIXTH HOLD REVIEW (2026-12-06): roster events
+   predecessor. SEVENTH HOLD REVIEW (2026-12-06): roster events
    carry `author_id` NULL — the roster event is for
    `the_story_continues` only and can never earn
-   `a_story_worth_playing`. The author event is separate, under
-   the canonical key `story-copy:<source>:<campaign>` (see 6p).
+   `a_story_worth_playing`, which is deferred and inactive in wave
+   1. There is NO author event anywhere (the sixth-hold canonical
+   key `story-copy:<source>:<campaign>` is retired, see 6p).
    The payload's `starter_id` is the INITIATING account
    (`auth.uid()` at activation time), recorded in
    `achievement_story_activations` — never the campaign owner.
@@ -729,10 +727,15 @@ badges keep their exact current behaviour.
    guard uses a real auth generation (`authGen`, bumped by the
    single `onAuthStateChange` listener on session-replacing
    events), not the user id — see 6h. (b) The story_started
-   trigger emits roster + off-roster author in ONE ascending
-   pass — see checklist item 4. (c) The "no RPC body is
-   rewritten" claim is REMOVED: chunk 1 rewrites exactly one
-   RPC, `respond_campaign_invite` (§5b); see §1. (d) Step 4's
+   trigger emits roster events ONLY in ONE ascending pass, and
+   the start RPCs pre-lock party + old + new campaign rows
+   before any emitter fires — see checklist item 4 (seventh
+   hold review, 2026-12-06; the fifth-hold off-roster author
+   pass is retired with the deferred author event). (c) The
+   "no RPC body is rewritten" claim is REMOVED: chunk 1
+   rewrites exactly three RPCs, `respond_campaign_invite`
+   (§5b) plus `create_party_campaign` +
+   `set_party_active_campaign` (§5c/§5d); see §1. (d) Step 4's
    refresh wording is "when EITHER RPC returned a new award",
    with legacy-only / replay-only / both / neither /
    one-success-one-error cases.
