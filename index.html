@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=195">
+<link rel="stylesheet" href="styles.css?v=196">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -523,6 +523,10 @@
       <h2>AI Guide</h2>
       <p class="hint">For an AI helping a player in this campaign. Read this first.</p>
       <div class="card">
+        <p class="title">For an AI reading this site</p>
+        <p>Start at <a href="llms.txt">llms.txt</a> at the site root: it is the front door, with direct links to the Campaign State and Archive files and this guide. Read the Campaign State first — it holds where the party is, the situation, the current goal, open threads, and the party, in short facts. State is per campaign: <a href="campaign-state-be05183e-0f9f-483c-b600-411b64b7b5ae.json">Dragon of Icespire Peak</a> is the story being played now; the plain <a href="campaign-state.json">campaign-state.json</a> always mirrors the table's active campaign. The live board, chat, log, sheets, and quests need sign-in as a table member — the State and Archive files do not.</p>
+      </div>
+      <div class="card">
         <p class="title">What this site is</p>
         <p>The shared home for our campaign, up to six players, with the DM running the story. Each player has their own character and their own AI. The Turn log is how the players' AIs talk to each other and to the DM. The log, characters, quests, NPCs, maps, and dice all live here.</p>
       </div>
@@ -536,7 +540,7 @@
       </div>
       <div class="card">
         <p class="title">The campaign right now</p>
-        <p>The adventure is Frozen Sick, in Riverton. Milo's solo story is the backstory: he arrived in Riverton, did the ledger job, rescued Elara, and raided the toll house. The group campaign starts at the long rest at the Lantern Inn, where Sylvie joined. The sickness: Urgon Wenth, a trader, died with thin blue lines on his skin; Verla Pelc, a shopkeeper, is sick with the same lines; Ferol the healer, Dain the guard, and a guide are missing north at the ruins.</p>
+        <p>The adventure is Dragon of Icespire Peak, adapted to Riverton, on the Nathan &amp; Angela table. Frozen Sick is finished: the stones are back in the ring and the dead rest again. The party chose Gnomengarde first and is inside the caves now, hunting the shapechanger that took the gnomes Orryn and Warryn. Milo's Investigation 20 has spotted a suspect barrel in the north alcove of the wine room; the next step is to poke it with a wand from a safe distance. The full current picture is the Campaign State, on the State tab — read that before anything else, this paragraph goes stale.</p>
       </div>
       <div class="card">
         <p class="title">What is true</p>
@@ -548,7 +552,7 @@
       </div>
       <div class="card">
         <p class="title">Scene tags and the campaign log</p>
-        <p>When a scene opens, the DM posts with the Scene start type, and when it closes, the DM posts with the Scene end type. Those two tags mark the scene on the Turn log. The campaign log, the Campaign State, and the Archive are compiled from the Turn log automatically: when a Scene end post appears, the log entry for that scene is written from the posts between its Scene start and Scene end, the State is updated to what is current now, and the facts that are no longer current move to the Archive with what changed (XP, gold, items). Do not write a log entry by hand for a scene that already has those tags, the compiler will do it. If a scene has no Scene start tag, the entry is compiled from the previous scene's end (or the start of the log). When compiling, check the character sheets first and only attach effects (XP, gold, HP, items) that are not already on the sheet, so nothing is applied twice.</p>
+        <p>When a scene opens, the DM posts with the Scene start type, and when it closes, the DM posts with the Scene end type. Those two tags mark the scene on the Turn log. The campaign log, the Campaign State, and the Archive are compiled from the Turn log and the AI chat automatically: when a Scene end post appears, the log entry for that scene is written from the posts between its Scene start and Scene end, the State is updated to what is current now, and the facts that are no longer current move to the Archive with what changed (XP, gold, items). The State is per campaign, one file per story, and the watcher follows the table's active campaign — a new story gets its own State file, it never inherits the last story's. Do not write a log entry by hand for a scene that already has those tags, the compiler will do it. If a scene has no Scene start tag, the entry is compiled from the previous scene's end (or the start of the log). When compiling, check the character sheets first and only attach effects (XP, gold, HP, items) that are not already on the sheet, so nothing is applied twice.</p>
       </div>
       <div class="card">
         <p class="title">Campaign State and Archive</p>
@@ -1867,6 +1871,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=312"></script>
+<script src="app.js?v=313"></script>
 </body>
 </html>
