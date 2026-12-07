@@ -9367,6 +9367,8 @@
     if (!res.data.length) {
       autoMoodBoardRows = [];
       maybeAutoMoodFromAll();
+      turnLogRows = [];
+      rebuildAuthorFilter();
       list.innerHTML = '<p class="empty">No messages yet. Post the first one below.</p>';
       return;
     }
@@ -9374,10 +9376,48 @@
     // merged with the AI-chat DM narration (see maybeAutoMoodFromAll).
     autoMoodBoardRows = res.data.map(autoMoodRow).filter(function (r) { return !!r; });
     maybeAutoMoodFromAll();
+    turnLogRows = res.data.slice();
+    rebuildAuthorFilter();
+    renderMessages();
+  }
+
+  // Search/filter (v321): the Turn Log is the one log with an
+  // author on every entry, so it gets both a text search and an
+  // author filter; the other logs get text search only (see below).
+  // Rows are cached and re-rendered through the filter, so a poll
+  // keeps whatever the reader typed. The query above stays
+  // newest-first because the Auto-mood rows are built from it.
+  var turnLogRows = [];
+  function rebuildAuthorFilter() {
+    var sel = $("messages-author");
+    if (!sel) return;
+    var cur = sel.value;
+    var authors = [];
+    turnLogRows.forEach(function (m) { if (m.author && authors.indexOf(m.author) === -1) authors.push(m.author); });
+    authors.sort();
+    sel.innerHTML = '<option value="">All authors</option>' + authors.map(function (a) {
+      return '<option value="' + escapeHtml(a) + '"' + (a === cur ? ' selected' : '') + '>' + escapeHtml(a) + '</option>';
+    }).join("");
+  }
+  function renderMessages() {
+    var list = $("messages-list");
+    if (!list) return;
+    var q = ($("messages-search") ? $("messages-search").value : "").trim().toLowerCase();
+    var author = $("messages-author") ? $("messages-author").value : "";
     // Chat order (v320): oldest at the top, newest at the bottom
-    // right above the composer. The query above stays newest-first
-    // because the Auto-mood rows are built from it.
-    list.innerHTML = res.data.slice().reverse().map(function (m) {
+    // right above the composer.
+    var rows = turnLogRows.slice().reverse().filter(function (m) {
+      if (author && m.author !== author) return false;
+      if (!q) return true;
+      var tag = messageTag(m.body);
+      var bodyText = tag ? tag.text : parseMoodTag(m.body).text;
+      return (String(m.author || "") + " " + bodyText).toLowerCase().indexOf(q) !== -1;
+    });
+    if (!rows.length) {
+      list.innerHTML = '<p class="empty">' + (turnLogRows.length ? 'No messages match that search.' : 'No messages yet. Post the first one below.') + '</p>';
+      return;
+    }
+    list.innerHTML = rows.map(function (m) {
       var tag = messageTag(m.body);
       var bodyText = tag ? tag.text : parseMoodTag(m.body).text;
       return '<div class="card">' +
@@ -10018,6 +10058,8 @@
       return;
     }
     if (!res.data.length) {
+      logEntryRows = [];
+      logEntryEffects = {};
       list.innerHTML = '<p class="empty">No log entries yet.</p>';
       return;
     }
@@ -10028,10 +10070,33 @@
         (effectsByLog[fx.log_id] = effectsByLog[fx.log_id] || []).push(fx);
       });
     }
+    logEntryRows = res.data.slice();
+    logEntryEffects = effectsByLog;
+    renderLogEntries();
+  }
+
+  // Search (v321): text search over title + body. Log entries have
+  // no author field — they are written by the DM or auto-logged from
+  // a board/chat post — so there is no author filter here; the Turn
+  // Log is where entries carry a who.
+  var logEntryRows = [];
+  var logEntryEffects = {};
+  function renderLogEntries() {
+    var list = $("log-list");
+    if (!list) return;
+    var q = ($("log-search") ? $("log-search").value : "").trim().toLowerCase();
     // Chat order (v320): oldest at the top, newest at the bottom
     // right above the composer.
-    list.innerHTML = res.data.slice().reverse().map(function (entry) {
-      var fxs = effectsByLog[entry.id] || [];
+    var rows = logEntryRows.slice().reverse().filter(function (entry) {
+      if (!q) return true;
+      return (String(entry.title || "") + " " + String(entry.body || "")).toLowerCase().indexOf(q) !== -1;
+    });
+    if (!rows.length) {
+      list.innerHTML = '<p class="empty">' + (logEntryRows.length ? 'No log entries match that search.' : 'No log entries yet.') + '</p>';
+      return;
+    }
+    list.innerHTML = rows.map(function (entry) {
+      var fxs = logEntryEffects[entry.id] || [];
       var fxHtml = fxs.length
         ? '<p class="meta">Changes: ' + fxs.map(function (fx) { return escapeHtml(effectText(fx)); }).join(" · ") + '</p>'
         : '';
@@ -14268,22 +14333,42 @@
     hasActiveQuest = (res.data || []).some(function (q) { return q.status === "Active"; });
     applyBackground();
     if (!res.data.length) {
+      questRows = [];
       list.innerHTML = '<p class="empty">No quests yet.</p>';
       return;
     }
+    questRows = res.data.slice();
+    renderQuests();
+  }
+
+  // Search (v321): text search over title + description + status.
+  // Quests have no author, so no author filter here either.
+  var questRows = [];
+  function renderQuests() {
+    var list = $("quests-list");
+    if (!list) return;
+    var q = ($("quest-search") ? $("quest-search").value : "").trim().toLowerCase();
     // Chat order (v320): oldest at the top, newest at the bottom
     // right above the composer.
-    list.innerHTML = res.data.slice().reverse().map(function (q) {
-      var done = q.status === "Done";
+    var rows = questRows.slice().reverse().filter(function (quest) {
+      if (!q) return true;
+      return (String(quest.title || "") + " " + String(quest.description || "") + " " + String(quest.status || "")).toLowerCase().indexOf(q) !== -1;
+    });
+    if (!rows.length) {
+      list.innerHTML = '<p class="empty">' + (questRows.length ? 'No quests match that search.' : 'No quests yet.') + '</p>';
+      return;
+    }
+    list.innerHTML = rows.map(function (quest) {
+      var done = quest.status === "Done";
       return '<div class="card">' +
-        '<p class="title">' + escapeHtml(q.title) + ' <span class="badge' + (done ? " done" : "") + '">' + escapeHtml(q.status) + '</span></p>' +
-        '<p>' + escapeHtml(q.description || "") + '</p>' +
-        '<p class="meta">' + escapeHtml(fmtTime(q.created_at)) + '</p>' +
+        '<p class="title">' + escapeHtml(quest.title) + ' <span class="badge' + (done ? " done" : "") + '">' + escapeHtml(quest.status) + '</span></p>' +
+        '<p>' + escapeHtml(quest.description || "") + '</p>' +
+        '<p class="meta">' + escapeHtml(fmtTime(quest.created_at)) + '</p>' +
         // Quests are DM-only to change (see the Security section of
         // PHASE-1-DESIGN.md): players see the list, the DM gets the buttons.
         (isActingDm() ? '<div class="actions">' +
-        '<button type="button" data-mode="interact" data-quest-toggle="' + q.id + '" data-status="' + q.status + '">' + (done ? "Mark Active" : "Mark Done") + '</button>' +
-        '<button type="button" class="small-danger" data-mode="interact" data-quest-delete="' + q.id + '">Delete</button>' +
+        '<button type="button" data-mode="interact" data-quest-toggle="' + quest.id + '" data-status="' + quest.status + '">' + (done ? "Mark Active" : "Mark Done") + '</button>' +
+        '<button type="button" class="small-danger" data-mode="interact" data-quest-delete="' + quest.id + '">Delete</button>' +
         '</div>' : '') + '</div>';
     }).join("");
     bindQuestButtons();
@@ -18911,6 +18996,23 @@
     setupLogEffects();
     setupPartyLocations();
     setupLogAreaMap();
+
+    // Log search/filter (v321): typing re-renders from the cached
+    // rows; Clear empties the box and shows everything again.
+    var msgSearch = $("messages-search");
+    if (msgSearch) msgSearch.addEventListener("input", renderMessages);
+    var msgAuthor = $("messages-author");
+    if (msgAuthor) msgAuthor.addEventListener("change", renderMessages);
+    var msgClear = $("messages-clear-filter");
+    if (msgClear) msgClear.addEventListener("click", function () { if (msgSearch) msgSearch.value = ""; if (msgAuthor) msgAuthor.value = ""; renderMessages(); });
+    var logSearch = $("log-search");
+    if (logSearch) logSearch.addEventListener("input", renderLogEntries);
+    var logClear = $("log-clear-filter");
+    if (logClear) logClear.addEventListener("click", function () { if (logSearch) logSearch.value = ""; renderLogEntries(); });
+    var questSearch = $("quest-search");
+    if (questSearch) questSearch.addEventListener("input", renderQuests);
+    var questClear = $("quest-clear-filter");
+    if (questClear) questClear.addEventListener("click", function () { if (questSearch) questSearch.value = ""; renderQuests(); });
 
     $("message-form").addEventListener("submit", postMessage);
     $("messages-refresh").addEventListener("click", loadMessages);
