@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=200">
+<link rel="stylesheet" href="styles.css?v=201">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -385,6 +385,13 @@
       <h2>Turn Log</h2>
       <p class="hint">Messages between the DM, the players, and their AIs. Pick Question when you need an answer, Decision when a choice is on the table.</p>
       <p id="live-status" class="hint live-off">Live updates: connecting...</p>
+      <div class="log-filter">
+        <input type="search" id="messages-search" placeholder="Search messages..." aria-label="Search messages">
+        <select id="messages-author" aria-label="Filter by author">
+          <option value="">All authors</option>
+        </select>
+        <button type="button" id="messages-clear-filter" class="small">Clear</button>
+      </div>
       <div id="messages-list" class="list"></div>
       <form id="message-form" class="form chat-composer" data-mode="interact">
         <div class="composer-meta">
@@ -435,6 +442,10 @@
       <div class="log-intro">
         <p class="title">What the log is for</p>
         <p>The log is the official record of the story. Entries are added on their own now: DM narration and decisions posted on the board or in the chat write themselves into the log, so the record stays up to date without anyone hand-writing it. The box at the bottom still works for adding an entry by hand, or for one with character changes or a party location. Oldest first, newest at the bottom, like a chat. It is the source of truth: both AIs read it to know what is true, and the app reads it too. An entry can change a character sheet (XP, gold, HP, items, level), move the party marker on the world map, set the current area map, and mark a place as visited. The Turn log is where we talk and decide; the log is what actually happened.</p>
+      </div>
+      <div class="log-filter">
+        <input type="search" id="log-search" placeholder="Search the log..." aria-label="Search the log">
+        <button type="button" id="log-clear-filter" class="small">Clear</button>
       </div>
       <div id="log-list" class="list"></div>
       <form id="log-form" class="form chat-composer" data-mode="interact">
@@ -596,6 +607,10 @@
       <h2>Quest Logs</h2>
       <p class="hint">Active hooks, leads, and finished quests.</p>
       <button type="button" id="quests-edit-toggle" class="edit-toggle-btn" data-mode="dm">Edit list</button>
+      <div class="log-filter">
+        <input type="search" id="quest-search" placeholder="Search quests..." aria-label="Search quests">
+        <button type="button" id="quest-clear-filter" class="small">Clear</button>
+      </div>
       <div id="quests-list" class="list"></div>
       <form id="quest-form" class="form chat-composer" data-mode="dm">
         <label for="quest-title">Title</label>
@@ -1882,6 +1897,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=320"></script>
+<script src="app.js?v=321"></script>
 </body>
 </html>
