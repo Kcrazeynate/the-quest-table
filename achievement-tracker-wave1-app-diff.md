@@ -47,10 +47,6 @@ about the locked rules:
 2026-12-06): its definition is inactive in wave 1 and no event
 is emitted for it, so its existing `ACHIEVEMENT_DEFS` line stays
 as display-only text — it can never appear in the earned-only
-grid. `a_story_worth_playing` is DEFERRED (seventh hold review,
-2026-12-06): its definition is inactive in wave 1 and no event
-is emitted for it, so its existing `ACHIEVEMENT_DEFS` line stays
-as display-only text — it can never appear in the earned-only
 grid. No other `ACHIEVEMENT_DEFS` lines change. `achievementTierLabel`
 already handles tiered labels: questing ("5 quests completed"),
 seasoned ("Level 10"), and now treasure ("500 gold") via `unit`.
@@ -222,28 +218,10 @@ function initAuthGenListener() {
       // and clearing it would blank a good render on an hourly
       // refresh.
       var prevId = currentUser ? currentUser.id : null;
-      // SEVENTH HOLD REVIEW (2026-12-06): the generation bumps
-      // above stop a STALE response from writing, but they do not
-      // clear a scorecard that ALREADY rendered. Without this,
-      // A's rendered scorecard stays on screen under B's session
-      // until B's fresh load replaces it — A's badges visible to
-      // B's session. On any account change (sign-out, or sign-in
-      // as a different account), clear the rendered scorecard
-      // NOW; the fresh load under the new session renders the new
-      // account's data. TOKEN_REFRESHED / USER_UPDATED /
-      // PASSWORD_RECOVERY keep the same account, so they do NOT
-      // clear: the rendered scorecard is still that account's,
-      // and clearing it would blank a good render on an hourly
-      // refresh.
-      var prevId = currentUser ? currentUser.id : null;
       authGen++;
       profileLoadGen++; // invalidate pending profile loads, same moment
       if (session && session.user) currentUser = session.user;
       else if (event === "SIGNED_OUT") currentUser = null;
-      if (event === "SIGNED_OUT"
-          || (session && session.user && session.user.id !== prevId)) {
-        clearRenderedScorecard();
-      }
       if (event === "SIGNED_OUT"
           || (session && session.user && session.user.id !== prevId)) {
         clearRenderedScorecard();
@@ -264,24 +242,6 @@ function initAuthGenListener() {
 var goodScorecardTarget = null;
 var goodScorecardAuth = null;
 var goodScorecardUser = null;
-
-// Clear an already-rendered scorecard (seventh hold review,
-// 2026-12-06). Called by the auth listener on an account change:
-// the old account's rendered badges must not stay visible under
-// the new account's session. Clears the data, the good-render
-// markers, and the four scorecard boxes; the fresh load under the
-// new session re-renders. It does NOT write the error placeholder:
-// a cleared scorecard is a neutral empty state, not a failed load.
-function clearRenderedScorecard() {
-  scorecardData = null;
-  goodScorecardTarget = null;
-  goodScorecardAuth = null;
-  goodScorecardUser = null;
-  ["achievements", "completed", "levels", "characters"].forEach(function (n) {
-    var box = $("scorecard-" + n);
-    if (box) box.innerHTML = "";
-  });
-}
 
 // Clear an already-rendered scorecard (seventh hold review,
 // 2026-12-06). Called by the auth listener on an account change:
@@ -833,9 +793,10 @@ of this against production until Nathan + reviewer approve.
   pre-launch campaigns were marked as already started.
 - Verify:
   - `select count(*), count(*) filter (where active) from
-    public.achievement_definitions;` → `22 | 15`.
+    public.achievement_definitions;` → `22 | 14`.
   - `select key from public.achievement_definitions where active
-    order by key;` → the 15 wave-1 keys.
+    order by key;` → the 14 wave-1 keys (`a_story_worth_playing`
+    is inactive — deferred, seventh hold review, 2026-12-06).
   - RLS enabled on both tables.
   - `select count(*) from public.achievement_events;` → `0`.
   - `select count(*) from public.campaign_completion_snapshots;` → `0`
@@ -892,33 +853,6 @@ of this against production until Nathan + reviewer approve.
     `campaign_invites` has NO INSERT / UPDATE / DELETE policy
     (SELECT only), and the CHECK constraint
     `campaign_invites_membership_created_state` exists.
-    CAPTURE THE DIFF AS EVIDENCE (seventh hold review,
-    2026-12-06): save the deployed body and the unified diff to
-    the rehearsal report — do not just eyeball it in the console:
-    `select pg_get_functiondef('public.respond_campaign_invite
-    (uuid, boolean)'::regprocedure);` → save as
-    `deployed-respond_campaign_invite.sql`, diff against §5b
-    with the three CHANGE lines stripped, and keep the diff
-    output with the report. The review cannot verify a boundary
-    from a claim that a diff was run; the file is the evidence.
-    FOR ALL POLICIES: the policy check must also catch a `FOR
-    ALL` policy — a single `FOR ALL USING (true)` row would
-    satisfy 'no INSERT/UPDATE/DELETE policy' while permitting
-    every write. Assert explicitly: `select count(*) from
-    pg_policies where tablename = 'campaign_invites' and cmd =
-    'ALL';` → `0`, AND the full policy list for the table is
-    SELECT only.
-  - RE-DIFF §5c/§5d (seventh hold review, 2026-12-06): extract
-    the DEPLOYED `create_party_campaign` and
-    `set_party_active_campaign` bodies from the clone
-    (`pg_get_functiondef(...)`) and diff each against chunk-1
-    §5c/§5d with the CHANGE pre-lock blocks stripped: any
-    remaining difference is drift in `table-model-phase-b.sql`
-    that the chunk has not carried, and the chunk must be
-    reconciled before it runs. Save both deployed bodies and
-    both diffs to the rehearsal report. The §6 post-check
-    asserts the pre-lock call is present, but it cannot see a
-    drifted line elsewhere in either body — only the diff can.
     CAPTURE THE DIFF AS EVIDENCE (seventh hold review,
     2026-12-06): save the deployed body and the unified diff to
     the rehearsal report — do not just eyeball it in the console:
