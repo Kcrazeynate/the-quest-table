@@ -6406,7 +6406,67 @@
         if (has) return true;
       }
       var ins = await db.from("maps").insert({ campaign_id: campaignId, name: w.name, image_url: w.file }).select("id").single();
-      return !ins.error && !!ins.data;
+      if (ins.error || !ins.data) return false;
+      // A new story on the same table opens on the same world the
+      // party already explored: carry its fog and places over.
+      await copyTableWorldState(ins.data.id, w.id, campaignId);
+      return true;
+    } catch (e) { return false; }
+  }
+  // Map persistence per world + table (v317). Fog, markers and
+  // visited places belong to the WORLD on a TABLE, not to one story:
+  // a new story on the same table opens on the same ground the party
+  // already uncovered, and switching away from a world and back
+  // keeps everything. Map rows stay per-campaign in the database, so
+  // a fresh row for a world copies the table's existing state for
+  // that world from the most-explored row of the same world on
+  // another campaign of the same party (most revealed squares wins;
+  // the old Frozen Sick row never beats Dragon's newer one). Only
+  // revealed cells are copied (unrevealed is the default); markers
+  // copy with their visited flags, skipping a label the target
+  // already has. Copying is best-effort and never fails a start or
+  // a switch: if the source cannot be read (RLS) the new map simply
+  // starts covered. Quests are NOT copied: they belong to the story,
+  // and each story brings its own.
+  async function copyTableWorldState(newMapId, worldId, newCampaignId) {
+    if (!newMapId || !worldId || !tableId()) return false;
+    try {
+      var campRes = await db.from("campaigns").select("id").eq("party_id", tableId());
+      if (campRes.error || !campRes.data || !campRes.data.length) return false;
+      var campIds = campRes.data.map(function (c) { return c.id; });
+      var mapsRes = await db.from("maps").select("id,image_url").in("campaign_id", campIds);
+      if (mapsRes.error || !mapsRes.data) return false;
+      var sources = mapsRes.data.filter(function (m) {
+        return String(m.id) !== String(newMapId) && storyWorldMapId(m) === worldId;
+      });
+      if (!sources.length) return false;
+      var best = null, bestCount = -1;
+      for (var i = 0; i < sources.length; i++) {
+        var cRes = await db.from("map_cells").select("id").eq("map_id", sources[i].id).eq("revealed", true);
+        var n = (!cRes.error && cRes.data) ? cRes.data.length : 0;
+        if (n > bestCount) { bestCount = n; best = sources[i]; }
+      }
+      if (!best) return false;
+      var cellsRes = await db.from("map_cells").select("x,y").eq("map_id", best.id).eq("revealed", true);
+      if (!cellsRes.error && cellsRes.data) {
+        for (var j = 0; j < cellsRes.data.length; j++) {
+          await db.from("map_cells").upsert({ campaign_id: newCampaignId, map_id: newMapId, x: cellsRes.data[j].x, y: cellsRes.data[j].y, revealed: true }, { onConflict: "map_id,x,y" });
+        }
+      }
+      var tgtRes = await db.from("map_markers").select("label").eq("map_id", newMapId);
+      var have = {};
+      if (!tgtRes.error && tgtRes.data) tgtRes.data.forEach(function (m) { have[normName(m.label)] = true; });
+      var mkRes = await db.from("map_markers").select("x,y,label,kind,visited,area_map_url").eq("map_id", best.id).order("created_at", { ascending: true });
+      var copiedMarkers = 0;
+      if (!mkRes.error && mkRes.data) {
+        for (var k = 0; k < mkRes.data.length; k++) {
+          var mk = mkRes.data[k];
+          if (have[normName(mk.label)]) continue;
+          var mIns = await db.from("map_markers").insert({ campaign_id: newCampaignId, map_id: newMapId, x: mk.x, y: mk.y, label: mk.label, kind: mk.kind, visited: !!mk.visited, area_map_url: mk.area_map_url || null });
+          if (!mIns.error) copiedMarkers++;
+        }
+      }
+      return bestCount > 0 || copiedMarkers > 0;
     } catch (e) { return false; }
   }
   // Resolve virtual world picks ("world:<id>") in a story's
@@ -6438,7 +6498,10 @@
       if (!rows.error && rows.data) rows.data.forEach(function (m) { if (storyWorldMapId(m) === w.id) realId = m.id; });
       if (!realId) {
         var ins = await db.from("maps").insert({ campaign_id: campaignId, name: w.name, image_url: w.file }).select("id").single();
-        if (!ins.error && ins.data) realId = ins.data.id;
+        if (!ins.error && ins.data) {
+          realId = ins.data.id;
+          await copyTableWorldState(realId, w.id, campaignId);
+        }
       }
       if (!realId) continue;
       locs.forEach(function (loc) {
@@ -16805,6 +16868,7 @@
       $("map-view").classList.add("hidden");
       $("map-empty").classList.remove("hidden");
       syncWorldMapSwitch();
+      loadTableWorlds();
       return;
     }
     $("map-empty").classList.add("hidden");
@@ -16838,6 +16902,7 @@
     $("map-view").classList.remove("hidden");
     loadMapView();
     syncWorldMapSwitch();
+    loadTableWorlds();
   }
 
   async function loadMapView() {
@@ -17572,12 +17637,15 @@
     }
     sel.innerHTML = worldMapOptionsHtml(current);
   }
-  async function switchWorldMap(e) {
-    if (e) e.preventDefault();
+  // Open a world on this campaign, creating its map row when this
+  // campaign does not have it yet. A row created here carries the
+  // table's existing state for that world (see
+  // copyTableWorldState), so switching away and back never wipes
+  // what the party uncovered.
+  async function switchWorldMapTo(worldId) {
     if (!configured) return setupNeeded();
     if (!isActingDm()) return; // maps are DM-only
-    var sel = $("world-map-switch");
-    var w = worldMapById(sel ? sel.value : "valenor");
+    var w = worldMapById(worldId || "valenor");
     var existing = null;
     (mapsList || []).forEach(function (m) { if (storyWorldMapId(m) === w.id) existing = m; });
     if (existing) {
@@ -17590,7 +17658,141 @@
       appAlert("Could not switch the world map. Check the connection and try again.");
       return;
     }
+    await copyTableWorldState(res.data.id, w.id, campaignId());
     currentMapId = res.data.id;
+    loadMaps();
+  }
+  async function switchWorldMap(e) {
+    if (e) e.preventDefault();
+    var sel = $("world-map-switch");
+    switchWorldMapTo(sel ? sel.value : "valenor");
+  }
+
+  // "Worlds on this table" (v317): the Maps settings section.
+  // One row per world, for THIS table: what the party has uncovered
+  // on that world across all its stories, which story last played
+  // there, and whether the DM saved it for later. Persistence is
+  // automatic (see copyTableWorldState) — the "Save for later" mark
+  // is a bookmark, stored in table_saved_maps, so a world the DM
+  // means to return to is listed first and easy to find again.
+  // Counts take the most-explored row of each world, not the sum:
+  // the same world on two stories is the same ground.
+  async function loadTableWorlds() {
+    var box = $("map-worlds-list");
+    if (!box) return;
+    var pid = tableId();
+    if (!pid) { box.innerHTML = '<p class="empty">No table selected.</p>'; return; }
+    box.innerHTML = '<p class="empty">Loading worlds…</p>';
+    try {
+      var camps = (myCampaigns || []).filter(function (c) { return c.party_id === pid; });
+      var campNames = {};
+      camps.forEach(function (c) { campNames[c.id] = c.name; });
+      var campIds = camps.map(function (c) { return c.id; });
+      var rows = [];
+      if (campIds.length) {
+        var mapsRes = await db.from("maps").select("id,campaign_id,image_url,created_at").in("campaign_id", campIds).order("created_at", { ascending: true });
+        if (!mapsRes.error && mapsRes.data) rows = mapsRes.data;
+      }
+      var byWorld = {};
+      WORLD_MAPS.forEach(function (w) { byWorld[w.id] = { world: w, maps: [], revealed: 0, markers: 0, visited: 0, lastCampaign: "" }; });
+      rows.forEach(function (m) {
+        var wid = storyWorldMapId(m);
+        if (!wid || !byWorld[wid]) return;
+        byWorld[wid].maps.push(m);
+        byWorld[wid].lastCampaign = campNames[m.campaign_id] || byWorld[wid].lastCampaign;
+      });
+      for (var i = 0; i < rows.length; i++) {
+        var wid2 = storyWorldMapId(rows[i]);
+        if (!wid2 || !byWorld[wid2]) continue;
+        var cellsRes = await db.from("map_cells").select("id").eq("map_id", rows[i].id).eq("revealed", true);
+        var n = (!cellsRes.error && cellsRes.data) ? cellsRes.data.length : 0;
+        if (n > byWorld[wid2].revealed) byWorld[wid2].revealed = n;
+        var mkRes = await db.from("map_markers").select("id,visited").eq("map_id", rows[i].id);
+        var mk = (!mkRes.error && mkRes.data) ? mkRes.data : [];
+        if (mk.length > byWorld[wid2].markers) byWorld[wid2].markers = mk.length;
+        var vis = 0;
+        mk.forEach(function (m2) { if (m2.visited) vis++; });
+        if (vis > byWorld[wid2].visited) byWorld[wid2].visited = vis;
+      }
+      var saved = {};
+      var savedRes = await db.from("table_saved_maps").select("world_id").eq("party_id", pid);
+      if (!savedRes.error && savedRes.data) savedRes.data.forEach(function (s) { saved[s.world_id] = true; });
+      var dm = isActingDm();
+      var ordered = WORLD_MAPS.slice().sort(function (a, b) {
+        return ((saved[b.id] ? 1 : 0) - (saved[a.id] ? 1 : 0)) || ((byWorld[b.id].maps.length ? 1 : 0) - (byWorld[a.id].maps.length ? 1 : 0));
+      });
+      box.innerHTML = ordered.map(function (w) {
+        var st = byWorld[w.id];
+        var has = st.maps.length > 0;
+        var status = !has ? "Not started on this table" : (saved[w.id] ? "Saved for later" : "Explored on this table");
+        var line = '<p class="meta">' + escapeHtml(status) +
+          (has ? " · " + st.revealed + " squares uncovered · " + st.markers + " places (" + st.visited + " visited)" : "") +
+          (st.lastCampaign ? " · Last played in " + escapeHtml(st.lastCampaign) : "") + "</p>";
+        var btns = "";
+        if (dm) {
+          btns = '<div class="actions">' +
+            '<button type="button" data-world-open="' + w.id + '">' + (has ? "Open" : "Start here") + "</button>" +
+            (saved[w.id]
+              ? '<button type="button" data-world-unsave="' + w.id + '">Remove saved</button>'
+              : '<button type="button" data-world-save="' + w.id + '">Save for later</button>') +
+            (has ? '<button type="button" class="small-danger" data-world-clear="' + w.id + '">Clear data</button>' : "") +
+            "</div>";
+        }
+        return '<div class="card"><p class="title">' + escapeHtml(w.name) + "</p>" + line + btns + "</div>";
+      }).join("") || '<p class="empty">No worlds yet.</p>';
+      box.querySelectorAll("[data-world-open]").forEach(function (btn) {
+        btn.addEventListener("click", function () { switchWorldMapTo(btn.dataset.worldOpen); });
+      });
+      box.querySelectorAll("[data-world-save]").forEach(function (btn) {
+        btn.addEventListener("click", async function () {
+          var r = await db.from("table_saved_maps").insert({ party_id: pid, world_id: btn.dataset.worldSave, saved_by: currentUser ? currentUser.id : null });
+          if (r.error) { appAlert("Could not save that world. Check the connection and try again."); return; }
+          loadTableWorlds();
+        });
+      });
+      box.querySelectorAll("[data-world-unsave]").forEach(function (btn) {
+        btn.addEventListener("click", async function () {
+          await db.from("table_saved_maps").delete().eq("party_id", pid).eq("world_id", btn.dataset.worldUnsave);
+          loadTableWorlds();
+        });
+      });
+      box.querySelectorAll("[data-world-clear]").forEach(function (btn) {
+        btn.addEventListener("click", function () { clearTableWorld(btn.dataset.worldClear); });
+      });
+    } catch (e) {
+      box.innerHTML = '<p class="error">Could not load worlds.</p>';
+    }
+  }
+
+  // Clear one world's data for this table (DM-only, confirmed).
+  // Fog goes back over every uncovered square and every place
+  // becomes unvisited, on every story on this table. The places
+  // themselves stay on the map — Milo and Sylvie do not forget a
+  // place exists, they just have not been back to it — and the
+  // saved-for-later mark is removed with the data.
+  async function clearTableWorld(worldId) {
+    var w = worldMapById(worldId);
+    if (!w || !tableId()) return;
+    if (!(await appConfirm("Clear " + w.name + " for this table? Every uncovered square goes back under fog and every place becomes unvisited, on every story on this table. The places themselves stay on the map. This cannot be undone.", "Clear it", "Keep it"))) return;
+    var camps = (myCampaigns || []).filter(function (c) { return c.party_id === tableId(); });
+    var campIds = camps.map(function (c) { return c.id; });
+    if (!campIds.length) return;
+    var mapsRes = await db.from("maps").select("id,image_url").in("campaign_id", campIds);
+    var rows = (!mapsRes.error && mapsRes.data) ? mapsRes.data.filter(function (m) { return storyWorldMapId(m) === worldId; }) : [];
+    var cellsCleared = 0, placesReset = 0, failed = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var cntRes = await db.from("map_cells").select("id").eq("map_id", rows[i].id).eq("revealed", true);
+      var n = (!cntRes.error && cntRes.data) ? cntRes.data.length : 0;
+      var dRes = await db.from("map_cells").delete().eq("map_id", rows[i].id).eq("revealed", true);
+      if (dRes.error) { failed++; continue; }
+      cellsCleared += n;
+      var uRes = await db.from("map_markers").update({ visited: false }).eq("map_id", rows[i].id).eq("visited", true).select("id");
+      if (!uRes.error && uRes.data) placesReset += uRes.data.length;
+    }
+    await db.from("table_saved_maps").delete().eq("party_id", tableId()).eq("world_id", worldId);
+    await appAlert(failed
+      ? "Cleared what could be cleared on " + w.name + " (" + cellsCleared + " squares, " + placesReset + " places), but " + failed + " map row(s) could not be cleared — the DM may not have rights on an older story. The rest is unchanged."
+      : "Cleared " + w.name + ": " + cellsCleared + " squares back under fog, " + placesReset + " places unvisited.");
     loadMaps();
   }
 
