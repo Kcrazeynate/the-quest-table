@@ -14995,6 +14995,7 @@
   // Treblo batch 2026-11-25: The Gathering Light -15.6 LUFS, While You Settle In -14.4 LUFS, The Gathering of Heroes -14.3 LUFS, Riverton -14.5 LUFS, As They Settle In -14.1 LUFS, Dripping Through the Catacombs -14.2 LUFS, Oubliette Echoes -14.7 LUFS, Relentless -13.9 LUFS, Riverton Hearth -14.9 LUFS, The Damp Halls of Durnholm -14.4 LUFS, The Dungeon -14.2 LUFS, The Gatekeeper's Halls -15.3 LUFS, The Hearth of Riverton -17.0 LUFS, By the Fire in Riverton -17.9 LUFS, Riverton Celebration -13.8 LUFS, Riverton Revelry -13.8 LUFS, The Hearth at Riverton -13.4 LUFS, Town of Riverton -13.9 LUFS, Town of Riverton (Violin) -14.8 LUFS, A Moment's Rest on the Road -15.9 LUFS, By the Campfire -14.2 LUFS, Descent into the Forgotten Crypt -14.2 LUFS.
   // Incompetech batch 2026-12-06: Midnight Tale -17.5 LUFS, Summer Day -14.5 LUFS, Cattails -12.3 LUFS, Dreamer -19.3 LUFS, Evening -13.4 LUFS, Morning -18.1 LUFS, Royal Coupling -11.9 LUFS, Adventures in Adventureland -13.1 LUFS, Call to Adventure -12.5 LUFS, Journey To Ascend -10.9 LUFS, On My Way -12.4 LUFS, Windswept -16.2 LUFS, Enchanted Valley -17.6 LUFS, Monkeys Spinning Monkeys -17.2 LUFS, Rainbows -15.2 LUFS, Quasi Motion -10.1 LUFS.
   // Incompetech batch 2 2026-12-06: Second Coming - no percussion -13.3 LUFS, Procession of the King -23.8 LUFS, Mighty and Meek -15.6 LUFS, Americana -16.9 LUFS, Immersed -21.6 LUFS, The Parting -18.3 LUFS, Memory Lane -16.7 LUFS, Overture -27.3 LUFS, Ranz des Vaches -13.5 LUFS, Prelude in C - BWV 846 -15.1 LUFS, The Path of the Goblin King -22.7 LUFS, Enchanted Journey -18.3 LUFS, Old Road -16.5 LUFS, Cello Suite #1 in G - Prelude -15.5 LUFS, Pennsylvania Rose -19.0 LUFS, Galway -14.7 LUFS, Fiddles McGinty -10.8 LUFS, Village Consort -9.3 LUFS, Thatched Villagers -12.4 LUFS, Master of the Feast -15.8 LUFS, Lord of the Land -24.1 LUFS, Ave Marimba -14.7 LUFS, Volatile Reaction -7.9 LUFS, Egmont Overture Finale -9.3 LUFS, Oppressive Gloom -17.3 LUFS, Dream Culture -17.3 LUFS, Movement Proposition -11.7 LUFS.
+  // Incompetech batch 3 2026-12-06: Thaxted (Holst) -15.7 LUFS, Fanfare for Space -12.3 LUFS, Dark Star -12.5 LUFS, At Launch -16.7 LUFS, Virtutes Instrumenti -16.2 LUFS, The Snow Queen -17.6 LUFS, Bathed in the Light -16.4 LUFS, Gymnopedie No. 1 -20.0 LUFS, Gymnopedie No. 2 -20.0 LUFS, Longing and Concern -18.0 LUFS, Stoic Morning -20.9 LUFS, Reunited -11.8 LUFS, Danse Morialta -13.4 LUFS, Serene -17.2 LUFS, Stoneworld Battle -21.3 LUFS, Mistake the Getaway -12.8 LUFS, Chase -18.6 LUFS.
   var MUSIC_TRACKS = {
     opening: [
       { file: "assets/music/opening-voyages-of-the-valiant.mp3", title: "Voyages of the Valiant", gain: 0.55 },
@@ -15014,6 +15015,14 @@
       { file: "assets/music/opening-procession-of-the-king.mp3", title: "Procession of the King", gain: 1.83 },
       { file: "assets/music/opening-mighty-and-meek.mp3", title: "Mighty and Meek", gain: 0.71 },
       { file: "assets/music/opening-americana.mp3", title: "Americana", gain: 0.83 },
+
+      { file: "assets/music/opening-thaxted.mp3", title: "Thaxted (Holst)", gain: 0.72 },
+      { file: "assets/music/opening-fanfare-for-space.mp3", title: "Fanfare for Space", gain: 0.49 },
+      { file: "assets/music/opening-dark-star.mp3", title: "Dark Star", gain: 0.5 },
+      { file: "assets/music/opening-at-launch.mp3", title: "At Launch", gain: 0.81 },
+      { file: "assets/music/opening-virtutes-instrumenti.mp3", title: "Virtutes Instrumenti", gain: 0.77 },
+      { file: "assets/music/opening-the-snow-queen.mp3", title: "The Snow Queen", gain: 0.85 },
+      { file: "assets/music/opening-bathed-in-the-light.mp3", title: "Bathed in the Light", gain: 0.78 },
     ],
     travel: [
       { file: "assets/music/travel-the-north-wind.mp3", title: "The North Wind", gain: 0.62 },
@@ -15061,6 +15070,10 @@
 
       { file: "assets/music/combat-volatile-reaction.mp3", title: "Volatile Reaction", gain: 0.3 },
       { file: "assets/music/combat-egmont-overture-finale.mp3", title: "Egmont Overture Finale", gain: 0.35 },
+
+      { file: "assets/music/combat-stoneworld-battle.mp3", title: "Stoneworld Battle", gain: 0.84 },
+      { file: "assets/music/combat-mistake-the-getaway.mp3", title: "Mistake the Getaway", gain: 0.52 },
+      { file: "assets/music/combat-chase.mp3", title: "Chase", gain: 1.0 },
     ],
     dungeon: [
       { file: "assets/music/dungeon-blood-magic.mp3", title: "Blood Magic", gain: 1.0 },
@@ -15134,6 +15147,14 @@
       { file: "assets/music/rest-overture.mp3", title: "Overture", gain: 1.62 },
       { file: "assets/music/rest-ranz-des-vaches.mp3", title: "Ranz des Vaches", gain: 0.56 },
       { file: "assets/music/rest-prelude-in-c-bwv-846.mp3", title: "Prelude in C - BWV 846", gain: 0.68 },
+
+      { file: "assets/music/rest-gymnopedie-no-1.mp3", title: "Gymnopedie No. 1", gain: 1.0 },
+      { file: "assets/music/rest-gymnopedie-no-2.mp3", title: "Gymnopedie No. 2", gain: 1.0 },
+      { file: "assets/music/rest-longing-and-concern.mp3", title: "Longing and Concern", gain: 0.85 },
+      { file: "assets/music/rest-stoic-morning.mp3", title: "Stoic Morning", gain: 1.09 },
+      { file: "assets/music/rest-reunited.mp3", title: "Reunited", gain: 0.46 },
+      { file: "assets/music/rest-danse-morialta.mp3", title: "Danse Morialta", gain: 0.56 },
+      { file: "assets/music/rest-serene.mp3", title: "Serene", gain: 0.85 },
     ]
   };
   var MUSIC_FADE_MS = 4000;
