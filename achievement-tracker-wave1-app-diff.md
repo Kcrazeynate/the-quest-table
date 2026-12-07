@@ -13,14 +13,19 @@ Wave 1 emission is **trigger-based**: the migration adds triggers on
 `parties`, `party_members`, `campaign_invites`, `campaign_ratings`,
 and `story_ratings`. Those triggers call the security-definer
 `record_achievement_event()`, which inserts the event and evaluates
-it in the same transaction. Exactly ONE existing RPC body is
+it in the same transaction. THREE existing RPC bodies are
 rewritten: `respond_campaign_invite` (chunk-1 §5b, fourth hold
 review, 2026-12-06) — a verbatim copy of `profile-friends.sql`
 plus the `membership_created` flag and the upfront sorted
-advisory locks, with a re-diff warning in the migration. No OTHER
-RPC body is rewritten (`spend_spell_slot`,
-`create_party_campaign` untouched), so there is no other
-hand-copied body to drift out of sync.
+advisory locks, with a re-diff warning in the migration — and
+`create_party_campaign` + `set_party_active_campaign` (chunk-1
+§5c/§5d, seventh hold review, 2026-12-06) — verbatim copies of
+`table-model-phase-b.sql` plus the story-switch pre-lock
+(party row, old campaign row, new campaign row, emitter lock,
+recipients ascending, all before the first emitter), with a
+re-diff warning in the migration. No OTHER RPC body is rewritten
+(`spend_spell_slot` untouched), so there is no other hand-copied
+body to drift out of sync.
 
 That leaves exactly two app changes:
 
@@ -38,7 +43,15 @@ about the locked rules:
 | `first_review` | `how`: "Rate a story or campaign you played." (was "Rate a campaign you played" — Decision 6: either counts) |
 | `the_story_continues` | `how`: "Finish a story, then start the next story at the same table with at least 2 of the same players." |
 
-No other `ACHIEVEMENT_DEFS` lines change. `achievementTierLabel`
+`a_story_worth_playing` is DEFERRED (seventh hold review,
+2026-12-06): its definition is inactive in wave 1 and no event
+is emitted for it, so its existing `ACHIEVEMENT_DEFS` line stays
+as display-only text — it can never appear in the earned-only
+grid. `a_story_worth_playing` is DEFERRED (seventh hold review,
+2026-12-06): its definition is inactive in wave 1 and no event
+is emitted for it, so its existing `ACHIEVEMENT_DEFS` line stays
+as display-only text — it can never appear in the earned-only
+grid. No other `ACHIEVEMENT_DEFS` lines change. `achievementTierLabel`
 already handles tiered labels: questing ("5 quests completed"),
 seasoned ("Level 10"), and now treasure ("500 gold") via `unit`.
 
@@ -195,10 +208,46 @@ function initAuthGenListener() {
     if (event === "SIGNED_IN" || event === "SIGNED_OUT"
         || event === "TOKEN_REFRESHED" || event === "USER_UPDATED"
         || event === "PASSWORD_RECOVERY") {
+      // SEVENTH HOLD REVIEW (2026-12-06): the generation bumps
+      // above stop a STALE response from writing, but they do not
+      // clear a scorecard that ALREADY rendered. Without this,
+      // A's rendered scorecard stays on screen under B's session
+      // until B's fresh load replaces it — A's badges visible to
+      // B's session. On any account change (sign-out, or sign-in
+      // as a different account), clear the rendered scorecard
+      // NOW; the fresh load under the new session renders the new
+      // account's data. TOKEN_REFRESHED / USER_UPDATED /
+      // PASSWORD_RECOVERY keep the same account, so they do NOT
+      // clear: the rendered scorecard is still that account's,
+      // and clearing it would blank a good render on an hourly
+      // refresh.
+      var prevId = currentUser ? currentUser.id : null;
+      // SEVENTH HOLD REVIEW (2026-12-06): the generation bumps
+      // above stop a STALE response from writing, but they do not
+      // clear a scorecard that ALREADY rendered. Without this,
+      // A's rendered scorecard stays on screen under B's session
+      // until B's fresh load replaces it — A's badges visible to
+      // B's session. On any account change (sign-out, or sign-in
+      // as a different account), clear the rendered scorecard
+      // NOW; the fresh load under the new session renders the new
+      // account's data. TOKEN_REFRESHED / USER_UPDATED /
+      // PASSWORD_RECOVERY keep the same account, so they do NOT
+      // clear: the rendered scorecard is still that account's,
+      // and clearing it would blank a good render on an hourly
+      // refresh.
+      var prevId = currentUser ? currentUser.id : null;
       authGen++;
       profileLoadGen++; // invalidate pending profile loads, same moment
       if (session && session.user) currentUser = session.user;
       else if (event === "SIGNED_OUT") currentUser = null;
+      if (event === "SIGNED_OUT"
+          || (session && session.user && session.user.id !== prevId)) {
+        clearRenderedScorecard();
+      }
+      if (event === "SIGNED_OUT"
+          || (session && session.user && session.user.id !== prevId)) {
+        clearRenderedScorecard();
+      }
     }
   });
 }
@@ -215,6 +264,42 @@ function initAuthGenListener() {
 var goodScorecardTarget = null;
 var goodScorecardAuth = null;
 var goodScorecardUser = null;
+
+// Clear an already-rendered scorecard (seventh hold review,
+// 2026-12-06). Called by the auth listener on an account change:
+// the old account's rendered badges must not stay visible under
+// the new account's session. Clears the data, the good-render
+// markers, and the four scorecard boxes; the fresh load under the
+// new session re-renders. It does NOT write the error placeholder:
+// a cleared scorecard is a neutral empty state, not a failed load.
+function clearRenderedScorecard() {
+  scorecardData = null;
+  goodScorecardTarget = null;
+  goodScorecardAuth = null;
+  goodScorecardUser = null;
+  ["achievements", "completed", "levels", "characters"].forEach(function (n) {
+    var box = $("scorecard-" + n);
+    if (box) box.innerHTML = "";
+  });
+}
+
+// Clear an already-rendered scorecard (seventh hold review,
+// 2026-12-06). Called by the auth listener on an account change:
+// the old account's rendered badges must not stay visible under
+// the new account's session. Clears the data, the good-render
+// markers, and the four scorecard boxes; the fresh load under the
+// new session re-renders. It does NOT write the error placeholder:
+// a cleared scorecard is a neutral empty state, not a failed load.
+function clearRenderedScorecard() {
+  scorecardData = null;
+  goodScorecardTarget = null;
+  goodScorecardAuth = null;
+  goodScorecardUser = null;
+  ["achievements", "completed", "levels", "characters"].forEach(function (n) {
+    var box = $("scorecard-" + n);
+    if (box) box.innerHTML = "";
+  });
+}
 
 // Scorecard-only fetch + render. No achievement calls in here, so
 // calling it again after a recheck cannot loop back into the check.
@@ -807,6 +892,60 @@ of this against production until Nathan + reviewer approve.
     `campaign_invites` has NO INSERT / UPDATE / DELETE policy
     (SELECT only), and the CHECK constraint
     `campaign_invites_membership_created_state` exists.
+    CAPTURE THE DIFF AS EVIDENCE (seventh hold review,
+    2026-12-06): save the deployed body and the unified diff to
+    the rehearsal report — do not just eyeball it in the console:
+    `select pg_get_functiondef('public.respond_campaign_invite
+    (uuid, boolean)'::regprocedure);` → save as
+    `deployed-respond_campaign_invite.sql`, diff against §5b
+    with the three CHANGE lines stripped, and keep the diff
+    output with the report. The review cannot verify a boundary
+    from a claim that a diff was run; the file is the evidence.
+    FOR ALL POLICIES: the policy check must also catch a `FOR
+    ALL` policy — a single `FOR ALL USING (true)` row would
+    satisfy 'no INSERT/UPDATE/DELETE policy' while permitting
+    every write. Assert explicitly: `select count(*) from
+    pg_policies where tablename = 'campaign_invites' and cmd =
+    'ALL';` → `0`, AND the full policy list for the table is
+    SELECT only.
+  - RE-DIFF §5c/§5d (seventh hold review, 2026-12-06): extract
+    the DEPLOYED `create_party_campaign` and
+    `set_party_active_campaign` bodies from the clone
+    (`pg_get_functiondef(...)`) and diff each against chunk-1
+    §5c/§5d with the CHANGE pre-lock blocks stripped: any
+    remaining difference is drift in `table-model-phase-b.sql`
+    that the chunk has not carried, and the chunk must be
+    reconciled before it runs. Save both deployed bodies and
+    both diffs to the rehearsal report. The §6 post-check
+    asserts the pre-lock call is present, but it cannot see a
+    drifted line elsewhere in either body — only the diff can.
+    CAPTURE THE DIFF AS EVIDENCE (seventh hold review,
+    2026-12-06): save the deployed body and the unified diff to
+    the rehearsal report — do not just eyeball it in the console:
+    `select pg_get_functiondef('public.respond_campaign_invite
+    (uuid, boolean)'::regprocedure);` → save as
+    `deployed-respond_campaign_invite.sql`, diff against §5b
+    with the three CHANGE lines stripped, and keep the diff
+    output with the report. The review cannot verify a boundary
+    from a claim that a diff was run; the file is the evidence.
+    FOR ALL POLICIES: the policy check must also catch a `FOR
+    ALL` policy — a single `FOR ALL USING (true)` row would
+    satisfy 'no INSERT/UPDATE/DELETE policy' while permitting
+    every write. Assert explicitly: `select count(*) from
+    pg_policies where tablename = 'campaign_invites' and cmd =
+    'ALL';` → `0`, AND the full policy list for the table is
+    SELECT only.
+  - RE-DIFF §5c/§5d (seventh hold review, 2026-12-06): extract
+    the DEPLOYED `create_party_campaign` and
+    `set_party_active_campaign` bodies from the clone
+    (`pg_get_functiondef(...)`) and diff each against chunk-1
+    §5c/§5d with the CHANGE pre-lock blocks stripped: any
+    remaining difference is drift in `table-model-phase-b.sql`
+    that the chunk has not carried, and the chunk must be
+    reconciled before it runs. Save both deployed bodies and
+    both diffs to the rehearsal report. The §6 post-check
+    asserts the pre-lock call is present, but it cannot see a
+    drifted line elsewhere in either body — only the diff can.
   - `achievement_story_activations` exists with RLS enabled and
     no policies; `achievement_acquire_emitter_lock()` and
     `achievement_lock_recipients(uuid[])` exist and are revoked
@@ -1036,42 +1175,39 @@ award is expected behaviour rather than a masked miss.
     activate the unmarked campaign → a `story_started` event IS
     emitted (the start is recorded, but with NO predecessor and
     NO author — fourth hold review, 2026-12-06, so it earns
-    neither `the_story_continues` nor `a_story_worth_playing`)
+    `the_story_continues` cannot fire (and
+    `a_story_worth_playing` is deferred outright — seventh hold
+    review, 2026-12-06 — and earns from no activation at all))
     and NO `the_story_continues` award fires. The campaign is now marked,
     so switching away and back again is a resume (no event).
-    (e) AUTHOR, COPY WITHOUT ACTIVATION (fourth hold review,
-    2026-12-06): copy a shared story to a fresh campaign that is
-    NEVER activated → NO `story_started` event for the author and
-    NO `a_story_worth_playing` award. A copy alone is not a
-    start. Then activate that campaign at a table → ONE author
-    `story_started` event (key `story-copy:<source>:<campaign>`)
-    and the award. (f) AUTHOR, AMBIGUOUS PRE-LAUNCH (fourth hold
-    review, 2026-12-06): the (d) campaign above, if it is a copy
-    of someone else's story → its `story_started` events carry
-    `author_id` NULL and the author gets NO event and NO
-    `a_story_worth_playing` award from that activation, even
-    though the start itself is recorded. (g) AUTHOR, SELF-START
-    (fourth hold review, 2026-12-06): start your OWN shared story
-    at your table → NO `a_story_worth_playing` award for yourself
-    (the payload's `starter_id` is the starter user id, so the
-    self-start exclusion actually matches now).
-    (h) AUTHOR, CANONICAL KEY + RECORDED INITIATOR (sixth hold
-    review, 2026-12-06): copy a shared story, then activate the
-    campaign with the author ON the roster → the author gets a
-    roster event (key `story-start:<party>:<campaign>:<user>`,
-    `author_id` NULL) AND exactly one author event (key
-    `story-copy:<source>:<campaign>`, `author_id` set) — never
-    two author-bearing events. Then, in a second campaign, copy
-    the same story BEFORE activation and activate it → again
-    exactly one author event, under the SAME copy key (the
-    activation path dedupes on the key). Read
-    `achievement_story_activations` for both campaigns: the
-    `starter_user_id` is the account that activated the campaign
-    (`auth.uid()` at activation), NOT the campaign owner —
-    exercise this with a switch by a DM who did not create the
-    campaign (`set_party_active_campaign` as a different party
-    DM), and assert the recorded starter is the switcher.
-    (i) AUTHOR, AMBIGUOUS COPIES (sixth hold review, 2026-12-06):
+    (e) AUTHOR DEFERRED — ACTIVATION THEN COPY (seventh hold
+    review, 2026-12-06): the app's real shared-story order is
+    activation FIRST, then the copy arrives. Activate a fresh
+    campaign at a table (no copy yet), then copy a shared story
+    to it afterwards → the author's `story_started` events are
+    ROSTER events only (`author_id` NULL); NO author event and
+    NO `a_story_worth_playing` award, in either order. Read
+    `achievement_story_activations`: the row is written with the
+    recorded starter (`auth.uid()` at activation, NOT the
+    campaign owner) and the source/author filled in — audit
+    only, nothing awards from it.
+    (f) AUTHOR DEFERRED — NO SOURCE (seventh hold review,
+    2026-12-06): activate a campaign with NO story selected at
+    all (a blank/original story, no copy row) → roster events
+    only, NO author event, NO award; the activation row has
+    `source_story_id` / `author_id` NULL. This is the normal
+    case for most activations and must not error or award.
+    (g) AUTHOR DEFERRED — COPY WITHOUT ACTIVATION (seventh hold
+    review, 2026-12-06): copy a shared story to a fresh campaign
+    that is NEVER activated → NO `story_started` event for
+    anyone and NO award (a copy alone is not a start). Then
+    activate that campaign → roster events only, NO author
+    event, NO award. Also assert the copy trigger is GONE:
+    `select count(*) from pg_trigger where tgname =
+    'achievements_story_copied';` → `0`, and the definition is
+    inactive: `select active from public.achievement_definitions
+    where key = 'a_story_worth_playing';` → `false`.
+        (i) AUTHOR, AMBIGUOUS COPIES (sixth hold review, 2026-12-06):
     copy TWO different shared stories to the same campaign
     (diagnostic: two copy rows, one campaign), then activate it
     → NO author event for EITHER author and NO
@@ -1096,21 +1232,30 @@ award is expected behaviour rather than a masked miss.
     both transactions), both `review_submitted` events, both
     `rating_received` events, both `five_star_story` awards —
     asserted immediately after commit, before any recheck.
-    END-AND-SWITCH (sixth hold review, 2026-12-06): two parties
-    that share a member (and, in one run, share an author whose
-    story the new campaign copies) end their current campaigns
-    and start new ones CONCURRENTLY (two sessions, overlapping
-    transactions, `create_party_campaign` with `p_old_action =
-    'end'`). Assert no deadlock / no lock-timeout failure, and
-    after BOTH commit assert the events and tiers are exactly
-    right immediately — before any recheck: each predecessor's
-    `campaign_completed` events, each new campaign's
-    `story_started` roster events, and (where the association is
-    proven) exactly one author event under the copy key. This is
-    the transaction the emitter lock exists for: completion locks
-    predecessor members, then activation locks the new roster +
-    author, in the same transaction — per-emitter sorting alone
-    could not order it.
+    END-AND-SWITCH (sixth hold review, 2026-12-06; pre-lock by
+    the seventh, 2026-12-06): two parties that share a member
+    (and, in one run, share a member whose story the new campaign
+    copies — the activation row records the author, audit only)
+    end their current campaigns and start new ones CONCURRENTLY
+    (two sessions, overlapping transactions,
+    `create_party_campaign` with `p_old_action = 'end'`). Assert
+    no deadlock / no lock-timeout failure, and after BOTH commit
+    assert the events and tiers are exactly right immediately —
+    before any recheck: each predecessor's `campaign_completed`
+    events, each new campaign's `story_started` roster events,
+    and NO author event anywhere (`a_story_worth_playing` is
+    deferred — seventh hold review, 2026-12-06 — so there is no
+    author event to count, even where the association is
+    recorded in the audit row). This is the transaction the
+    PRE-LOCK exists for: the start RPC locks party, old campaign,
+    and new campaign rows + the full recipient union BEFORE the
+    completion emitter fires, so completion and activation cannot
+    take recipients in different orders — the emitter lock alone
+    could not order the source-row locks. The pre-lock itself is
+    verified by the §5c/§5d re-diff and the §6 post-check (the
+    call must be present in both RPC bodies), not by a timing
+    probe: a timing probe cannot distinguish 'locked in the right
+    order' from 'locked late but uncontended'.
 12. **Recheck only:** disable the quest trigger, complete a
     quest, re-enable it, call `recheck_achievements` → still
     missing (recheck cannot invent the event — it is event replay
@@ -1142,12 +1287,13 @@ clone stays clean for the next rehearsal.
   `pg_stat_activity` check — proceed only with zero in-flight
   achievement writers. If pause/drain cannot be established,
   do NOT run the backfill concurrently with live play.
-- Run Part 1 as ONE RUN: `select public.begin_backfill_run();`
-  (copy the returned run_id), then each section as its OWN
-  transaction (separate SELECTs, never wrapped in BEGIN ...
-  COMMIT), then `select
-  public.finish_backfill_run('<run_id>');` — 9 sections, no
-  `story_started` call (that section is omitted, sixth hold
+- Run Part 1 as ONE RUN: `select public.begin_backfill_run(gen_random_uuid());`
+  (copy the returned run_id — the SAME id goes into every section
+  call and into finish), then each section as its OWN transaction
+  (separate SELECTs, never wrapped in BEGIN ... COMMIT), e.g.
+  `select public.run_backfill_section('<run_id>', 'character_created');`,
+  then `select public.finish_backfill_run('<run_id>');` — 9 sections,
+  no `story_started` call (that section is omitted, sixth hold
   review, 2026-12-06). If a section fails, close the run as
   failed and re-run as a NEW run_id.
 - Run Part 0. Record eligible counts (FROM the frozen set) +
@@ -1169,17 +1315,31 @@ clone stays clean for the next rehearsal.
   recorder's return), not from cumulative `user_achievements`
   totals (Part 2 no longer reports those at all).
 - SEAL GUARD (fourth hold review, 2026-12-06; hash + run guards
-  by the sixth, 2026-12-06): before Part 1, prove the guards
-  work — call `run_backfill_section` for one section on a scratch
-  clone state with NO freeze seal row (or in a transaction that
-  deletes the seal and rolls back) and expect it to RAISE
-  instead of consuming staged rows; call it with a seal but NO
-  open run and expect it to RAISE; call `begin_backfill_run()`
+  by the sixth; explicit run id + pinned snapshot by the seventh,
+  2026-12-06): before Part 1, prove the guards work — call
+  `run_backfill_section('<run_id>', '<section>')` for one section
+  on a scratch clone state with NO freeze seal row (or in a
+  transaction that deletes the seal and rolls back) and expect it
+  to RAISE instead of consuming staged rows; call it with a seal
+  but NO open run and expect it to RAISE; call it under a
+  DIFFERENT (open) run's id than the one the section belongs to
+  and assert the section row lands under THAT run_id, not the
+  newest open run (the old LIMIT 1 pick would have attributed it
+  to the newest run); call `begin_backfill_run(gen_random_uuid())`
   with a candidate table whose hash no longer matches the seal
   (add then remove a scratch candidate row in a rolled-back
   transaction, or point it at a tampered set) and expect it to
-  RAISE; call `begin_backfill_run()` twice and expect the second
-  to RAISE (a run is already running).
+  RAISE; call `begin_backfill_run('<same-id>')` twice with the
+  SAME id and expect the second to RAISE (a run id is single-use);
+  open a second run while one is 'running' and expect it to
+  RAISE; re-seal the freeze (new frozen_at) after opening a run,
+  then call a section under that run and expect it to RAISE (the
+  pinned snapshot no longer matches the seal); call the SAME
+  section twice under one run and expect the second to RAISE
+  (unique (run_id, section)); call `finish_backfill_run` on a
+  run with 9 section ROWS but only 8 distinct sections and
+  expect it to RAISE (build that state by hand in a scratch
+  clone, not by running Part 1).
 - Re-run the SAME Part 1 (same frozen set, no re-freeze) as a NEW
   run (new run_id). Pass criteria, PER RUN ID (fourth hold
   review, 2026-12-06; per run_id by the sixth, 2026-12-06): the
@@ -1309,7 +1469,22 @@ clone stays clean for the next rehearsal.
     still the old session's good render, DOM untouched); (c)
     `goodScorecardAuth` / `goodScorecardUser` record only loads
     that rendered under the CURRENT auth generation and account
-    — a rejected load never records them. How to delay a
+    — a rejected load never records them; (d) OLD SCORECARD
+    CLEARED ON SWITCH (seventh hold review, 2026-12-06): after
+    an account switch or sign-out, the OLD account's
+    already-rendered scorecard must NOT remain visible under the
+    new account — rejecting a stale RESPONSE writes nothing, but
+    it does not by itself clear a scorecard that already
+    rendered. Assert the screen shows NO trace of A's
+    badges/characters after switching to B (or signing out):
+    the scorecard boxes are empty/neutral until B's fresh load
+    renders B's data. The auth listener's
+    `clearRenderedScorecard()` is what does this; a pass that
+    only checks 'the stale load wrote nothing' while A's badges
+    stay on screen is a FAIL. After a TOKEN REFRESH (same
+    account), the good render must STAY — clearing on refresh
+    would blank a good scorecard on an hourly token rotation,
+    and is a separate fail. How to delay a
     response: in the console, wrap `db.rpc` for
     `get_profile_scorecard` with a 3-second delay BEFORE
     starting the load (restore the wrapper afterwards); the
@@ -1351,4 +1526,4 @@ same rule as Phase B.
 
 - [achievement-tracker-wave1-chunk1.sql](sandbox://workspace/dnd-hub/migrations/achievement-tracker-wave1-chunk1.sql)
 - [achievement-backfill-wave1.sql](sandbox://workspace/dnd-hub/migrations/achievement-backfill-wave1.sql)
-- [achievement-tracker-design.md](sandbox://workspace/dnd-hub/achievement-tracker-design.md) (updated: Q1 locked, wave counts corrected 15/7)
+- [achievement-tracker-design.md](sandbox://workspace/dnd-hub/achievement-tracker-design.md) (updated: Q1 locked, wave counts corrected 14/7, a_story_worth_playing deferred)
