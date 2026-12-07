@@ -772,10 +772,20 @@ header .subtitle {
   cursor: pointer;
 }
 
+/* Pinned state is a state, not a press: the old full-gold fill looked
+   exactly like a button held down, so a pinned toggle read as stuck
+   highlighted after the tap. Pinned now keeps the dark button with a
+   gold border and a check, clearly different from the gold fill a
+   button shows while it is being pressed. */
 .pinned-toggle[aria-pressed="true"] {
-  background: #d9a441;
+  background: #342f27;
   border-color: #d9a441;
-  color: #211910;
+  color: #f0c96a;
+}
+
+.pinned-toggle:focus-visible {
+  outline: 3px solid #d9a441;
+  outline-offset: 3px;
 }
 
 /* Notifications device list: one row per subscribed device, with
