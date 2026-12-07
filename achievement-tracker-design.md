@@ -121,7 +121,7 @@ deployed.
    are taken in ascending `user_id` order, including the two
    recipients of a story rating (rater + author, third hold review,
    2026-12-06) and the joiner + inviter pair of an invite
-   acceptance, whose locks `respond_campaign_invite` takes up
+   `respond_campaign_invite` takes up
    front in sorted order (fourth hold review, 2026-12-06 — the
    triggers alone fire joiner-then-inviter, which is unsorted
    when joiner > inviter); the story_started trigger's `first_started_at`
@@ -133,6 +133,15 @@ deployed.
    emitter lock first, via `achievement_lock_recipients()`,
    which locks the emitter's full recipient list, sorted, before
    recording anything; see "Sixth hold review fixes" item 1.
+   Seventh hold review (2026-12-06): the emitter lock alone is
+   still not a transaction-wide order — completion could lock
+   recipients before activation discovered its own, and the
+   `first_started_at` UPDATE ran after the completion emitter.
+   The start RPCs (`create_party_campaign` /
+   `set_party_active_campaign`, chunk-1 §5c/§5d) now pre-lock
+   the whole chain BEFORE the first emitter: party row, old
+   campaign row, new campaign row, emitter lock, recipients
+   ascending. See "Seventh hold review fixes" item 1.
 6. **Evaluator validation.** Definitions are validated at migration
    time (`validate_achievement_definitions()`): rule-specific
    fields, positive ascending tier steps, tier_step/tier_cap
@@ -269,16 +278,18 @@ The wave 1 draft was held a third time. All fixes below are in
    on recheck. Every other rule already read only the event log /
    the event payload.
 4. **Ambiguous pre-launch activations are ineligible for Story
-   Continues — and, since the fourth hold review (2026-12-06),
-   for A Story Worth Playing too.** A new `achievement_tracker_launch` row marks the
+   Continues.** A new `achievement_tracker_launch` row marks the
    launch moment. A campaign created before launch with
    `first_started_at` still NULL (§7 found no evidence for it) may
    already have started pre-launch; its first post-launch
-   activation is recorded but with NO predecessor and NO author,
-   so neither `the_story_continues` nor `a_story_worth_playing`
-   can fire from it. Only a post-launch campaign, whose first
-   activation the trigger witnesses, gets a predecessor or an
-   author. A missing launch marker fails closed (ambiguous).
+   activation is recorded but with NO predecessor, so
+   `the_story_continues` cannot fire from it. Only a post-launch
+   campaign, whose first activation the trigger witnesses, gets a
+   predecessor. A missing launch marker fails closed (ambiguous).
+   (A Story Worth Playing used to be ineligible here too — fourth
+   hold review, 2026-12-06 — but it is now DEFERRED outright by
+   the seventh hold review, 2026-12-06, and earns from no
+   activation at all; see "Seventh hold review fixes" item 2.)
 5. **Welcoming Table needs acceptance-created membership.** Live:
    the invite trigger now requires `campaign_invites.membership_created`
    IS TRUE — the flag `respond_campaign_invite` sets from the
@@ -509,6 +520,117 @@ was run or deployed.
    session — revoking exercises the stale-session guard, not
    this branch) vs initial failure with no good scorecard.
 
+## Seventh hold review fixes (Perplexity, 2026-12-06 ~16:50 PT)
+
+The wave 1 draft was held a seventh time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`,
+`achievement-tracker-wave1-app-diff.md`, and this doc; nothing
+was run or deployed.
+
+1. **Transaction-wide lock order, including source rows.**
+   The emitter lock serializes participating emitters, but it
+   did not establish a transaction-wide lock order: in
+   end-and-switch, completion could still take recipient locks
+   before activation discovered its recipients, and the
+   activation trigger's `first_started_at` UPDATE ran after the
+   predecessor's completion emitter. Fix: the start RPCs are
+   rewritten verbatim from `table-model-phase-b.sql` (chunk-1
+   §5c/§5d) plus ONE change each — a pre-lock call
+   (`achievement_pre_lock_story_switch()`) immediately after the
+   party lock + DM check, before any write that can emit. The
+   canonical protocol, all taken before the first emitter:
+   (1) party row FOR UPDATE; (2) OLD campaign row FOR UPDATE
+   (even when already completed — the lock is about order, not
+   the event); (3) NEW campaign row FOR UPDATE (or, for create,
+   the row about to be inserted); (4) emitter lock;
+   (5) recipients ascending. The quest chain already has this
+   shape (quest row, then campaign row, then emitters). The
+   §6 post-check asserts both RPC bodies contain the pre-lock
+   call, and the clone plan re-diffs both bodies against
+   `table-model-phase-b.sql` — the post-check cannot see drift
+   elsewhere in the bodies. The old "pre-lock the predecessor
+   members + new roster inside the RPCs" idea was rejected as
+   needing both RPCs rewritten; that is now exactly what
+   happened, so the open judgment call from the sixth hold is
+   closed. Re-diff §5c/§5d before running, same as §5b.
+2. **A Story Worth Playing DEFERRED.** Capturing `auth.uid()` at
+   activation fixed the campaign-owner substitution, but a single
+   copy linked to a campaign is still not proof the initiator
+   SELECTED that story — especially when the copy arrives AFTER
+   activation and fills the record in. The exactly-one check
+   removed arbitrary selection among multiple rows; it did not
+   make the remaining row authoritative. Fix, taking the
+   reviewer's defer option: the badge is INACTIVE in wave 1
+   (`active = false`, 14 active wave-1 badges, not 15), the copy
+   trigger is REMOVED, and the activation trigger emits roster
+   events only — no author event anywhere, under any key. The
+   activation row is still recorded (audit only), and the
+   evaluator's `story_worth_playing` branch stays in place,
+   inert while the definition is inactive. The badge returns only
+   when the authorized start flow binds the selected source story
+   to the campaign + the initiating account at start time (a
+   start-flow change, not a tracker change). The Story Continues
+   is independent and unaffected. Backfill is unchanged: still no
+   `story_started` section.
+3. **Backfill run integrity.** `run_backfill_section()` chose
+   the newest running run; `begin_backfill_run()` generated its
+   own id; `finish_backfill_run()` counted nine result ROWS
+   rather than nine DISTINCT sections; and the runner checked
+   the current seal without pinning the snapshot the run was
+   opened against. Fix: both functions take the run id
+   EXPLICITLY from the operator (one id for the whole run);
+   begin refuses an id that already exists and refuses while
+   another run is 'running' — enforced by a partial unique index
+   as well as the check; a run records `freeze_hash`,
+   `candidate_count` AND `freeze_frozen_at` at begin, and every
+   section re-verifies the current seal against all three pinned
+   values plus a recomputed digest; finish requires the nine
+   DISTINCT expected sections (set check), and a unique index on
+   (`run_id`, `section`) makes a duplicate section result raise;
+   Part 2 now actually runs the seal verification the prose used
+   to promise (recomputed digest vs seal vs run).
+4. **Stable candidate digest.** The digest serialized
+   `source_created_at::text`, whose rendering depends on the
+   operator session's TimeZone / datestyle. Fix: explicit UTC
+   format (`to_char(... at time zone 'UTC',
+   'YYYY-MM-DD"T"HH24:MI:SS.US')`). `payload::text` is jsonb
+   output (canonical, keys sorted), so it is stable across
+   sessions. Event totals in the report stay labelled as events,
+   not awards.
+5. **Invite boundary, independently verified.** The replacement
+   RPC derives `membership_created` from the actual membership
+   insert and the post-check asserts the exact writes, but the
+   supplied files did not include the extracted deployed
+   function or the resulting diff. Fix: the clone plan now
+   requires the deployed body to be captured
+   (`pg_get_functiondef`) and the unified diff saved to the
+   rehearsal report, with the three CHANGE lines stripped — the
+   file is the evidence, not a claim a diff was run. The policy
+   check now also asserts no `FOR ALL` policy on
+   `campaign_invites` (a single `FOR ALL USING (true)` row
+   would satisfy 'no INSERT/UPDATE/DELETE policy' while
+   permitting every write). The same capture-and-diff treatment
+   now applies to the §5c/§5d start RPCs.
+6. **Story tests: the app's real order + no-source.** The old
+   test described copy-before-activation twice. Fix: the clone
+   plan now tests activation-then-copy (the app's shared-story
+   order), a normal activation with NO source selected, and
+   copy-without-activation — all asserting roster events only
+   and NO author event, since the badge is deferred.
+7. **Auth smoke: old scorecard cleared on switch.** A stale
+   response writing nothing does not by itself clear an old
+   account's already-rendered scorecard. Fix: the auth listener
+   now calls `clearRenderedScorecard()` on any account change
+   (sign-out, or sign-in as a different account), clearing the
+   data, the good-render markers, and the four scorecard boxes.
+   Token refresh (same account) does NOT clear — the rendered
+   scorecard is still that account's, and clearing it would
+   blank a good render on an hourly rotation. The clone plan
+   asserts the old account's badges are gone from the screen
+   after a switch/sign-out, and that the good render survives a
+   token refresh.
+
 ## Sixth hold review fixes (Perplexity, 2026-12-06 ~12:24 PT)
 
 The wave 1 draft was held a sixth time. All fixes below are in
@@ -649,7 +771,7 @@ From `ACHIEVEMENT_DEFS` in `app.js` (the 7 already awarded are
 | `flawless_victory` | Flawless Victory | Win a combat without anyone dropping to 0 HP |
 | `first_review` | First Review | Rate a campaign you played |
 | `five_star_story` | Five-Star Story | Receive a five-star rating on a story you published |
-| `a_story_worth_playing` | A Story Worth Playing | Other people start your published story |
+| `a_story_worth_playing` | A Story Worth Playing | Other people start your published story | **DEFERRED — seventh hold review, 2026-12-06: inactive in wave 1, no author event emitted.** | **DEFERRED — seventh hold review, 2026-12-06: inactive in wave 1, no author event emitted.** |
 | `new_tables_new_friends` | New Tables, New Friends | Play at five different tables |
 | `table_regular` | Table Regular | Complete 3 stories at the same table (LOCKED) |
 | `character_for_every_occasion` | Character for Every Occasion | Create characters from several different classes |
@@ -741,7 +863,7 @@ reason to add a one-off branch:
 | `count_distinct` | N distinct values of a payload field | `new_tables_new_friends` (distinct `party_id`), `character_for_every_occasion` (distinct `class`) |
 | `threshold` | A payload value reaches a number | `seasoned_adventurer` (`level >= 5`, tiers 5/10/15/20), `treasure_hunter` (current gold on hand, tiers every 500 GP — LOCKED) |
 | `event_flag` | An event arrives with a flag true | `boss_slayer` (`boss_defeated`), `flawless_victory` (`anyone_dropped = false`), `last_one_standing` (`survivors = [me]`), `lifesaver` (`target_was_down`), `back_from_the_brink` (`stabilized`) |
-| `state_check` | A state condition, evaluated on a trigger event | `both_sides_of_the_screen` (on `campaign_completed`: have I completed one as player AND one as DM?), `the_story_continues`, `table_regular`, `five_star_story`, `a_story_worth_playing`, `welcoming_table` |
+| `state_check` | A state condition, evaluated on a trigger event | `both_sides_of_the_screen` (on `campaign_completed`: have I completed one as player AND one as DM?), `the_story_continues`, `table_regular`, `five_star_story`, `welcoming_table` (plus `a_story_worth_playing`, DEFERRED — seventh hold review, 2026-12-06) |
 
 The evaluator is one generic function, `evaluate_achievements(p_user_id, p_event_id)`:
 
@@ -776,7 +898,7 @@ write today, a trigger emits the event.
 | `quest_done` | `set_quest_status` RPC | Only on transition to `Done` (not on every status write, not on reopen). |
 | `campaign_completed` | The existing auto-complete path (quest Done → all Done → `completed_at`) | One event per user in the campaign, with `role` (`player` / `dm` / `owner`) in payload — feeds `both_sides_of_the_screen`, `table_regular`, `the_story_continues`. |
 | `story_published` | `share_story` RPC | `stories.shared` flips to true. |
-| `story_started` | Party activation trigger + `copy_shared_story` RPC | Roster events feed `the_story_continues` (snapshot rosters, `author_id` NULL — sixth hold review, 2026-12-06). The AUTHOR event feeds `a_story_worth_playing` — but ONLY for a genuine post-launch activation whose association is server-recorded in `achievement_story_activations` (source story + campaign + initiating account `auth.uid()`, never the campaign owner), emitted at whichever of (copy, activation) happens second under the canonical key `story-copy:<source>:<campaign>`. A copy alone never emits it; an ambiguous pre-launch activation carries no author_id (fourth hold review, 2026-12-06); more than one copy row for a campaign is ambiguous and emits no author event (sixth hold review, 2026-12-06). |
+| `story_started` | Party activation trigger (start RPCs `create_party_campaign` / `set_party_active_campaign`, chunk-1 §5c/§5d) | Roster events feed `the_story_continues` (snapshot rosters, `author_id` NULL — sixth hold review, 2026-12-06). There is NO author event in wave 1 — `a_story_worth_playing` is DEFERRED (seventh hold review, 2026-12-06): a copy row cannot prove the initiator SELECTED that story, so no author event is emitted from either path, and the copy trigger is removed. The activation row is still recorded in `achievement_story_activations` (source story + campaign + initiating account `auth.uid()`, never the campaign owner) as an audit record for the day the badge returns with a start-flow binding. A copy alone never emits anything; an ambiguous pre-launch activation carries no author_id (fourth hold review, 2026-12-06). |
 | `rating_received` | Trigger on `story_ratings` insert/update | Payload: rating value, story author. Only 5-star counts for `five_star_story`. |
 | `review_submitted` | Trigger on `campaign_ratings` insert | `first_review`. (Story ratings are a separate table; a story rating is also a review — see Decision 6.) |
 | `table_joined` | Join RPC / `party_members` insert trigger | Payload: party id, join method (`invite` / `code` / `board`). Feeds `new_tables_new_friends` and `welcoming_table` (inviter gets the event, not the joiner). |
@@ -830,11 +952,11 @@ backfilled.
 | `published_storyteller` | Yes | `stories` with `shared = true` (`shared_at`). |
 | `five_star_story` | Yes | `story_ratings` rating 5, author via story owner. |
 | `first_review` | Yes | `campaign_ratings` rows (and `story_ratings` — see Decision 6). |
-| `a_story_worth_playing` | No — earns from live activations only | NOT backfilled at all (sixth hold review, 2026-12-06): the live award requires the server-recorded association in `achievement_story_activations` (source story + campaign + initiating account, recorded at activation time), and no copy row can prove the initiating account — the old section inferred the starter from the campaign owner. The `story_started` backfill section is deleted. Verified on prod: the only non-null copy is Rick starting his own story, so this earns NOBODY from backfill in any case. |
+| `a_story_worth_playing` | No — DEFERRED (seventh hold review, 2026-12-06): inactive in wave 1, no live award either | NOT backfilled at all (sixth hold review, 2026-12-06) and now not awarded live either (seventh hold review, 2026-12-06): no copy row can prove the initiator SELECTED the story, so there is no author event from either path. The `story_started` backfill section stays deleted. Verified on prod: the only non-null copy is Rick starting his own story, so this earns NOBODY from backfill in any case. |
 | `new_tables_new_friends` | Yes | `party_members` / `campaign_players` distinct parties per user. |
 | `welcoming_table` | Partial | `campaign_invites` with `status = 'accepted'` and an inviter, AND `membership_created` IS TRUE — the flag `respond_campaign_invite` sets from the party_members INSERT's actual row count (fourth hold review, 2026-12-06: a timestamp comparison is not proof of the insert). Invites answered before the flag existed (NULL) are omitted as unprovable. Only invites that went through the invite table (join-code joins have no inviter). |
 | `both_sides_of_the_screen`, `table_regular` | No — earn from live events only | Both need completion-time facts (role, member count) and the surviving tables hold only CURRENT role / count. `campaign_members.role` is updated by DM handoff paths. Removed by the second hold review (2026-12-06). |
-| `the_story_continues` | **No — earns from launch day** | Surviving data cannot prove start sequence or the roster at each start. The backfill writes no generic `story_started` events. An unmarked pre-launch campaign's first post-launch activation is ambiguous too: recorded with no predecessor and no author, so it cannot earn this badge or `a_story_worth_playing` either (third hold review, 2026-12-06; author blanked by the fourth, 2026-12-06). |
+| `the_story_continues` | **No — earns from launch day** | Surviving data cannot prove start sequence or the roster at each start. The backfill writes no generic `story_started` events. An unmarked pre-launch campaign's first post-launch activation is ambiguous too: recorded with no predecessor and no author, so it cannot earn this badge (third hold review, 2026-12-06; author blanked by the fourth, 2026-12-06; `a_story_worth_playing` itself is deferred outright by the seventh, 2026-12-06). |
 | `natural_20`, `natural_1` | Partial | `rolls` rows — **only if** the natural die value is recoverable (see Decision 5). Rolls saved as totals cannot be un-mixed from their modifier. |
 | `treasure_hunter` | Yes, from live balances | Snapshot at backfill time (created_at = backfill run, payload `snapshot: true`), not a gain from zero dated to the last sheet edit. Current `characters.gold` per user (richest non-companion, non-dismissed character). No one reaches 500 on live data (max: Nathan 414, Angela 19, Rick 15), so backfill awards no Treasure Hunter. |
 | `lifesaver`, `back_from_the_brink` | No | No historical record of "was at 0 HP then healed" or death-save sequences survives in a queryable form (`characters` holds current death-save counts, not the moment of stabilizing). These start earning from launch day. |
@@ -884,7 +1006,7 @@ prove a point.
   cannot farm completions, stories, or tables.
 - `five_star_story`: the rater must not be the author (already
   enforced by `can_rate_story`) and must have played the story.
-- `a_story_worth_playing`: the starter must not be the author.
+- `a_story_worth_playing`: DEFERRED (seventh hold review, 2026-12-06) — the starter-must-not-be-author rule is moot until the badge returns with a start-flow binding.
 - `welcoming_table`: the joiner must not be the inviter, and the
   join must be a real join (membership row created).
 - `natural_20` / `natural_1`: only rolls saved through the dice
@@ -997,7 +1119,7 @@ gamed by renaming a goblin "Boss".
 
 ### Decision 9 — Launch scope: all 22 at once, or in waves?
 Options: (a) all 22 in one build (bigger review, one launch);
-(b) wave 1 = the 15 that need no new app data (character, level,
+(b) wave 1 = the 14 that need no new app data (character, level,
 spell, quest, story, review, rating, tables, invites, gold) and
 wave 2 = the 7 that need the `rolls.natural` column, the boss flag,
 and the combat-outcome call (natural 20, natural 1, boss slayer,
@@ -1034,10 +1156,13 @@ creation. See Fourth hold review fixes §5.
    runs on production.
    **Wave 1 draft note (2026-12-06):** emission is trigger-based (see
    `migrations/achievement-tracker-wave1-chunk1.sql` §5), so exactly
-   ONE existing RPC body is rewritten in chunk 1:
+   THREE existing RPC bodies are rewritten in chunk 1:
    `respond_campaign_invite` (§5b, fourth hold review, 2026-12-06),
    which is replaced verbatim from `profile-friends.sql` plus the
-   `membership_created` flag and the upfront sorted advisory locks.
+   `membership_created` flag and the upfront sorted advisory locks;
+   and `create_party_campaign` + `set_party_active_campaign`
+   (§5c/§5d, seventh hold review, 2026-12-06), replaced verbatim
+   from `table-model-phase-b.sql` plus the story-switch pre-lock.
    No other RPC body is rewritten. Only the app changes are display
    wording + the `recheck_achievements` call (see
    `achievement-tracker-wave1-app-diff.md`).
