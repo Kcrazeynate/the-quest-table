@@ -1,0 +1,215 @@
+uld take locks out of order against a
+--     concurrent transaction doing the same switch the other way.
+--     Fix (this chunk): a single transaction-scoped EMITTER LOCK.
+--     achievement_acquire_emitter_lock() takes one advisory xact
+--     lock ('achievement:emitter') and every multi-recipient
+--     emitter takes it FIRST, before its first per-user lock
+--     (achievement_lock_recipients() takes the emitter lock and
+--     then the full recipient list, sorted, before the emitter
+--     records anything). Two multi-recipient transactions can
+--     therefore never hold per-user locks in opposite orders at
+--     the same time: the second waits on the emitter lock while
+--     the first finishes. Single-recipient emitters take only
+--     their own user's lock and never wait on a second
+--     achievement lock, so they cannot form a cycle with a
+--     multi-recipient transaction that holds the emitter lock.
+--     Row locks still come first (party-first order in the RPCs),
+--     before any advisory lock -- the emitter lock does not change
+--     the row-lock order. The emitter lock is deliberately NOT
+--     taken by single-recipient emitters (gold, level, spell,
+--     character_created): serializing every event behind one
+--     lock would serialize ordinary play for no deadlock benefit.
+--     create_party_campaign / set_party_active_campaign are still
+--     NOT rewritten in this chunk; the emitter lock is what makes
+--     their end-and-switch transaction safe. Pre-locking the
+--     union (predecessor members + new roster + author) inside
+--     those RPCs before the end step is the cleaner long-term
+--     form -- open judgment call, see the design doc -- but it
+--     requires rewriting both RPCs, so it is NOT claimed here.
+--     (SUPERSEDED by the seventh hold review, 2026-12-06: both
+--     RPCs ARE rewritten in this chunk, §5c/§5d, with the
+--     pre-lock; the open judgment call is closed. The eighth hold
+--     review, 2026-12-06, then split that pre-lock into two
+--     phases — see the canonical protocol below.)
+--     Deadlock rule, for the WHOLE TRANSACTION, not per emitter:
+--     every advisory lock in a transaction is taken in ASCENDING
+--     user_id order. Every multi-recipient emitter loops its
+--     recipients in that order (ORDER BY user_id), including the
+--     story-rating trigger, which emits for TWO users (rater +
+--     author) and orders the pair by user_id — so concurrent
+--     reciprocal ratings (A rates B's story while B rates A's)
+--     take the same two locks in the same order instead of
+--     deadlocking. The story_started trigger emits for the roster
+--     ONLY, in ONE ascending pass (seventh hold review,
+--     2026-12-06 — the author event is deferred, so the roster is
+--     the whole recipient list; the fifth-hold "one pass over
+--     roster ∪ {author}" is retired with it). Quest completion nests campaign completion:
+--     the quest_done trigger locks the quest's members (sorted),
+--     then maybe_auto_complete_campaign sets completed_at and the
+--     campaign_completed trigger re-locks the SAME members in the
+--     SAME order, in the SAME transaction — advisory xact locks
+--     are re-entrant within a transaction, so the nested completion
+--     cannot deadlock against the quest that caused it.
+--     JOINER-THEN-INVITER (fourth hold review, 2026-12-06): one
+--     transaction emits for two users in a FIXED, unsorted order —
+--     respond_campaign_invite inserts party_members (the
+--     table_joined trigger locks the JOINER) and only afterwards
+--     updates the invite (the invite_accepted trigger locks the
+--     INVITER). When joiner > inviter that is a descending lock
+--     order. Fixed in §5b: the RPC takes BOTH advisory locks up
+--     front, in ascending user_id order, after the party + campaign
+--     row locks and before any insert — the triggers' recorder
+--     calls then re-acquire already-held locks (re-entrant), so
+--     the transaction's lock order is sorted throughout. Taking
+--     them after the row locks (not before) preserves the
+--     party-first row-lock order respond_campaign_invite shares
+--     with join_party.
+--     CORRECTION (third hold review, 2026-12-06): the claim that
+--     achievement work "never locks a party, campaign, character,
+--     or quest row" was wrong. The story_started trigger DOES take
+--     a row lock on a source table: its first_started_at UPDATE
+--     locks the newly active campaign's row. That is NOT the only
+--     source-row lock any more (eighth hold review, 2026-12-06):
+--     the start RPCs (§5c/§5d) lock the party row, the old
+--     campaign row, and the new campaign row, and the quest
+--     trigger locks its campaign row — all BEFORE any emitter in
+--     the transaction fires, so the trigger's UPDATE runs on an
+--     already-locked row. THE CANONICAL PROTOCOL (seventh hold
+--     review, 2026-12-06; TWO PHASES by the eighth, 2026-12-06)
+--     — one order across the whole RPC + trigger chain, all taken
+--     BEFORE the first emitter:
+--     Phase R (source rows only, no advisory locks): (1) party
+--     row(s) FOR UPDATE (id order when several); (2) OLD campaign
+--     row FOR UPDATE; (3) NEW campaign row FOR UPDATE when it
+--     exists. Phase E (advisory locks): (4) emitter lock;
+--     (5) recipients in ascending user_id order. The phases are
+--     separate because create_party_campaign's new row does not
+--     exist when the transaction starts: phase R locks the old
+--     row, the INSERT creates (and locks) the new row, phase E
+--     follows, and only then does the old campaign's
+--     completed_at UPDATE fire the completion emitter — so no
+--     emitter or recipient lock is ever taken before the new
+--     campaign row exists and is locked. In
+--     set_party_active_campaign the destination is VERIFIED
+--     (belongs to the locked party, not finished) BEFORE phase R
+--     locks it, and re-verified under the lock before phase E.
+--     Quest chain, for the record: set_quest_status locks party
+--     FOR UPDATE, then campaign FOR UPDATE, then the quest row
+--     (Phase B), and the quest trigger locks party, then campaign,
+--     FOR NO KEY UPDATE via achievement_pre_lock_campaign_chain()
+--     (ninth hold review, 2026-12-06) before any achievement lock
+--     — and only then do the quest_done / campaign_completed
+--     triggers emit. The nested auto-complete UPDATE re-locks the
+--     already-locked campaign row. Manual completion is party-first
+--     the same way (§5e, tenth hold review, 2026-12-07):
+--     set_campaign_complete locks the party row before its
+--     completed_at UPDATE, so the completion trigger's chain call
+--     is a re-entrant no-op. Spell casts are party-first the same
+--     way (§5f, tenth hold review, 2026-12-07): the spell RPCs
+--     lock party, then campaign, then character, so the spell
+--     trigger's chain call is a re-entrant no-op on those paths.
+--     Character stat updates need no parent lock at all (§5g,
+--     eleventh hold review, 2026-12-07): the recorder no longer
+--     inserts parent FKs, so the stats trigger's event insert
+--     cannot wait on a parent row on any writer path — the
+--     eleventh-hold correction to the character_stats grouping
+--     above, which wrongly treated an UPDATE like an INSERT.
+--     FOREIGN-KEY LOCKS ARE ROW LOCKS TOO (ninth hold review,
+--     2026-12-06): every INSERT into achievement_events,
+--     campaign_completion_snapshots, or
+--     achievement_story_activations that references a party or a
+--     campaign takes a KEY SHARE lock on that referenced row.
+--     KEY SHARE conflicts with SELECT ... FOR UPDATE, and the
+--     story-switch RPCs hold the party row FOR UPDATE — so a
+--     quest auto-completion whose snapshot/event INSERTs need a
+--     KEY SHARE on the same party can deadlock against a switch
+--     that holds the party FOR UPDATE while waiting for the
+--     campaign row the quest trigger already locked (eighth-hold
+--     order moved the deadlock, it did not remove it). The fix
+--     is NOT to take FOR UPDATE on the party in the quest chain:
+--     FOR UPDATE would also block every other FK insert and
+--     could deadlock two chains upgrading KEY SHARE to FOR
+--     UPDATE against each other. The fix is FOR NO KEY UPDATE:
+--     it CONFLICTS with the switch's FOR UPDATE (so order is
+--     established — whoever holds a row lock first, the other
+--     waits before taking any advisory lock) but is COMPATIBLE
+--     with KEY SHARE (so the FK inserts the chain itself makes
+--     never wait on a lock the chain holds, and never block
+--     another chain's FK inserts). The canonical order is
+--     therefore: party FOR NO KEY UPDATE (triggers) / FOR UPDATE
+--     (switch RPCs, Phase B) FIRST, then campaign the same way,
+--     then emitter lock, then recipients ascending. Every chain
+--     that writes a party/campaign-referencing row takes its
+--     NO KEY UPDATE locks BEFORE its first advisory lock, via
+--     achievement_pre_lock_campaign_chain() (party, then
+--     campaign, derived from the campaign id, verified under
+--     the lock). Chains whose FK locks are already taken by the
+--     source-row write BEFORE any advisory lock is held need no
+--     extra call and must NOT add one: character_created
+--     (characters.party_id / .campaign_id FKs take KEY SHARE at
+--     the character INSERT, before the trigger runs),
+--     table_joined (party_members.party_id FK at its
+--     INSERT), campaign_ratings (campaign_ratings.campaign_id
+--     FK at its INSERT), and invite_accepted (respond RPC
+--     already holds party + campaign FOR UPDATE). Story_started
+--     is covered the same way: the outer parties UPDATE holds
+--     the party row and the first_started_at UPDATE holds the
+--     campaign row, both before lock_recipients. The recorder
+--     does NOT take row locks centrally: in multi-recipient
+--     emitters it is called AFTER lock_recipients, so a
+--     recorder-side row lock would come after the advisory
+--     locks and break the order — the triggers pre-lock instead,
+--     and the recorder's row locks there are re-entrant no-ops
+--     (it locks nothing itself; see the recorder comment).
+--     No other trigger locks a source row: the completion
+--     trigger locks party + campaign via the chain helper
+--     before its snapshot INSERT, and the rest only read.
+--   * RECORDER AWARDS (fourth hold review, 2026-12-06):
+--     evaluate_achievements() collects each definition's awards
+--     in a per-definition accumulator and merges it into the
+--     returned list ONLY if that definition's guarded block
+--     completes without raising. An award whose insert is rolled
+--     back by a definition exception can no longer appear in
+--     record_achievement_event()'s {"awards": [...]} return.
+--   * GOLD / LEVEL KEYS (fourth hold review, 2026-12-06): the
+--     gold and level idempotency keys carry the transaction id
+--     (txid_current()) as well as the from/to values, so a
+--     repeated identical transition (100 -> 500, spend to 100,
+--     100 -> 500 again) is a NEW occurrence with its own event,
+--     not a duplicate of the first one. Without it the second
+--     100 -> 500 shared the first key and recorded nothing.
+--     Quest keys stay (quest, user): a re-completion deliberately
+--     credits nobody twice.
+--   * DISMISSED CHARACTERS (fourth hold review, 2026-12-06):
+--     live gold emitters are eligibility-gated — a dismissed
+--     character's gold balance is not an awardable balance. No
+--     gold event fires for a dismissed character (at creation, or
+--     on a gold increase while dismissed); the awardable event is
+--     the eligibility event emitted when the character is
+--     un-dismissed while holding 500+ GP. (The backfill already
+--     excluded dismissed characters.)
+--   * WELCOMING TABLE PROOF (fourth hold review, 2026-12-06):
+--     the live invite trigger no longer infers "the acceptance
+--     created the membership" from joined_at >= responded_at
+--     timestamps. respond_campaign_invite (§5b) captures the
+--     party_members INSERT's actual row count (GET DIAGNOSTICS
+--     after ON CONFLICT DO NOTHING) into
+--     campaign_invites.membership_created, and the trigger reads
+--     that flag. A timestamp can be equal by coincidence or by a
+--     manual write; the row count is the insert result. Invites
+--     accepted before this column existed have NULL (unknown) and
+--     fail closed; the backfill requires the flag too.
+--   * STORY WORTH PLAYING DEFERRED (seventh hold review,
+--     2026-12-06): a_story_worth_playing is INACTIVE in wave 1
+--     and NO author event is emitted anywhere. The sixth-hold
+--     association (server-recorded activation row + exactly-one
+--     copy) still did not prove the initiator SELECTED that
+--     story: a single copy linked to a campaign is not proof of
+--     selection, especially when the copy arrives AFTER the
+--     activation and fills the record in. The badge returns only
+--     when the authorized start flow binds the selected source
+--     story to the campaign + the initiating account at start
+--     time (a start-flow change, not a tracker change). The
+--     activation row is still written (audit only).
+--     the_story_continues is unaffected: roster events still
+--     emit, and an ambiguous pre-launch activation still 
