@@ -255,21 +255,40 @@ var goodScorecardAuth = null;
 var goodScorecardUser = null;
 
 // Clear an already-rendered scorecard (seventh hold review,
-// 2026-12-06). Called by the auth listener on an account change:
+// 2026-12-06; SCOPE CORRECTED by the thirteenth hold review,
+// 2026-12-07). Called by the auth listener on an account change:
 // the old account's rendered badges must not stay visible under
-// the new account's session. Clears the data, the good-render
-// markers, and the four scorecard boxes; the fresh load under the
-// new session re-renders. It does NOT write the error placeholder:
-// a cleared scorecard is a neutral empty state, not a failed load.
+// the new account's session. The seventh-hold version cleared
+// only the data, the good-render markers, and the four scorecard
+// boxes — but refreshProfileScorecard() also writes the profile
+// NAME and BIO and calls renderProfileInvite(), and the viewed
+// profile selection (viewedProfileId) still pointed at the old
+// account's profile. Clearing four boxes left the old name, bio,
+// invite controls, and viewed selection on screen under the new
+// session. This version clears ALL of it: data, markers, boxes,
+// name/bio text, the invite box, and the viewed-profile
+// selection (reset to null, i.e. own profile — the fresh load
+// under the new session re-renders). It does NOT write the error
+// placeholder: a cleared scorecard is a neutral empty state,
+// not a failed load.
 function clearRenderedScorecard() {
   scorecardData = null;
   goodScorecardTarget = null;
   goodScorecardAuth = null;
   goodScorecardUser = null;
+  viewedProfileId = null;
   ["achievements", "completed", "levels", "characters"].forEach(function (n) {
     var box = $("scorecard-" + n);
     if (box) box.innerHTML = "";
   });
+  var nameEl = $("home-profile-name");
+  if (nameEl) nameEl.textContent = "Your profile";
+  var otherName = $("profile-other-name");
+  if (otherName) otherName.textContent = "";
+  var otherBio = $("profile-other-bio");
+  if (otherBio) otherBio.textContent = "";
+  var inviteBox = $("profile-other-invite");
+  if (inviteBox) inviteBox.innerHTML = "";
 }
 
 // Scorecard-only fetch + render. No achievement calls in here, so
@@ -407,32 +426,31 @@ completed before proceeding (verified: the sites await it and then
 move on to navigation / notification reloads, none of which reads
 awards), so fire-and-forget loses nothing.
 
-`.catch()` dispatch is VERIFIED, not assumed — CORRECTED
-(eleventh hold review, 2026-12-07): the fourth-hold evidence
-was WRONG. `db.rpc("is_admin").then(...).catch(...)` attaches
-`.catch` to the promise `.then()` RETURNS, not to the object
-`db.rpc()` itself returns — so it proves nothing about
-`db.rpc()`'s own return. The verification is now DIRECT, run
-in the clone-pointed app console: `typeof
-db.rpc("check_achievements").catch === "function"` must be
-`true` (this reads `.catch` ON the object `db.rpc()` returns),
-and the exact app expression
-`db.rpc("check_achievements").catch(function () {});` must run
-without a TypeError. The try/catch belt covers the remaining
-hole: a SYNCHRONOUS throw from `db.rpc()` itself (client
-misconfigured) would never reach `.catch`, so it is caught
-here instead of propagating to the awaiting call site.
+Dispatch is verified by CONSUMPTION, not by `.catch` on the
+builder — CORRECTED (fourteenth hold review, 2026-12-07): the
+eleventh-hold requirement that `db.rpc()` itself expose
+`.catch()` is REMOVED. The implementation relies on
+`Promise.resolve()` consuming a thenable, so whether the
+builder's own return has `.catch` is irrelevant — and §6k1
+already tests exactly that behaviour (a `.then()`-only stub
+whose `.then` records consumption, plus a synchronous-throw
+stub). Requiring `typeof db.rpc(...).catch === "function"`
+contradicted the implementation it was meant to verify. The
+try/catch belt still covers a SYNCHRONOUS throw from
+`db.rpc()` itself (client misconfigured), which no `.catch`
+could ever see.
 
 ```js
 // Fire-and-forget: returns immediately; both RPCs run in the
 // background and their results are ignored. A returned { error }
 // and a thrown exception are both just "no awards" — the .catch
 // swallows transport failures so nothing rejects unhandled.
-// VERIFIED (eleventh hold review, 2026-12-07): typeof
-// db.rpc("check_achievements").catch === "function" in the
-// clone-pointed app console — checked DIRECTLY on db.rpc()'s
-// own return, not on a .then() result (the fourth-hold
-// .then().catch() evidence proved nothing about db.rpc()).
+// FOURTEENTH HOLD REVIEW (2026-12-07): the eleventh-hold
+// requirement that db.rpc() itself expose .catch() is REMOVED
+// — the implementation relies on Promise.resolve() consuming
+// the thenable, and §6k1 tests that behaviour directly (a
+// .then()-only stub + a synchronous-throw stub). Whether the
+// builder's return has .catch is irrelevant now.
 // The try/catch belt is for a synchronous throw from
 // db.rpc() itself, which .catch could never see.
 // Twelfth hold review (2026-12-07): each RPC gets its OWN
@@ -440,10 +458,17 @@ here instead of propagating to the awaiting call site.
 // a first builder that lacks .catch() (or throws synchronously)
 // cannot swallow the second call. The two dispatches are
 // independent: either may fail without suppressing the other.
+// THIRTEENTH hold review (2026-12-07): the twelfth-hold form
+// still did nothing with a return that has .then() but lacks
+// .catch() — and if such a return starts the request only when
+// consumed, the RPC would NEVER EXECUTE. Promise.resolve()
+// assimilates the thenable (consuming it, so the request
+// starts) and returns a real promise, whose .catch() always
+// exists; the try/catch still contains a synchronous throw
+// from makeRpc() itself.
 function fireAchievementRpc(makeRpc) {
   try {
-    var p = makeRpc();
-    if (p && typeof p.catch === "function") p.catch(function () {});
+    Promise.resolve(makeRpc()).catch(function () {});
   } catch (e) {}
 }
 function noteAchievements() {
@@ -683,25 +708,39 @@ badges keep their exact current behaviour.
    its signal is reliable. `loadProfileRecord` has exactly one
    call site (`showProfilePanel`, unawaited); no call-site change.
 6k1. **`noteAchievements()` dispatches BOTH RPCs independently
-   (twelfth hold review, 2026-12-07).** Step 4 smoke, runtime
-   evidence — not wording: in the clone-pointed app console,
-   wrap `db.rpc` with a counter, call `noteAchievements()`,
-   and assert BOTH `check_achievements` and
-   `recheck_achievements` were dispatched. Then force one to
-   reject (stub `db.rpc` to return a rejected promise for one
-   name only) and assert the other STILL dispatches. Either
-   call failing — or lacking `.catch()` — must not suppress
-   the other. The `fireAchievementRpc` helper (one try/catch
-   per call) is what makes this true; the smoke proves it.
-6k. **`noteAchievements()` `.catch()` is verified (fourth hold
-   review, 2026-12-06; CORRECTED eleventh hold review,
-   2026-12-07).** The fourth-hold evidence
-   (`db.rpc("is_admin").then(...).catch(...)`) was wrong:
-   `.catch` there attaches to `.then()`'s return, not to
-   `db.rpc()`'s own return. Verification is now direct, in the
-   console: `typeof db.rpc("check_achievements").catch ===
-   "function"` must be `true`. The try/catch belt covers a
-   synchronous throw from `db.rpc()`.
+   AND both requests actually EXECUTE (twelfth hold review,
+   2026-12-07; EXECUTION proof by the thirteenth, 2026-12-07).**
+   Step 4 smoke, runtime evidence — not wording: counting two
+   `db.rpc()` calls is NOT enough — a builder return that is
+   never consumed may never start its request. In the
+   clone-pointed app console: (a) wrap `db.rpc` with a counter,
+   call `noteAchievements()`, assert BOTH
+   `check_achievements` and `recheck_achievements` were
+   dispatched; (b) stub `db.rpc` to return a `.then()`-ONLY
+   object (has `.then`, NO `.catch`) whose `.then` records
+   when it is consumed — assert BOTH stubs are consumed, i.e.
+   both requests actually EXECUTE, and no unhandled rejection
+   escapes; (c) stub `db.rpc` to THROW SYNCHRONOUSLY for the
+   first name only — assert the second RPC STILL dispatches
+   and executes; (d) force one to reject (rejected promise for
+   one name only) and assert the other STILL dispatches.
+   Either call failing, lacking `.catch()`, or throwing
+   synchronously must not suppress the other. The
+   `Promise.resolve(makeRpc()).catch(...)` helper (one
+   try/catch per call) is what makes this true; the smoke
+   proves it.
+6k. **`noteAchievements()` dispatch is verified by consumption
+   (fourth hold review, 2026-12-06; CORRECTED eleventh, then
+   fourteenth hold review, 2026-12-07).** The fourth-hold
+   evidence (`.then().catch()`) proved nothing about
+   `db.rpc()`'s own return, and the eleventh-hold correction
+   (requiring `typeof db.rpc(...).catch === "function"`) is
+   REMOVED by the fourteenth hold review: the implementation
+   relies on `Promise.resolve()` consuming a thenable, so
+   whether the builder's return has `.catch` is irrelevant.
+   The real test is §6k1 — a `.then()`-only stub whose `.then`
+   records consumption, plus a synchronous-throw stub. The
+   try/catch belt covers a synchronous throw from `db.rpc()`.
 6l. **Dismissed gold + distinct keys + starting level (fourth
    hold review, 2026-12-06).** No gold event fires for a dismissed
    character (creation branch and increase branch both gated);
@@ -865,9 +904,12 @@ badges keep their exact current behaviour.
    cast-vs-table-move rejection case, and a seated
    stat-update-vs-switch case. (c) Step 0b keeps its hard-gate
    status with an explicit exit checklist. (d) Step 4's
-   `.catch()` check is now a direct `typeof db.rpc(...).catch`
-   — `.then().catch()` proved nothing about `db.rpc()`'s own
-   return. (e) Backfill pause/drain is a requirement for the
+   `.catch()` check is now the §6k1 consumption test
+   (`Promise.resolve()` on a `.then()`-only stub + a
+   synchronous-throw stub) — the eleventh-hold `typeof
+   db.rpc(...).catch` requirement is removed by the
+   fourteenth hold review, it contradicted the implementation.
+   (e) Backfill pause/drain is a requirement for the
    entire Part 1 write phase; coexistence-with-live-writers
    comments removed.
 6u. **Twelfth hold review fixes (2026-12-07).** (a) Switch
@@ -887,6 +929,87 @@ badges keep their exact current behaviour.
    recheck). (e) The emitter-lock deadlock claim is marked
    SUPERSEDED in the backfill file; writer pause/drain for
    the whole Part 1 write phase stays a requirement.
+6w. **Fourteenth hold review fixes (2026-12-07).** (a)
+   PASTED-VS-RAW RECONCILIATION: the fourteenth review was of
+   pasted text, and three of its syntax claims do NOT match the
+   raw files (verified 2026-12-07 by grep against the raw
+   sources — paste corruption, not file defects, so no raw
+   change): the §6 registry check is `count(*), count(*)
+   filter (where active)` (22 definitions, 14 active) — no
+   bare `count()` anywhere in chunk 1; the two `length(...)`
+   expressions DO have their subtraction operators; the app
+   diff's JS blocks use `!==` throughout (`gen !==
+   profileLoadGen`, never `gen ! profileLoadGen`); and the
+   backfill award accumulator DOES have its `+` before
+   `coalesce(...)`. The one real §6 defect was the
+   comment-sensitive author-event check (below). (b) §6
+   author-event check is now behavioural: the trigger emits
+   exactly one `record_achievement_event` call, keyed
+   `story-start:`, with `author_id` NULL — the old
+   `position('story-copy:'...)` check searched a literal that
+   also appears in other functions' comments. (c) Repeat
+   manual completion now PRESERVES `completed_at`
+   (`coalesce(completed_at, now())` in `set_campaign_complete`,
+   §6 assert (h)); the switch-wins probe asserts the stored
+   timestamp and the snapshot, not just the event count. (d)
+   Backfill invite party attribution is OMITTED: the candidate
+   used the campaign's party at freeze time, which is not
+   acceptance-time evidence (`campaign_invites` has no party
+   column; `campaigns.party_id` was changed once by the Phase
+   A backfill and no constraint forbids a privileged change).
+   The candidate's party_id is NULL and the payload carries no
+   party_id key; `welcoming_table` never reads it. (e) Strict
+   mode's completion claim is NARROWED and a Part 1c live-event
+   strict audit (`audit_live_events_strict()`) is the separate
+   path for pre-existing events, with a Part 2 gate requiring
+   a passing audit for the seal; a new acceptance function
+   (`verify_backfill_acceptance(first, rerun)`) is the
+   named-run check Part 2's seal verification is not. (f) The
+   `db.rpc()` itself must expose `.catch()` requirement is
+   REMOVED — the implementation relies on `Promise.resolve()`
+   consumption, tested by §6k1. (g) Timeout wording corrected:
+   `lock_timeout` gives 55P03; a `statement_timeout` expiry is
+   57014. The duplicate strict-evaluation probe bullet is
+   consolidated into one, plus a pre-existing fail-soft event
+   audit case. Lock order: the capture-and-diff gate (Step 0b,
+   including downstream triggers and guards) and the separate
+   writer pause/drain for the whole Part 1 write phase are
+   retained; the `pg_stat_activity` query is the check after
+   the pause, not the pause itself. Activation audit: the sole
+   copy row in `achievement_story_activations` is an audit
+   observation, not proof the initiator selected that source —
+   that is why no author event is emitted from either path.
+6v. **Thirteenth hold review fixes (2026-12-07).** (a)
+   `fireAchievementRpc()` now consumes each result with
+   `Promise.resolve(makeRpc()).catch(...)` inside its own try:
+   a `.then()`-only return can no longer silently skip its RPC,
+   and a synchronous throw still cannot suppress the second
+   call; Step 4 smoke proves both requests EXECUTE (then-only
+   stub + sync-throw stub), not just that `db.rpc()` was called
+   twice. (b) Step 0b no longer asks deployed bodies to prove a
+   post-migration property: mirror-before-Phase-E is checked in
+   the PROPOSED replacements at Step 0b and in the INSTALLED
+   bodies after apply (§6 assert (f), Step 1); the move guards
+   and downstream triggers are inspected as part of the diff
+   comparison. (c) Step 3 is one sequence (freeze → preview and
+   review → pause and drain → first run → verified report →
+   new run ID against the same seal → verified rerun report);
+   the two-open-runs test is replaced by a stale/unknown-ID
+   rejection test, and the rerun criterion is 8 sections, not
+   9. (d) Backfill evaluation is strict (`p_strict = true`):
+   an evaluation failure raises and aborts the section, so a
+   clean completion proves evaluation succeeded; live gameplay
+   keeps fail-soft. A controlled failure test distinguishes
+   "no award due" from "evaluation failed". (e)
+   `clearRenderedScorecard()` now clears name, bio, invite
+   controls, and the viewed-profile selection too, and Step 4
+   smoke checks them; the marker assertion is reconciled
+   (a rejected response must not CHANGE the markers, not
+   equal the current generation). (f) Probes tightened:
+   identity-specific duplicate expectations, isolated
+   first-award fixtures, lock timeout (55P03) as a failed probe
+   to diagnose, never proof of deadlock. (g) Design backfill
+   table: First Spell now "No — earns from launch day".
 6s. **Tenth hold review fixes (2026-12-07).** (a) Manual
    completion is party-first: chunk 1 rewrites
    `set_campaign_complete` verbatim from
@@ -1064,18 +1187,37 @@ them, or there is nothing left to diff against.
   enabled).
 - If the gate fails, STOP: do not apply chunk 1. Reconcile the
   drift in the chunk first, then re-run the gate.
-- CHARACTER-WRITE CHECK (twelfth hold review, 2026-12-07):
-  in BOTH captured switch bodies, the ONLY `update
-  public.characters` (the campaign_id mirror) must come BEFORE
-  the `achievement_pre_lock_story_switch_emitters` call — grep
-  the positions in the captured definitions. Any character
-  UPDATE after Phase E is a GATE FAILURE: the switch would
-  hold a recipient advisory lock while waiting on a character
-  row, which is the stat-update cycle §5g left open. This is
-  the proof the reviewer asked for, and it is checked here on
-  the DEPLOYED bodies, not on the chunk's copies.
+- CHARACTER-WRITE CHECK (twelfth hold review, 2026-12-07;
+  CORRECTED by the thirteenth, 2026-12-07): the twelfth-hold
+  form of this check was UNRUNNABLE on a clean refreshed clone
+  — the DEPLOYED switch bodies contain no
+  `achievement_pre_lock_story_switch_emitters` call at all, so
+  grepping them for "mirror before Phase E" would fail every
+  clean clone. A pre-migration body cannot prove a
+  post-migration property. What Step 0b checks instead, in two
+  halves: (1) IN THE DEPLOYED BODIES, each switch body has
+  exactly ONE `update public.characters` (the campaign_id
+  mirror) and NO other character write — record its position
+  relative to the completion emitter for the diff review below;
+  a second character write, or none, is a GATE FAILURE (the
+  chunk's premise is wrong and must be reconciled, not patched
+  around). (2) IN THE PROPOSED REPLACEMENTS (the chunk-1 text
+  for §5c/§5d, not the deployed bodies), the mirror UPDATE sits
+  between the phase-R call and the phase-E call in BOTH RPCs —
+  verify by reading the chunk text at the gate, with the diff.
+  The INSTALLED bodies are verified AFTER apply by §6 assert
+  (f) in Step 1 — that is the check that proves the property
+  on what actually landed. As part of the diff comparison,
+  inspect the MOVE GUARDS and DOWNSTREAM TRIGGERS around the
+  moved mirror write: moving it earlier is an intentional
+  behaviour-order change (the mirror now fires the stats
+  trigger before Phase E, while the stats trigger emits nothing
+  for a campaign_id-only change), not just a textual lock
+  change — confirm the guards still hold the mirror to a
+  campaign_id/updated_at-only change and that no trigger in
+  the chain can emit from it.
 - GATE-EXIT CHECKLIST (eleventh hold review, 2026-12-07): Step
-  0b passes ONLY when all three hold — (1) all NINE capture
+  0b passes ONLY when all four hold — (1) all NINE capture
   files are saved to the rehearsal report: the seven rewritten
   RPCs (`respond_campaign_invite`, `create_party_campaign`,
   `set_party_active_campaign`, `set_campaign_complete`,
@@ -1085,9 +1227,16 @@ them, or there is nothing left to diff against.
   are saved to the rehearsal report and match the EXPECTED DIFF
   above, with nothing else; (3) the policy gate passed (no
   INSERT / UPDATE / DELETE policy, no `FOR ALL` policy, RLS
-  enabled on `campaign_invites`). A missing file, a missing
+  enabled on `campaign_invites`); (4) the character-write
+  check passed BOTH halves — exactly one characters UPDATE
+  in each DEPLOYED switch body, and mirror-before-Phase-E
+  verified in the PROPOSED replacements (§5c/§5d chunk text).
+  A missing file, a missing
   diff, or an unexpected diff line is a GATE FAILURE, not a
   note — nothing in Step 1 runs until the checklist is green.
+  The installed-body half of the ordering check is NOT part
+  of this gate (it cannot run before apply); it is §6 assert
+  (f) in Step 1, and Step 1 does not pass without it.
   The §6 post-checks support this gate; they do not replace
   it, because they cannot see a drifted line elsewhere in any
   body — only the diff can.
@@ -1167,6 +1316,12 @@ them, or there is nothing left to diff against.
     no policies; `achievement_acquire_emitter_lock()` and
     `achievement_lock_recipients(uuid[])` exist and are revoked
     from `authenticated`.
+  - INSTALLED-BODY MIRROR CHECK (thirteenth hold review,
+    2026-12-07): §6 assert (f) passed on the INSTALLED switch
+    bodies — each has exactly one `update public.characters`
+    and it comes before the Phase E call. This is the half of
+    the Step 0b character-write check that could not run before
+    apply; Step 1 does not pass without it.
   - Evaluator award accounting (fourth hold review, 2026-12-06):
     verify by reading `evaluate_achievements` that each
     definition's awards go to a per-definition accumulator
@@ -1325,16 +1480,28 @@ award is expected behaviour rather than a masked miss.
    decision resolves it: the creation trigger now emits the
    level event.) A character created at level 12 holding 600 GP
    → `seasoned_adventurer` tiers 5 AND 10 at creation.
-5. **Duplicate safety:** re-run any single probe action. Expect
-   zero new `achievement_events` rows and zero new awards.
-5b. **Duplicate identity:** cast the SAME spell twice → two
-   `spell_cast` events with DIFFERENT keys (each cast logs its own
-   `character_changes` row, key `change:<id>`) but ONE `first_spell`
-   award — two casts are two events, not a duplicate (third hold
-   review, 2026-12-06). Re-complete the SAME quest with an
-   UNCHANGED roster → no new event at all. Re-complete it AFTER
-   ADDING a member → exactly ONE new event, for the new member only
-   (key `quest-done:<quest>:<new-user>`); existing members get none.
+5. **Duplicate safety — IDENTITY-SPECIFIC (thirteenth hold
+   review, 2026-12-07):** the old wording — "re-run any single
+   probe action, expect zero new events" — is wrong as a blanket
+   rule: a legitimate repeat action is a NEW event, and a
+   blanket re-run cannot tell a duplicate from a second
+   occurrence. The expectations are per identity: (a) cast the
+   SAME spell twice → TWO `spell_cast` events with DIFFERENT
+   keys (each cast logs its own `character_changes` row, key
+   `change:<id>`) but ONE `first_spell` award — two casts are
+   two events, not a duplicate (third hold review, 2026-12-06);
+   (b) re-complete the SAME quest with an UNCHANGED roster →
+   NO new event at all — same quest + same recipient
+   deduplicates (key `quest-done:<quest>:<user>`); (c)
+   re-complete it AFTER ADDING a member → exactly ONE new
+   event, for the new member only (key
+   `quest-done:<quest>:<new-user>`); existing members get none.
+   A re-run that produces a second event for the SAME
+   quest + recipient, or that collapses two distinct casts
+   into one event, is a FAIL either way.
+5b. **Duplicate identity:** see probe 5 — the cast/quest
+   identity rules above are the duplicate test; there is no
+   separate "re-run anything" case.
 6. **Companion safety:** recruit a companion via the supported DM
    path in the app (`recruitNpc` → `create_character_at_table`,
    `player` `npc_*`). Expect NO event. Do NOT test this with a
@@ -1603,6 +1770,24 @@ award is expected behaviour rather than a masked miss.
     until the winner commits and then proceeds — a lock timeout
     here would mean the wait never resolved, i.e. a deadlock
     Postgres did not detect, not a too-short timeout.
+    LOCK TIMEOUT IS A FAILED PROBE (thirteenth hold review,
+    2026-12-07; timeout code corrected fourteenth hold review,
+    2026-12-07): a lock timeout (55P03) is NEVER proof of a
+    deadlock and NEVER a pass — deadlock is 40P01, and only
+    40P01 (or a clean run with no 40P01 and no 55P03) speaks to
+    deadlock-freedom. A 55P03 means the contention probe did
+    not complete: diagnose it (which lock, which holder, why
+    the wait never resolved) and re-run the probe; do not
+    record it as "deadlock found" and do not record it as a
+    pass. Probe sessions set a `lock_timeout` (e.g. 30s) so a
+    wait that never resolves fails fast as 55P03 instead of
+    hanging the rehearsal — the timeout is a diagnostic
+    tripwire, not the thing being tested. NOTE: a
+    `statement_timeout` expiry is 57014 (query_canceled), NOT
+    55P03 — the thirteenth-hold text named the wrong timeout;
+    use `lock_timeout` for the 55P03 tripwire. This rule
+    applies to EVERY contention probe in probe 11, not just
+    this one.
     MANUAL COMPLETION VS END-AND-SWITCH (tenth hold review,
     2026-12-07): run the same-party case again with the quest
     replaced by a MANUAL completion — one session completes
@@ -1622,7 +1807,15 @@ award is expected behaviour rather than a masked miss.
     already set — its UPDATE is a no-op on the value and the
     completion trigger returns early, so NO second
     `campaign_completed` set. In EITHER order there is exactly
-    ONE `campaign_completed` event set for A. This is the
+    ONE `campaign_completed` event set for A. Also assert the
+    STORED values, not just the event count (fourteenth hold
+    review, 2026-12-07): `campaigns.completed_at` for A still
+    equals the WINNING completion's timestamp — the losing
+    repeat completion must NOT move it (`set_campaign_complete`
+    now preserves it with `coalesce(completed_at, now())`) —
+    and the snapshot row's `completed_at` equals the same
+    timestamp. Suppressing a second event is not the same as
+    preserving the original completion time. This is the
     probe the ninth-hold final-quest rehearsal never covered:
     manual completion is the one completion path whose
     party-first order used to come only from the trigger,
@@ -1716,19 +1909,57 @@ clone stays clean for the next rehearsal.
   Part 1, pause live writers and run the Part 1 header's
   `pg_stat_activity` check — proceed only with zero in-flight
   achievement writers. If pause/drain cannot be established,
-  do NOT run the backfill concurrently with live play.
-- Run Part 1 as ONE RUN: `select public.begin_backfill_run(gen_random_uuid());`
-  (copy the returned run_id — the SAME id goes into every section
-  call and into finish), then each section as its OWN transaction
+  do NOT run the backfill concurrently with live play. The
+  `pg_stat_activity` query is the CHECK that the drain
+  happened, after writers have been paused — it is not the
+  pause itself (fourteenth hold review, 2026-12-07).
+- ONE SEQUENCE (thirteenth hold review, 2026-12-07 — the old
+  text described Part 1 running before the Part 0 dry-run
+  review, then running Part 1 again; there is exactly one
+  order now): (1) FREEZE — Part 0a, as above. (2) PREVIEW AND
+  REVIEW — run Part 0 (the diagnostics below the freeze: eligible
+  counts FROM the frozen set + skipped counts per section) and
+  review them BEFORE any write; a wrong preview stops the run
+  here, it does not get fixed by running Part 1 twice. (3)
+  PAUSE AND DRAIN — the writer pause/drain gate above, for the
+  whole Part 1 write phase. (4) FIRST RUN — Part 1 as ONE RUN:
+  `select public.begin_backfill_run(gen_random_uuid());` (copy
+  the returned run_id — the SAME id goes into every section call
+  and into finish), then each section as its OWN transaction
   (separate SELECTs, never wrapped in BEGIN ... COMMIT), e.g.
   `select public.run_backfill_section('<run_id>', 'character_created');`,
   then `select public.finish_backfill_run('<run_id>');` — 8 sections,
   no `story_started` call (that section is omitted, sixth hold
   review, 2026-12-06). If a section fails, close the run as
-  failed and re-run as a NEW run_id.
-- Run Part 0. Record eligible counts (FROM the frozen set) +
-  skipped counts per section.
-- Run Part 1, then Part 2. Compare against the Part 2 snapshot
+  failed and re-run as a NEW run_id. (5) VERIFIED REPORT — run
+  Part 2 and compare its report against the run's own rows (see
+  below). (6) RERUN — a NEW run_id against the SAME seal (no
+  re-freeze), same pause/drain, same verification; see the
+  rerun criteria below. No step is repeated to paper over a
+  failed one: a failed run is marked failed and replaced by a
+  new run_id.
+- PART 1c — LIVE-EVENT STRICT AUDIT (fourteenth hold review,
+  2026-12-07): after the first run, run
+  `select public.audit_live_events_strict();` as its own
+  transaction. It re-evaluates every pre-existing live-origin
+  event in strict mode and repairs missed awards; it RAISES
+  (and logs a 'failed' audit row) if any event fails, and
+  Part 2 refuses the seal until a passing audit exists for
+  that seal hash. A complete backfill run proves NEWLY
+  INSERTED events were evaluated successfully; pre-existing
+  keys were NOT re-evaluated by the run — the audit is the
+  separate path that proves them.
+- ACCEPTANCE (fourteenth hold review, 2026-12-07): after the
+  rerun, call
+  `select public.verify_backfill_acceptance('<first_run_id>', '<rerun_id>');`.
+  It RAISES unless both runs are 'complete', eight sections
+  each, per-section inserted+skipped equals the sealed
+  candidate count, and the rerun inserted ZERO everywhere.
+  A rerun that inserted anything was a RECOVERY run — report
+  it as one, with the failed run it recovered from, not as
+  the idempotency rerun. Part 2's DO block verifies the SEAL
+  only; this function is the named-run acceptance.
+- Run Part 2 after Part 1. Compare against the Part 2 snapshot
   checks in the backfill file (Nathan: `first_character`,
   `seasoned_adventurer` tier 5, `character_for_every_occasion`
   (4 classes), `published_storyteller`; NO `treasure_hunter` for
@@ -1752,11 +1983,19 @@ clone stays clean for the next rehearsal.
   on a scratch clone state with NO freeze seal row (or in a
   transaction that deletes the seal and rolls back) and expect it
   to RAISE instead of consuming staged rows; call it with a seal
-  but NO open run and expect it to RAISE; call it under a
-  DIFFERENT (open) run's id than the one the section belongs to
-  and assert the section row lands under THAT run_id, not the
-  newest open run (the old LIMIT 1 pick would have attributed it
-  to the newest run); call `begin_backfill_run(gen_random_uuid())`
+  but NO open run and expect it to RAISE; call it under a STALE
+  or UNKNOWN run id and assert it RAISES and writes NOTHING
+  under the sole open run (thirteenth hold review, 2026-12-07 —
+  this REPLACES the old test that called a section under a
+  DIFFERENT OPEN run's id: two open runs can never exist, the
+  one-running-run index forbids them, so that test was
+  unbuildable. The stale/unknown-ID test proves the same thing
+  the old test was for — a section cannot be attributed to the
+  wrong run — in a form the index allows: a completed run's id,
+  and a random uuid that was never opened, must both raise, and
+  `achievement_backfill_runs` must show no row under either id
+  and no extra row under the open run); call
+  `begin_backfill_run(gen_random_uuid())`
   with a candidate table whose hash no longer matches the seal
   (add then remove a scratch candidate row in a rolled-back
   transaction, or point it at a tampered set) and expect it to
@@ -1808,6 +2047,48 @@ clone stays clean for the next rehearsal.
   rolled-back) and run Part 2 — expect the verification DO block
   to RAISE and the report to be suppressed (no report queries
   print); restore the seal and re-run for a clean report.
+- EVALUATION FAILURE, STRICT VS LIVE (thirteenth hold review,
+  2026-12-07): a completed run must prove evaluation SUCCEEDED,
+  not just that keys were already recorded. Controlled failure
+  test, on the scratch clone, in a rolled-back transaction:
+  disable the definitions validator trigger
+  (`validate_achievement_definition` on
+  `achievement_definitions`), insert a definition
+  with an unknown `rule_type` (e.g. `rule_type = 'bogus'`), then
+  (a) call `evaluate_achievements(<an event id>, true)` — it
+  MUST RAISE naming the definition; (b) call it with
+  `p_strict = false` (the live default) — it must WARN, award
+  nothing for that definition, and still evaluate the OTHER
+  definitions for the event; (c) call
+  `run_backfill_section` for a section containing an event of
+  that type with strict mode on — it MUST RAISE and the section
+  must write NO result row (the transaction rolls back whole),
+  so `finish_backfill_run` cannot complete that run. Roll the
+  transaction back afterwards (the bogus definition must never
+  survive into the rehearsal). This is the test that
+  distinguishes "no award due" (zero awards, section completes
+  clean) from "evaluation failed" (section raises, run cannot
+  complete) — the rerun's all-zero criterion alone cannot tell
+  them apart.
+- EVALUATION FAILURE, PRE-EXISTING FAIL-SOFT EVENT
+  (fourteenth hold review, 2026-12-07 — the new-insert
+  rollback case above does NOT cover this): a live event can
+  already exist after a fail-soft evaluation warned and skipped
+  a definition, and the backfill's duplicate-key path returns
+  it without reevaluating. Controlled case, on the scratch
+  clone, in a rolled-back transaction: disable the definitions
+  validator trigger, insert a definition with an unknown
+  `rule_type` (`rule_type = 'bogus'`), record a live event of
+  that type with `p_strict = false` (it must WARN and record
+  the event with NO award for that definition), then run
+  `select public.audit_live_events_strict();` — it MUST report
+  the failure (failures = 1, status 'failed' in
+  `achievement_live_audit_log`) and RAISE, and Part 2 must
+  refuse the seal. Remove the bogus definition, re-run the
+  audit — it must PASS (failures = 0) and any award the first
+  evaluation missed must now be present as a repaired award.
+  Roll the transaction back afterwards (the bogus definition
+  must never survive into the rehearsal).
 - Re-run the SAME Part 1 (same frozen set, no re-freeze) as a NEW
   run (new run_id). Pass criteria, PER RUN ID (fourth hold
   review, 2026-12-06; per run_id by the sixth, 2026-12-06): the
@@ -1818,9 +2099,19 @@ clone stays clean for the next rehearsal.
   skipped = 0. A new all-zero (inserted/awards) run row under
   the new run_id is the proof, not the absence of rows. The rerun
   must itself FINISH: `finish_backfill_run('<new-run_id>')` must
-  succeed and the run_log row must read status 'complete' with 9
-  distinct sections — a rerun that cannot finish is not a pass
-  (eighth hold review, 2026-12-06). Never sum across run_ids,
+  succeed and the run_log row must read status 'complete' with 8
+  distinct sections (thirteenth hold review, 2026-12-07: the old
+  text said 9 — the SQL requires exactly 8 since the
+  `spell_cast` section was omitted) — a rerun that cannot
+  finish is not a pass (eighth hold review, 2026-12-06).
+  The RERUN needs the same writer pause/drain as the first run,
+  for its entire write phase: the drain is an OPERATIONAL GATE
+  (writers paused, in-flight transactions drained), not a
+  property of the runner, and the `pg_stat_activity` snapshot
+  is the CHECK that the drain happened, not a way to prevent
+  new writers — if writers cannot be paused for the rerun
+  either, do not run it concurrently with live play. Never sum
+  across run_ids,
   and never derive live awards by subtracting section totals
   from cumulative badge totals (Part 2 no longer reports
   cumulative totals at all).
@@ -1941,6 +2232,21 @@ clone stays clean for the next rehearsal.
     in as A): the old render is cleared on the sign-out leg (as
     in (b)), and the fresh load that follows under the new
     session renders A's data normally.
+    MARKER ASSERTION, RECONCILED (thirteenth hold review,
+    2026-12-07): the draft intentionally preserves the prior
+    good render on a token refresh, so the stored render
+    generation (`goodScorecardAuth`) may legitimately be OLDER
+    than the current `authGen` after a refresh — the test must
+    NOT assert the markers always equal the current
+    generation. Assert instead that the REJECTED response did
+    not CHANGE the markers: record `goodScorecardTarget` /
+    `goodScorecardAuth` / `goodScorecardUser` before the stale
+    response resolves, and assert they are byte-identical
+    afterwards, and that the DOM the markers describe is
+    untouched. A marker that moved, or a DOM that changed,
+    after a rejected response is a FAIL; a marker older than
+    the current generation, with the DOM untouched, is the
+    expected refresh behaviour.
   - VERIFY THE UI AFTER THE TRANSITION (sixth hold review,
     2026-12-06): after every case above, do not stop at
     'the stale load wrote nothing'. Check the screen the user
@@ -1961,20 +2267,30 @@ clone stays clean for the next rehearsal.
     that rendered under the CURRENT auth generation and account
     — a rejected load never records them; (d) OLD SCORECARD
     CLEARED ON SWITCH (seventh hold review, 2026-12-06; scope
-    clarified by the ninth, 2026-12-06): after an account switch
+    clarified by the ninth, 2026-12-06; EXTENDED by the
+    thirteenth, 2026-12-07): after an account switch
     or sign-out, the OLD account's already-rendered scorecard
     must NOT remain visible under the new account — rejecting a
     stale RESPONSE writes nothing, but it does not by itself
     clear a scorecard that already rendered. Assert the screen
     shows NO trace of A's badges/characters after switching to
     B (or signing out): the scorecard boxes are empty/neutral
-    until B's fresh load renders B's data. The auth listener's
-    `clearRenderedScorecard()` is what does this; a pass that
-    only checks 'the stale load wrote nothing' while A's badges
-    stay on screen is a FAIL. After a TOKEN REFRESH (same
-    account), the good render must STAY — clearing on refresh
-    would blank a good scorecard on an hourly token rotation,
-    and is a separate fail. This is NOT in conflict with the
+    until B's fresh load renders B's data — AND the check goes
+    BEYOND badges/characters: A's profile NAME
+    (`home-profile-name` back to "Your profile", other-name
+    and other-bio empty), A's INVITE controls
+    (`profile-other-invite` empty — no campaign dropdown or
+    Invite button for A's campaigns under B), and the
+    viewed-profile SELECTION (`viewedProfileId` null, so the
+    page is not still showing A's profile as the viewed
+    profile). The auth listener's `clearRenderedScorecard()`
+    is what does this; a pass that only checks 'the stale load
+    wrote nothing' while A's badges stay on screen is a FAIL,
+    and so is a pass where the boxes are empty but A's name,
+    bio, or invite controls are still showing. After a TOKEN
+    REFRESH (same account), the good render must STAY —
+    clearing on refresh would blank a good scorecard on an
+    hourly token rotation, and is a separate fail. This is NOT in conflict with the
     delayed-refetch rule above ('the old scorecard stays'): that
     rule is the TOKEN REFRESH case; the switch/sign-out case
     clears by design, and the fresh-sign-in case clears on the
