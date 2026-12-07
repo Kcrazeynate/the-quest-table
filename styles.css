@@ -6501,6 +6501,23 @@ body.light .story-page {
   z-index: 2;
 }
 
+/* Region name chip on the plain Story Creator map (v324): the
+   plain map has no baked region names, so hovering a region shows
+   its name under the ring. Same dark chip as a picked marker's
+   label, positioned by the hover handler. */
+.story-region-hover-label {
+  position: absolute;
+  transform: translate(-50%, 14px);
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  padding: 1px 5px;
+  border-radius: 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+
 /* Chat-style log composers (v320): Turn Log, Campaign Log and Quest
    Logs all share one layout now — list above, composer pinned at the
    bottom like the AI Chat, newest entry right above the entry box.
