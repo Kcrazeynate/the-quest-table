@@ -1543,6 +1543,9 @@ body.light .push-card {
   margin: 1rem 0;
   max-height: 60vh;
   overflow-y: auto;
+  /* v315: a scroll that hits the top/bottom of the conversation
+     must not chain into the page behind the panel. */
+  overscroll-behavior: contain;
 }
 
 .aichat-bubble {
@@ -4251,6 +4254,27 @@ body.aichat-open .back-to-top {
 
 body.aichat-open .menu-backdrop {
   background: rgba(0, 0, 0, 0.45);
+}
+
+/* Background scroll lock (v315): while the chat is open, a swipe
+   meant for the conversation was scrolling the table page behind
+   it. Lock the page while the panel is up: body overflow hidden,
+   and html too via :has (iOS Safari scrolls the document element,
+   not the body). The lock rides on the aichat-open class, so closing
+   the panel restores scrolling by itself — no JS state that can get
+   stuck. The backdrop gets touch-action none so a drag starting
+   outside the panel cannot scroll the page either. */
+body.aichat-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html:has(body.aichat-open) {
+  overflow: hidden;
+}
+
+body.aichat-open .menu-backdrop {
+  touch-action: none;
 }
 
 /* Spellbook popup (v223): the same floating panel as AI Chat, so the
