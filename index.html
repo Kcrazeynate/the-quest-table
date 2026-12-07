@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=199">
+<link rel="stylesheet" href="styles.css?v=200">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -386,7 +386,9 @@
       <p class="hint">Messages between the DM, the players, and their AIs. Pick Question when you need an answer, Decision when a choice is on the table.</p>
       <p id="live-status" class="hint live-off">Live updates: connecting...</p>
       <div id="messages-list" class="list"></div>
-      <form id="message-form" class="form" data-mode="interact">
+      <form id="message-form" class="form chat-composer" data-mode="interact">
+        <div class="composer-meta">
+        <div class="composer-field">
         <label for="message-author">Posting as</label>
         <select id="message-author">
           <option value="Rick">Rick</option>
@@ -395,6 +397,8 @@
           <option value="Angela">Angela</option>
           <option value="Guest">Guest</option>
         </select>
+        </div>
+        <div class="composer-field">
         <label for="message-type">Type</label>
         <select id="message-type">
           <option value="story">Story</option>
@@ -403,6 +407,8 @@
           <option value="scene-start">Scene start</option>
           <option value="scene-end">Scene end</option>
         </select>
+        </div>
+        <div class="composer-field">
         <label for="message-mood">Mood</label>
         <select id="message-mood">
           <option value="">Auto (no tag)</option>
@@ -413,6 +419,8 @@
           <option value="town">Town</option>
           <option value="rest">Rest</option>
         </select>
+        </div>
+        </div>
         <label for="message-body">Message</label>
         <textarea id="message-body" rows="3" placeholder="Write a message"></textarea>
         <div class="row">
@@ -426,9 +434,10 @@
       <h2>Campaign Log</h2>
       <div class="log-intro">
         <p class="title">What the log is for</p>
-        <p>The log is the official record of the story. Entries are added on their own now: DM narration and decisions posted on the board or in the chat write themselves into the log, so the record stays up to date without anyone hand-writing it. The form below still works for adding an entry by hand, or for one with character changes or a party location. Newest first. It is the source of truth: both AIs read it to know what is true, and the app reads it too. An entry can change a character sheet (XP, gold, HP, items, level), move the party marker on the world map, set the current area map, and mark a place as visited. The Turn log is where we talk and decide; the log is what actually happened.</p>
+        <p>The log is the official record of the story. Entries are added on their own now: DM narration and decisions posted on the board or in the chat write themselves into the log, so the record stays up to date without anyone hand-writing it. The box at the bottom still works for adding an entry by hand, or for one with character changes or a party location. Oldest first, newest at the bottom, like a chat. It is the source of truth: both AIs read it to know what is true, and the app reads it too. An entry can change a character sheet (XP, gold, HP, items, level), move the party marker on the world map, set the current area map, and mark a place as visited. The Turn log is where we talk and decide; the log is what actually happened.</p>
       </div>
-      <form id="log-form" class="form" data-mode="interact">
+      <div id="log-list" class="list"></div>
+      <form id="log-form" class="form chat-composer" data-mode="interact">
         <label for="log-title">Title</label>
         <input type="text" id="log-title" placeholder="Session title">
         <label for="log-body">Entry</label>
@@ -452,7 +461,6 @@
         </div>
         <button type="submit">Add entry</button>
       </form>
-      <div id="log-list" class="list"></div>
     </section>
 
     <section id="tab-state" class="tab-panel">
@@ -588,14 +596,14 @@
       <h2>Quest Logs</h2>
       <p class="hint">Active hooks, leads, and finished quests.</p>
       <button type="button" id="quests-edit-toggle" class="edit-toggle-btn" data-mode="dm">Edit list</button>
-      <form id="quest-form" class="form" data-mode="dm">
+      <div id="quests-list" class="list"></div>
+      <form id="quest-form" class="form chat-composer" data-mode="dm">
         <label for="quest-title">Title</label>
         <input type="text" id="quest-title" placeholder="Quest title">
         <label for="quest-description">Description</label>
         <textarea id="quest-description" rows="3" placeholder="What needs doing"></textarea>
         <button type="submit">Add quest</button>
       </form>
-      <div id="quests-list" class="list"></div>
     </section>
 
     <section id="tab-npcs" class="tab-panel">
@@ -1874,6 +1882,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=319"></script>
+<script src="app.js?v=320"></script>
 </body>
 </html>
