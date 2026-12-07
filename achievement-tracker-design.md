@@ -717,7 +717,7 @@ was run or deployed.
    row FOR UPDATE before taking any achievement lock, so the quest
    chain matches the story-switch order: campaign row first,
    emitters after; the nested auto-complete UPDATE re-locks the
-   already-locked row. (c) `set_party_active_campaign` verifies
+   already-locked row. SUPERSEDED IN PART by the ninth hold review, 2026-12-06: locking only the campaign row left the party KEY SHARE gap — the nested completion's snapshot/event INSERTs need a KEY SHARE on the party row, which conflicts with a switch holding the party FOR UPDATE. The quest trigger now locks party, then campaign, via `achievement_pre_lock_campaign_chain()`, FOR NO KEY UPDATE. See "Ninth hold review fixes" item 1. (c) `set_party_active_campaign` verifies
    the destination belongs to the locked party BEFORE locking it
    — check (plain read), lock, re-check under the lock — via
    `achievement_check_story_switch_destination()`, called twice.
@@ -783,6 +783,92 @@ was run or deployed.
    in a dated hold-review record, and corrected outright wherever
    it appeared as live design.
 
+## Ninth hold review fixes (Perplexity, 2026-12-06 ~18:17 PT)
+
+The wave 1 draft was held a ninth time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`,
+`achievement-tracker-wave1-app-diff.md`, and this doc; nothing
+was run or deployed.
+
+1. **Foreign-key locks are row locks.** The eighth-hold order
+   locked the campaign row first in the quest chain, but the
+   nested completion's snapshot/event INSERTs still needed a
+   KEY SHARE lock on the PARTY row — which conflicts with a
+   story switch holding the party FOR UPDATE. The eighth-hold
+   order moved the deadlock rather than removing it. Fix: new
+   helper `achievement_pre_lock_campaign_chain(p_campaign_id)`
+   — plain-read the party id from the campaign, lock the party
+   row, then the campaign row, FOR NO KEY UPDATE, verify the
+   party id under the campaign lock (fail closed on a move),
+   all BEFORE the first advisory lock. FOR NO KEY UPDATE is the
+   point: it conflicts with the switch RPCs' FOR UPDATE (order
+   established) and is compatible with KEY SHARE (the FK inserts
+   the chain makes, and other chains' FK inserts, never wait on
+   it). FOR UPDATE would block other chains' FK inserts and
+   could deadlock two chains upgrading KEY SHARE to FOR UPDATE
+   against each other. The quest trigger, the campaign-completed
+   trigger (before its snapshot INSERT — it also fires on the
+   manual-complete path, where no quest trigger locked anything),
+   `spell_cast`, and `story_published` all call it; the §6
+   post-check asserts the call sites and the NO KEY UPDATE mode.
+   Chains whose FK locks are already taken by the source-row
+   write before any advisory lock is held need no call:
+   character_created / character_stats (characters FKs at the
+   character INSERT), table_joined (party_members FK at its
+   INSERT), campaign_ratings (campaign_ratings FK at its
+   INSERT), invite_accepted (respond RPC already holds party +
+   campaign FOR UPDATE), and story_started (the outer parties
+   UPDATE holds the party row, the first_started_at UPDATE holds
+   the campaign row, both before lock_recipients). The recorder
+   takes no row locks centrally — in multi-recipient emitters it
+   is called after `lock_recipients()`. The clone plan adds
+   SAME-PARTY contention: quest auto-completion vs end-and-switch
+   on the same party, against BOTH switch RPCs, with
+   winner-dependent expected event sets (exactly one
+   `campaign_completed` set for the predecessor either way).
+2. **Step 0b cannot pass as written on a clean refreshed clone.**
+   The CHECK constraint and the flag-specific signed-in write
+   probes moved to a new Step 1b, run immediately after chunk 1
+   applies: the migration itself adds the column and constraint,
+   and the `invite_accepted` event the negative assertion checks
+   for does not exist before chunk 1. Step 0b keeps only what can
+   pass pre-chunk: the deployed captures/diffs for all three
+   rewritten RPCs, and the policy gate (no INSERT / UPDATE /
+   DELETE policy, no `FOR ALL` policy, RLS enabled). The §6
+   post-check now also requires RLS enabled on
+   `campaign_invites` and rejects `FOR ALL` policies (the old
+   predicate only rejected explicit INSERT / UPDATE / DELETE
+   policies — a single FOR ALL policy would have passed it while
+   permitting every write).
+3. **Part 2 verifies and reports under one snapshot.** Part 2
+   verified the seal in a DO block and then reported in separate
+   statements, so the data could change after a successful check
+   and before the report printed. Fix: Part 2 is ONE REPEATABLE
+   READ transaction (BEGIN ... SET TRANSACTION ISOLATION LEVEL
+   REPEATABLE READ ... COMMIT around the verification DO block
+   and every report SELECT). Its seal check also requires the
+   SET of sealed sections to be exactly the nine expected names
+   — counting nine rows and checking each digest does not catch
+   an empty expected section replaced by an empty unexpected one
+   (both hash the empty set the same way). `finish_backfill_run()`
+   now raises on an unknown run id and on a run whose status is
+   not 'running', instead of printing a success notice after
+   updating zero rows on the mark-failed path.
+4. **Smaller fixes.** The tamper probes are split: whole-set
+   tamper (the whole-set hash guard fires first) vs
+   section-seal-only tamper (only the per-section seal row
+   changed, candidates + whole-set seal intact — the test that
+   proves the consumed-section guard works on its own).
+   Delayed-refetch smoke expectations are split by auth
+   transition: a same-account token refresh preserves the good
+   render; an account switch or sign-out clears it via
+   `clearRenderedScorecard()` (and a same-account fresh sign-in
+   clears on the sign-out leg and re-renders on the sign-in
+   leg). The present-tense 'earns from live activations only'
+   for the deferred badge is removed everywhere — the badge
+   earns from NO activation in wave 1.
+
 ## Sixth hold review fixes (Perplexity, 2026-12-06 ~12:24 PT)
 
 The wave 1 draft was held a sixth time. All fixes below are in
@@ -819,7 +905,9 @@ was run or deployed.
    than one means ambiguous and no author event fires, never an
    unordered LIMIT 1 pick. The backfill's `story_started`
    section is DELETED: no copy row can prove the initiating
-   account, so the badge earns from live activations only.
+   account, so the badge earns NOTHING in wave 1 — it is
+   DEFERRED outright (seventh hold review, 2026-12-06: no author
+   event is emitted from any activation, live or backfilled).
    `the_story_continues` stays separate and roster-based; roster
    events carry `author_id` NULL and can never earn the author
    badge. SUPERSEDED by the seventh hold review, 2026-12-06: the
