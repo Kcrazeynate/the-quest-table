@@ -17143,10 +17143,10 @@
     var wrap = $("map-wrap");
     var mapImg = await storyMapImageUrl(map);
     wrap.style.backgroundImage = mapImg ? 'url("' + mapImg + '")' : "none";
-    // The DM sees the map art through the fog (see styles.css
-    // .map-dm), so the map fills the frame at any zoom, including
-    // full screen at 3x, instead of reading as a small lit patch in
-    // a dark frame. Players see the fog at 90% (v323); a DM previewing as a
+    // The DM sees the map art through the fog (see renderMapFog),
+    // so the map fills the frame at any zoom, including full screen
+    // at 3x, instead of reading as a small lit patch in a dark
+    // frame. Players see solid fog (v326); a DM previewing as a
     // visitor does too.
     $("map-view").classList.toggle("map-dm", isActingDm() && !previewMode);
     mapCells = {};
@@ -17208,6 +17208,64 @@
         onMapCellClick(pt.x, pt.y, pt.fx, pt.fy);
       });
     });
+    renderMapFog();
+  }
+
+  // One full-map fog mask (v326, Nathan): instead of a square on
+  // every grid cell, a single canvas over the whole map is painted
+  // solid fog, then a soft round feathered hole is punched at each
+  // revealed cell. Covered ground stays solid with no feathering;
+  // the edge of each revealed cluster is a round feathered rim.
+  // The canvas never takes taps (pointer-events: none in CSS), so
+  // the grid cells underneath still get every tap. Redrawn on
+  // every grid render (load, reveal, hide, clear) and on zoom /
+  // resize, because the canvas bitmap is sized to the wrap.
+  function renderMapFog() {
+    var canvas = $("map-fog-canvas");
+    var wrap = $("map-wrap");
+    if (!canvas || !wrap) return;
+    var w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(0, 0, w, h);
+    // Solid fog for players; the DM still sees through it further
+    // (0.45) to run the game and place markers, and a DM previewing
+    // as a visitor sees solid fog too.
+    var fogAlpha = (isActingDm() && !previewMode) ? 0.45 : 1;
+    ctx.fillStyle = "rgba(33,25,16," + fogAlpha + ")";
+    ctx.fillRect(0, 0, w, h);
+    // Punch one soft round hole per revealed cell. Radius 1.3x a
+    // cell: neighbouring holes overlap, so a cluster's inside is
+    // fully clear (a cell corner is 0.71 cell-widths from its own
+    // centre, inside the fully-clear core), and the feather spills
+    // about 3/4 of a cell past the cluster edge, so the boundary
+    // reads as a round soft rim, not square steps.
+    ctx.globalCompositeOperation = "destination-out";
+    var cellW = w / MAP_COLS, cellH = h / MAP_ROWS;
+    var r = Math.max(cellW, cellH) * 1.3;
+    Object.keys(mapCells).forEach(function (key) {
+      if (!mapCells[key]) return;
+      var parts = key.split(",");
+      var cx = (parseInt(parts[0], 10) + 0.5) * cellW;
+      var cy = (parseInt(parts[1], 10) + 0.5) * cellH;
+      var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, "rgba(0,0,0,1)");
+      g.addColorStop(0.55, "rgba(0,0,0,1)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalCompositeOperation = "source-over";
   }
 
   var openTooltipMarker = null;
@@ -17592,6 +17650,34 @@
     });
   }
 
+  // Painting the fog mask (v326, Nathan): the DM's brush is one
+  // square, a feathered circle per square (see renderMapFog).
+  // Reveal paints a hole, Hide paints fog back on (erasing). The
+  // underlying data is still one revealed-cells row per square, so
+  // persistence, copy-over and Clear all work exactly as before;
+  // only the interaction is a brush stroke instead of toggling
+  // tiles one tap at a time. A stroke paints each square once
+  // (paintStroke.seen), so dragging back over a square does not
+  // re-write it, and a failed write is left unmarked so the next
+  // pass over it retries. The mask is redrawn after each painted
+  // square, so the hole appears under the brush as you drag.
+  var paintStroke = null;
+  async function paintMapCell(x, y, reveal) {
+    var key = x + "," + y;
+    if (reveal && mapCells[key]) return;
+    if (!reveal && !mapCells[key]) return;
+    if (paintStroke && paintStroke.seen[key]) return;
+    if (paintStroke) paintStroke.seen[key] = true;
+    var res = await db.from("map_cells").upsert({ campaign_id: campaignId(), map_id: currentMapId, x: x, y: y, revealed: reveal }, { onConflict: "map_id,x,y" });
+    if (res.error) {
+      if (paintStroke) delete paintStroke.seen[key];
+      appAlert(reveal ? "Could not reveal that square. Check the connection and try again." : "Could not cover that square again. Check the connection and try again.");
+      return;
+    }
+    if (reveal) mapCells[key] = true; else delete mapCells[key];
+    renderMapFog();
+  }
+
   async function onMapCellClick(x, y, fx, fy) {
     if (!configured) return setupNeeded();
     var key = x + "," + y;
@@ -17609,23 +17695,9 @@
       return;
     }
     if (mapMode === "reveal") {
-      if (mapCells[key]) return;
-      var res = await db.from("map_cells").upsert({ campaign_id: campaignId(), map_id: currentMapId, x: x, y: y, revealed: true }, { onConflict: "map_id,x,y" });
-      if (res.error) {
-        appAlert("Could not reveal that square. Check the connection and try again.");
-        return;
-      }
-      mapCells[key] = true;
-      renderMapGrid();
+      await paintMapCell(x, y, true);
     } else if (mapMode === "hide") {
-      if (!mapCells[key]) return;
-      var resHide = await db.from("map_cells").upsert({ campaign_id: campaignId(), map_id: currentMapId, x: x, y: y, revealed: false }, { onConflict: "map_id,x,y" });
-      if (resHide.error) {
-        appAlert("Could not hide that square. Check the connection and try again.");
-        return;
-      }
-      delete mapCells[key];
-      renderMapGrid();
+      await paintMapCell(x, y, false);
     } else if (mapMode === "marker") {
       if (!mapCells[key]) {
         appAlert("Reveal this area first, then you can mark a place on it.");
@@ -17750,6 +17822,7 @@
     var label = $("map-zoom-level");
     if (label) label.textContent = mapZoom.toFixed(1) + "x";
     if (centerOnParty) centerMapOnParty();
+    renderMapFog();
   }
 
   function setMapZoom(z, smooth) {
@@ -19303,8 +19376,8 @@
         btn.classList.add("selected");
         mapMode = btn.id.replace("map-mode-", "");
         $("map-mode-hint").textContent =
-          mapMode === "reveal" ? "Tap a dark square to reveal it." :
-          mapMode === "hide" ? "Tap a revealed square to cover it with fog again." :
+          mapMode === "reveal" ? "Paint the fog away: drag across the map with a one-square feathered brush, or tap a dark square." :
+          mapMode === "hide" ? "Paint fog back on: drag to erase what you uncovered, or tap a revealed square." :
           mapMode === "measure" ? "Tap two squares or places to measure the distance between them." :
           "Tap a revealed square to mark a place there.";
       });
@@ -19417,10 +19490,13 @@
     var fsExit = $("map-fs-exit");
     if (fsExit) fsExit.addEventListener("click", function () { setMapFullscreen(false); });
     // Rotating the phone changes the screen aspect ratio, so re-fit
-    // the map while full screen is open.
+    // the map while full screen is open. Any resize also re-sizes
+    // the fog canvas (renderMapFog is a no-op while the map is
+    // hidden, and applyMapZoom already redraws it in full screen).
     window.addEventListener("resize", function () {
       var view = $("map-view");
       if (view && view.classList.contains("map-fullscreen")) applyMapZoom(false);
+      else renderMapFog();
     });
     $("map-viewport").addEventListener("wheel", function (e) {
       if (mapLocked) return;
@@ -19464,6 +19540,23 @@
         // A locked map cannot be panned or pinched by accident on
         // the table screen. Taps still work (they open places).
         if (mapLocked) return;
+        // Painting the fog mask (v326): in Edit mode with Reveal or
+        // Hide picked, a drag is a brush stroke, not a pan. The
+        // brush is one square, so painting starts on the square
+        // under the pointer and keeps painting every square the
+        // pointer crosses. A second pointer is a pinch, never a
+        // stroke, so it ends any painting in progress.
+        if (pointers.size === 0 && mapEdit && (mapMode === "reveal" || mapMode === "hide")) {
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          paintStroke = { reveal: mapMode === "reveal", seen: {} };
+          suppressMapClick = true;
+          var view = $("map-view");
+          if (view) view.classList.add("map-painting");
+          try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
+          var pt0 = mapPointFromEvent(e);
+          if (pt0) paintMapCell(pt0.x, pt0.y, paintStroke.reveal);
+          return;
+        }
         // Do NOT capture the pointer here (v325): capturing on
         // pointerdown retargets the tap's click to the viewport, so
         // a tap on a marker never reaches the marker's own click
@@ -19477,7 +19570,13 @@
           dragged = false;
         } else if (pointers.size === 2) {
           // A pinch is never a tap, so capturing the second pointer
-          // cannot eat a marker/cell click.
+          // cannot eat a marker/cell click. It also ends any brush
+          // stroke in progress.
+          if (paintStroke) {
+            paintStroke = null;
+            var view2 = $("map-view");
+            if (view2) view2.classList.remove("map-painting");
+          }
           try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
           var pts = Array.from(pointers.values());
           pinchStart = {
@@ -19499,6 +19598,14 @@
       viewport.addEventListener("pointermove", function (e) {
         if (!pointers.has(e.pointerId)) return;
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (paintStroke) {
+          // Brush stroke: paint the square under the pointer.
+          // No pan while painting — the map stays put under the
+          // brush, and the fog mask redraws under it as you drag.
+          var pt = mapPointFromEvent(e);
+          if (pt) paintMapCell(pt.x, pt.y, paintStroke.reveal);
+          return;
+        }
         if (pointers.size === 1 && panStart) {
           var dx = e.clientX - panStart.x;
           var dy = e.clientY - panStart.y;
@@ -19534,6 +19641,15 @@
         if (pointers.size < 2) pinchStart = null;
         if (pointers.size === 0) {
           panStart = null;
+          if (paintStroke) {
+            // Stroke over: the trailing click must not also toggle
+            // the square the stroke ended on.
+            paintStroke = null;
+            var view = $("map-view");
+            if (view) view.classList.remove("map-painting");
+            suppressMapClick = true;
+            setTimeout(function () { suppressMapClick = false; }, 150);
+          }
           if (dragged) {
             suppressMapClick = true;
             setTimeout(function () { suppressMapClick = false; }, 150);
