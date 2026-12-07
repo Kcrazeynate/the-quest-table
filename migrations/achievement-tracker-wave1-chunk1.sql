@@ -3447,11 +3447,23 @@ $function$;
 -- EXPECTED DIFF — anything else is drift: (a) the declare block
 -- gains v_party / v_locked_party; (b) the party-first lock block
 -- (plain party read, party FOR UPDATE, party re-read under the
--- lock, fail closed on a move) before the completed_at UPDATE.
+-- lock, fail closed on a move) before the completed_at UPDATE;
+-- (c) the completed_at UPDATE gains coalesce(completed_at,
+-- now()) so a repeat completion preserves the original
+-- timestamp (fourteenth hold review, 2026-12-07).
 -- Grants: unchanged (CREATE OR REPLACE preserves them; the
 -- authenticated grant lives in the ACL manifests, as for §5c/§5d).
--- Behaviour is unchanged apart from lock order: same signature,
--- same defaults, same errors, same writes, same return value.
+-- Behaviour is unchanged apart from lock order and ONE timestamp
+-- rule (fourteenth hold review, 2026-12-07): a repeat completion
+-- (p_complete true on an already-completed campaign) PRESERVES
+-- the original completed_at instead of stamping now() again.
+-- The completion trigger already returns early on an already-set
+-- value, so no second event or snapshot fires either way — but
+-- re-stamping the timestamp while suppressing the event was a
+-- lie in the stored data, and the switch-wins probe's "losing
+-- manual completion is a no-op" expectation was false against
+-- the deployed body. Un-completing (p_complete false) still
+-- clears completed_at to null, as before.
 -- Other completion paths, for the record (tenth hold review):
 -- auto-complete is party-first already — set_quest_status locks
 -- party, then campaign, then quest before the UPDATE that fires
@@ -3511,7 +3523,7 @@ begin
   end if;
   perform set_config('app.campaign_state_change', '1', true);
   update public.campaigns
-  set completed_at = case when p_complete then now() else null end
+  set completed_at = case when p_complete then coalesce(completed_at, now()) else null end
   where id = p_campaign_id;
   if not found then
     raise exception 'Campaign not found.';
@@ -4075,8 +4087,25 @@ begin
     where n.nspname = 'public' and p.proname = 'trg_achievement_story_copied') then
     raise exception 'trg_achievement_story_copied must not exist (removed, seventh hold review).';
   end if;
-  if position('story-copy:' in pg_get_functiondef('public.trg_achievement_story_started()'::regprocedure)) > 0 then
-    raise exception 'trg_achievement_story_started must not emit an author event (deferred, seventh hold review).';
+  -- The author-event check must verify BEHAVIOUR, not a comment
+  -- literal (fourteenth hold review, 2026-12-07): the old check
+  -- searched the trigger body for 'story-copy:' — a literal that
+  -- also appears in OTHER functions' comments (the evaluator's
+  -- story_worth_playing branch), so any future comment mentioning
+  -- it inside THIS trigger would false-fail the migration.
+  -- Reconciliation (fourteenth hold review): the raw trigger body
+  -- contains ZERO occurrences of that literal (verified
+  -- 2026-12-07), so the old check did not self-reject on the
+  -- current body — but it was one comment away from doing so.
+  -- What matters is what the trigger DOES: it emits exactly ONE
+  -- event per roster member, keyed 'story-start:...', with
+  -- author_id NULL in the payload — no author event at all.
+  if (length(pg_get_functiondef('public.trg_achievement_story_started()'::regprocedure))
+      - length(replace(pg_get_functiondef('public.trg_achievement_story_started()'::regprocedure), 'record_achievement_event', '')))
+     / length('record_achievement_event') <> 1
+     or position('''story-start:'' ||' in pg_get_functiondef('public.trg_achievement_story_started()'::regprocedure)) = 0
+     or position('''author_id'', null::text' in pg_get_functiondef('public.trg_achievement_story_started()'::regprocedure)) = 0 then
+    raise exception 'trg_achievement_story_started must emit roster events only: exactly one record_achievement_event call, keyed story-start:, with author_id NULL (deferred, seventh hold review; behaviour check, fourteenth hold review).';
   end if;
   -- Start RPCs carry the two-phase pre-lock (seventh hold review,
   -- 2026-12-06; TWO PHASES by the eighth, 2026-12-06): phase R
@@ -4125,13 +4154,23 @@ begin
        > position('achievement_lock_recipients' in pg_get_functiondef('public.trg_achievement_quest_done()'::regprocedure)) then
     raise exception 'trg_achievement_quest_done must pre-lock the party+campaign chain before taking achievement locks (ninth hold review).';
   end if;
-  -- Completion trigger (ninth hold review, 2026-12-06): the chain
-  -- helper must come before the snapshot INSERT (which needs the
-  -- party KEY SHARE) and before the first lock_recipients call.
+  -- Completion trigger (ninth hold review, 2026-12-06; BOTH
+  -- anchors by the fifteenth, 2026-12-07): the chain helper
+  -- must come before the snapshot INSERT (which needs the party
+  -- KEY SHARE) AND before the first lock_recipients call (the
+  -- first recipient advisory lock). The fourteenth-hold text
+  -- claimed both orderings but its predicate only checked the
+  -- snapshot anchor. Every anchor must exist: a missing
+  -- lock_recipients call (position 0) would otherwise make
+  -- "chain pos > 0" false and pass a trigger that takes no
+  -- ordered lock at all.
   if position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) = 0
      or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure))
-       > position('campaign_completion_snapshots' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) then
-    raise exception 'trg_achievement_campaign_completed must pre-lock the party+campaign chain before its snapshot insert (ninth hold review).';
+       > position('campaign_completion_snapshots' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure))
+     or position('achievement_lock_recipients' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) = 0
+     or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure))
+       > position('achievement_lock_recipients' in pg_get_functiondef('public.trg_achievement_campaign_completed()'::regprocedure)) then
+    raise exception 'trg_achievement_campaign_completed must pre-lock the party+campaign chain before its snapshot insert AND before its first recipient lock (ninth hold review; both anchors by the fifteenth, 2026-12-07).';
   end if;
   -- Single-recipient chains (ninth hold review, 2026-12-06):
   -- spell_cast and story_published must call the chain helper
@@ -4181,9 +4220,10 @@ begin
     if position('perform 1 from public.campaigns where id = v_campaign for update' in pg_get_functiondef(v_fn.oid)) = 0
        or position('perform 1 from public.campaigns where id = v_campaign for update' in pg_get_functiondef(v_fn.oid))
          > position('if v_char.party_id is distinct from v_party then' in pg_get_functiondef(v_fn.oid))
+       or position('from public.parties where id = v_party for update' in pg_get_functiondef(v_fn.oid)) = 0
        or position('from public.parties where id = v_party for update' in pg_get_functiondef(v_fn.oid))
          > position('perform 1 from public.campaigns where id = v_campaign for update' in pg_get_functiondef(v_fn.oid)) then
-      raise exception 'spell RPC % must lock party, then campaign, before the character row (tenth hold review).', v_fn.oid::regprocedure;
+      raise exception 'spell RPC % must lock party, then campaign, before the character row (tenth hold review; party-lock existence by the fifteenth, 2026-12-07 — position() returns 0 for a missing lock, and 0 is not greater than the campaign-lock position, so a missing party lock used to pass).', v_fn.oid::regprocedure;
     end if;
   end loop;
   -- (d) The chain helper must recheck the campaign's party
@@ -4256,6 +4296,13 @@ begin
      or position('p_strict boolean' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text, boolean)'::regprocedure)) = 0
      or position('evaluate_achievements(v_event_id, p_strict)' in pg_get_functiondef('public.record_achievement_event(uuid, text, uuid, uuid, uuid, jsonb, text, timestamptz, text, boolean)'::regprocedure)) = 0 then
     raise exception 'strict evaluation mode (p_strict) must exist on evaluate_achievements and record_achievement_event, and the recorder must pass it through (thirteenth hold review).';
+  end if;
+  -- (h) FOURTEENTH HOLD REVIEW (2026-12-07): a repeat
+  -- completion must preserve the original completed_at, not
+  -- re-stamp now() — the switch-wins probe asserts the stored
+  -- timestamp and the snapshot are unchanged by the loser.
+  if position('coalesce(completed_at, now())' in pg_get_functiondef('public.set_campaign_complete(uuid, boolean)'::regprocedure)) = 0 then
+    raise exception 'set_campaign_complete must preserve completed_at on repeat completion (fourteenth hold review).';
   end if;
   -- Phase helpers exist and are server-only.
   if has_function_privilege('authenticated',
