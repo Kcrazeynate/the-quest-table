@@ -18644,6 +18644,11 @@
         btn.addEventListener("click", function () {
           var action = PINNED_ACTIONS.find(function (a) { return a.id === btn.dataset.pinned; });
           if (action) action.run();
+          // A tap must not leave the button focused: on a phone the
+          // focus ring would linger and the button would read as
+          // still highlighted after it was pressed. Same blur-on-tap
+          // as the profile pill (v278).
+          btn.blur();
         });
       });
       renderPinnedList();
@@ -18654,10 +18659,16 @@
       var pinned = readPinnedButtons();
       list.innerHTML = PINNED_ACTIONS.map(function (action) {
         var on = pinned.indexOf(action.id) !== -1;
-        return '<div class="row pinned-row"><span>' + escapeHtml(action.label) + '</span><button type="button" class="pinned-toggle" data-pin="' + escapeHtml(action.id) + '" aria-pressed="' + on + '">' + (on ? "Pinned" : "Pin") + '</button></div>';
+        return '<div class="row pinned-row"><span>' + escapeHtml(action.label) + '</span><button type="button" class="pinned-toggle" data-pin="' + escapeHtml(action.id) + '" aria-pressed="' + on + '">' + (on ? "✓ Pinned" : "Pin") + '</button></div>';
       }).join("");
       list.querySelectorAll("[data-pin]").forEach(function (btn) {
         btn.addEventListener("click", function () {
+          // Blur up front: the list re-renders after a pin/unpin, so
+          // focus is usually lost with the old button, but the
+          // max-four early return below re-renders nothing, and a tap
+          // there would otherwise leave the toggle focused and
+          // highlighted. See the floating-button blur above.
+          btn.blur();
           var pinned = readPinnedButtons();
           var id = btn.dataset.pin;
           var at = pinned.indexOf(id);
