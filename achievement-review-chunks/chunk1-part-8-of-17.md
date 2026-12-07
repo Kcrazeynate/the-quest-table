@@ -1,16 +1,4 @@
-aved. (The
--- old trigger re-validated the whole stored registry instead — which
--- never saw NEW at all — so a malformed insert or update sailed
--- through.) The evaluator's per-definition exception guard is the
--- backstop if one ever slips through.
-create or replace function public.trg_validate_achievement_definition()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $function$
-begin
-  -- Validate NEW, not the stored rows: on INSERT the new row is not
+
   -- in the table yet, and on UPDATE the stored row is the OLD one.
   perform public.validate_achievement_definition_row(new);
   return new;
@@ -295,4 +283,13 @@ drop trigger if exists achievements_spell_cast
   on public.character_changes;
 create trigger achievements_spell_cast
   after insert on public.character_changes
-  for each row execute function public.trg_achieve
+  for each row execute function public.trg_achievement_spell_cast();
+
+-- --- Quests ----------------------------------------------------------------
+-- set_quest_status is the only writer (direct writes are guarded), and
+-- maybe_auto_complete_campaign fires on the same status change. The
+-- trigger awards every current campaign member (see A3/A4: live awards
+-- are exact; only backfill history is approximate).
+-- LOCK ORDER (second hold review, 2026-12-06): recipients are looped
+-- in ASCENDING user_id order, so concurrent quest completions take
+-- the same users' advisory locks in the same ord
