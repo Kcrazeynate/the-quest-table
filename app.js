@@ -380,7 +380,18 @@
       image: "assets/campaign-icespire-peak.webp",
       synopsis: "A white dragon named Cryovain terrorizes the frontier town of Phandalin. A sprawling adventure of quests, danger, and a dragon to face. Free version, with the first part of the adventure and the Gnomengarde section.",
       description: "The frontier town of Phandalin needs heroes. A white dragon named Cryovain has claimed Icespire Peak and terrorizes the region, while quests pile up: a missing prospector, orc raiders, a haunted lighthouse, and more. This is the free abridged version Wizards released for d20 Day, with the first part of the adventure and the Gnomengarde section, plus pre-generated characters.",
-      categories: ["long", "hexcrawl", "epic-quest", "roleplay", "casual", "family"]
+      categories: ["long", "hexcrawl", "epic-quest", "roleplay", "casual", "family"],
+      // Opening jobs (v304): a starter that lists quests starts
+      // with them Active, so the Quests tab and the map can track
+      // them from the first session instead of the DM retyping
+      // the board. Worded without the town name: the table that
+      // plays this starter may call the town Phandalin or, as the
+      // couples table does, Riverton.
+      quests: [
+        { title: "Gnomengarde", description: "The rock gnomes of Gnomengarde, southeast of town, trade magical things to the town. Their messengers have stopped coming, and no one knows why." },
+        { title: "Dwarven Excavation", description: "A crew of dwarves digging an old working east in the hills has not sent word back in days. Someone needs to check on them." },
+        { title: "Umbrage Hill", description: "Adabra Gwynn, a healer who lives alone on the hill southwest of town, has not been heard from. The last traveler saw something large circling above her house." }
+      ]
     },
     {
       id: "lost-mine-phandelver",
@@ -8264,6 +8275,23 @@
     // A campaign was just started: check for the "first campaign
     // created" and "first campaign DM'd" achievements.
     await noteAchievements();
+    // The world for the new campaign (v304): starters open on
+    // Valenor, the default world, just like story starts do via
+    // ensureCampaignWorldMap. A starter used to start with no map
+    // at all, so the Maps tab showed "No maps yet" until someone
+    // picked a world by hand — that is how Dragon of Icespire
+    // Peak ended up with five variant worlds and no Valenor.
+    await ensureCampaignWorldMap(newCampaignId, "valenor");
+    // The starter's opening jobs (v304): seed them Active via
+    // the DM-only quest RPC, so the Quests tab and the map track
+    // them from the first session. The starter is the new
+    // campaign's owner, so the RPC's DM check passes. One bad
+    // job must not block the start.
+    if (starter.quests) {
+      for (var qi = 0; qi < starter.quests.length; qi++) {
+        try { await db.rpc("create_quest", { p_campaign_id: newCampaignId, p_title: starter.quests[qi].title, p_description: starter.quests[qi].description || null }); } catch (e) { /* keep starting */ }
+      }
+    }
     // The host's role in this campaign (v257): Player or Dungeon
     // Master, picked in the start review. Saved before the switch,
     // so the mode derives from the pick, not from ownership.
@@ -16521,6 +16549,7 @@
   var currentMapId = null;
   var mapCells = {};
   var mapMarkers = [];
+  var activeQuestTitles = []; // Active quest titles, for the Maps tab (v304)
   var partyLocations = [];
   var partyLocationsReady = false;
   var partyEntryTitle = "";
@@ -16574,7 +16603,14 @@
     }
     $("map-empty").classList.add("hidden");
     if (!currentMapId || !mapsList.some(function (m) { return m.id === currentMapId; })) {
-      currentMapId = mapsList[0].id;
+      // Default map (v304): Valenor, the original world, wins
+      // over whichever variant was added first. A DM who switched
+      // worlds still keeps their pick while this session lasts
+      // (currentMapId is set then); this only picks the map a
+      // fresh load opens on.
+      var valenorMap = null;
+      mapsList.forEach(function (m) { if (!valenorMap && storyWorldMapId(m) === "valenor") valenorMap = m; });
+      currentMapId = valenorMap ? valenorMap.id : mapsList[0].id;
     }
     tabs.innerHTML = mapsList.map(function (m) {
       return '<button type="button" class="map-tab' + (m.id === currentMapId ? " active" : "") + '" data-map="' + m.id + '">' + escapeHtml(m.name) + '</button>';
@@ -16622,6 +16658,14 @@
     }
     var markersRes = await db.from("map_markers").select("*").eq("campaign_id", campaignId()).eq("map_id", map.id).order("created_at", { ascending: true });
     mapMarkers = markersRes.error ? [] : (markersRes.data || []);
+    // Active quests on this map (v304): the quests the party is
+    // tracking, so the Maps tab shows what the map is for. There
+    // is no quests.marker_id column yet, so a marker counts as a
+    // quest destination when its label matches an Active quest
+    // title (see renderMapMarkers / toggleMapTooltip).
+    var questsRes = await db.from("quests").select("id,title").eq("campaign_id", campaignId()).eq("status", "Active").order("created_at", { ascending: true });
+    activeQuestTitles = (!questsRes.error && questsRes.data) ? questsRes.data.map(function (q) { return q.title; }) : [];
+    renderMapActiveQuests();
     var npcsRes = await db.from("npcs").select("*").eq("campaign_id", campaignId());
     npcsByName = {};
     if (!npcsRes.error && npcsRes.data) {
@@ -16704,6 +16748,8 @@
       html += '<p class="tip-notes">Party is here: ' + escapeHtml(partyHere.label) + ' (' + escapeHtml(worldCoord(mk.x, mk.y)) + ')</p>';
       if (partyEntryTitle) html += '<p class="tip-notes">As of "' + escapeHtml(partyEntryTitle) + '"' + (partyEntryDate ? ' (' + escapeHtml(fmtTime(partyEntryDate)) + ')' : '') + '</p>';
     }
+    var questHere = activeQuestTitles.filter(function (t) { return normName(t) === normName(mk.label); });
+    if (questHere.length) html += '<p class="tip-notes">Active quest: ' + escapeHtml(questHere.join(", ")) + '</p>';
     tip.innerHTML = html;
     var wrap = $("map-wrap");
     var px = fineCoord(mk.x) / MAP_COLS * wrap.clientWidth;
@@ -16982,6 +17028,17 @@
     renderMapMarkers();
   }
 
+  // Active quests above the Places list (v304). Empty when
+  // nothing is Active, so the Maps tab stays clean.
+  function renderMapActiveQuests() {
+    var box = $("map-active-quests");
+    if (!box) return;
+    if (!activeQuestTitles.length) { box.innerHTML = ""; return; }
+    box.innerHTML = '<h3>Active quests</h3><div class="list">' + activeQuestTitles.map(function (t) {
+      return '<div class="card"><p class="title">' + escapeHtml(t) + '</p></div>';
+    }).join("") + '</div>';
+  }
+
   function renderMapMarkers() {
     var layer = $("map-markers");
     layer.innerHTML = mapMarkers.map(function (mk) {
@@ -16989,7 +17046,8 @@
       var top = (fineCoord(mk.y) / MAP_ROWS * 100).toFixed(2);
       var icon = mapIconFor(mk.kind);
       var inner = icon ? '<span class="map-icon">' + icon + '</span>' : '<span class="pin"></span>';
-      return '<div class="map-marker" data-marker-id="' + mk.id + '" style="left:' + left + '%;top:' + top + '%">' + inner + '</div>';
+      var isQuestDest = activeQuestTitles.some(function (t) { return normName(t) === normName(mk.label); });
+      return '<div class="map-marker' + (isQuestDest ? " quest-dest" : "") + '" data-marker-id="' + mk.id + '" style="left:' + left + '%;top:' + top + '%">' + inner + '</div>';
     }).join("");
     layer.querySelectorAll(".map-marker").forEach(function (el) {
       el.addEventListener("click", function (e) {
@@ -17017,8 +17075,9 @@
       var areaBtn = (mk.area_map_url && (mk.visited || placesEdit)) ? '<button type="button" class="area-map-btn" data-area-map="' + escapeHtml(mk.area_map_url) + '">View area map</button>' : "";
       var cardIcon = mapIconFor(mk.kind);
       var iconHtml = cardIcon ? '<span class="place-icon">' + cardIcon + '</span>' : '';
+      var questBadge = activeQuestTitles.some(function (t) { return normName(t) === normName(mk.label); }) ? ' <span class="badge">Active quest</span>' : '';
       return '<div class="card place-card" data-marker-id="' + mk.id + '">' + img +
-        '<p class="title">' + iconHtml + escapeHtml(mk.label) + '</p>' +
+        '<p class="title">' + iconHtml + escapeHtml(mk.label) + questBadge + '</p>' +
         '<p class="meta">' + escapeHtml(mk.kind || "Place") + '</p>' +
         areaBtn +
         '<div class="actions"><button type="button" class="small-danger" data-mode="dm" data-marker-delete="' + mk.id + '">Delete</button></div></div>';
