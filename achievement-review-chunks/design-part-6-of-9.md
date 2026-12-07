@@ -1,4 +1,44 @@
- switch RPCs (party first, then
+ to take.
+   §6 asserts the recorder's INSERT carries no parent FK
+   columns and the payload merge is present.
+2. **Rehearsal gaps.** Probe 11 gains explicit spell-vs-switch
+   cases (slot, cantrip, ritual, each against BOTH switch RPCs)
+   with expectations derived from the seat recheck — which is
+   party-only, so a same-table switch does NOT reject a cast;
+   the cast lands on whichever campaign was active when it
+   acquired the party lock (exactly one log row, one event,
+   event payload campaign = log row campaign, no deadlock) —
+   plus a cast-vs-table-move rejection case (seat recheck
+   raises; no log row, no event, no award) and a seated
+   stat-update-vs-switch case (direct UPDATE racing a switch:
+   no deadlock, both commit, event in payload). Step 0b stays
+   a hard pre-apply gate with an explicit exit checklist (all
+   nine capture files + all seven diffs + policy gate). Step 4's
+   `.catch()` verification is corrected: `.then().catch()`
+   proves nothing about `db.rpc()`'s own return — the check is
+   now a direct `typeof db.rpc(...).catch` in the console.
+3. **Backfill writer pause is a whole-phase requirement.**
+   Pause/drain is required for the entire Part 1 write phase
+   (every section), not a per-section option. The per-section
+   emitter lock orders advisory locks only; it cannot prevent
+   conflicts with live transactions that already hold source
+   rows. The remaining comments implying safe coexistence with
+   live writers are removed.
+
+## Tenth hold review fixes (Perplexity, 2026-12-07 ~09:13 PT)
+
+The wave 1 draft was held a tenth time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`,
+`achievement-tracker-wave1-app-diff.md`, and this doc; nothing
+was run or deployed.
+
+1. **Manual completion still took the campaign lock before the
+   party lock.** The deployed `set_campaign_complete`
+   (`phase4-parties.sql`) updated `campaigns.completed_at` with
+   NO party lock at all, so its `campaign_completed` trigger
+   asked for the party row while already holding the campaign
+   row — the reverse of the switch RPCs (party first, then
    campaign). `FOR NO KEY UPDATE` in the trigger is compatible
    with the switch's `FOR UPDATE`, but compatibility is not
    order: it cannot fix a reversed acquisition. Fix: chunk 1
@@ -192,35 +232,4 @@ was run or deployed.
    `clearRenderedScorecard()` (and a same-account fresh sign-in
    clears on the sign-out leg and re-renders on the sign-in
    leg). The present-tense 'earns from live activations only'
-   for the deferred badge is removed everywhere — the badge
-   earns from NO activation in wave 1.
-
-## Sixth hold review fixes (Perplexity, 2026-12-06 ~12:24 PT)
-
-The wave 1 draft was held a sixth time. All fixes below are in
-`migrations/achievement-tracker-wave1-chunk1.sql`,
-`migrations/achievement-backfill-wave1.sql`,
-`achievement-tracker-wave1-app-diff.md`, and this doc; nothing
-was run or deployed.
-
-1. **Transaction-wide recipient lock order.** Per-emitter sorting
-   was not enough: the end-and-switch transaction runs TWO
-   emitters (completion, then activation) in one RPC
-   (`create_party_campaign` / `set_party_active_campaign` with
-   `p_old_action = 'end'`), and the second emitter's recipients
-   are not known when the first locks. Fix: a single
-   transaction-scoped emitter lock (`achievement:emitter`).
-   Every multi-recipient emitter takes it FIRST, before its first
-   per-user lock, via `achievement_lock_recipients()`, which
-   takes the emitter lock and then the emitter's FULL recipient
-   list, sorted, before recording anything. Two multi-recipient
-   transactions serialize on it; single-recipient emitters never
-   take it. The backfill runs each section in its OWN transaction
-   and takes the emitter lock per section -- and still requires
-   the operator to pause writers and drain in-flight transactions
-   before Part 1; if pause/drain cannot be established, the
-   backfill does not run concurrently with live play.
-2. **A Story Worth Playing needs a server-recorded association.**
-   The author award is now awarded ONLY from
-   `achievement_story_activations`, one row per campaign written
-   by the activation 
+   for the deferred badge is removed everywhere — the bad
