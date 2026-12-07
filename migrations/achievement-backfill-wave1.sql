@@ -76,6 +76,40 @@
 --     hold): still no story_started section, still no author
 --     award from backfill.
 --
+-- Eighth hold review (2026-12-06 ~17:58 PT) — what changed in this file:
+--   * PINNED SNAPSHOT PER SECTION. run_backfill_section() used to
+--     verify the seal in separate statements (run row, seal row,
+--     recomputed whole-set digest) and only then open the
+--     candidate query — the verification did not cover what the
+--     section actually consumed. Now the section holds the run
+--     row FOR UPDATE for its whole duration (serializing with
+--     finish/mark-failed, so a section can no longer pass the
+--     'running' check while another operator marks the run
+--     failed), pins the candidate table with a SHARE lock,
+--     materializes its section's rows ONCE into a temp snapshot,
+--     and recomputes the digest FROM THE CONSUMED ROWS against a
+--     per-section digest sealed at freeze time
+--     (achievement_backfill_freeze_sections). A tampered set
+--     raises instead of running.
+--   * PART 2 FAILS ON A BAD SEAL. Part 2 used to report its
+--     verification SELECTs and then report anyway — a missing or
+--     mismatched seal produced a report that looked clean. Part 2
+--     now opens with a verification DO block that RAISES on a
+--     missing seal row, a whole-set or per-section digest
+--     mismatch, or a run whose pinned values no longer match the
+--     seal. Run Part 2 as one script with ON_ERROR_STOP: a failed
+--     verification suppresses the report below it.
+--   * NEGATIVE TESTS USE REPRESENTABLE STATES (app-diff Step 3).
+--     A "9 rows but 8 distinct sections" finish state cannot be
+--     built under the unique index on (run_id, section), so the
+--     finish test now hand-builds nine DISTINCT section names
+--     with one unexpected and one expected missing. A second
+--     running run and a duplicate section result are tested at
+--     their indexes (a direct INSERT must raise a unique
+--     violation). A successful rerun must itself finish
+--     'complete' under a NEW run id with 0 inserted / 0 new
+--     awards in every expected section (nonzero skips fine).
+--
 -- Sixth hold review (2026-12-06 ~12:24 PT) — what changed in this file:
 --   * STORY COPIES OMITTED ENTIRELY. The story_started section is
 --     DELETED (freeze §7, the Part 1 call, and the Part 0 copy
@@ -257,7 +291,11 @@
 --      run row it writes to achievement_backfill_runs, not by
 --      skipped being zero.
 --   3. Run PART 2 (report) and compare against Part 0 and the
---      snapshot checks.
+--      snapshot checks. Run it as one script with ON_ERROR_STOP:
+--      Part 2 opens with a verification DO block that RAISES on a
+--      missing or mismatched seal (eighth hold review,
+--      2026-12-06) and suppresses the report — a report printed
+--      under a failed verification is void.
 --
 -- Safety
 --   * Every event uses the SAME canonical idempotency key the live
@@ -457,6 +495,58 @@ $function$;
 revoke all on function public.achievement_backfill_candidates_hash()
   from public, anon, authenticated;
 
+-- Per-section digest (eighth hold review, 2026-12-06): the same
+-- line format as the whole-set hash, restricted to one section.
+-- The freeze seals one digest per section in
+-- achievement_backfill_freeze_sections, and run_backfill_section
+-- recomputes the digest FROM THE ROWS IT CONSUMES (its temp
+-- snapshot) and compares it to the sealed per-section digest. A
+-- whole-set hash alone cannot prove the section consumed the
+-- sealed rows: the set could have been rebuilt with the same
+-- total hash only if every row matched, but a section-level
+-- check is what ties THIS section's consumption to the seal.
+-- The line format is canonical: section | key | user | event |
+-- campaign | party | character | payload (jsonb, keys sorted) |
+-- source_created_at in explicit UTC
+-- ('YYYY-MM-DD"T"HH24:MI:SS.US'). The runner's inline recompute
+-- over its temp snapshot uses this same format; keep them in sync.
+create or replace function public.achievement_backfill_section_hash(
+  p_section text)
+returns text
+language sql
+stable
+set search_path = ''
+as $function$
+  select md5(coalesce(string_agg(x, chr(10) order by x), ''))
+    from (select section || '|' || idempotency_key || '|' || user_id::text
+               || '|' || event_type
+               || '|' || coalesce(campaign_id::text, '')
+               || '|' || coalesce(party_id::text, '')
+               || '|' || coalesce(character_id::text, '')
+               || '|' || payload::text
+               || '|' || to_char(source_created_at at time zone 'UTC',
+                                 'YYYY-MM-DD"T"HH24:MI:SS.US') as x
+            from public.achievement_backfill_candidates
+           where section = p_section) s;
+$function$;
+
+revoke all on function public.achievement_backfill_section_hash(text)
+  from public, anon, authenticated;
+
+-- Per-section seal rows (eighth hold review, 2026-12-06): one row
+-- per expected section, written by the freeze alongside the
+-- whole-set seal. A section with zero candidates still seals
+-- (hash of the empty set, count 0), so an empty section is a
+-- sealed fact, not an absent one. Operator-only like the other
+-- staging tables.
+create table if not exists public.achievement_backfill_freeze_sections (
+  section text primary key,
+  candidates_hash text not null,
+  candidate_count integer not null default 0
+);
+alter table public.achievement_backfill_freeze_sections enable row level security;
+revoke all on public.achievement_backfill_freeze_sections from public, anon, authenticated;
+
 -- Staging is OPERATOR-ONLY (third hold review, 2026-12-06): RLS
 -- enabled with NO policies, and all grants revoked from
 -- public/anon/authenticated. Only the operator running this file
@@ -512,6 +602,27 @@ begin
        or (select candidate_count from public.achievement_backfill_freeze where id = 1) <> v_n then
       raise exception 'backfill freeze: sealed hash/count does not match the candidate table (seal %, % rows now). The frozen set changed after the freeze; inspect before proceeding.',
         (select candidates_hash from public.achievement_backfill_freeze where id = 1), v_n;
+    end if;
+    -- Eighth hold review (2026-12-06): the per-section seal rows
+    -- must also still match, and all nine expected sections must
+    -- have one. A whole-set hash match with a swapped section
+    -- digest — or a seal from before per-section digests existed
+    -- (no freeze_sections rows) — must not be consumed silently.
+    if (select count(*) from public.achievement_backfill_freeze_sections) <> 9
+       or exists (
+         select 1
+           from public.achievement_backfill_freeze_sections fs
+          where fs.candidates_hash <> public.achievement_backfill_section_hash(fs.section)
+             or fs.candidate_count <> (select count(*) from public.achievement_backfill_candidates c where c.section = fs.section))
+       or exists (
+         select 1
+           from (values ('character_created'), ('level_snapshot'), ('gold_snapshot'),
+                        ('spell_cast'), ('story_published'), ('table_joined'),
+                        ('invite_accepted'), ('review_submitted'), ('rating_received')) as e(section)
+          where not exists (
+            select 1 from public.achievement_backfill_freeze_sections fs
+             where fs.section = e.section)) then
+      raise exception 'backfill freeze: a sealed per-section digest is missing or no longer matches the candidate table. The frozen set changed after the freeze (or the seal predates per-section digests); inspect before proceeding.';
     end if;
     raise notice 'backfill freeze: candidate set already frozen at % (% rows, hash verified against the seal). Reusing it; preview/write/rerun all read this set.', v_frozen_at, v_n;
     return;
@@ -753,6 +864,21 @@ begin
           public.achievement_backfill_candidates_hash(), v_n);
   raise notice 'backfill freeze: seal hash % (% candidates).',
     public.achievement_backfill_candidates_hash(), v_n;
+  -- Eighth hold review (2026-12-06): seal one digest per section
+  -- alongside the whole-set seal — including empty sections
+  -- (hash of the empty set, count 0), so an empty section is a
+  -- sealed fact, not an absent one. run_backfill_section
+  -- recomputes its digest from the rows it consumes and compares
+  -- it to this row.
+  insert into public.achievement_backfill_freeze_sections
+    (section, candidates_hash, candidate_count)
+  select e.section,
+         public.achievement_backfill_section_hash(e.section),
+         (select count(*) from public.achievement_backfill_candidates c where c.section = e.section)
+    from (values ('character_created'), ('level_snapshot'), ('gold_snapshot'),
+                 ('spell_cast'), ('story_published'), ('table_joined'),
+                 ('invite_accepted'), ('review_submitted'), ('rating_received')) as e(section);
+  raise notice 'backfill freeze: per-section digests sealed (9 sections).';
 end
 $do$;
 
@@ -780,6 +906,19 @@ select f.frozen_at, f.candidates_hash as sealed_hash,
        (select count(*) from public.achievement_backfill_candidates) as candidates_now,
        public.achievement_backfill_candidates_hash() as hash_now
   from public.achievement_backfill_freeze f where f.id = 1;
+
+-- Per-section seal check (eighth hold review, 2026-12-06): every
+-- section's sealed digest + count must match the live candidate
+-- rows for that section. hash_matches / count_matches must be
+-- true in every row, and there must be 9 rows — a false here
+-- stops Part 1 before it runs.
+select fs.section, fs.candidates_hash as sealed_hash,
+       fs.candidate_count as sealed_count,
+       public.achievement_backfill_section_hash(fs.section) as hash_now,
+       (select count(*) from public.achievement_backfill_candidates c where c.section = fs.section) as count_now,
+       (fs.candidates_hash = public.achievement_backfill_section_hash(fs.section)) as hash_matches,
+       (fs.candidate_count = (select count(*) from public.achievement_backfill_candidates c where c.section = fs.section)) as count_matches
+  from public.achievement_backfill_freeze_sections fs order by fs.section;
 
 -- Eligible candidates per section (frozen set).
 select section, count(*) as candidates
@@ -985,6 +1124,23 @@ select section, count(*) as already_recorded
     -- recorded freeze_hash + candidate_count + freeze_frozen_at AND
     -- recomputes the digest — it consumes the same frozen set the run
     -- was opened against, not whatever the seal says today.
+    -- EIGHTH HOLD REVIEW (2026-12-06): the seventh-hold checks ran
+    -- as separate statements before the candidate query opened, so
+    -- the verification did not cover what the section consumed, and
+    -- the 'running' check could pass while another operator marked
+    -- the run failed. Now the section (a) holds the run row
+    -- FOR UPDATE for its whole duration — finish/mark-failed blocks
+    -- on that lock, and the section blocks on a run another
+    -- operator already holds, so the status the section checked is
+    -- the status it runs under; (b) pins the candidate table with
+    -- a SHARE lock, so no writer can change the set mid-section;
+    -- (c) materializes its section's rows ONCE into a temp
+    -- snapshot — the single locked read, pinned at section start —
+    -- and loops over THAT, never the live table; (d) recomputes
+    -- the digest FROM THE CONSUMED (temp) ROWS and compares it to
+    -- the per-section digest sealed at freeze time
+    -- (achievement_backfill_freeze_sections). Any mismatch raises
+    -- instead of consuming a different set under an old seal.
     create or replace function public.run_backfill_section(p_run_id uuid, p_section text)
     returns void
     language plpgsql
@@ -999,26 +1155,42 @@ select section, count(*) as already_recorded
       v_skipped integer := 0;
       v_run record;
       v_seal record;
+      v_section_seal record;
+      v_consumed_hash text;
+      v_consumed_count integer;
     begin
       -- EXPLICIT RUN, PINNED SNAPSHOT (seventh hold review,
-      -- 2026-12-06): the run must exist and be 'running' — no
-      -- newest-run guess. The seal row must exist, must still hash to
-      -- the candidate table, AND must match the run's pinned values
-      -- (hash, count, freeze time). Any mismatch raises instead of
-      -- consuming staged rows under the wrong run or the wrong set.
+      -- 2026-12-06; serialized by the eighth, 2026-12-06): the run
+      -- must exist and be 'running' — no newest-run guess. The run
+      -- row is locked FOR UPDATE and HELD for the whole section:
+      -- finish_backfill_run / a mark-failed takes the same lock,
+      -- so a section can no longer pass the 'running' check while
+      -- another operator marks the run failed — either the section
+      -- holds the lock first (finish waits, then sees this
+      -- section's committed result row) or finish holds it first
+      -- (marks failed, commits, and this section then raises on
+      -- the status it reads under the lock).
       if p_run_id is null then
         raise exception 'backfill %: run_backfill_section requires an explicit run_id — pass the id begin_backfill_run() was opened with.', p_section;
       end if;
       select run_id, status, freeze_hash, candidate_count, freeze_frozen_at
         into v_run
         from public.achievement_backfill_run_log
-       where run_id = p_run_id;
+       where run_id = p_run_id
+         for update;
       if not found then
         raise exception 'backfill %: no run % — call begin_backfill_run() with this run_id first.', p_section, p_run_id;
       end if;
       if v_run.status <> 'running' then
         raise exception 'backfill %: run % is % (not running) — sections only run under an open run.', p_section, p_run_id, v_run.status;
       end if;
+      -- PIN THE CANDIDATE TABLE (eighth hold review, 2026-12-06):
+      -- SHARE mode blocks concurrent INSERT / UPDATE / DELETE on
+      -- the frozen set for this section's duration while still
+      -- allowing reads. The seal verification below and the
+      -- snapshot read after it therefore see one stable set, not
+      -- a set that changed between two statements.
+      lock table public.achievement_backfill_candidates in share mode;
       select frozen_at, candidates_hash, candidate_count
         into v_seal
         from public.achievement_backfill_freeze where id = 1;
@@ -1034,6 +1206,56 @@ select section, count(*) as already_recorded
          or v_seal.frozen_at is distinct from v_run.freeze_frozen_at then
         raise exception 'backfill %: the seal no longer matches the snapshot run % was opened against (hash/count/freeze time) — the frozen set was re-sealed after this run opened.', p_section, p_run_id;
       end if;
+      -- PER-SECTION SEAL (eighth hold review, 2026-12-06): the
+      -- sealed digest + count for THIS section. A section whose
+      -- seal row is missing (a freeze from before per-section
+      -- digests) refuses rather than running unsealed.
+      select candidates_hash, candidate_count
+        into v_section_seal
+        from public.achievement_backfill_freeze_sections
+       where section = p_section;
+      if not found then
+        raise exception 'backfill %: no sealed per-section digest — the freeze predates per-section seals; re-freeze before running.', p_section;
+      end if;
+      -- SINGLE LOCKED READ (eighth hold review, 2026-12-06): the
+      -- section's rows are materialized ONCE into a temp snapshot
+      -- (dropped at commit), in recipient lock order. Everything
+      -- below — the digest recompute and the consumption loop —
+      -- reads this snapshot, never the live candidate table, so
+      -- the verification and the consumption cannot disagree
+      -- about what was consumed.
+      drop table if exists pg_temp.backfill_section_snapshot;
+      create temp table pg_temp.backfill_section_snapshot on commit drop as
+      select section, idempotency_key, user_id, event_type,
+             campaign_id, party_id, character_id, payload,
+             source_created_at
+        from public.achievement_backfill_candidates
+       where section = p_section
+       order by user_id, source_created_at, idempotency_key;
+      -- DIGEST FROM THE CONSUMED ROWS (eighth hold review,
+      -- 2026-12-06): recompute the section digest over the temp
+      -- snapshot — the rows this section is about to consume —
+      -- in the canonical line format (see
+      -- achievement_backfill_section_hash) and compare it, and
+      -- the row count, to the sealed per-section values. A
+      -- mismatch raises instead of consuming a different set.
+      select md5(coalesce(string_agg(x, chr(10) order by x), ''))
+        into v_consumed_hash
+        from (select section || '|' || idempotency_key || '|' || user_id::text
+                   || '|' || event_type
+                   || '|' || coalesce(campaign_id::text, '')
+                   || '|' || coalesce(party_id::text, '')
+                   || '|' || coalesce(character_id::text, '')
+                   || '|' || payload::text
+                   || '|' || to_char(source_created_at at time zone 'UTC',
+                                     'YYYY-MM-DD"T"HH24:MI:SS.US') as x
+                from pg_temp.backfill_section_snapshot) s;
+      select count(*)::integer into v_consumed_count
+        from pg_temp.backfill_section_snapshot;
+      if v_consumed_hash <> v_section_seal.candidates_hash
+         or v_consumed_count <> v_section_seal.candidate_count then
+        raise exception 'backfill %: consumed snapshot does not match the sealed per-section digest (hash % / % rows consumed, sealed % / % rows) — the frozen set changed after the freeze.', p_section, v_consumed_hash, v_consumed_count, v_section_seal.candidates_hash, v_section_seal.candidate_count;
+      end if;
       -- EMITTER LOCK FIRST (sixth hold review, 2026-12-06): this
       -- section takes the emitter lock before its first per-user
       -- lock, so it cannot deadlock against a live multi-recipient
@@ -1047,11 +1269,11 @@ select section, count(*) as already_recorded
       -- the backfill runner must take them in the same order, so a
       -- backfill running alongside live play cannot deadlock against
       -- it. source_created_at is only the tiebreak within one user,
-      -- where order cannot deadlock (one lock, re-entrant).
+      -- where order cannot deadlock (one lock, re-entrant). The
+      -- snapshot was materialized in this order, so the loop reads
+      -- it in order.
       for v_c in
-        select * from public.achievement_backfill_candidates
-         where section = p_section
-         order by user_id, source_created_at, idempotency_key
+        select * from pg_temp.backfill_section_snapshot
       loop
         -- Inserted-ness comes from the recorder's own return value
         -- (third hold review, 2026-12-06), NOT from before/after
@@ -1154,6 +1376,17 @@ select section, count(*) as already_recorded
       if p_run_id is null then
         raise exception 'finish_backfill_run requires a run_id (the value begin_backfill_run() was opened with).';
       end if;
+      -- SERIALIZE WITH SECTIONS (eighth hold review, 2026-12-06):
+      -- hold the run row FOR UPDATE for the whole finish. A
+      -- section in flight holds the same lock, so finish blocks
+      -- until that section commits (and then sees its result row)
+      -- instead of marking the run complete/failed underneath it;
+      -- and a section that starts after finish holds the lock
+      -- sees the finished status and raises. (A missing run row
+      -- locks nothing; the distinct-section check below still
+      -- raises for it.)
+      perform 1 from public.achievement_backfill_run_log
+       where run_id = p_run_id for update;
       -- DISTINCT sections (seventh hold review, 2026-12-06): the old
       -- check counted ROWS, so nine rows for one section and none for
       -- another passed as complete. Count distinct sections, then
@@ -1237,14 +1470,61 @@ select public.run_backfill_section('<run_id>', 'rating_received');
 -- learned of it), not the historical event time — never read it as
 -- history.
 
--- SEAL VERIFICATION (seventh hold review, 2026-12-06): Part 2
--- must re-prove the seal before it reports anything — the prose
--- used to promise this without a query. Recompute the digest over
--- the candidate table as it stands, compare it to the seal row,
--- and compare the seal to each run's pinned values (hash, count,
--- freeze time). If any comparison is false, the report below is
--- NOT evidence of a clean run: stop and inspect the staging
--- tables before telling Nathan the backfill is done.
+-- SEAL VERIFICATION (seventh hold review, 2026-12-06; FAILING by
+-- the eighth, 2026-12-06): Part 2 must re-prove the seal before
+-- it reports anything. The seventh-hold version only SELECTed the
+-- comparisons — a missing or mismatched seal still produced a
+-- report that looked clean underneath them. Now the DO block below
+-- RAISES on a missing seal row, a whole-set or per-section digest
+-- mismatch, a missing per-section seal row, or any run whose
+-- pinned values (hash, count, freeze time) no longer match the
+-- seal. Run Part 2 as ONE SCRIPT with ON_ERROR_STOP
+-- (psql -v ON_ERROR_STOP=1): a failed verification aborts the
+-- script and SUPPRESSES the report queries below it. A report
+-- printed under a failed verification is void — stop and inspect
+-- the staging tables before telling Nathan the backfill is done.
+-- The SELECTs after the DO block are the visible evidence of the
+-- same comparisons, for the report.
+do $do$
+declare
+  v_seal record;
+  v_bad_section text;
+  v_bad_run uuid;
+begin
+  select frozen_at, candidates_hash, candidate_count
+    into v_seal
+    from public.achievement_backfill_freeze where id = 1;
+  if not found then
+    raise exception 'backfill report: no freeze seal row — Part 2 cannot verify anything; the report is suppressed.';
+  end if;
+  if v_seal.candidates_hash is null
+     or v_seal.candidates_hash <> public.achievement_backfill_candidates_hash()
+     or v_seal.candidate_count <> (select count(*) from public.achievement_backfill_candidates) then
+    raise exception 'backfill report: sealed hash/count does not match the candidate table — the frozen set changed after the freeze; the report is suppressed.';
+  end if;
+  select fs.section into v_bad_section
+    from public.achievement_backfill_freeze_sections fs
+   where fs.candidates_hash <> public.achievement_backfill_section_hash(fs.section)
+      or fs.candidate_count <> (select count(*) from public.achievement_backfill_candidates c where c.section = fs.section)
+   limit 1;
+  if v_bad_section is not null then
+    raise exception 'backfill report: sealed per-section digest for % no longer matches the candidate table — the report is suppressed.', v_bad_section;
+  end if;
+  if (select count(*) from public.achievement_backfill_freeze_sections) <> 9 then
+    raise exception 'backfill report: per-section seal rows are incomplete (expected 9) — the freeze predates per-section seals; the report is suppressed.';
+  end if;
+  select run_id into v_bad_run
+    from public.achievement_backfill_run_log r
+   where r.freeze_hash is distinct from v_seal.candidates_hash
+      or r.candidate_count <> v_seal.candidate_count
+      or r.freeze_frozen_at is distinct from v_seal.frozen_at
+   limit 1;
+  if v_bad_run is not null then
+    raise exception 'backfill report: run % was pinned to a different sealed snapshot than the current seal — the report is suppressed.', v_bad_run;
+  end if;
+end
+$do$;
+
 select f.frozen_at as seal_frozen_at, f.candidates_hash as seal_hash,
        f.candidate_count as seal_count,
        public.achievement_backfill_candidates_hash() as hash_now,
