@@ -16307,55 +16307,108 @@
     document.querySelectorAll(".music-mode-row").forEach(function (row) { row.classList.toggle("hidden", !canControlMusic()); });
     musicTitleMarquee();
   }
-  // Music credits: the 16 Incompetech tracks (Kevin MacLeod, CC-BY 4.0,
-  // added 2026-12-06) are named by file; every other hub track was
-  // generated for The Quest Table with Treblo. The credits section in
-  // the Music tab is rendered from MUSIC_TRACKS, so it can never drift
-  // from what actually plays.
+  // Music credits: the 43 Incompetech tracks (Kevin MacLeod, CC-BY 4.0,
+  // rounds 1+2, added 2026-12-06) are named by file; every other
+  // credited hub track was generated for The Quest Table with Treblo.
+  // MUSIC_CREDITS_PENDING lists round-3 tracks already in MUSIC_TRACKS
+  // but not yet live per the Songs thread — they stay OUT of the
+  // credits until the updated live list arrives; do not add them here.
   var MUSIC_INCOMPETECH = {
     "opening-royal-coupling.mp3": 1,
     "opening-adventures-in-adventureland.mp3": 1,
     "opening-call-to-adventure.mp3": 1,
+    "opening-second-coming-no-percussion.mp3": 1,
+    "opening-procession-of-the-king.mp3": 1,
+    "opening-mighty-and-meek.mp3": 1,
+    "opening-americana.mp3": 1,
     "travel-journey-to-ascend.mp3": 1,
     "travel-on-my-way.mp3": 1,
     "travel-windswept.mp3": 1,
     "travel-enchanted-valley.mp3": 1,
+    "travel-the-path-of-the-goblin-king.mp3": 1,
+    "travel-enchanted-journey.mp3": 1,
+    "travel-old-road.mp3": 1,
+    "travel-cello-suite-1-in-g-prelude.mp3": 1,
+    "travel-pennsylvania-rose.mp3": 1,
     "combat-quasi-motion.mp3": 1,
+    "combat-volatile-reaction.mp3": 1,
+    "combat-egmont-overture-finale.mp3": 1,
+    "dungeon-oppressive-gloom.mp3": 1,
+    "dungeon-dream-culture.mp3": 1,
+    "dungeon-movement-proposition.mp3": 1,
     "town-monkeys-spinning-monkeys.mp3": 1,
     "town-rainbows.mp3": 1,
+    "town-galway.mp3": 1,
+    "town-fiddles-mcginty.mp3": 1,
+    "town-village-consort.mp3": 1,
+    "town-thatched-villagers.mp3": 1,
+    "town-master-of-the-feast.mp3": 1,
+    "town-lord-of-the-land.mp3": 1,
+    "town-ave-marimba.mp3": 1,
     "rest-midnight-tale.mp3": 1,
     "rest-summer-day.mp3": 1,
     "rest-cattails.mp3": 1,
     "rest-dreamer.mp3": 1,
     "rest-evening.mp3": 1,
-    "rest-morning.mp3": 1
+    "rest-morning.mp3": 1,
+    "rest-immersed.mp3": 1,
+    "rest-the-parting.mp3": 1,
+    "rest-memory-lane.mp3": 1,
+    "rest-overture.mp3": 1,
+    "rest-ranz-des-vaches.mp3": 1,
+    "rest-prelude-in-c-bwv-846.mp3": 1
+  };
+  var MUSIC_CREDITS_PENDING = {
+    "opening-thaxted.mp3": 1,
+    "opening-fanfare-for-space.mp3": 1,
+    "opening-dark-star.mp3": 1,
+    "opening-at-launch.mp3": 1,
+    "opening-virtutes-instrumenti.mp3": 1,
+    "opening-the-snow-queen.mp3": 1,
+    "opening-bathed-in-the-light.mp3": 1,
+    "combat-stoneworld-battle.mp3": 1,
+    "combat-mistake-the-getaway.mp3": 1,
+    "combat-chase.mp3": 1,
+    "rest-gymnopedie-no-1.mp3": 1,
+    "rest-gymnopedie-no-2.mp3": 1,
+    "rest-longing-and-concern.mp3": 1,
+    "rest-stoic-morning.mp3": 1,
+    "rest-reunited.mp3": 1,
+    "rest-danse-morialta.mp3": 1,
+    "rest-serene.mp3": 1
   };
   function musicSourceFor(file) {
     var base = String(file || "").split("/").pop();
     return MUSIC_INCOMPETECH[base] ? "incompetech" : "treblo";
   }
+  // Grouped CC-BY form: one header per source states the licence once
+  // (CC-BY 4.0 requires attribution, not a repeated credit line per
+  // track), then each title is listed once, one per line, in two
+  // columns (movie-credits style). Rendered from MUSIC_TRACKS minus
+  // MUSIC_CREDITS_PENDING, so it lists exactly the 110 live tracks.
   function renderMusicCredits() {
     var box = $("music-credits-list");
     if (!box) return;
     var groups = [
-      { id: "incompetech", title: "Kevin MacLeod — Incompetech (CC-BY 4.0)", note: "By Kevin MacLeod, licensed under Creative Commons Attribution 4.0. Source: incompetech.com." },
-      { id: "treblo", title: "Generated with Treblo", note: "Generated for The Quest Table with Treblo." }
+      { id: "incompetech", title: "Kevin MacLeod — Incompetech",
+        noteHtml: 'The following tracks are by <a href="https://incompetech.com" target="_blank" rel="noopener">Kevin MacLeod (incompetech.com)</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0 (CC-BY 4.0)</a>.' },
+      { id: "treblo", title: "Generated with Treblo",
+        noteHtml: "The following tracks were generated for The Quest Table with Treblo." }
     ];
     box.innerHTML = groups.map(function (g) {
       var rows = [];
       MUSIC_MOODS.forEach(function (m) {
         (MUSIC_TRACKS[m.id] || []).forEach(function (t) {
+          var base = String(t.file || "").split("/").pop();
+          if (MUSIC_CREDITS_PENDING[base]) return;
           if (musicSourceFor(t.file) === g.id) {
-            var credit = g.id === "incompetech"
-              ? '"' + (t.title || t.file) + '" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License'
-              : (t.title || t.file);
-            rows.push('<li><span>' + escapeHtml(credit) + '</span><span class="meta">' + escapeHtml(m.label) + '</span></li>');
+            rows.push('<li><span>' + escapeHtml(t.title || t.file) + '</span> &middot; <span class="meta">' + escapeHtml(m.label) + '</span></li>');
           }
         });
       });
       if (!rows.length) return "";
       return '<div class="card"><p class="title">' + escapeHtml(g.title) + ' (' + rows.length + ')</p>' +
-        '<p class="meta">' + escapeHtml(g.note) + '</p>' +
+        '<p class="meta">' + g.noteHtml + '</p>' +
         '<ul class="music-tracks music-credits-tracks">' + rows.join("") + '</ul></div>';
     }).join("");
   }
