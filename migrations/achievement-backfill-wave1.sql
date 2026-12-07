@@ -110,6 +110,37 @@
 --     'complete' under a NEW run id with 0 inserted / 0 new
 --     awards in every expected section (nonzero skips fine).
 --
+-- Ninth hold review (2026-12-06 ~18:17 PT) — what changed in this file:
+--   * PART 2 RUNS UNDER ONE SNAPSHOT. Part 2 verified the seal in
+--     a DO block and then reported in separate statements, so the
+--     data could change between a successful verification and the
+--     report queries. Part 2 is now ONE REPEATABLE READ
+--     transaction (BEGIN ... SET TRANSACTION ISOLATION LEVEL
+--     REPEATABLE READ ... COMMIT around the verification DO block
+--     AND every report SELECT): verification and reporting read
+--     the same snapshot, and a concurrent change after the
+--     verification cannot reach the printed report.
+--   * PART 2 REQUIRES THE EXACT NINE SEAL SECTIONS. Counting nine
+--     per-section seal rows and checking each row's digest does
+--     not catch an empty expected section replaced by an empty
+--     unexpected one (both hash the empty set the same way). The
+--     verification DO block now requires the SET of sealed
+--     sections to be exactly the nine expected names — the same
+--     check the freeze-reuse path already had.
+--   * finish_backfill_run() REJECTS AN UNKNOWN OR NON-RUNNING
+--     ID. The mark-failed path used to UPDATE ... WHERE status =
+--     'running' and print a success NOTICE after updating zero
+--     rows — a finish call against a typo'd or already-finished
+--     run id looked like a pass. It now raises on an unknown
+--     run_id and on a run whose status is not 'running', before
+--     either branch runs.
+--   * a_story_worth_playing wording corrected (ninth hold): the
+--     badge is DEFERRED outright (seventh hold) — it earns from
+--     NO activation, live or backfilled. The present-tense
+--     "earns from live activations only" in this file's sixth-
+--     hold notes was superseded text and is corrected wherever
+--     it appeared as live design.
+--
 -- Sixth hold review (2026-12-06 ~12:24 PT) — what changed in this file:
 --   * STORY COPIES OMITTED ENTIRELY. The story_started section is
 --     DELETED (freeze §7, the Part 1 call, and the Part 0 copy
@@ -122,9 +153,13 @@
 --     live award now needs the achievement_story_activations row
 --     (source story + campaign + initiating account, recorded at
 --     activation time), which no historical row can reconstruct.
---     a_story_worth_playing therefore earns from live activations
---     only. the_story_continues was already not backfilled; it
---     stays live-only, roster-based, and separate.
+--     a_story_worth_playing earns NOTHING in wave 1: the badge is
+--     DEFERRED outright (seventh hold review, 2026-12-06) — no
+--     author event is emitted from any activation, live or
+--     backfilled, until the start flow binds the selected source
+--     story + campaign + initiating account at start time.
+--     the_story_continues was already not backfilled; it stays
+--     live-only, roster-based, and separate.
 --   * SEAL BINDS THE CANDIDATE CONTENTS. The freeze seal row now
 --     stores candidates_hash (a deterministic hash of the whole
 --     frozen candidate set, in a fixed order) and candidate_count.
@@ -351,7 +386,10 @@
 --     old section inferred the starter from the campaign owner.
 --     No historical row can reconstruct the initiating account,
 --     so every story copy is omitted, however strong its other
---     evidence looks. Earns from live activations only.
+--     evidence looks. DEFERRED (seventh hold review,
+--     2026-12-06): the badge earns from NO activation in wave 1,
+--     live or backfilled — there is no live author award for
+--     this text to describe any more.
 --   * welcoming_table is PARTIAL: only invites that went through
 --     campaign_invites with status 'accepted' AND whose acceptance
 --     provably created the membership — campaign_invites.
@@ -837,11 +875,14 @@ begin
   --    sixth hold review forbids. No historical row can
   --    reconstruct the initiating account, so no story copy is a
   --    backfill candidate for the author award, however strong
-  --    its other evidence looks. a_story_worth_playing earns from
-  --    live activations only. the_story_continues was already not
-  --    backfilled (it needs start sequence and rosters at two
-  --    moments); it stays live-only, roster-based, and separate
-  --    from the author award.
+  --    its other evidence looks. DEFERRED (seventh hold review,
+  --    2026-12-06): a_story_worth_playing earns from NO
+  --    activation in wave 1 — the badge is inactive and no author
+  --    event is emitted anywhere, live or backfilled.
+  --    the_story_continues was already not backfilled (it needs
+  --    start sequence and rosters at two moments); it stays
+  --    live-only, roster-based, and separate from the author
+  --    award.
 
   raise notice 'backfill freeze complete at %. Candidate set is fixed from here on; preview, write, and rerun all read these rows.', v_frozen_at;
   -- Per-section counts are read by PART 0 below; the freeze itself
@@ -1270,10 +1311,13 @@ select section, count(*) as already_recorded
       -- backfill running alongside live play cannot deadlock against
       -- it. source_created_at is only the tiebreak within one user,
       -- where order cannot deadlock (one lock, re-entrant). The
-      -- snapshot was materialized in this order, so the loop reads
-      -- it in order.
+      -- snapshot was materialized in this order, but the loop
+      -- re-asserts it with its own ORDER BY: a bare SELECT from
+      -- the temp table does not guarantee insertion order, and
+      -- the recipient lock order is load-bearing here.
       for v_c in
         select * from pg_temp.backfill_section_snapshot
+         order by user_id, source_created_at, idempotency_key
       loop
         -- Inserted-ness comes from the recorder's own return value
         -- (third hold review, 2026-12-06), NOT from before/after
@@ -1372,6 +1416,7 @@ select section, count(*) as already_recorded
     declare
       v_sections integer;
       v_missing text;
+      v_status text;
     begin
       if p_run_id is null then
         raise exception 'finish_backfill_run requires a run_id (the value begin_backfill_run() was opened with).';
@@ -1382,11 +1427,26 @@ select section, count(*) as already_recorded
       -- until that section commits (and then sees its result row)
       -- instead of marking the run complete/failed underneath it;
       -- and a section that starts after finish holds the lock
-      -- sees the finished status and raises. (A missing run row
-      -- locks nothing; the distinct-section check below still
-      -- raises for it.)
-      perform 1 from public.achievement_backfill_run_log
+      -- sees the finished status and raises.
+      -- REJECT UNKNOWN / NON-RUNNING IDS (ninth hold review,
+      -- 2026-12-06): the old code locked nothing for a missing
+      -- run row and let the distinct-section check raise for a
+      -- complete path — but the mark-failed path UPDATEd
+      -- ... WHERE status = 'running' and then printed a success
+      -- NOTICE after updating ZERO rows, so a finish call
+      -- against a typo'd or already-finished run id looked like
+      -- a pass. A finish must name a run that exists AND is
+      -- still 'running', or it raises here, before either
+      -- branch runs.
+      select status into v_status
+        from public.achievement_backfill_run_log
        where run_id = p_run_id for update;
+      if v_status is null then
+        raise exception 'backfill: unknown run_id % — no such run was ever opened; call begin_backfill_run() with a fresh id first.', p_run_id;
+      end if;
+      if v_status <> 'running' then
+        raise exception 'backfill: run % is % (not running) — finish can only close an open run.', p_run_id, v_status;
+      end if;
       -- DISTINCT sections (seventh hold review, 2026-12-06): the old
       -- check counted ROWS, so nine rows for one section and none for
       -- another passed as complete. Count distinct sections, then
@@ -1471,20 +1531,38 @@ select public.run_backfill_section('<run_id>', 'rating_received');
 -- history.
 
 -- SEAL VERIFICATION (seventh hold review, 2026-12-06; FAILING by
--- the eighth, 2026-12-06): Part 2 must re-prove the seal before
--- it reports anything. The seventh-hold version only SELECTed the
+-- the eighth, 2026-12-06; ONE SNAPSHOT + EXACT NAMES by the
+-- ninth, 2026-12-06): Part 2 must re-prove the seal before it
+-- reports anything. The seventh-hold version only SELECTed the
 -- comparisons — a missing or mismatched seal still produced a
 -- report that looked clean underneath them. Now the DO block below
 -- RAISES on a missing seal row, a whole-set or per-section digest
--- mismatch, a missing per-section seal row, or any run whose
+-- mismatch, a missing per-section seal row, a sealed section set
+-- that is not exactly the nine expected names, or any run whose
 -- pinned values (hash, count, freeze time) no longer match the
 -- seal. Run Part 2 as ONE SCRIPT with ON_ERROR_STOP
 -- (psql -v ON_ERROR_STOP=1): a failed verification aborts the
 -- script and SUPPRESSES the report queries below it. A report
 -- printed under a failed verification is void — stop and inspect
 -- the staging tables before telling Nathan the backfill is done.
+-- And run it as the ONE REPEATABLE READ transaction below (BEGIN
+-- through the COMMIT at the end of the file): the eighth-hold DO
+-- block verified in one statement and reported in later ones, so
+-- the data could change after a successful check and before the
+-- report printed. Verification and reporting must read one
+-- snapshot.
 -- The SELECTs after the DO block are the visible evidence of the
 -- same comparisons, for the report.
+-- ONE SNAPSHOT (ninth hold review, 2026-12-06): Part 2 runs as
+-- ONE REPEATABLE READ transaction — the BEGIN / SET TRANSACTION
+-- below, through the COMMIT at the end of this file. The
+-- verification DO block and EVERY report SELECT below it read
+-- the same snapshot: a concurrent change after a successful
+-- verification cannot reach the printed report. Do NOT run Part
+-- 2 statement-by-statement in autocommit (each statement would
+-- take a fresh snapshot) and do NOT split it across sessions.
+begin;
+set transaction isolation level repeatable read;
 do $do$
 declare
   v_seal record;
@@ -1512,6 +1590,28 @@ begin
   end if;
   if (select count(*) from public.achievement_backfill_freeze_sections) <> 9 then
     raise exception 'backfill report: per-section seal rows are incomplete (expected 9) — the freeze predates per-section seals; the report is suppressed.';
+  end if;
+  -- EXACT NINE NAMES (ninth hold review, 2026-12-06): counting
+  -- nine rows and checking each row's digest does NOT catch an
+  -- empty expected section replaced by an empty unexpected one
+  -- (both hash the empty set the same way — the digest check
+  -- passes either way). Require the SET of sealed sections to
+  -- be exactly the nine expected names, the same check the
+  -- freeze-reuse path already makes.
+  if exists (
+    select 1
+      from (values ('character_created'), ('level_snapshot'), ('gold_snapshot'),
+                   ('spell_cast'), ('story_published'), ('table_joined'),
+                   ('invite_accepted'), ('review_submitted'), ('rating_received')) as e(section)
+     where not exists (
+       select 1 from public.achievement_backfill_freeze_sections fs
+        where fs.section = e.section))
+     or exists (
+    select 1 from public.achievement_backfill_freeze_sections fs
+     where fs.section not in ('character_created', 'level_snapshot', 'gold_snapshot',
+                              'spell_cast', 'story_published', 'table_joined',
+                              'invite_accepted', 'review_submitted', 'rating_received')) then
+    raise exception 'backfill report: sealed per-section names are not exactly the nine expected sections — an expected section is missing or an unexpected one replaced it; the report is suppressed.';
   end if;
   select run_id into v_bad_run
     from public.achievement_backfill_run_log r
@@ -1643,3 +1743,10 @@ select origin, event_type, count(*) as events,
 --     campaign, one a self-start on a pre-launch campaign).
 --   If the report shows anything else, stop and read the events
 --   before telling Nathan the backfill is done.
+
+-- END OF PART 2 (ninth hold review, 2026-12-06): the COMMIT that
+-- closes the single REPEATABLE READ transaction opened at the
+-- start of Part 2. Verification and every report SELECT above
+-- read one snapshot. Do not delete this COMMIT or run Part 2
+-- statement-by-statement in autocommit.
+commit;
