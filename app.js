@@ -770,6 +770,26 @@
     myMemberships.forEach(function (m) { if (currentCampaign && m.campaign_id === currentCampaign.id) mem = m; });
     currentRole = mem ? mem.role : null;
     currentParty = campaignParty(currentCampaign);
+    // Heal a split membership: a campaign whose table row is missing
+    // (written by the old direct-insert join path) is repaired by an
+    // already-member join_campaign call, which adds the party row
+    // when the campaign is the party's active room and otherwise
+    // returns true without changing anything. Runs once per load;
+    // a split that cannot heal (for example a finished campaign)
+    // is left alone and the error is ignored.
+    var splitHealed = false;
+    for (var si = 0; si < myCampaigns.length; si++) {
+      var sc = myCampaigns[si];
+      if (!sc.party_id || partyById(sc.party_id)) continue;
+      try {
+        var hRes = await db.rpc("join_campaign", { p_campaign_id: sc.id, p_code: null });
+        if (!hRes.error) splitHealed = true;
+      } catch (e) {}
+    }
+    if (splitHealed) {
+      await loadMyParties();
+      currentParty = campaignParty(currentCampaign);
+    }
     return true;
   }
 
@@ -2110,19 +2130,30 @@
   // Whoever signs in first and joins claims the owner seat, so Nathan
   // should be the first to join.
   async function joinCouplesCampaign() {
-    var ok = await joinCampaign(COUPLES_CAMPAIGN_ID);
-    if (!ok) showJoinError("Could not join. Check the connection and try again.");
+    var ok = await joinCampaign(COUPLES_CAMPAIGN_ID, null);
+    if (!ok) showJoinError(/finished/i.test(lastJoinError) ? "That campaign is finished." : "Could not join. Check the connection and try again.");
   }
 
-  // Joining any campaign by id. The first member becomes the owner;
-  // later joiners are players. This is temporary: after the RLS flip,
-  // joining goes through owner invites (Phase 3).
-  async function joinCampaign(id) {
-    var existing = await db.from("campaign_members").select("user_id").eq("campaign_id", id).limit(1);
-    if (existing.error) return false;
-    var role = (existing.data && existing.data.length) ? "player" : "owner";
-    var ins = await db.from("campaign_members").insert({ campaign_id: id, user_id: currentUser.id, role: role });
-    if (ins.error) return false;
+  // Joining any campaign by id, through the server RPC. The old
+  // version inserted a campaign_members row directly and never
+  // touched party_members, so a player could see a campaign while
+  // the table did not list them as a member (Nathan / 'new test',
+  // 2026-12-06: the board join wrote only the campaign row). The
+  // RPC inserts both rows when the campaign is the party's active
+  // room, enforces public-or-code, and refuses a finished campaign.
+  // An already-member call heals a missing party row instead of
+  // failing (see migrations/join-campaign-heal-party-membership.sql).
+  var lastJoinError = "";
+  async function joinCampaign(id, code) {
+    var res;
+    try {
+      res = await db.rpc("join_campaign", { p_campaign_id: id, p_code: code || null });
+    } catch (e) { res = { error: e }; }
+    if (res.error) {
+      lastJoinError = String((res.error && res.error.message) || "");
+      return false;
+    }
+    lastJoinError = "";
     setActiveCampaign(id);
     // Remember that this campaign was just joined, so the sign-in
     // flow can offer to move the player's character here (abandoning
@@ -2458,7 +2489,7 @@
     // through the code check, so a private campaign cannot be joined
     // without its code even when it is listed.
     var res = await joinWithCode(id);
-    if (res === "wrong-code" || res === "no-code" || res === "failed") {
+    if (res === "wrong-code" || res === "no-code" || res === "failed" || res === "finished") {
       appAlert(inviteMessage(res));
     }
   }
@@ -2622,11 +2653,13 @@
   async function joinWithCode(id) {
     var info = await campaignInviteInfo(id);
     if (!info) {
-      var ok = await joinCampaign(id);
+      var ok = await joinCampaign(id, null);
+      if (!ok && /finished/i.test(lastJoinError)) return "finished";
       return ok ? "joined" : "failed";
     }
     if (info.isPublic) {
-      var ok2 = await joinCampaign(id);
+      var ok2 = await joinCampaign(id, null);
+      if (!ok2 && /finished/i.test(lastJoinError)) return "finished";
       return ok2 ? "joined" : "failed";
     }
     if (!info.code) return "no-code";
@@ -2635,7 +2668,8 @@
       var code = await askJoinCode(info.name, wrong);
       if (code === null) return "cancelled";
       if (code === info.code) {
-        var ok3 = await joinCampaign(id);
+        var ok3 = await joinCampaign(id, code);
+        if (!ok3 && /finished/i.test(lastJoinError)) return "finished";
         return ok3 ? "joined" : "failed";
       }
       wrong = true;
@@ -2670,6 +2704,7 @@
   function inviteMessage(reason) {
     if (reason === "wrong-code") return "That join code did not match. Check the code and try the link again.";
     if (reason === "no-code") return "This campaign does not have a join code set yet. Ask the host for the code.";
+    if (reason === "finished") return "That campaign is finished.";
     return "Could not join that campaign. Check the connection and try again.";
   }
 
