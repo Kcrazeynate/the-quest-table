@@ -724,8 +724,11 @@ badges keep their exact current behaviour.
    first name only — assert the second RPC STILL dispatches
    and executes; (d) force one to reject (rejected promise for
    one name only) and assert the other STILL dispatches.
-   Either call failing, lacking `.catch()`, or throwing
-   synchronously must not suppress the other. The
+   Either call failing or throwing synchronously must not
+   suppress the other — there is no `.catch()` requirement on
+   the builder's return any more (fifteenth hold review,
+   2026-12-07; the implementation relies on
+   `Promise.resolve()` consumption, tested by §6k1). The
    `Promise.resolve(makeRpc()).catch(...)` helper (one
    try/catch per call) is what makes this true; the smoke
    proves it.
@@ -963,7 +966,9 @@ badges keep their exact current behaviour.
    strict audit (`audit_live_events_strict()`) is the separate
    path for pre-existing events, with a Part 2 gate requiring
    a passing audit for the seal; a new acceptance function
-   (`verify_backfill_acceptance(first, rerun)`) is the
+   (`verify_backfill_acceptance(first, rerun, audit)` — three
+   arguments by the fifteenth hold review, 2026-12-07; the
+   fourteenth-hold form took only the two run ids) is the
    named-run check Part 2's seal verification is not. (f) The
    `db.rpc()` itself must expose `.catch()` requirement is
    REMOVED — the implementation relies on `Promise.resolve()`
@@ -979,6 +984,62 @@ badges keep their exact current behaviour.
    copy row in `achievement_story_activations` is an audit
    observation, not proof the initiator selected that source —
    that is why no author event is emitted from either path.
+6x. **Fifteenth hold review fixes (2026-12-07).** (a)
+   Part 1c audit reports through a COMMITTED row, not a raise:
+   `audit_live_events_strict()` inserts the 'passed'/'failed'
+   row and RETURNS its counts — it never raises on a failed
+   event — so repairs for events that passed before the
+   failure are kept, and the audit log DDL now enables RLS
+   and revokes all browser-role privileges (operator-only,
+   verified by a DO assert in the backfill file). Part 2
+   requires the LATEST audit row for the seal hash to be
+   'passed'; an older pass does not survive a failed repeat
+   audit, and the report prints that audit's id, scope,
+   evaluated count, and repair count. The audit walks live
+   events in recipient order (`user_id, created_at, id`) and
+   runs under the same writer pause/drain as Part 1 — the
+   pause covers every award-writing path, not just
+   source-table mutations; `pg_stat_activity` is the drain
+   check, not the pause. The audit is a point-in-time check
+   of live-origin events only. (b) Acceptance is a
+   three-argument named-run check:
+   `verify_backfill_acceptance(first, rerun, audit)` — both
+   runs pinned to the current seal, rerun started after the
+   first completed, exactly the eight expected sections each,
+   per-section inserted+skipped = sealed count, rerun
+   inserted ZERO and awarded ZERO everywhere; the negative
+   case (zero inserts, nonzero awards) is now a rejection.
+   Part 2 calls it in the same REPEATABLE READ snapshot as
+   the report. (c) §6 lock asserts tightened: the spell-RPC
+   party-lock check now requires the party-lock text to
+   exist (position() returns 0 for a missing lock, and 0 is
+   not greater than the campaign-lock position), and the
+   completion-trigger check verifies the chain helper before
+   BOTH the snapshot insert and the first recipient lock.
+   The capture-and-diff gate stays: substring checks do not
+   prove executable control flow or downstream lock order.
+   (d) Step 0b's expected diff for `set_campaign_complete`
+   lists the `coalesce(completed_at, now())` preservation
+   as an expected delta when the captured body re-stamps.
+   (e) Same-party races force EACH ordering separately
+   (quest-vs-switch, manual-vs-switch, stat-update-vs-
+   switch); the stat-update probe asserts the event's
+   campaign against the campaign at stat-write time, and
+   the manual probe captures the winner's `completed_at`
+   before releasing the loser. The stale sentence treating
+   a lock timeout as an undetected deadlock is removed;
+   the diagnostic rule (55P03 = failed probe, diagnose and
+   re-run) stands. (f) Step 4's last `.catch()` requirement
+   is replaced by the §6k1 thenable-consumption and
+   independent-dispatch check. (g) The audit repair case
+   uses a fault in a VALID, QUALIFYING definition that
+   fails during live evaluation, removed without removing
+   the definition, asserting the exact award absent before
+   the audit and present after — plus a repeat-audit case
+   where an older pass must not satisfy the gate after a
+   failed repeat audit. Recovery runs are not idempotency
+   reruns, and inserted counts alone need not equal sealed
+   counts when some candidates already had recorded keys.
 6v. **Thirteenth hold review fixes (2026-12-07).** (a)
    `fireAchievementRpc()` now consumes each result with
    `Promise.resolve(makeRpc()).catch(...)` inside its own try:
@@ -1148,11 +1209,19 @@ them, or there is nothing left to diff against.
     mirror UPDATE moved to between the re-check and the phase-E
     call (twelfth hold review, 2026-12-07).
   - `set_campaign_complete` (§5e, tenth hold review,
-    2026-12-07): exactly the declare-block additions
+    2026-12-07; coalesce delta by the fifteenth, 2026-12-07):
+    exactly the declare-block additions
     (`v_party` / `v_locked_party`) + the party-first lock
     block (plain party read, party `FOR UPDATE`, party re-read
     under the lock, fail closed on a move) before the
-    `completed_at` UPDATE. The `$$` → `$function$` delimiter
+    `completed_at` UPDATE + the repeat-completion preservation
+    (`coalesce(completed_at, now())`, fourteenth hold review,
+    2026-12-07) IF the captured deployed body re-stamps
+    `completed_at` with plain `now()` — that preservation is
+    an intentional change, not drift, and the hard gate must
+    list it as an expected delta or it will reject the fix.
+    If the captured body already preserves, expect no
+    coalesce line. The `$$` → `$function$` delimiter
     change is not a body change and is ignored by the diff.
   - `spend_spell_slot`, `log_cantrip_cast`, `log_ritual_cast`
     (§5f, tenth hold review, 2026-12-07): exactly the
@@ -1762,14 +1831,22 @@ award is expected behaviour rather than a masked miss.
     body before running this probe — a quest that now raises
     on a completed campaign is a changed expectation, not a
     probe failure, and the draft must be updated to match.
-    Record which transaction committed first (commit order, not
-    wall-clock start order) and assert the event set matches
-    THAT winner's expected set. NOTE: app sessions carry no 5s
-    `lock_timeout` (the migration's `SET LOCAL` applies only to
-    the migration transaction), so the blocked transaction waits
-    until the winner commits and then proceeds — a lock timeout
-    here would mean the wait never resolved, i.e. a deadlock
-    Postgres did not detect, not a too-short timeout.
+    FORCE EACH ORDERING SEPARATELY (fifteenth hold review,
+    2026-12-07): accepting whichever transaction happened to
+    win proves only one outcome. Run the case TWICE, once per
+    ordering, with the loser held behind the winner's lock
+    (start the winner's transaction, let it take the party
+    lock, start the loser so it blocks, then commit the
+    winner and release the loser): (1) QUEST WINS — commit
+    the quest first, then the switch; (2) SWITCH WINS —
+    commit the switch first, then the quest. Assert each
+    run's event set against THAT run's forced winner's
+    expected set. Record which transaction committed first
+    (commit order, not wall-clock start order) in each run.
+    NOTE: app sessions carry no 5s `lock_timeout` (the
+    migration's `SET LOCAL` applies only to the migration
+    transaction), so the blocked transaction waits until the
+    winner commits and then proceeds.
     LOCK TIMEOUT IS A FAILED PROBE (thirteenth hold review,
     2026-12-07; timeout code corrected fourteenth hold review,
     2026-12-07): a lock timeout (55P03) is NEVER proof of a
@@ -1807,19 +1884,25 @@ award is expected behaviour rather than a masked miss.
     already set — its UPDATE is a no-op on the value and the
     completion trigger returns early, so NO second
     `campaign_completed` set. In EITHER order there is exactly
-    ONE `campaign_completed` event set for A. Also assert the
-    STORED values, not just the event count (fourteenth hold
-    review, 2026-12-07): `campaigns.completed_at` for A still
-    equals the WINNING completion's timestamp — the losing
-    repeat completion must NOT move it (`set_campaign_complete`
-    now preserves it with `coalesce(completed_at, now())`) —
-    and the snapshot row's `completed_at` equals the same
-    timestamp. Suppressing a second event is not the same as
-    preserving the original completion time. This is the
-    probe the ninth-hold final-quest rehearsal never covered:
-    manual completion is the one completion path whose
-    party-first order used to come only from the trigger,
-    after the campaign row was already held.
+    ONE `campaign_completed` event set for A. Run BOTH
+    orderings forced, as in the quest case above (fifteenth
+    hold review, 2026-12-07). Also assert the STORED values,
+    not just the event count (fourteenth hold review,
+    2026-12-07): CAPTURE the winning completion's
+    `campaigns.completed_at` BEFORE releasing the losing
+    operation — read it from the winner's committed row while
+    the loser is still held — then assert the stored value
+    still equals that captured timestamp after the loser
+    commits. The losing repeat completion must NOT move it
+    (`set_campaign_complete` now preserves it with
+    `coalesce(completed_at, now())`), and the snapshot row's
+    `completed_at` equals the same timestamp. Suppressing a
+    second event is not the same as preserving the original
+    completion time. This is the probe the ninth-hold
+    final-quest rehearsal never covered: manual completion is
+    the one completion path whose party-first order used to
+    come only from the trigger, after the campaign row was
+    already held.
     SPELL VS SWITCH (eleventh hold review, 2026-12-07): run a
     cast against an end-and-switch on the SAME party, for EACH
     cast path separately — slot (`spend_spell_slot`), cantrip
@@ -1853,27 +1936,38 @@ award is expected behaviour rather than a masked miss.
     and a cast-first commit is a PASS with exactly one log row
     and one event.
     SEATED STAT-UPDATE VS SWITCH — OUTCOME WITH THE FIX (same
-    review, twelfth hold review, 2026-12-07): with the mirror
-    UPDATE before Phase E, the switch locks the seated
-    character rows BEFORE taking any recipient advisory lock,
-    so the two transactions serialize on the character row:
-    whichever locks it first proceeds, the other waits — NO
-    deadlock (no 40P01) either way, and after BOTH commit the
-    gold/level event is recorded with `campaign_id` /
-    `party_id` in the PAYLOAD and `gold_to` / `level_to`
-    matching the final character row. A deadlock here, or an
-    event missing its payload ids, is a FAIL.
+    review, twelfth hold review, 2026-12-07; CAMPAIGN-AT-WRITE
+    TIME by the fifteenth, 2026-12-07): with the mirror UPDATE
+    before Phase E, the switch locks the seated character rows
+    BEFORE taking any recipient advisory lock, so the two
+    transactions serialize on the character row: whichever
+    locks it first proceeds, the other waits — NO deadlock (no
+    40P01) either way. Run BOTH orderings forced (stat-write
+    first, then switch-first). In EACH run, capture the
+    character's `campaign_id` AT THE MOMENT THE STAT WRITE
+    OCCURRED (read it from the character row as the stat
+    UPDATE commits, before the switch commits) and assert the
+    event's payload `campaign_id` equals THAT captured value
+    — NOT necessarily the character's final campaign after
+    both commits: a stat write that landed while campaign A
+    was active must be recorded against A even if the switch
+    then moved the character to B. `gold_to` / `level_to`
+    match the final character row. A deadlock here, an event
+    missing its payload ids, or an event recorded against the
+    wrong (post-switch) campaign is a FAIL.
     SEATED STAT-UPDATE VS SWITCH (same review): the case the
     tenth-hold spell fix could not close. Two sessions on the
     SAME party: one performs a direct authenticated UPDATE on
     a seated character's `level` / `gold` (the character editor
     save path — PostgREST `UPDATE characters`, no parent locks,
     exactly as the app does it), the other end-and-switches the
-    party (against BOTH switch RPCs in separate runs). Assert
-    NO deadlock (no 40P01) and NO lock-timeout failure, and
-    after BOTH commit assert the gold/level event was recorded
-    with `campaign_id` / `party_id` in the PAYLOAD (the FK
-    columns are NULL by §5g) and `gold_to` / `level_to`
+    party (against BOTH switch RPCs in separate runs, BOTH
+    orderings forced as above). Assert NO deadlock (no 40P01)
+    and NO lock-timeout failure, and after BOTH commit assert
+    the gold/level event was recorded with `campaign_id` /
+    `party_id` in the PAYLOAD (the FK columns are NULL by §5g),
+    the payload `campaign_id` equal to the campaign at the
+    moment the stat write occurred, and `gold_to` / `level_to`
     matching the final character row. A deadlock here, or an
     event missing its payload ids, is a FAIL.
 12. **Recheck only:** disable the quest trigger, complete a
@@ -1905,14 +1999,22 @@ clone stays clean for the next rehearsal.
   `achievement_backfill_freeze_sections` has 8 rows whose digests
   match (Part 0's per-section seal check, eighth hold review,
   2026-12-06).
-- WRITER PAUSE / DRAIN (sixth hold review, 2026-12-06): before
-  Part 1, pause live writers and run the Part 1 header's
-  `pg_stat_activity` check — proceed only with zero in-flight
-  achievement writers. If pause/drain cannot be established,
-  do NOT run the backfill concurrently with live play. The
-  `pg_stat_activity` query is the CHECK that the drain
-  happened, after writers have been paused — it is not the
-  pause itself (fourteenth hold review, 2026-12-07).
+- WRITER PAUSE / DRAIN (sixth hold review, 2026-12-06;
+  EXTENDED THROUGH PART 1c by the fifteenth, 2026-12-07):
+  before Part 1, pause live writers and run the Part 1
+  header's `pg_stat_activity` check — proceed only with zero
+  in-flight achievement writers. The pause stays in force
+  through the Part 1c live-event strict audit: the audit also
+  writes awards, so it is an award-writing path too, and the
+  gate covers EVERY award-writing path, not just source-table
+  mutations — the audit runs under the same pause/drain, and
+  writers resume only after the audit passes. If pause/drain
+  cannot be established, do NOT run the backfill concurrently
+  with live play. The `pg_stat_activity` query is the CHECK
+  that the drain happened, after writers have been paused —
+  it is not the pause itself, and it cannot PREVENT a new
+  writer starting (fourteenth hold review, 2026-12-07): the
+  pause is the operator's gate; the query only observes it.
 - ONE SEQUENCE (thirteenth hold review, 2026-12-07 — the old
   text described Part 1 running before the Part 0 dry-run
   review, then running Part 1 again; there is exactly one
@@ -1939,25 +2041,67 @@ clone stays clean for the next rehearsal.
   failed one: a failed run is marked failed and replaced by a
   new run_id.
 - PART 1c — LIVE-EVENT STRICT AUDIT (fourteenth hold review,
-  2026-12-07): after the first run, run
-  `select public.audit_live_events_strict();` as its own
+  2026-12-07; COMMITTED RESULT by the fifteenth, 2026-12-07):
+  after the first run, UNDER THE SAME writer pause/drain,
+  run `select public.audit_live_events_strict();` as its own
   transaction. It re-evaluates every pre-existing live-origin
-  event in strict mode and repairs missed awards; it RAISES
-  (and logs a 'failed' audit row) if any event fails, and
-  Part 2 refuses the seal until a passing audit exists for
-  that seal hash. A complete backfill run proves NEWLY
-  INSERTED events were evaluated successfully; pre-existing
-  keys were NOT re-evaluated by the run — the audit is the
-  separate path that proves them.
-- ACCEPTANCE (fourteenth hold review, 2026-12-07): after the
-  rerun, call
-  `select public.verify_backfill_acceptance('<first_run_id>', '<rerun_id>');`.
-  It RAISES unless both runs are 'complete', eight sections
-  each, per-section inserted+skipped equals the sealed
-  candidate count, and the rerun inserted ZERO everywhere.
-  A rerun that inserted anything was a RECOVERY run — report
-  it as one, with the failed run it recovered from, not as
-  the idempotency rerun. Part 2's DO block verifies the SEAL
+  event in strict mode and repairs missed awards. A failure
+  does NOT raise — the fourteenth-hold version inserted a
+  'failed' row and then raised, which rolled the row AND
+  every repair back, so a probe expecting both a raised
+  error and a persisted 'failed' row could never pass. The
+  audit now reports through the COMMITTED audit row
+  (status 'failed', with the first_failure text) and the
+  returned failures count; repairs for events that passed
+  before the failure are kept. Part 2 refuses the seal until
+  the LATEST audit row for the seal hash is 'passed' — an
+  older pass does not survive a later failed repeat audit.
+  A complete backfill run proves NEWLY INSERTED events were
+  evaluated successfully; pre-existing keys were NOT
+  re-evaluated by the run — the audit is the separate path
+  that proves them. The audit is a point-in-time check of
+  live-origin events, not proof about future events or about
+  skipped keys of other origins.
+  - FAULT THAT DEMONSTRATES REPAIR (fifteenth hold review,
+    2026-12-07): removing a bogus definition only proves the
+    audit now passes — it does not give the audit a legitimate
+    missing award to repair. Use a fault in a VALID,
+    QUALIFYING definition instead: pick a definition whose
+    award a live event qualifies for, make its evaluator
+    branch fail in a controlled way DURING live evaluation
+    (e.g. a temporary guard that throws for that definition
+    only), confirm the live event was recorded and the award
+    is ABSENT, then remove the fault WITHOUT removing the
+    definition, and run the audit. Assert the exact award is
+    absent before the audit and present after it. Run the
+    fault injection and the audit in SEPARATE transactions
+    (or use a savepoint for the expected error) so the
+    expected failure does not roll back the setup. Also run
+    the repeat-audit gate case: pass the audit once, inject a
+    NEW fault, fail the repeat audit, and assert Part 2
+    REFUSES the seal on the older pass alone — the older pass
+    must not satisfy the gate after a failed repeat audit.
+- ACCEPTANCE (fourteenth hold review, 2026-12-07; THREE
+  ARGUMENTS by the fifteenth, 2026-12-07): after the rerun,
+  call
+  `select public.verify_backfill_acceptance('<first_run_id>', '<rerun_id>', '<audit_id>');`
+  with the audit id of the LATEST passing audit for the seal.
+  It RAISES unless: both runs are 'complete' AND pinned to
+  the CURRENT seal; the rerun started after the first run
+  completed; each run has EXACTLY the eight expected
+  sections (no extras — independently re-established here,
+  not inherited from finish_); per-section inserted+skipped
+  equals the sealed candidate count; and the rerun inserted
+  ZERO and awarded ZERO in every section (the fourteenth-
+  hold verifier never read new_awards — zero inserts with
+  nonzero awards passed, and that is the NEGATIVE case:
+  run it once with zero inserts but a nonzero award count
+  and assert the verifier REJECTS it). A rerun that inserted
+  or awarded anything was a RECOVERY run — report it as one,
+  with the failed run it recovered from, not as the
+  idempotency rerun. The named audit must be 'passed' AND
+  the latest audit row for the seal. Part 2's DO block
+  verifies the SEAL
   only; this function is the named-run acceptance.
 - Run Part 2 after Part 1. Compare against the Part 2 snapshot
   checks in the backfill file (Nathan: `first_character`,
@@ -2071,24 +2215,34 @@ clone stays clean for the next rehearsal.
   complete) — the rerun's all-zero criterion alone cannot tell
   them apart.
 - EVALUATION FAILURE, PRE-EXISTING FAIL-SOFT EVENT
-  (fourteenth hold review, 2026-12-07 — the new-insert
-  rollback case above does NOT cover this): a live event can
-  already exist after a fail-soft evaluation warned and skipped
-  a definition, and the backfill's duplicate-key path returns
-  it without reevaluating. Controlled case, on the scratch
-  clone, in a rolled-back transaction: disable the definitions
-  validator trigger, insert a definition with an unknown
-  `rule_type` (`rule_type = 'bogus'`), record a live event of
-  that type with `p_strict = false` (it must WARN and record
-  the event with NO award for that definition), then run
+  (fourteenth hold review, 2026-12-07; COMMITTED RESULT and
+  VALID-DEFINITION FAULT by the fifteenth, 2026-12-07 — the
+  new-insert rollback case above does NOT cover this): a live
+  event can already exist after a fail-soft evaluation warned
+  and skipped a definition, and the backfill's duplicate-key
+  path returns it without reevaluating. Controlled case, on
+  the scratch clone, in a rolled-back transaction: use a fault
+  in a VALID, QUALIFYING definition (see the Step 3 Part 1c
+  repair case — a bogus `rule_type` definition proves the
+  audit fails, but it cannot give the audit a legitimate
+  missing award to repair, so it does not demonstrate repair).
+  Make the definition's evaluator branch fail in a controlled
+  way during live evaluation, record a live event of that type
+  with `p_strict = false` (it must WARN and record the event
+  with NO award for that definition), then run
   `select public.audit_live_events_strict();` — it MUST report
   the failure (failures = 1, status 'failed' in
-  `achievement_live_audit_log`) and RAISE, and Part 2 must
-  refuse the seal. Remove the bogus definition, re-run the
-  audit — it must PASS (failures = 0) and any award the first
-  evaluation missed must now be present as a repaired award.
-  Roll the transaction back afterwards (the bogus definition
-  must never survive into the rehearsal).
+  `achievement_live_audit_log`) and MUST NOT RAISE: the call
+  returns normally and the 'failed' row is COMMITTED (the
+  fourteenth-hold text said it raises — that version rolled
+  the row and every repair back). Query the log AFTER the
+  call returns and assert the row is there; Part 2 must refuse
+  the seal on the failed audit. Remove the fault WITHOUT
+  removing the definition, re-run the audit — it must PASS
+  (failures = 0) and the exact award the first evaluation
+  missed must now be present as a repaired award. Roll the
+  transaction back afterwards (the fault must never survive
+  into the rehearsal).
 - Re-run the SAME Part 1 (same frozen set, no re-freeze) as a NEW
   run (new run_id). Pass criteria, PER RUN ID (fourth hold
   review, 2026-12-06; per run_id by the sixth, 2026-12-06): the
@@ -2313,14 +2467,27 @@ clone stays clean for the next rehearsal.
   scorecard RPC blocked from the start: the INITIAL load failure
   DOES show the neutral "Could not load the game record. Try
   again later." placeholder.
-- RENDER FIRST + FIRE-AND-FORGET: the scorecard renders before the
-  achievement calls return — a slow `check_achievements` must not
-  delay the profile appearing. `noteAchievements` returns
+- RENDER FIRST + FIRE-AND-FORGET (fifteenth hold review,
+  2026-12-07): the scorecard renders before the achievement
+  calls return — a slow `check_achievements` must not delay
+  the profile appearing. `noteAchievements` returns
   immediately: campaign actions do not wait on the achievement
-  RPCs. In the console, confirm `db.rpc("check_achievements")`
-  and `db.rpc("recheck_achievements")` both return objects with
-  a `.catch` function (supabase-js@2 thenable) — the
-  fire-and-forget `.catch()` dispatch the draft relies on.
+  RPCs. There is NO requirement that `db.rpc()`'s own return
+  expose `.catch()` — the fourteenth-hold draft's last bullet
+  here required it and contradicted the implementation (§6k1).
+  What Step 4 checks instead is THENABLE CONSUMPTION AND
+  INDEPENDENT DISPATCH (the §6k1 test, run here in the
+  clone-pointed app): (a) stub `db.rpc` to return a `.then()`-
+  ONLY object (has `.then`, NO `.catch`) whose `.then` records
+  when it is consumed — call `noteAchievements()`, assert BOTH
+  stubs are consumed, i.e. both requests actually EXECUTE, and
+  no unhandled rejection escapes; (b) stub `db.rpc` to THROW
+  SYNCHRONOUSLY for the first name only — assert the second RPC
+  STILL dispatches and executes; (c) force one to reject
+  (rejected promise for one name only) and assert the other
+  STILL dispatches. A builder return that is never consumed may
+  never start its request — counting two `db.rpc()` calls is
+  NOT enough.
 
 ### Step 5 — Report
 Report to Nathan: clone refresh result, chunk-1 apply result,
