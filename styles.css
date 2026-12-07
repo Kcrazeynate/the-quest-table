@@ -69,6 +69,23 @@ p {
   margin: 0 0 0.75em;
 }
 
+/* Links: muted gold, never the browser's bright blue, which clashes
+   hard with the dark wood/parchment theme (Music credits screenshot,
+   2026-12-06). Underline kept so links still read as links. */
+a {
+  color: #d9b96a;
+  text-decoration: underline;
+}
+
+a:visited {
+  color: #c9a86a;
+}
+
+a:hover,
+a:focus-visible {
+  color: #f0c96a;
+}
+
 .hint {
   color: #b3a284;
   font-size: 0.95rem;
@@ -4804,6 +4821,21 @@ body.light .link-btn {
 }
 
 body.light .link-btn:hover {
+  color: #5a4312;
+}
+
+/* Light mode links: same dark brown-gold as .link-btn, so they stay
+   readable on parchment and never fall back to bright blue. */
+body.light a {
+  color: #7a5c1e;
+}
+
+body.light a:visited {
+  color: #6b4f1a;
+}
+
+body.light a:hover,
+body.light a:focus-visible {
   color: #5a4312;
 }
 
