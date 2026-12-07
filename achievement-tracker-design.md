@@ -493,20 +493,20 @@ was run or deployed.
    bumps `profileLoadGen` as a belt; `authGen` is bumped by the
    listener only — the listener is the single owner of the
    generation.
-2. **Story activation lock order, off-roster author.** The
-   story_started trigger recorded the author-side event AFTER
-   the roster loop, so an off-roster author whose id sorts
-   before some roster member took its advisory lock out of
-   order. The trigger now emits roster + off-roster author in
-   ONE ascending pass over roster ∪ {author} (the author event
-   in its sorted position, keyed `story-copy:<source>:<campaign>`;
-   a member author gets only the roster event, with author_id
-   set). The copy-second path emits for the author alone and
-   takes one lock.
+2. **Story activation lock order, off-roster author — RETIRED
+   (seventh hold review, 2026-12-06).** The fifth-hold fix had
+   the story_started trigger emit roster + off-roster author in
+   ONE ascending pass over roster ∪ {author}. That is gone with
+   the author event itself: the trigger now emits roster events
+   only, and the transaction-wide order comes from the start
+   RPCs' pre-lock (§5c/§5d), which locks party, old campaign,
+   and new campaign rows before any emitter fires.
 3. **"No RPC body is rewritten" claim removed.** Chunk 1
-   rewrites exactly one RPC, `respond_campaign_invite` (§5b);
-   the claim is corrected in the app diff §1, the design doc,
-   and the chunk-1 header. No other RPC body is rewritten.
+   rewrites exactly three RPCs: `respond_campaign_invite`
+   (§5b), and `create_party_campaign` + `set_party_active_campaign`
+   (§5c/§5d, seventh hold review, 2026-12-06); the claim is
+   corrected in the app diff §1, the design doc, and the chunk-1
+   header. No other RPC body is rewritten.
 4. **Clone-plan corrections.** Step 4's refresh wording is now
    "when EITHER RPC returned a new award", with all five cases
    (legacy-only, replay-only, both, neither,
