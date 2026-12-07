@@ -1261,7 +1261,13 @@
   // campaign yet" choice. buttons is [{ label, value }]; resolves the
   // value of the button picked, or null for "Not yet". The buttons
   // are rebuilt each time, so no listener bookkeeping is needed.
-  function askCharacterChoice(text, buttons) {
+  // opts.dropdown, when given, replaces a long run of per-character
+  // buttons with one select: { placeholder, confirmLabel, options:
+  // [{ label, value }] }. The confirm button stays disabled until
+  // a character is picked, so the popup stays small even with ten
+  // or more vault characters; the remaining buttons (for example
+  // "Make a new character") still show underneath.
+  function askCharacterChoice(text, buttons, opts) {
     return new Promise(function (resolve) {
       var box = $("party-char-choice-modal");
       var textEl = $("party-char-choice-text");
@@ -1273,6 +1279,40 @@
         box.classList.add("hidden");
         actions.innerHTML = "";
         resolve(value);
+      }
+      if (opts && opts.dropdown && opts.dropdown.options && opts.dropdown.options.length) {
+        var dd = opts.dropdown;
+        var wrap = document.createElement("div");
+        wrap.className = "party-char-choice-select";
+        var sel = document.createElement("select");
+        sel.setAttribute("aria-label", "Choose a character to bring in");
+        var ph = document.createElement("option");
+        ph.value = "";
+        ph.textContent = dd.placeholder || "Choose a character...";
+        ph.disabled = true;
+        ph.selected = true;
+        sel.appendChild(ph);
+        dd.options.forEach(function (o) {
+          var opt = document.createElement("option");
+          opt.value = String(o.value);
+          opt.textContent = o.label;
+          sel.appendChild(opt);
+        });
+        wrap.appendChild(sel);
+        var confirmBtn = document.createElement("button");
+        confirmBtn.type = "button";
+        confirmBtn.textContent = dd.confirmLabel || "Bring in";
+        confirmBtn.disabled = true;
+        confirmBtn.addEventListener("click", function () {
+          var idx = sel.selectedIndex;
+          if (idx <= 0) return;
+          done(dd.options[idx - 1].value);
+        });
+        sel.addEventListener("change", function () {
+          confirmBtn.disabled = sel.selectedIndex <= 0;
+        });
+        wrap.appendChild(confirmBtn);
+        actions.appendChild(wrap);
       }
       buttons.forEach(function (b) {
         var btn = document.createElement("button");
@@ -1719,9 +1759,14 @@
     if (vault.length) {
       var choice = await askCharacterChoice(
         "You have no character in this campaign yet. " + rule + "Bring in a character from your vault, or make a new one for this campaign?",
-        vault.map(function (c) {
-          return { label: "Bring in " + (c.name || "my character"), value: { action: "bring", charId: c.id } };
-        }).concat([{ label: "Make a new character", value: { action: "new" } }])
+        [{ label: "Make a new character", value: { action: "new" } }],
+        { dropdown: {
+          placeholder: "Choose a character to bring in...",
+          confirmLabel: "Bring in",
+          options: vault.map(function (c) {
+            return { label: c.name || "My character", value: { action: "bring", charId: c.id } };
+          })
+        } }
       );
       if (choice && choice.action === "bring") {
         if (await bringVaultCharacter(choice.charId, tableId())) location.reload();
