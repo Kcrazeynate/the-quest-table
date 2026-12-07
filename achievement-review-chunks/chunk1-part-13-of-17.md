@@ -1,19 +1,4 @@
-RT persists nothing on
-  -- failure.)
-  insert into public.campaigns (name, owner_id, party_id, starter_id)
-  values (btrim(p_name), auth.uid(), p_party_id, v_starter_id)
-  returning id into v_new_id;
-  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
-  -- protocol (§5c), phase R for the new row + phase E: the new row
-  -- now exists and is locked (this re-acquires its lock); then the
-  -- emitter lock + the full recipient union (old campaign members
-  -- + party members, ascending) BEFORE the completed_at UPDATE
-  -- below (the first emitter in this transaction) and before the
-  -- parties UPDATE at the end (the activation emitter).
-  perform public.achievement_pre_lock_story_switch_rows(
-    null, v_new_id);
-  -- CHANGE (twelfth hold review, 2026-12-07) — MIRROR BEFORE
-  -- PHASE E (§5c (3b)): the campaign_id mirror UPDATE moves
+gn_id mirror UPDATE moves
   -- here, after phase R and before phase E, so the switch locks
   -- every seated character row BEFORE taking any recipient
   -- advisory lock. It changes only campaign_id / updated_at
@@ -268,4 +253,19 @@ end;
 $function$;
 
 -- --- §5f. Spell RPCs: campaign lock before the character lock
---       (tenth hold review, 2026-12-07) ---
+--       (tenth hold review, 2026-12-07) ------------------------------
+-- spend_spell_slot + log_cantrip_cast + log_ritual_cast, replaced
+-- VERBATIM from migrations/table-model-phase-b.sql (the deployed
+-- bodies, including their comments) plus the CHANGE below in each
+-- — and ONLY that change. Re-diff this section against
+-- table-model-phase-b.sql before running — the copy drifts, and a
+-- drifted line elsewhere in a body is exactly what the §6
+-- post-check cannot see (same lesson as §5b / profile-friends.sql).
+-- The capture-and-diff is a GATE BEFORE this chunk runs on the
+-- clone (app-diff Step 0b).
+-- EXPECTED DIFF (all three) — anything else is drift: (a) the
+-- campaign FOR UPDATE block (guarded on v_campaign not null)
+-- between the party lock and the character lock. The deployed
+-- bodies already lock party FOR UPDATE before the character
+-- FOR UPDATE (verified in table-model-phase-b.sql, 2026-12-07:
+-- the unloc
