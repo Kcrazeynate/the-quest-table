@@ -1151,6 +1151,20 @@ select section, count(*) as already_recorded
 -- Each call reads ONLY the frozen candidate rows for its
 -- section — never the source tables — so preview, write, and
 -- rerun all agree on what was eligible.
+-- STRICT EVALUATION (thirteenth hold review, 2026-12-07):
+-- run_backfill_section calls the recorder with p_strict = true.
+-- If any definition fails evaluating an event, the call RAISES
+-- and the whole section transaction rolls back — the section
+-- writes NO result row, so finish_backfill_run() can never mark
+-- the run 'complete'. The operator must mark the run failed,
+-- fix the cause, and re-run as a NEW run_id. A run that
+-- completes with zero inserts / zero awards in every section
+-- therefore proves every eligible event evaluated successfully,
+-- not just that the keys were already recorded: a failed first
+-- evaluation cannot hide behind a duplicate-key skip, because
+-- the failed section inserted nothing to skip. Live gameplay
+-- keeps fail-soft behaviour (a warning, other definitions still
+-- evaluate); only the backfill is strict.
 -- Each call reports ACTUALS for that run: events this run inserted
 -- (from the recorder's own {"inserted": ...} return — third hold
 -- review, 2026-12-06, not from before/after key probes) and new
@@ -1356,11 +1370,22 @@ select section, count(*) as already_recorded
         -- probes would be misattributed to this run. The recorder
         -- returns {"inserted": bool, "awards": [...]}; a duplicate key
         -- reports inserted=false with no awards.
+        -- STRICT MODE (thirteenth hold review, 2026-12-07): the
+        -- backfill passes p_strict = true, so a definition
+        -- evaluation failure RAISES instead of becoming a
+        -- warning. The section transaction rolls back whole —
+        -- no result row, no partial events — and the run can
+        -- never complete clean until the failure is fixed and
+        -- the section re-run as a new run. Live gameplay keeps
+        -- fail-soft (p_strict = false, the default). A
+        -- duplicate-key skip on rerun is safe only because a
+        -- failed section inserted nothing: skipped rows are
+        -- events whose first recording evaluated successfully.
         v_result := public.record_achievement_event(
           v_c.user_id, v_c.event_type,
           v_c.campaign_id, v_c.party_id, v_c.character_id,
           v_c.payload, v_c.idempotency_key,
-          v_c.source_created_at, 'backfill');
+          v_c.source_created_at, 'backfill', true);
         if coalesce((v_result ->> 'inserted')::boolean, false) then
           v_inserted := v_inserted + 1;
         else
