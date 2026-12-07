@@ -6478,37 +6478,9 @@ body.light .story-page {
   .notifications-panel{right:calc(50% - 408px)}
 }
 
-/* Region hover/tap labels on world maps (v290): regions are stored
-   as centre points only, so the "outline" is a soft gold ring around
-   the region's centre with the name in a label under it. Nothing is
-   drawn permanently: ring and label only appear on hover (mouse) or
-   tap (touch), so the map stays uncluttered. Both are pointer-events
-   none, so they never block taps on places or squares. */
-.map-region-ring {
-  position: absolute;
-  width: 15%;
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  border: 3px solid #d8a419;
-  border-radius: 50%;
-  background: rgba(216, 164, 25, 0.12);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55), 0 0 18px rgba(216, 164, 25, 0.45);
-  pointer-events: none;
-  z-index: 3;
-}
-.map-region-label {
-  position: absolute;
-  background: rgba(33, 25, 16, 0.92);
-  color: #f0c96a;
-  border: 1px solid #d9a441;
-  border-radius: 8px;
-  padding: 2px 8px;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 6;
-}
+/* Region hover/tap rings used to live on the Maps tab too (v290/v291).
+   Removed in v322: they belong only in the Story Creator regions
+   preview. The .story-region-ring rule below stays. */
 /* Same ring in the Story Creator regions overview: hovering a region
    name outlines it without picking it (tap still picks). */
 .story-region-ring {
