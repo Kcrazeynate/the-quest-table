@@ -557,7 +557,11 @@ was run or deployed.
    (§5b), and `create_party_campaign` + `set_party_active_campaign`
    (§5c/§5d, seventh hold review, 2026-12-06); the claim is
    corrected in the app diff §1, the design doc, and the chunk-1
-   header. No other RPC body is rewritten.
+   header. No other RPC body is rewritten. SUPERSEDED by the
+   tenth hold review, 2026-12-07: chunk 1 now rewrites SEVEN
+   RPCs — `set_campaign_complete` (§5e) and the three spell
+   RPCs (§5f) join §5b/§5c/§5d; see "Tenth hold review fixes"
+   item 3.
 4. **Clone-plan corrections.** Step 4's refresh wording is now
    "when EITHER RPC returned a new award", with all five cases
    (legacy-only, replay-only, both, neither,
@@ -782,6 +786,124 @@ was run or deployed.
    gates) is now marked SUPERSEDED / RETIRED wherever it appears
    in a dated hold-review record, and corrected outright wherever
    it appeared as live design.
+
+## Tenth hold review fixes (Perplexity, 2026-12-07 ~09:13 PT)
+
+The wave 1 draft was held a tenth time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`,
+`achievement-tracker-wave1-app-diff.md`, and this doc; nothing
+was run or deployed.
+
+1. **Manual completion still took the campaign lock before the
+   party lock.** The deployed `set_campaign_complete`
+   (`phase4-parties.sql`) updated `campaigns.completed_at` with
+   NO party lock at all, so its `campaign_completed` trigger
+   asked for the party row while already holding the campaign
+   row — the reverse of the switch RPCs (party first, then
+   campaign). `FOR NO KEY UPDATE` in the trigger is compatible
+   with the switch's `FOR UPDATE`, but compatibility is not
+   order: it cannot fix a reversed acquisition. Fix: chunk 1
+   rewrites `set_campaign_complete` verbatim from
+   `phase4-parties.sql` (§5e) plus a party-first lock — party
+   `FOR UPDATE`, party re-read under the lock (fail closed on a
+   move), then the `completed_at` UPDATE — so the trigger's
+   chain-helper call is a re-entrant no-op. The other two
+   supported completion paths were already party-first and are
+   now asserted in §6 instead of assumed: auto-complete runs
+   under `set_quest_status`, which locks party, then campaign,
+   then quest before the UPDATE that fires the quest trigger
+   (the quest trigger chain-locks before any emitter, and
+   `maybe_auto_complete_campaign`'s campaign `FOR UPDATE` is a
+   re-entrant upgrade on that already-locked row); the switch
+   RPCs' end flow is phase-R locked (§5c/§5d). A direct
+   privileged/SQL-editor `UPDATE` of `completed_at` is NOT a
+   supported app path: the migration cannot order a write it
+   never sees, so the operator must lock the party first,
+   manually. The clone plan adds a manual-completion vs
+   end-and-switch contention probe (probe 11): same party, one
+   session completing manually via `set_campaign_complete`,
+   the other end-and-switching — winner-dependent expected
+   event sets, exactly one `campaign_completed` set either way.
+2. **The spell trigger added parent locks after the spell RPC
+   had already started its writes.** All three spell RPCs
+   locked party, then character, and only then — inside the
+   `spell_cast` trigger, on the `character_changes` INSERT —
+   asked for the campaign row. A switch holding party +
+   campaign `FOR UPDATE` and waiting on the seated character
+   while the cast waited on the campaign is a deadlock no
+   trigger-local lock can fix: a trigger-local check that the
+   helper runs before the first *advisory* lock does not prove
+   the transaction-wide order, because the character row lock
+   predates the trigger entirely. Fix: chunk 1 rewrites all
+   three spell RPCs verbatim from `table-model-phase-b.sql`
+   (§5f) plus a campaign `FOR UPDATE` between the party lock
+   and the character lock — party, then campaign, then
+   character, the same order the switch RPCs and
+   `set_quest_status` take. The deployed bodies were verified
+   (2026-12-07) to already lock party before character in all
+   three (unlocked seat read, parties `FOR UPDATE`, then
+   characters `FOR UPDATE`); the missing lock was the campaign
+   row. The trigger's chain-helper call stays: a re-entrant
+   no-op on the three supported paths, a backstop for any other
+   `character_changes` writer. §6 asserts the order in each
+   body (campaign lock before the seat recheck that follows
+   the character lock; party lock before the campaign lock).
+   The pre-apply inspection now covers all three deployed spell
+   RPCs (slot, cantrip, ritual) — Step 0b captures and diffs
+   all three, and no other `character_changes` writer logs a
+   slot/cantrip/ritual kind (verified: only the three RPCs
+   insert those kinds; the app never inserts
+   `character_changes` directly).
+3. **Seven RPCs rewritten, not three.** `set_campaign_complete`
+   (§5e) and the three spell RPCs (§5f) join
+   `respond_campaign_invite` (§5b) and the two start RPCs
+   (§5c/§5d). The "exactly three RPCs" claim is corrected
+   everywhere it appeared as live design (app-diff §1, this
+   doc's wave-1 draft note); dated hold-review records that
+   said three keep their text with a SUPERSEDED annotation.
+   Step 0b now captures and diffs all seven bodies before
+   chunk 1 runs.
+4. **Chain helper rechecks unconditionally.** The old
+   `achievement_pre_lock_campaign_chain()` only rechecked the
+   campaign's party when the first read saw one, so a null ->
+   party transition sailed through with no party row locked,
+   and a campaign deleted between the reads was never noticed.
+   Fix: the re-read always runs; a missing row (first read or
+   re-read) fails closed, and any party change — including
+   null -> party — raises instead of emitting against the
+   wrong (or unlocked) party. §6 asserts the unconditional
+   recheck (regex: no `if v_party is not null` guarding the
+   re-read) and the missing-row raise.
+5. **Smaller fixes.** (a) Delayed-refetch smoke expectations:
+   the Step 4 'after a stale REFETCH is rejected, the
+   previously rendered scorecard is still visible and
+   unchanged' line is now qualified TOKEN-REFRESH-ONLY — under
+   an account switch or sign-out the listener clears it (Step
+   4 (d)); the unqualified line contradicted the split
+   expectations the ninth hold established. (b) Same-party
+   switch-wins quest expectation, derived from the deployed
+   `set_quest_status()` guards instead of assuming both
+   transactions commit and emit: `set_quest_status` locks
+   party -> campaign -> quest, checks DM only
+   (`is_campaign_dm`, no active/completed check), and updates
+   the status unguarded by completion state; the quest trigger
+   fires on a status change to Done regardless of
+   `completed_at`; the auto-complete UPDATE is a no-op when
+   `completed_at` is already set and the completion trigger
+   returns early on it. So in the switch-wins case the quest
+   transaction still commits and still emits `quest_done`,
+   with exactly one `campaign_completed` set for the
+   predecessor — and the probe must re-derive this from the
+   deployed `set_quest_status` body captured in Step 0b if
+   that body ever gains a completion guard. (c) Event totals
+   vs award totals: the backfill operator notes no longer
+   present `origin = 'live'` as a count of live awards — it
+   counts live EVENTS. Awards are counted only where awards
+   are recorded (backfill: `achievement_backfill_runs` per
+   run; live awards are not derivable from the event query —
+   one event can award zero or several tiers, and recheck
+   awards have no new event).
 
 ## Ninth hold review fixes (Perplexity, 2026-12-06 ~18:17 PT)
 
@@ -1410,18 +1532,25 @@ creation. See Fourth hold review fixes §5.
    (the existing clone is pre-Phase-B and cannot prove Phase B
    behaviour). Migrations go to Nathan + a reviewer before anything
    runs on production.
-   **Wave 1 draft note (2026-12-06):** emission is trigger-based (see
+   **Wave 1 draft note (2026-12-06; RPC count corrected by the
+   tenth hold review, 2026-12-07):** emission is trigger-based (see
    `migrations/achievement-tracker-wave1-chunk1.sql` §5), so exactly
-   THREE existing RPC bodies are rewritten in chunk 1:
+   SEVEN existing RPC bodies are rewritten in chunk 1:
    `respond_campaign_invite` (§5b, fourth hold review, 2026-12-06),
    which is replaced verbatim from `profile-friends.sql` plus the
    `membership_created` flag and the upfront sorted advisory locks;
-   and `create_party_campaign` + `set_party_active_campaign`
+   `create_party_campaign` + `set_party_active_campaign`
    (§5c/§5d, seventh hold review, 2026-12-06), replaced verbatim
-   from `table-model-phase-b.sql` plus the story-switch pre-lock.
-   No other RPC body is rewritten. Only the app changes are display
-   wording + the `recheck_achievements` call (see
-   `achievement-tracker-wave1-app-diff.md`).
+   from `table-model-phase-b.sql` plus the story-switch pre-lock;
+   `set_campaign_complete` (§5e, tenth hold review, 2026-12-07),
+   replaced verbatim from `phase4-parties.sql` plus the
+   party-first lock; and `spend_spell_slot` +
+   `log_cantrip_cast` + `log_ritual_cast` (§5f, tenth hold
+   review, 2026-12-07), replaced verbatim from
+   `table-model-phase-b.sql` plus the campaign lock before the
+   character lock. No other RPC body is rewritten. Only the app
+   changes are display wording + the `recheck_achievements` call
+   (see `achievement-tracker-wave1-app-diff.md`).
    `check_achievements` is left untouched.
 2. Emission points: add event writes inside the existing RPCs
    (spell, quest, character, story, invite) + triggers on `rolls`,
