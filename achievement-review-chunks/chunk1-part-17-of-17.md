@@ -1,4 +1,7 @@
- has_function_privilege('authenticated',
+fn.oid::regprocedure;
+    end if;
+  end loop;
+  if not has_function_privilege('authenticated',
        'public.recheck_achievements(integer)', 'execute') then
     raise exception 'recheck_achievements must be granted to authenticated.';
   end if;
