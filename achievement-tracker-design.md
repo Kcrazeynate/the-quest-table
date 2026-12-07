@@ -13,7 +13,7 @@ Author: Rick (for Nathan's approval)
 - **Q6 — First Review: LOCKED (clarified).** A story is the template (the written adventure in Story Creator / on the Mission Board); a campaign is the played instance of that story on a table. A rating is a rating: either a story rating or a campaign rating counts as a review.
 - **Q7 — Back from the Brink: LOCKED.** 3 death-save successes after at least 1 failure.
 - **Q8 — Boss definition: LOCKED.** DM-flagged `combatants.is_boss` checkbox.
-- **Q9 — Launch scope: LOCKED.** Waves, whichever is easiest: wave 1 first (15 needing no new app data), then wave 2 (7 combat / rolls ones).
+- **Q9 — Launch scope: LOCKED.** Waves, whichever is easiest: wave 1 first (14 needing no new app data — eighth hold review, 2026-12-06: the locked line used to say 15, but `a_story_worth_playing` is deferred, so wave 1 is 14 active, wave 2 is 7, and 1 is deferred), then wave 2 (7 combat / rolls ones).
 - **Q1 — Treasure Hunter: LOCKED (Nathan, 2026-12-06).** Current gold on hand only (not lifetime earned, not a single gain), tiered every 500 GP: 500, 1000, 1500, … The tier is the highest multiple of 500 the player's richest character currently holds. Awards are permanent once earned — spending the gold afterwards does not take the badge away.
 
 ## The problem
@@ -125,8 +125,12 @@ deployed.
    front in sorted order (fourth hold review, 2026-12-06 — the
    triggers alone fire joiner-then-inviter, which is unsorted
    when joiner > inviter); the story_started trigger's `first_started_at`
-   UPDATE is the tracker's only source-row lock (one row, after
-   that campaign's own party row lock). Sixth hold review
+   UPDATE takes a row lock on the newly active campaign (one row,
+   after that campaign's own party row lock). (Eighth hold review,
+   2026-12-06: it is NOT the tracker's only source-row lock any
+   more — the start RPCs lock the party row, the old campaign row,
+   and the new campaign row, and the quest trigger locks its
+   campaign row, all before any emitter fires.) Sixth hold review
    (2026-12-06): per-emitter sorting is not enough for a
    transaction that runs two emitters (end-and-switch), so every
    multi-recipient emitter now takes the transaction-scoped
@@ -141,7 +145,19 @@ deployed.
    `set_party_active_campaign`, chunk-1 §5c/§5d) now pre-lock
    the whole chain BEFORE the first emitter: party row, old
    campaign row, new campaign row, emitter lock, recipients
-   ascending. See "Seventh hold review fixes" item 1.
+   ascending. See "Seventh hold review fixes" item 1. Eighth hold
+   review (2026-12-06): the pre-lock is TWO PHASES — phase R
+   (source rows only) and phase E (emitter lock + recipients) —
+   because create's new row does not exist when the transaction
+   starts: phase R locks the old row, the INSERT creates and locks
+   the new row, phase E follows, and only then does the old
+   campaign's completed_at UPDATE fire the completion emitter.
+   `set_party_active_campaign` verifies the destination belongs
+   to the locked party BEFORE locking it (check, lock, re-check
+   under lock). The quest trigger locks its campaign row FOR
+   UPDATE before taking any achievement lock, so the quest chain
+   matches the story-switch order: campaign row first, emitters
+   after. See "Eighth hold review fixes" item 1.
 6. **Evaluator validation.** Definitions are validated at migration
    time (`validate_achievement_definitions()`): rule-specific
    fields, positive ascending tier steps, tier_step/tier_cap
@@ -221,6 +237,11 @@ The wave 1 draft was held a second time. All fixes below are in
    paths). Invite backfill requires the joiner's membership row;
    story-copy backfill requires a non-null campaign with at least
    one campaign member (prod has a copy with `campaign_id` NULL).
+   SUPERSEDED by the sixth hold review, 2026-12-06: the
+   `story_started` backfill section is DELETED entirely — no copy
+   row can prove the initiating account, so no copy gate, however
+   strong, makes a copy a candidate. The seventh hold review,
+   2026-12-06, then deferred the badge outright.
    One frozen candidate set (`achievement_backfill_candidates`)
    serves preview, write, and rerun; Part 1 reports actual
    committed inserts and new awards per section into
@@ -329,6 +350,11 @@ The wave 1 draft was held a third time. All fixes below are in
    member does not prove a qualifying start. Verified on prod
    2026-12-06: the only non-null copy is Rick starting his own
    story, so `a_story_worth_playing` earns NOBODY from backfill.
+   SUPERSEDED by the sixth hold review, 2026-12-06: the
+   `story_started` backfill section is DELETED entirely — no copy
+   gate, however strong, can prove the initiating account, so the
+   stronger-evidence rule is moot. The badge is deferred outright
+   by the seventh hold review, 2026-12-06.
 8. **App: stale-profile guard, render-first, true fire-and-forget.**
    `loadProfileRecord` takes a request-generation token (bumped per
    load) and a target check: a stale render or error placeholder
@@ -400,7 +426,10 @@ The wave 1 draft was held a fourth time. All fixes below are in
    post-launch activation, at whichever of (copy, activation)
    happens second, under the shared key
    `story-copy:<source>:<campaign>`. A copy alone never emits
-   it. The backfill omits pre-launch copies (campaign created
+   it. SUPERSEDED by the seventh hold review, 2026-12-06: the
+   badge is DEFERRED outright — there is NO author event from
+   any activation, the copy trigger is removed, and the
+   `story-copy:` key is retired. The backfill omits pre-launch copies (campaign created
    before launch) as unsupported historical candidates. The
    payload's `starter_id` is now the starter USER id (campaign
    owner), not the catalog `campaigns.starter_id` — the
@@ -554,6 +583,19 @@ was run or deployed.
    needing both RPCs rewritten; that is now exactly what
    happened, so the open judgment call from the sixth hold is
    closed. Re-diff §5c/§5d before running, same as §5b.
+   Refined by the eighth hold review, 2026-12-06: the single
+   pre-lock call is SPLIT into two phases
+   (`achievement_pre_lock_story_switch_rows()` +
+   `achievement_pre_lock_story_switch_emitters()`), because the
+   single call took emitter locks before create's new row
+   existed; create now INSERTs the new campaign before the
+   completed_at block, set verifies its destination before
+   locking it, and the quest trigger locks its campaign row
+   before any achievement lock. The quest chain does NOT already
+   have this shape without that trigger lock — the old claim
+   above ("quest row, then campaign row, then emitters") was
+   true only of the auto-complete UPDATE, which ran after the
+   quest emitter. See "Eighth hold review fixes" item 1.
 2. **A Story Worth Playing DEFERRED.** Capturing `auth.uid()` at
    activation fixed the campaign-owner substitution, but a single
    copy linked to a campaign is still not proof the initiator
@@ -631,6 +673,94 @@ was run or deployed.
    after a switch/sign-out, and that the good render survives a
    token refresh.
 
+## Eighth hold review fixes (Perplexity, 2026-12-06 ~17:58 PT)
+
+The wave 1 draft was held an eighth time. All fixes below are in
+`migrations/achievement-tracker-wave1-chunk1.sql`,
+`migrations/achievement-backfill-wave1.sql`,
+`achievement-tracker-wave1-app-diff.md`, and this doc; nothing
+was run or deployed.
+
+1. **Source-row lock order across the full transaction.** The
+   seventh-hold pre-lock still took emitter/recipient locks
+   before the new campaign row existed, and before the nested
+   auto-complete UPDATE locked the campaign row. Fix, in three
+   parts: (a) `create_party_campaign` INSERTs the new campaign
+   BEFORE the old campaign's completed_at UPDATE, and the
+   pre-lock is TWO PHASES — phase R locks source rows only
+   (party, old campaign, new campaign when it exists), phase E
+   takes the emitter lock + recipient union — so no emitter or
+   recipient lock is ever taken before the new campaign row
+   exists and is locked. (b) The quest trigger locks its campaign
+   row FOR UPDATE before taking any achievement lock, so the quest
+   chain matches the story-switch order: campaign row first,
+   emitters after; the nested auto-complete UPDATE re-locks the
+   already-locked row. (c) `set_party_active_campaign` verifies
+   the destination belongs to the locked party BEFORE locking it
+   — check (plain read), lock, re-check under the lock — via
+   `achievement_check_story_switch_destination()`, called twice.
+   The seventh-hold single helper
+   `achievement_pre_lock_story_switch(uuid, uuid, uuid)` is
+   retired and dropped; the §6 post-check asserts both phase
+   helpers are called in both RPCs, the destination check
+   precedes the row lock in set, and the quest trigger's row lock
+   precedes its first achievement lock. The §5c/§5d re-diff now
+   expects exactly these changes on top of the verbatim Phase B
+   bodies: the two-phase pre-lock calls, the moved INSERT block
+   in create, and the check-lock-recheck in set — anything else
+   is drift. The clone plan rehearses quest auto-completion
+   against end-and-switch, not just two switches against each
+   other.
+2. **Backfill integrity.** `run_backfill_section()` verified the
+   seal in separate statements before opening the candidate query,
+   so the verification did not cover what the section consumed,
+   and its 'running' check could pass while another operator
+   marked the run failed. Fix: the section holds the run row
+   FOR UPDATE for its duration (serializing with finish /
+   mark-failed — `finish_backfill_run()` takes the same lock),
+   pins the candidate table with a SHARE lock, materializes its
+   section's rows ONCE into a temp snapshot (the single locked
+   read, pinned at section start), and recomputes the digest FROM
+   THE CONSUMED ROWS against a per-section digest sealed at
+   freeze time (`achievement_backfill_freeze_sections`, one row
+   per expected section, including empty sections). Part 2 now
+   FAILS on a missing or mismatched seal: its verification DO
+   block raises (whole-set hash/count, per-section digests,
+   run pins vs seal) and, run with ON_ERROR_STOP, suppresses the
+   report below it — a report printed under a failed verification
+   is void.
+3. **Clone plan: capture-and-diff is a gate, not a check.**
+   The deployed bodies of all three rewritten RPCs
+   (`respond_campaign_invite`, `create_party_campaign`,
+   `set_party_active_campaign`) are captured via
+   `pg_get_functiondef` and diffed against the chunk-1
+   replacements BEFORE chunk 1 is applied on the refreshed clone
+   (app-diff Step 0b), with the diffs saved to the rehearsal
+   report. Effective browser privileges are verified
+   behaviourally: a denied or RLS-filtered write must leave the
+   row unchanged and emit no event — an explicit permission
+   error is sufficient but NOT required (a 0-row filtered write
+   with no error is also a pass, provided the row is unchanged
+   and no event fired). The activation-then-copy probe asserts
+   the audit row stays UNCHANGED after the later copy
+   (source/author stay NULL — the removed copy trigger fills
+   nothing in). Backfill negative tests use states the schema
+   can represent: a second running run and a duplicate section
+   result fail at their unique indexes; finish is tested with
+   nine DISTINCT section names, one unexpected and one expected
+   missing. A successful rerun must itself finish 'complete'
+   under a NEW run id with 0 inserted / 0 new awards in every
+   expected section (nonzero skips fine).
+4. **Counts corrected, superseded text swept.** Q9 said 15 wave-1
+   badges; wave 1 is 14 active (7 wave 2, 1 deferred —
+   `a_story_worth_playing`). All four files were swept for
+   superseded text: the retired live author path (the
+   `story-copy:` canonical key, the copy-second author event, the
+   copy trigger filling in the audit row, the story-copy backfill
+   gates) is now marked SUPERSEDED / RETIRED wherever it appears
+   in a dated hold-review record, and corrected outright wherever
+   it appeared as live design.
+
 ## Sixth hold review fixes (Perplexity, 2026-12-06 ~12:24 PT)
 
 The wave 1 draft was held a sixth time. All fixes below are in
@@ -670,7 +800,12 @@ was run or deployed.
    account, so the badge earns from live activations only.
    `the_story_continues` stays separate and roster-based; roster
    events carry `author_id` NULL and can never earn the author
-   badge.
+   badge. SUPERSEDED by the seventh hold review, 2026-12-06: the
+   badge is DEFERRED outright — no author event is emitted from
+   any activation, live or otherwise.
+   `achievement_story_activations` is now an AUDIT row only; the
+   association it records is kept for the day the badge returns
+   with a start-flow binding.
 3. **Dismissed-character gold is one event per update.** The
    stats trigger is a single gold decision: final-row eligibility
    (owned, not `npc_*`, not dismissed after the update) is
@@ -726,7 +861,11 @@ was run or deployed.
    + campaign when the copy arrived after the activation.
    Exactly one `story_started` event per (campaign, author) ever
    carries `author_id`; whichever of (copy, activation) runs
-   second dedupes on the key.
+   second dedupes on the key. SUPERSEDED by the seventh hold
+   review, 2026-12-06: there is NO author event at all in wave 1
+   — the `story-copy:` key is retired, the copy trigger is
+   removed, and no event per (campaign, author) carries
+   `author_id`.
 7. **Clone plan: fresh sign-in vs token refresh, both fetches
    delayed, UI after the transition.** The stale-session tests
    now cover same-account fresh sign-in separately from token
@@ -746,6 +885,13 @@ instead of relying on the emitter lock. It requires rewriting
 both RPCs, so it is NOT done in this chunk; the emitter lock
 is what makes their end-and-switch transaction safe for now.
 Nathan / reviewer to decide whether the rewrite is wanted.
+CLOSED by the seventh hold review, 2026-12-06: both RPCs ARE
+rewritten in this chunk (§5c/§5d) with the pre-lock — the
+"requires rewriting both RPCs" objection is exactly what
+happened. The eighth hold review, 2026-12-06, then split that
+pre-lock into two phases (source rows before the new row exists,
+emitter lock + recipients after) and moved the INSERT in create
+above the completion block; see "Eighth hold review fixes" item 1.
 
 ## The 22 unbuilt achievements
 
@@ -865,7 +1011,7 @@ reason to add a one-off branch:
 | `event_flag` | An event arrives with a flag true | `boss_slayer` (`boss_defeated`), `flawless_victory` (`anyone_dropped = false`), `last_one_standing` (`survivors = [me]`), `lifesaver` (`target_was_down`), `back_from_the_brink` (`stabilized`) |
 | `state_check` | A state condition, evaluated on a trigger event | `both_sides_of_the_screen` (on `campaign_completed`: have I completed one as player AND one as DM?), `the_story_continues`, `table_regular`, `five_star_story`, `welcoming_table` (plus `a_story_worth_playing`, DEFERRED — seventh hold review, 2026-12-06) |
 
-The evaluator is one generic function, `evaluate_achievements(p_user_id, p_event_id)`:
+The evaluator is one generic function, `evaluate_achievements(p_event_id)`:
 
 1. Load the event.
 2. Load all `active` definitions whose `event_type` matches it
