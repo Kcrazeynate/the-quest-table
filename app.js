@@ -17146,7 +17146,7 @@
     // The DM sees the map art through the fog (see renderMapFog),
     // so the map fills the frame at any zoom, including full screen
     // at 3x, instead of reading as a small lit patch in a dark
-    // frame. Players see solid fog (v326); a DM previewing as a
+    // frame. Players see 90% fog (v327); a DM previewing as a
     // visitor does too.
     $("map-view").classList.toggle("map-dm", isActingDm() && !previewMode);
     mapCells = {};
@@ -17211,20 +17211,22 @@
     renderMapFog();
   }
 
-  // One full-map fog mask (v326/v327, Nathan): instead of a square
+  // One full-map fog mask (v326/v328, Nathan): instead of a square
   // on every grid cell, a single canvas over the whole map is
   // painted fog, then a soft round hole is punched for each
-  // revealed cluster. v326 punched one small circle per cell, so a
-  // rectangular block of cells still read as a square; v327 groups
-  // connected revealed cells into one cluster and punches ONE big
-  // circle per cluster (centroid + farthest cell corner), exactly
-  // the round clearings Nathan drew. Covered ground stays fog with
-  // no feathering; the edge of each revealed cluster is a round
-  // feathered rim. The canvas never takes taps (pointer-events:
-  // none in CSS), so the grid cells underneath still get every
-  // tap. Redrawn on every grid render (load, reveal, hide, clear)
-  // and on zoom / resize, because the canvas bitmap is sized to
-  // the wrap.
+  // revealed cell, one small feathered circle per square (~1.3
+  // cells across), so a revealed cluster reads as the union of
+  // small circles, not one big disc. v327 grouped a cluster into
+  // one big circle and Nathan said the brush was much too large:
+  // at 12 miles per square you would not see a whole cluster from
+  // a shoreline, so the holes go back to one per cell. Covered
+  // ground stays 90% fog with no feathering. The canvas never
+  // takes taps (pointer-events: none in CSS), so the grid cells
+  // underneath still get every tap. Redrawn on every grid render
+  // (load, reveal, hide, clear) and on zoom / resize, because the
+  // canvas bitmap is sized to the wrap. Grid lines are drawn on
+  // the canvas last (v328), faint, above the fog, so the square
+  // grid shows again over both fogged and revealed ground.
   function renderMapFog() {
     var canvas = $("map-fog-canvas");
     var wrap = $("map-wrap");
@@ -17248,47 +17250,43 @@
     var fogAlpha = (isActingDm() && !previewMode) ? 0.45 : 0.9;
     ctx.fillStyle = "rgba(33,25,16," + fogAlpha + ")";
     ctx.fillRect(0, 0, w, h);
-    // Group revealed cells into connected clusters (8-neighbour),
-    // then punch one soft round hole per cluster.
+    // One soft round hole per revealed cell (v328): a feathered
+    // circle about 1.3 cells across, fully clear in the core and
+    // fading to nothing at the edge, so neighbouring holes overlap
+    // and a cluster reads as a union of small circles.
     ctx.globalCompositeOperation = "destination-out";
     var cellW = w / MAP_COLS, cellH = h / MAP_ROWS;
-    var cellR = Math.max(cellW, cellH);
-    var seen = {};
-    Object.keys(mapCells).forEach(function (startKey) {
-      if (!mapCells[startKey] || seen[startKey]) return;
-      var stack = [startKey], cells = [];
-      seen[startKey] = true;
-      while (stack.length) {
-        var key = stack.pop();
-        cells.push(key);
-        var p = key.split(",");
-        var x = parseInt(p[0], 10), y = parseInt(p[1], 10);
-        for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
-          if (!dx && !dy) continue;
-          var nk = (x + dx) + "," + (y + dy);
-          if (mapCells[nk] && !seen[nk]) { seen[nk] = true; stack.push(nk); }
-        }
-      }
-      var cx = 0, cy = 0;
-      cells.forEach(function (k) { var q = k.split(","); cx += (parseInt(q[0], 10) + 0.5) * cellW; cy += (parseInt(q[1], 10) + 0.5) * cellH; });
-      cx /= cells.length; cy /= cells.length;
-      var r = cellR * 1.3;
-      cells.forEach(function (k) {
-        var q = k.split(",");
-        var ccx = (parseInt(q[0], 10) + 0.5) * cellW, ccy = (parseInt(q[1], 10) + 0.5) * cellH;
-        var d = Math.sqrt(Math.pow(ccx - cx, 2) + Math.pow(ccy - cy, 2)) + cellR * 0.71;
-        if (d > r) r = d;
-      });
-      var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    var cellR = Math.max(cellW, cellH) * 1.3 / 2;
+    Object.keys(mapCells).forEach(function (key) {
+      if (!mapCells[key]) return;
+      var p = key.split(",");
+      var cx = (parseInt(p[0], 10) + 0.5) * cellW, cy = (parseInt(p[1], 10) + 0.5) * cellH;
+      var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cellR);
       g.addColorStop(0, "rgba(0,0,0,1)");
-      g.addColorStop(0.6, "rgba(0,0,0,1)");
+      g.addColorStop(0.55, "rgba(0,0,0,1)");
       g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx, cy, cellR, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.globalCompositeOperation = "source-over";
+    // Grid lines, faint, above the fog (v328): the v326 cells are
+    // invisible tap targets, so the square grid vanished under the
+    // fog canvas. Draw one line per square over the whole map, so
+    // the grid shows on fogged and revealed ground alike.
+    ctx.strokeStyle = "rgba(255,240,200,0.20)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var gx = 1; gx < MAP_COLS; gx++) {
+      ctx.moveTo(gx * cellW, 0);
+      ctx.lineTo(gx * cellW, h);
+    }
+    for (var gy = 1; gy < MAP_ROWS; gy++) {
+      ctx.moveTo(0, gy * cellH);
+      ctx.lineTo(w, gy * cellH);
+    }
+    ctx.stroke();
   }
 
   var openTooltipMarker = null;
