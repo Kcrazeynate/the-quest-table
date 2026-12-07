@@ -1,0 +1,229 @@
+-- ============================================================================
+-- Achievement Tracker — Wave 1, chunk 1
+-- ============================================================================
+-- Status: DRAFT for Nathan + reviewer review. DO NOT RUN ON PRODUCTION.
+-- Clone-test first, per the Phase B rule. Backfill is a separate file:
+--   migrations/achievement-backfill-wave1.sql (dry-run counts, then run)
+--
+-- Seventh hold review fixes (2026-12-06, this revision):
+--   (1) CANONICAL LOCK PROTOCOL (§5c/§5d): the start RPCs
+--       create_party_campaign / set_party_active_campaign are
+--       rewritten verbatim from table-model-phase-b.sql plus a
+--       pre-lock step — party row, old campaign row, new campaign
+--       row, emitter lock, recipients ascending — taken BEFORE
+--       the first emitter in the transaction. The emitter lock
+--       alone did not order the full chain: completion could lock
+--       recipients before activation discovered its own, and the
+--       first_started_at UPDATE ran after the completion emitter.
+--       Now every source-row lock precedes every emitter.
+--   (2) A STORY WORTH PLAYING DEFERRED: no copy row proves the
+--       initiator selected that story, so the badge is inactive
+--       in wave 1 and no author event is emitted anywhere (the
+--       copy trigger is removed; the activation trigger emits
+--       roster events only). It returns only when the start flow
+--       binds source story + campaign + initiator at start time.
+--   (3) Backfill (separate file): explicit run ids, one active
+--       run enforced by a partial unique index, one result row
+--       per DISTINCT expected section, the run pinned to the
+--       sealed snapshot (hash + count + freeze time), Part 2
+--       re-verifies the seal, and the candidate digest uses an
+--       explicit UTC timestamp format.
+--   (4) Invite boundary: the deployed RPC is captured and
+--       diffed as a clone-plan step (app-diff §3), including a
+--       FOR ALL policy check — the §6 post-check alone cannot
+--       prove the replacement dropped nothing.
+--   (5) App smoke (app-diff §4): an already-rendered scorecard
+--       must not stay visible under a new account after a
+--       switch/sign-out; the auth listener now clears it.
+--
+-- Eighth hold review fixes (2026-12-06 ~17:58 PT, this revision):
+--   (1) SOURCE-ROW LOCK ORDER, FULL TRANSACTION (§5c/§5d + quest
+--       trigger). The seventh-hold pre-lock still took
+--       emitter/recipient locks before the new campaign row
+--       existed (create calls the helper with a NULL destination)
+--       and before the nested auto-complete UPDATE locked the
+--       campaign row (the quest trigger emits before that UPDATE
+--       runs). Fix: the pre-lock is TWO PHASES — phase R locks
+--       source rows only (party, old campaign, new campaign when
+--       it exists), phase E takes the emitter lock + recipient
+--       union — and create_party_campaign INSERTs the new campaign
+--       (which locks its row) BEFORE the old campaign's
+--       completed_at UPDATE, so no emitter fires before the new
+--       row exists and is locked. set_party_active_campaign
+--       verifies the destination belongs to the locked party
+--       BEFORE locking it (check, lock, re-check under lock).
+--       The quest trigger locks its campaign row FOR UPDATE
+--       before taking any achievement lock, so the quest chain
+--       matches the story-switch order: campaign row first,
+--       emitters after. The §5c/§5d re-diff now expects exactly
+--       these changes on top of the verbatim Phase B bodies: the
+--       two-phase pre-lock calls, the moved INSERT block in
+--       create, and the check-lock-recheck in set — anything else
+--       is drift.
+--   (2) BACKFILL INTEGRITY (separate file). run_backfill_section
+--       holds the run row FOR UPDATE for the section's duration
+--       (serializing with finish/mark-failed), pins the candidate
+--       table with a SHARE lock, materializes the section's rows
+--       ONCE into a temp snapshot, and recomputes the digest from
+--       the consumed rows against a per-section digest sealed at
+--       freeze time (achievement_backfill_freeze_sections). Part 2
+--       raises — and the report is suppressed — on a missing or
+--       mismatched seal.
+--   (3) CLONE PLAN (app-diff): the capture-and-diff of the three
+--       rewritten RPCs is a GATE BEFORE chunk 1 is applied, not a
+--       check under 'Apply chunk 1'; quest auto-completion is
+--       rehearsed against end-and-switch; the activation-then-copy
+--       probe asserts the audit row stays unchanged; backfill
+--       negative tests use states the schema can represent.
+--
+-- Tenth hold review fixes (2026-12-07, this revision):
+--   (1) MANUAL COMPLETION, PARTY FIRST (§5e). The deployed
+--       set_campaign_complete updated campaigns.completed_at
+--       with NO party lock at all, so its campaign_completed
+--       trigger asked for the party row while already holding
+--       the campaign row — the reverse of the switch RPCs
+--       (party first, then campaign). FOR NO KEY UPDATE in the
+--       trigger could not fix a reversed acquisition order.
+--       Fix: chunk 1 rewrites set_campaign_complete verbatim
+--       from phase4-parties.sql plus a party-first lock (party
+--       FOR UPDATE, party re-read under the lock, then the
+--       UPDATE). The auto-complete path was already party-first
+--       (set_quest_status locks party, then campaign, then
+--       quest; the quest trigger chain-locks before any
+--       emitter), and the switch RPCs' end flow was already
+--       phase-R locked — both are now asserted in §6 instead of
+--       assumed. A direct privileged/SQL-editor UPDATE is not a
+--       supported app path and stays the operator's
+--       responsibility (lock party first, manually).
+--   (2) SPELL RPCs LOCK THE CAMPAIGN BEFORE THE CHARACTER
+--       (§5f). spend_spell_slot / log_cantrip_cast /
+--       log_ritual_cast locked party, then character, and only
+--       then — inside the spell trigger, on the
+--       character_changes INSERT — asked for the campaign row.
+--       A switch holding party + campaign and waiting on the
+--       character while the cast waited on the campaign is a
+--       deadlock no trigger-local lock can fix. Fix: chunk 1
+--       rewrites all three verbatim from
+--       table-model-phase-b.sql plus a campaign FOR UPDATE
+--       between the party lock and the character lock (party,
+--       then campaign, then character — the same order the
+--       switch RPCs and set_quest_status take). The trigger's
+--       chain-helper call stays as a re-entrant no-op on these
+--       paths and a backstop for any other character_changes
+--       writer. §6 asserts the order in each body.
+--   (3) CHAIN HELPER RECHECKS UNCONDITIONALLY. The old
+--       achievement_pre_lock_campaign_chain() only rechecked
+--       the campaign's party when the first read saw one, so
+--       a null -> party transition sailed through with no
+--       party row locked, and a campaign deleted between the
+--       reads was never noticed. Fix: the re-read always runs
+--       and any party change (including null -> party) or a
+--       missing row fails closed. §6 asserts the unconditional
+--       recheck and the missing-row raise.
+--   (4) REHEARSAL EXPECTATIONS (app-diff): the delayed-refetch
+--       'previous render remains visible' line is now
+--       qualified token-refresh-only (switch/sign-out clears
+--       it — see Step 4 (b)/(d)); the same-party switch-wins
+--       quest expectation is derived from the deployed
+--       set_quest_status() guards instead of assuming both
+--       transactions commit and emit; a manual-completion vs
+--       end-and-switch contention probe is added (probe 11).
+--   (5) EVENT TOTALS vs AWARD TOTALS (backfill file): the
+--       operator notes no longer present origin = 'live' as a
+--       count of live awards — it counts live EVENTS. Awards
+--       are counted only where awards are recorded.
+--
+-- Eleventh hold review fixes (2026-12-07, this revision):
+--   (1) CHARACTER STAT UPDATES NEED NO PARENT LOCK AT ALL
+--       (§5g). The tenth-hold spell fix closed the RPC paths,
+--       but the reviewer found the remaining hole: a seated
+--       character's level/gold/dismissed update whose entry
+--       point never locked the parents. trg_achievement_
+--       character_stats runs AFTER the UPDATE has locked the
+--       character row, and record_achievement_event() inserted
+--       the event with campaign_id / party_id FOREIGN KEYS —
+--       KEY SHARE on the parent rows. The header rationale
+--       grouped creation and stat updates together because the
+--       character INSERT checks its FKs; that protects the
+--       INSERT transaction only, not a later gold/level/
+--       eligibility update that leaves the FK columns
+--       unchanged. WRITER INVENTORY (traced against the
+--       deployed Phase B bodies and app.js, 2026-12-07):
+--       apply_character_change locks party FOR UPDATE, then
+--       character, and undo_character_change does the same —
+--       party-first already serializes both against the
+--       switch RPCs (a switch must hold the party before the
+--       campaign, so it cannot hold a campaign row while
+--       either RPC holds the party); their own
+--       character_changes FK insert is ordered the same way.
+--       bring/move/leave/kick change the FK columns, so the
+--       UPDATE itself takes the KEY SHARE on the new parent
+--       rows before the trigger runs (recorder FKs on the
+--       same rows are KEY SHARE-compatible). INSERT paths
+--       (create_character_at_table, vault insert) take the
+--       FK KEY SHARE at the insert, before the trigger.
+--       The UNCOVERED path is direct browser UPDATEs
+--       (app.js, PostgREST, no locks at all before the
+--       character row): the character editor save — a seated
+--       DM/owner can change level/gold/dismissed there —
+--       while recruit/dismiss NPC and syncNpcLevels touch
+--       npc_* rows only (the trigger early-returns) and hit
+--       dice / death saves update columns the trigger does
+--       not watch. No RPC rewrite can order a write the
+--       server never sees as an RPC. FIX (§5g, the option
+--       the reviewer offered): remove the event's
+--       dependency on the parent locks instead of chasing
+--       every writer. record_achievement_event() now inserts
+--       campaign_id / party_id as NULL in the FK columns
+--       and merges the ids into the payload (payload keys
+--       win on conflict, so an existing payload
+--       campaign_id — e.g. campaign_completed — is never
+--       overwritten; null ids are omitted). The event
+--       INSERT's only remaining FKs are user_id (auth.users
+--       — never row-locked by any gameplay RPC) and
+--       character_id (the character row itself, already
+--       locked by the UPDATE/INSERT that fired the trigger,
+--       or locked by the RPC on spell paths; NULL
+--       elsewhere). AUDIT IS PRESERVED: the ids stay in
+--       the payload, queryable as payload->>'campaign_id' /
+--       'party_id'; the evaluator never reads the columns
+--       (verified 2026-12-07: evaluate_achievements()
+--       selects them into v_ev but uses only user_id,
+--       event_type, payload — zero uses of
+--       v_ev.campaign_id / v_ev.party_id /
+--       v_ev.character_id); no other code reads the
+--       columns (no index, no Part 2 query — Part 2 reads
+--       origin / event_type / user_id / idempotency_key
+--       only); the columns stay in the table, nullable,
+--       for backward compatibility; the recorder is the
+--       SOLE writer of achievement_events. The stats
+--       trigger therefore needs no pre-lock on ANY writer
+--       path — including direct browser UPDATEs and any
+--       future writer — and a pre-lock helper inside the
+--       AFTER UPDATE trigger would still be too late, so
+--       none is added. apply_character_change /
+--       undo_character_change are deliberately NOT
+--       rewritten: with §5g there is no parent lock left
+--       for them to take, and their party-first order
+--       already stands. §6 asserts the recorder's INSERT
+--       carries no parent FK columns and the payload
+--       merge is present.
+--   (2) REHEARSAL GAPS (app-diff): probe 11 gains explicit
+--       spell-vs-switch cases (slot, cantrip, ritual, each
+--       against BOTH switch RPCs) with expectations derived
+--       from the seat recheck — which is party-only, so a
+--       same-table switch does NOT reject a cast; the cast
+--       lands on whichever campaign was active when it
+--       acquired the party lock — plus a cast-vs-table-move
+--       rejection case (no log row, no event, no award)
+--       and a seated stat-update-vs-switch case (direct
+--       UPDATE racing a switch: no deadlock, event in
+--       payload). Step 0b stays a hard pre-apply gate with
+--       an explicit exit checklist (all nine capture files
+--       + all seven diffs + policy gate). Step 4's
+--       .catch() verification is corrected: .then().catch()
+--       proves nothing about db.rpc()'s own return — the
+--       check is now a direct typeof on db.rpc(...).catch.
+--   (3) BACKFILL WRITER PAUSE (backfill file): pause/drain
+--       is a REQUIREMENT for the entire Part 1 write phase
+--       (every
