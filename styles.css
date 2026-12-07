@@ -2601,9 +2601,9 @@ body.hand-left .back-to-top {
 
 /* The grid cells are invisible tap targets only (v326). The fog
    itself is one canvas overlay (#map-fog-canvas, drawn by
-   renderMapFog in app.js): solid fog everywhere, with a soft
-   round feathered hole punched at each revealed cell. No square
-   per cell, no feathering on the fog itself. */
+   renderMapFog in app.js): 90% fog everywhere (v327), with one
+   soft round hole per revealed cluster. No square per cell, no
+   feathering on the fog itself. */
 .map-cell {
   position: relative;
   cursor: pointer;
@@ -2621,14 +2621,14 @@ body.hand-left .back-to-top {
   border: none;
 }
 
-/* One full-map fog mask (v326, Nathan): a single canvas over the
-   whole map, painted solid, with see-through holes where the party
-   has explored. It sits above the map art and the tap grid and
-   below the markers, and it never takes taps (pointer-events:
-   none), so reveal/hide/measure/marker taps still land on the
-   grid cells underneath. The DM still sees through the fog
-   further (0.45 alpha, drawn in renderMapFog) to run the game
-   and place markers; players get solid fog. */
+/* One full-map fog mask (v326/v327, Nathan): a single canvas over
+   the whole map, painted 90% fog (v327), with one soft round
+   see-through hole per revealed cluster. It sits above the map art
+   and the tap grid and below the markers, and it never takes taps
+   (pointer-events: none), so reveal/hide/measure/marker taps still
+   land on the grid cells underneath. The DM still sees through the
+   fog further (0.45 alpha, drawn in renderMapFog) to run the game
+   and place markers; players get 90% fog. */
 .map-fog-canvas {
   position: absolute;
   inset: 0;
