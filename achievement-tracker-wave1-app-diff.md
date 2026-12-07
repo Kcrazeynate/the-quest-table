@@ -768,6 +768,41 @@ badges keep their exact current behaviour.
    seventh hold review, 2026-12-06: both RPCs ARE rewritten in
    this chunk (§5c/§5d) with the pre-lock; two-phase by the
    eighth hold review, 2026-12-06.
+6r. **Ninth hold review fixes (2026-12-06).** (a) FK locks are
+   row locks: every INSERT into `achievement_events`,
+   `campaign_completion_snapshots`, or
+   `achievement_story_activations` referencing a party or
+   campaign takes a KEY SHARE lock on that row, which conflicts
+   with the switch RPCs' FOR UPDATE. The quest/completion
+   chains now pre-lock party, then campaign, FOR NO KEY UPDATE
+   via `achievement_pre_lock_campaign_chain()` — it conflicts
+   with FOR UPDATE (order established) and is compatible with
+   KEY SHARE (the FK inserts never wait on it) — before any
+   advisory lock; `spell_cast` and `story_published` pre-lock
+   the same way in their triggers. The recorder takes no row
+   locks centrally (it is called after `lock_recipients` in
+   multi-recipient emitters). Chains whose FK locks are already
+   taken by the source-row write before any advisory lock
+   (character, table join, campaign rating) need no extra call.
+   (b) Step 0b is now only what can pass on a clean refreshed
+   clone: deployed captures/diffs + the policy gate (no write
+   policy, no `FOR ALL` policy, RLS enabled). The CHECK
+   constraint and the flag write probes moved to new Step 1b,
+   after chunk 1. The §6 post-check now also requires RLS
+   enabled on `campaign_invites` and rejects `FOR ALL`
+   policies. (c) Part 2 runs as ONE REPEATABLE READ transaction
+   (verification + reporting, one snapshot) and its seal check
+   requires the exact nine expected section names. (d)
+   `finish_backfill_run()` raises on an unknown or non-running
+   run id instead of printing a success notice after updating
+   zero rows. (e) Tamper probes are split: whole-set tamper
+   (whole-set hash guard) vs section-seal-only tamper (the
+   consumed-section guard, candidates + whole-set seal intact).
+   (f) Delayed-refetch smoke expectations are split by auth
+   transition: token refresh preserves the good render,
+   switch/sign-out clears it via `clearRenderedScorecard()`.
+   (g) The present-tense 'earns from live activations only'
+   for the deferred badge is removed everywhere.
 6e. **Overloads.** `record_achievement_event()` has defaults, so it
    is callable with fewer than 9 arguments, and an earlier draft
    may have left a shorter overload behind. The migration revokes
@@ -856,22 +891,23 @@ them, or there is nothing left to diff against.
   `select count(*) from pg_policies where tablename =
   'campaign_invites' and cmd = 'ALL';` → `0`. A single
   `FOR ALL USING (true)` row would satisfy 'no INSERT/UPDATE/
-  DELETE policy' while permitting every write. Also verify the
+  DELETE policy' while permitting every write. Also verify RLS
+  is ENABLED on `campaign_invites` (the §6 post-check requires
+  it too, ninth hold review, 2026-12-06): with RLS off, no
+  policy predicate means anything.
+- MOVED AFTER CHUNK 1 (ninth hold review, 2026-12-06): the
   CHECK constraint `campaign_invites_membership_created_state`
-  exists.
-- EFFECTIVE PRIVILEGES (eighth hold review, 2026-12-06): the §6
-  post-check asserts policies, but the gate also proves them
-  behaviourally — as the scratch user via PostgREST (the user's
-  own JWT, not privileged SQL), attempt a direct UPDATE of a
-  pending invite setting `membership_created = true`, a direct
-  UPDATE setting `status = 'accepted'`, and a direct INSERT of an
-  invite row with `membership_created = true`. Each attempt must
-  leave the row UNCHANGED and emit NO `invite_accepted` event. An
-  explicit permission error (42501) is sufficient but NOT
-  required: an RLS-filtered write that affects 0 rows with no
-  error is also a pass, PROVIDED the row is unchanged and no event
-  fired — assert the row and the event log, not the error. (Full
-  probe in Step 2 probe 9f.)
+  and the flag-specific signed-in write probes do NOT belong in
+  this gate — the migration itself adds the column and the
+  constraint, and the `invite_accepted` event the negative
+  assertion checks for does not exist before chunk 1. A direct
+  write rejected because the column is missing is NOT evidence
+  that the write boundary works. Both move to Step 1b, run
+  immediately after chunk 1 applies. What stays in Step 0b is
+  only what can pass on a clean refreshed clone: the deployed
+  captures/diffs for all three rewritten RPCs, and the policy
+  gate above (no write policy, no `FOR ALL` policy, RLS
+  enabled).
 - If the gate fails, STOP: do not apply chunk 1. Reconcile the
   drift in the chunk first, then re-run the gate.
 
@@ -938,9 +974,13 @@ them, or there is nothing left to diff against.
     on decline, `GET DIAGNOSTICS`) and the pre-lock calls, but it
     cannot see a drifted line elsewhere in any body — only the
     diff can. The policy gate (no INSERT / UPDATE / DELETE policy
-    on `campaign_invites`, no `FOR ALL` policy, CHECK constraint
-    `campaign_invites_membership_created_state` present) also ran
-    in Step 0b.
+    on `campaign_invites`, no `FOR ALL` policy, RLS enabled) also
+    ran in Step 0b. The CHECK constraint
+    `campaign_invites_membership_created_state` and the flag
+    write probes did NOT run in Step 0b — they run in Step 1b,
+    immediately after this step (ninth hold review, 2026-12-06:
+    the migration itself adds the column and constraint, and the
+    event the probes check for does not exist before chunk 1).
   - `achievement_story_activations` exists with RLS enabled and
     no policies; `achievement_acquire_emitter_lock()` and
     `achievement_lock_recipients(uuid[])` exist and are revoked
@@ -955,6 +995,36 @@ them, or there is nothing left to diff against.
     defense-in-depth, not a behavioural probe. The behavioural
     check is probe 5b: returned awards must always match the
     rows actually in `user_achievements`.
+
+### Step 1b — Invite flag gate (AFTER chunk 1, BEFORE Step 2)
+
+Ninth hold review (2026-12-06): this gate moved here from Step
+0b — it cannot run before chunk 1, and it must pass before any
+probe runs. NOTHING in Step 2 runs until it passes.
+
+- `campaign_invites.membership_created` exists (the column was
+  added by chunk 1 §1).
+- CHECK constraint `campaign_invites_membership_created_state`
+  exists on `campaign_invites` (added by chunk 1 §1): TRUE only
+  on an accepted invite, NULL while pending.
+- RLS is enabled on `campaign_invites`, no INSERT / UPDATE /
+  DELETE policy, no `FOR ALL` policy (re-asserted here — the §6
+  post-check asserts the same three things at migration time).
+- FLAG WRITE PROBES (moved from Step 0b): as the scratch user
+  via PostgREST (the user's own JWT, not privileged SQL),
+  attempt a direct UPDATE of a pending invite setting
+  `membership_created = true`, a direct UPDATE setting
+  `status = 'accepted'`, and a direct INSERT of an invite row
+  with `membership_created = true`. Each attempt must leave the
+  row UNCHANGED and emit NO `invite_accepted` event. An explicit
+  permission error (42501) is sufficient but NOT required: an
+  RLS-filtered write that affects 0 rows with no error is also a
+  pass, PROVIDED the row is unchanged and no event fired —
+  assert the row and the event log, not the error. (Full probe
+  in Step 2 probe 9f re-asserts these in the fixture flow.)
+- If this gate fails, STOP: do not probe. The flag boundary is
+  not established — inspect the §5b RPC and the policies before
+  proceeding.
 
 ### Step 2 — Probe with disposable fixtures through real sessions
 Do NOT probe with existing players or quests: restoring a quest's
@@ -1131,7 +1201,15 @@ award is expected behaviour rather than a masked miss.
    `membership_created` is FALSE, and NO `invite_accepted` event
    and NO `welcoming_table` award follow. An acceptance that
    creates no membership earns nothing, whatever its status says.
-   (f) FLAG WRITE BOUNDARY (sixth hold review, 2026-12-06): as
+   (f) FLAG WRITE BOUNDARY (sixth hold review, 2026-12-06;
+   FIRST RUN IN STEP 1b, ninth hold review, 2026-12-06): the
+   flag-specific direct-write attempts below were first run in
+   Step 1b, immediately after chunk 1 applied — they need the
+   `membership_created` column, the CHECK constraint, and the
+   `invite_accepted` event, none of which exists on a clean
+   refreshed clone. This probe re-asserts them in the full
+   fixture flow; a Step 0b attempt would prove only that the
+   column was missing. As
    the scratch user via PostgREST (the user's own JWT, not
    privileged SQL), attempt a direct UPDATE of a pending invite
    setting `membership_created = true` → DENIED by RLS (no
@@ -1283,6 +1361,41 @@ award is expected behaviour rather than a masked miss.
     `campaign_completed` events, the switch's predecessor
     `campaign_completed` events, and the new campaign's
     `story_started` roster events, with NO author event anywhere.
+    SAME-PARTY CONTENTION (ninth hold review, 2026-12-06): the
+    case above uses DIFFERENT parties sharing a member — it does
+    not exercise the FK KEY SHARE deadlock the ninth hold found.
+    Run it again with the quest and the switch on the SAME party
+    (one campaign A, its final quest unfinished, a saved campaign
+    B ready to switch to), against BOTH switch RPCs in separate
+    runs: once with `create_party_campaign` (new campaign C) and
+    once with `set_party_active_campaign` (switch to saved B).
+    Two sessions, overlapping transactions: one completes A's
+    final quest (auto-completing A), the other end-and-switches
+    the party. Assert NO deadlock and NO lock-timeout failure,
+    and after BOTH commit assert the events and tiers are exactly
+    right immediately — before any recheck — for WHICHEVER
+    action won: (a) QUEST WINS (its commit lands first): the
+    quest's `quest_done` events + A's `campaign_completed`
+    events (snapshot + roles from completion time), then the
+    switch proceeds — A is already completed, so its end block
+    is skipped — and B/C starts with `story_started` roster
+    events and the predecessor snapshot from A's completion.
+    (b) SWITCH WINS: A's `campaign_completed` events from the
+    switch's end block + B/C's `story_started` roster events,
+    then the quest's `quest_done` events, and NO second
+    `campaign_completed` set for A (the completion trigger
+    returns early — `completed_at` is already set). In EITHER
+    order there is exactly ONE `campaign_completed` event set
+    for A and exactly one `quest_done` set for the quest — a
+    duplicate completion set, or a missing one, is a FAIL.
+    Record which transaction committed first (commit order, not
+    wall-clock start order) and assert the event set matches
+    THAT winner's expected set. NOTE: app sessions carry no 5s
+    `lock_timeout` (the migration's `SET LOCAL` applies only to
+    the migration transaction), so the blocked transaction waits
+    until the winner commits and then proceeds — a lock timeout
+    here would mean the wait never resolved, i.e. a deadlock
+    Postgres did not detect, not a too-short timeout.
 12. **Recheck only:** disable the quest trigger, complete a
     quest, re-enable it, call `recheck_achievements` → still
     missing (recheck cannot invent the event — it is event replay
@@ -1373,11 +1486,22 @@ clone stays clean for the next rehearsal.
   twice under one run and expect the second to RAISE (unique
   (run_id, section) — and a direct INSERT of a duplicate
   (run_id, section) row into `achievement_backfill_runs` must
-  raise a unique violation at the INDEX); TAMPER (eighth hold):
-  change one candidate row's payload (in a scratch clone, or in
-  a rolled-back transaction) and call the section — expect it to
-  RAISE on the per-section digest mismatch BEFORE consuming
-  anything; RUN-FAILED SERIALIZATION (eighth hold): in one
+  raise a unique violation at the INDEX);   TAMPER, WHOLE SET (eighth hold): change one candidate row's
+  payload (in a scratch clone, or in a rolled-back transaction)
+  and call the section — expect it to RAISE on the whole-set
+  digest mismatch BEFORE consuming anything. This exercises the
+  whole-set hash guard; it does NOT demonstrate the
+  consumed-section guard, because the whole-set check fires
+  first. TAMPER, SECTION SEAL ONLY (ninth hold review,
+  2026-12-06): change ONLY the per-section seal row for one
+  section (`achievement_backfill_freeze_sections.candidates_hash`
+  for e.g. 'gold_snapshot'), leaving the candidates AND the
+  whole-set seal intact — then call that section and expect it
+  to RAISE on the per-section digest mismatch (the digest
+  recomputed from the consumed temp snapshot no longer matches
+  the tampered seal). This is the test that proves the
+  consumed-section guard works on its own. RUN-FAILED
+  SERIALIZATION (eighth hold): in one
   session hold the run row lock (`SELECT ... FOR UPDATE` on the
   run_log row, transaction left open), then call
   run_backfill_section in a second session — it must BLOCK (not
@@ -1503,20 +1627,33 @@ clone stays clean for the next rehearsal.
     here proves the guard keys on the auth generation, not on
     the account: the user id never changed, yet the old
     session's response was rejected.
-  - DELAY AT BOTH FETCHES (sixth hold review, 2026-12-06): the
-    cases above delay the INITIAL `get_profile_scorecard` fetch.
-    Repeat each of them delaying the OPTIONAL REFETCH instead:
-    let the initial load render, arrange a recheck award (a
-    fresh scratch user whose first campaign completion lands
-    between loads, so EITHER achievement RPC returns a new
-    award), and delay the refetch's scorecard RPC while it is in
-    flight — then change the session (switch accounts, fresh
-    sign-in as the same account, or token refresh). Assert the
-    delayed refetch wrote NOTHING for the new session AND did
-    not clear the scorecard that already rendered: the old
-    scorecard stays on screen, with no error placeholder
-    replacing it. A stale rejection that blanks a good render
-    is a fail, even if it paints nothing wrong.
+  - DELAY AT BOTH FETCHES (sixth hold review, 2026-12-06;
+    EXPECTATIONS SPLIT BY TRANSITION, ninth hold review,
+    2026-12-06): the cases above delay the INITIAL
+    `get_profile_scorecard` fetch. Repeat each of them delaying
+    the OPTIONAL REFETCH instead: let the initial load render,
+    arrange a recheck award (a fresh scratch user whose first
+    campaign completion lands between loads, so EITHER
+    achievement RPC returns a new award), and delay the
+    refetch's scorecard RPC while it is in flight — then change
+    the session. The stale refetch must write NOTHING for the
+    new session in EVERY case — but what happens to the ALREADY
+    RENDERED scorecard depends on the transition, and the two
+    expectations below are DIFFERENT cases, not a contradiction:
+    (a) TOKEN REFRESH (same account): the good render must STAY
+    — the old scorecard stays on screen, with no error
+    placeholder replacing it. A stale rejection that blanks a
+    good render on a same-account refresh is a fail, even if it
+    paints nothing wrong. (b) ACCOUNT SWITCH or SIGN-OUT: the
+    old account's already-rendered scorecard must be CLEARED by
+    the auth listener's `clearRenderedScorecard()` — the screen
+    shows NO trace of A's badges/characters under B's session
+    (see (d) below). The stale refetch still writes nothing;
+    the clearing is done by the listener, not by the rejected
+    refetch. (c) SAME-ACCOUNT FRESH SIGN-IN (sign out, sign back
+    in as A): the old render is cleared on the sign-out leg (as
+    in (b)), and the fresh load that follows under the new
+    session renders A's data normally.
   - VERIFY THE UI AFTER THE TRANSITION (sixth hold review,
     2026-12-06): after every case above, do not stop at
     'the stale load wrote nothing'. Check the screen the user
@@ -1531,21 +1668,25 @@ clone stays clean for the next rehearsal.
     `goodScorecardAuth` / `goodScorecardUser` record only loads
     that rendered under the CURRENT auth generation and account
     — a rejected load never records them; (d) OLD SCORECARD
-    CLEARED ON SWITCH (seventh hold review, 2026-12-06): after
-    an account switch or sign-out, the OLD account's
-    already-rendered scorecard must NOT remain visible under the
-    new account — rejecting a stale RESPONSE writes nothing, but
-    it does not by itself clear a scorecard that already
-    rendered. Assert the screen shows NO trace of A's
-    badges/characters after switching to B (or signing out):
-    the scorecard boxes are empty/neutral until B's fresh load
-    renders B's data. The auth listener's
+    CLEARED ON SWITCH (seventh hold review, 2026-12-06; scope
+    clarified by the ninth, 2026-12-06): after an account switch
+    or sign-out, the OLD account's already-rendered scorecard
+    must NOT remain visible under the new account — rejecting a
+    stale RESPONSE writes nothing, but it does not by itself
+    clear a scorecard that already rendered. Assert the screen
+    shows NO trace of A's badges/characters after switching to
+    B (or signing out): the scorecard boxes are empty/neutral
+    until B's fresh load renders B's data. The auth listener's
     `clearRenderedScorecard()` is what does this; a pass that
     only checks 'the stale load wrote nothing' while A's badges
     stay on screen is a FAIL. After a TOKEN REFRESH (same
     account), the good render must STAY — clearing on refresh
     would blank a good scorecard on an hourly token rotation,
-    and is a separate fail. How to delay a
+    and is a separate fail. This is NOT in conflict with the
+    delayed-refetch rule above ('the old scorecard stays'): that
+    rule is the TOKEN REFRESH case; the switch/sign-out case
+    clears by design, and the fresh-sign-in case clears on the
+    sign-out leg and re-renders on the sign-in leg. How to delay a
     response: in the console, wrap `db.rpc` for
     `get_profile_scorecard` with a 3-second delay BEFORE
     starting the load (restore the wrapper afterwards); the
