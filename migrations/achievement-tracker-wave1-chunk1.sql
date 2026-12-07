@@ -76,6 +76,63 @@
 --       probe asserts the audit row stays unchanged; backfill
 --       negative tests use states the schema can represent.
 --
+-- Tenth hold review fixes (2026-12-07, this revision):
+--   (1) MANUAL COMPLETION, PARTY FIRST (§5e). The deployed
+--       set_campaign_complete updated campaigns.completed_at
+--       with NO party lock at all, so its campaign_completed
+--       trigger asked for the party row while already holding
+--       the campaign row — the reverse of the switch RPCs
+--       (party first, then campaign). FOR NO KEY UPDATE in the
+--       trigger could not fix a reversed acquisition order.
+--       Fix: chunk 1 rewrites set_campaign_complete verbatim
+--       from phase4-parties.sql plus a party-first lock (party
+--       FOR UPDATE, party re-read under the lock, then the
+--       UPDATE). The auto-complete path was already party-first
+--       (set_quest_status locks party, then campaign, then
+--       quest; the quest trigger chain-locks before any
+--       emitter), and the switch RPCs' end flow was already
+--       phase-R locked — both are now asserted in §6 instead of
+--       assumed. A direct privileged/SQL-editor UPDATE is not a
+--       supported app path and stays the operator's
+--       responsibility (lock party first, manually).
+--   (2) SPELL RPCs LOCK THE CAMPAIGN BEFORE THE CHARACTER
+--       (§5f). spend_spell_slot / log_cantrip_cast /
+--       log_ritual_cast locked party, then character, and only
+--       then — inside the spell trigger, on the
+--       character_changes INSERT — asked for the campaign row.
+--       A switch holding party + campaign and waiting on the
+--       character while the cast waited on the campaign is a
+--       deadlock no trigger-local lock can fix. Fix: chunk 1
+--       rewrites all three verbatim from
+--       table-model-phase-b.sql plus a campaign FOR UPDATE
+--       between the party lock and the character lock (party,
+--       then campaign, then character — the same order the
+--       switch RPCs and set_quest_status take). The trigger's
+--       chain-helper call stays as a re-entrant no-op on these
+--       paths and a backstop for any other character_changes
+--       writer. §6 asserts the order in each body.
+--   (3) CHAIN HELPER RECHECKS UNCONDITIONALLY. The old
+--       achievement_pre_lock_campaign_chain() only rechecked
+--       the campaign's party when the first read saw one, so
+--       a null -> party transition sailed through with no
+--       party row locked, and a campaign deleted between the
+--       reads was never noticed. Fix: the re-read always runs
+--       and any party change (including null -> party) or a
+--       missing row fails closed. §6 asserts the unconditional
+--       recheck and the missing-row raise.
+--   (4) REHEARSAL EXPECTATIONS (app-diff): the delayed-refetch
+--       'previous render remains visible' line is now
+--       qualified token-refresh-only (switch/sign-out clears
+--       it — see Step 4 (b)/(d)); the same-party switch-wins
+--       quest expectation is derived from the deployed
+--       set_quest_status() guards instead of assuming both
+--       transactions commit and emit; a manual-completion vs
+--       end-and-switch contention probe is added (probe 11).
+--   (5) EVENT TOTALS vs AWARD TOTALS (backfill file): the
+--       operator notes no longer present origin = 'live' as a
+--       count of live awards — it counts live EVENTS. Awards
+--       are counted only where awards are recorded.
+--
 -- What this does
 --   * achievement_events: append-only server-written event log.
 --   * achievement_definitions: 22 badge rules as data (14 wave-1 active,
@@ -169,22 +226,27 @@
 --   handoff paths), the_story_continues (needs start sequence and
 --   rosters at two moments; only live snapshots prove them).
 --   * Triggers emit events at the point the thing already happens, so
---     THREE existing RPC bodies are rewritten in this chunk:
+--     SEVEN existing RPC bodies are rewritten in this chunk:
 --     respond_campaign_invite (§5b, fourth hold review, 2026-12-06),
 --     replaced verbatim from profile-friends.sql plus the
 --     membership_created flag and the upfront sorted advisory locks
 --     (re-diff §5b against profile-friends.sql before running — the
---     copy drifts); and create_party_campaign +
+--     copy drifts); create_party_campaign +
 --     set_party_active_campaign (§5c/§5d, seventh hold review,
 --     2026-12-06; two-phase pre-lock by the eighth, 2026-12-06),
 --     replaced verbatim from table-model-phase-b.sql
 --     plus the story-switch pre-lock (re-diff §5c/§5d against
---     table-model-phase-b.sql before running — the copy drifts).
---     The capture-and-diff for all three is a GATE BEFORE this
+--     table-model-phase-b.sql before running — the copy drifts);
+--     set_campaign_complete (§5e, tenth hold review, 2026-12-07),
+--     replaced verbatim from phase4-parties.sql plus the
+--     party-first lock before the completed_at UPDATE; and
+--     spend_spell_slot + log_cantrip_cast + log_ritual_cast
+--     (§5f, tenth hold review, 2026-12-07), replaced verbatim
+--     from table-model-phase-b.sql plus the campaign lock
+--     between the party lock and the character lock.
+--     The capture-and-diff for all seven is a GATE BEFORE this
 --     chunk runs on the clone (app-diff Step 0b), not a check
---     under 'Apply chunk 1'.
---     No OTHER RPC body is rewritten: spend_spell_slot is
---     untouched, by hand-copying nothing for it.
+--     under 'Apply chunk 1'. No OTHER RPC body is rewritten.
 --
 -- Locked decisions (Nathan, 2026-12-06, see
 -- achievement-tracker-design.md)
@@ -378,14 +440,21 @@
 --     set_party_active_campaign the destination is VERIFIED
 --     (belongs to the locked party, not finished) BEFORE phase R
 --     locks it, and re-verified under the lock before phase E.
---     Quest chain: the quest row is locked by
---     set_quest_status's UPDATE, the campaign row is locked by
---     the quest trigger itself (SELECT ... FOR UPDATE, eighth
---     hold review, 2026-12-06) BEFORE it takes the emitter lock,
---     and only then do the quest_done / campaign_completed
---     triggers emit — campaign row first, emitters after, the
---     same order as the story switch. The nested auto-complete
---     UPDATE re-locks the already-locked row.
+--     Quest chain, for the record: set_quest_status locks party
+--     FOR UPDATE, then campaign FOR UPDATE, then the quest row
+--     (Phase B), and the quest trigger locks party, then campaign,
+--     FOR NO KEY UPDATE via achievement_pre_lock_campaign_chain()
+--     (ninth hold review, 2026-12-06) before any achievement lock
+--     — and only then do the quest_done / campaign_completed
+--     triggers emit. The nested auto-complete UPDATE re-locks the
+--     already-locked campaign row. Manual completion is party-first
+--     the same way (§5e, tenth hold review, 2026-12-07):
+--     set_campaign_complete locks the party row before its
+--     completed_at UPDATE, so the completion trigger's chain call
+--     is a re-entrant no-op. Spell casts are party-first the same
+--     way (§5f, tenth hold review, 2026-12-07): the spell RPCs
+--     lock party, then campaign, then character, so the spell
+--     trigger's chain call is a re-entrant no-op on those paths.
 --     FOREIGN-KEY LOCKS ARE ROW LOCKS TOO (ninth hold review,
 --     2026-12-06): every INSERT into achievement_events,
 --     campaign_completion_snapshots, or
@@ -1301,7 +1370,8 @@ revoke all on function public.achievement_acquire_emitter_lock()
 revoke all on function public.achievement_lock_recipients(uuid[])
   from public, anon, authenticated;
 
--- Chain pre-lock (ninth hold review, 2026-12-06): party, then
+-- Chain pre-lock (ninth hold review, 2026-12-06; recheck made
+-- UNCONDITIONAL by the tenth, 2026-12-07): party, then
 -- campaign, FOR NO KEY UPDATE — see the FK rule in the header.
 -- The party id is read plain (no lock) from the campaign row,
 -- the party row is locked, then the campaign row, then the
@@ -1311,14 +1381,20 @@ revoke all on function public.achievement_lock_recipients(uuid[])
 -- Phase B guard rejects direct party_id writes — so a mismatch
 -- should not occur in practice; the check exists so a move
 -- between the plain read and the lock can never lock the wrong
--- party's row and then emit against it. FOR NO KEY UPDATE (not
--- FOR UPDATE): it conflicts with the switch RPCs' FOR UPDATE
--- (order established) and is compatible with KEY SHARE (the FK
--- inserts this chain makes, and other chains' FK inserts, never
--- wait on it). Call BEFORE the first advisory lock in the
--- transaction — quest_done, campaign_completed, spell_cast, and
--- story_published all call it; see the FK rule for the chains
--- that need no call.
+-- party's row and then emit against it. The re-read runs
+-- UNCONDITIONALLY (tenth hold review): the old code only
+-- rechecked when the first read saw a party, so a null -> party
+-- transition sailed through with no party row locked, and a
+-- campaign deleted between the reads was never noticed. A
+-- missing campaign row — at the first read or at the re-read —
+-- fails closed instead of locking nothing and emitting against
+-- a ghost. FOR NO KEY UPDATE (not FOR UPDATE): it conflicts
+-- with the switch RPCs' FOR UPDATE (order established) and is
+-- compatible with KEY SHARE (the FK inserts this chain makes,
+-- and other chains' FK inserts, never wait on it). Call BEFORE
+-- the first advisory lock in the transaction — quest_done,
+-- campaign_completed, spell_cast, and story_published all call
+-- it; see the FK rule for the chains that need no call.
 create or replace function public.achievement_pre_lock_campaign_chain(
   p_campaign_id uuid)
 returns void
@@ -1335,16 +1411,29 @@ begin
   end if;
   select party_id into v_party
     from public.campaigns where id = p_campaign_id;
+  if not found then
+    raise exception 'achievement: campaign % not found; refusing to emit against a missing campaign.', p_campaign_id;
+  end if;
   if v_party is not null then
     perform 1 from public.parties where id = v_party for no key update;
   end if;
   perform 1 from public.campaigns where id = p_campaign_id for no key update;
-  if v_party is not null then
-    select party_id into v_party_under_lock
-      from public.campaigns where id = p_campaign_id;
-    if v_party_under_lock is distinct from v_party then
-      raise exception 'achievement: campaign % moved parties mid-transaction; refusing to emit against a stale party.', p_campaign_id;
-    end if;
+  -- TENTH HOLD REVIEW (2026-12-07): recheck UNCONDITIONALLY.
+  -- The old code only rechecked when the first read saw a party,
+  -- so a campaign that gained a party between the plain read and
+  -- the campaign lock (null -> party) sailed through with no
+  -- party row locked at all, and a campaign deleted between the
+  -- reads was never noticed. The re-read below always runs: a
+  -- missing row fails closed, and any party change — including
+  -- null -> party — raises instead of emitting against the wrong
+  -- (or unlocked) party.
+  select party_id into v_party_under_lock
+    from public.campaigns where id = p_campaign_id;
+  if not found then
+    raise exception 'achievement: campaign % vanished mid-transaction; refusing to emit.', p_campaign_id;
+  end if;
+  if v_party_under_lock is distinct from v_party then
+    raise exception 'achievement: campaign % moved parties mid-transaction; refusing to emit against a stale party.', p_campaign_id;
   end if;
 end;
 $function$;
@@ -1828,7 +1917,11 @@ create trigger achievements_character_stats
 -- --- Spells ----------------------------------------------------------------
 -- spend_spell_slot / log_cantrip_cast / log_ritual_cast all log a
 -- character_changes row (kinds slot / cantrip / ritual). One trigger
--- on that log sees all three, so no RPC body is rewritten.
+-- on that log sees all three. The RPC bodies ARE rewritten (§5f,
+-- tenth hold review, 2026-12-07): they lock the campaign row
+-- before the character row, so the chain-helper call in the
+-- trigger below is a re-entrant no-op on those paths and a
+-- backstop for any other character_changes writer.
 create or replace function public.trg_achievement_spell_cast()
 returns trigger
 language plpgsql
@@ -3122,6 +3215,461 @@ end;
 $function$;
 
 
+-- --- §5e. set_campaign_complete: party-first lock (tenth hold review,
+--       2026-12-07) ---------------------------------------------------
+-- set_campaign_complete, replaced VERBATIM from
+-- migrations/phase4-parties.sql (the deployed body, including its
+-- comments) plus the CHANGE below — and ONLY that change. The
+-- delimiter changed from $$ to $function$ for consistency with
+-- the rest of this file (a delimiter is not part of the function
+-- body — pg_get_functiondef never shows it — so the Step 0b diff
+-- ignores it). Re-diff this section against phase4-parties.sql
+-- before running — the copy drifts, and a drifted line elsewhere
+-- in the body is exactly what the §6 post-check cannot see (same
+-- lesson as §5b / profile-friends.sql). The capture-and-diff is a
+-- GATE BEFORE this chunk runs on the clone (app-diff Step 0b).
+-- EXPECTED DIFF — anything else is drift: (a) the declare block
+-- gains v_party / v_locked_party; (b) the party-first lock block
+-- (plain party read, party FOR UPDATE, party re-read under the
+-- lock, fail closed on a move) before the completed_at UPDATE.
+-- Grants: unchanged (CREATE OR REPLACE preserves them; the
+-- authenticated grant lives in the ACL manifests, as for §5c/§5d).
+-- Behaviour is unchanged apart from lock order: same signature,
+-- same defaults, same errors, same writes, same return value.
+-- Other completion paths, for the record (tenth hold review):
+-- auto-complete is party-first already — set_quest_status locks
+-- party, then campaign, then quest before the UPDATE that fires
+-- the quest trigger, and the quest trigger chain-locks before
+-- any emitter; maybe_auto_complete_campaign's campaign FOR UPDATE
+-- is a re-entrant upgrade on that already-locked row. The switch
+-- RPCs' end flow is phase-R locked (§5c/§5d). A direct
+-- privileged/SQL-editor UPDATE of completed_at is NOT a
+-- supported app path: the operator must lock the party first,
+-- manually — the migration cannot order a write it never sees.
+create or replace function public.set_campaign_complete(p_campaign_id uuid, p_complete boolean)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_party uuid;
+  v_locked_party uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'set_campaign_complete requires a signed-in user.';
+  end if;
+  if not public.is_campaign_owner(p_campaign_id)
+     and not public.is_admin()
+     and not exists (
+       select 1 from public.campaigns
+       where id = p_campaign_id and owner_id = auth.uid()
+     ) then
+    raise exception 'Only the campaign owner can change this.';
+  end if;
+  -- CHANGE (tenth hold review, 2026-12-07) — PARTY-FIRST lock
+  -- order before the completed_at UPDATE: the deployed body
+  -- updated the campaign row with no party lock at all, so the
+  -- campaign_completed trigger (which calls
+  -- achievement_pre_lock_campaign_chain() AFTER the update)
+  -- asked for the party row while already holding the campaign
+  -- row — the reverse of the switch RPCs, which take party
+  -- first, then campaign. Lock the party FOR UPDATE here, then
+  -- re-read the campaign's party under the lock (a move between
+  -- the plain read and the lock fails closed); the UPDATE below
+  -- then runs on an already party-locked campaign, and the
+  -- trigger's chain-helper call is a re-entrant no-op. A
+  -- campaign with no party (v_party null) has no party row to
+  -- lock and updates as before. The post-UPDATE 'Campaign not
+  -- found' check from the deployed body is kept.
+  select party_id into v_party from public.campaigns where id = p_campaign_id;
+  if not found then
+    raise exception 'Campaign not found.';
+  end if;
+  if v_party is not null then
+    perform 1 from public.parties where id = v_party for update;
+    select party_id into v_locked_party from public.campaigns where id = p_campaign_id;
+    if v_locked_party is distinct from v_party then
+      raise exception 'That campaign just moved. Try again.';
+    end if;
+  end if;
+  perform set_config('app.campaign_state_change', '1', true);
+  update public.campaigns
+  set completed_at = case when p_complete then now() else null end
+  where id = p_campaign_id;
+  if not found then
+    raise exception 'Campaign not found.';
+  end if;
+  perform set_config('app.campaign_state_change', '', true);
+  return true;
+end;
+$function$;
+
+-- --- §5f. Spell RPCs: campaign lock before the character lock
+--       (tenth hold review, 2026-12-07) ------------------------------
+-- spend_spell_slot + log_cantrip_cast + log_ritual_cast, replaced
+-- VERBATIM from migrations/table-model-phase-b.sql (the deployed
+-- bodies, including their comments) plus the CHANGE below in each
+-- — and ONLY that change. Re-diff this section against
+-- table-model-phase-b.sql before running — the copy drifts, and a
+-- drifted line elsewhere in a body is exactly what the §6
+-- post-check cannot see (same lesson as §5b / profile-friends.sql).
+-- The capture-and-diff is a GATE BEFORE this chunk runs on the
+-- clone (app-diff Step 0b).
+-- EXPECTED DIFF (all three) — anything else is drift: (a) the
+-- campaign FOR UPDATE block (guarded on v_campaign not null)
+-- between the party lock and the character lock. The deployed
+-- bodies already lock party FOR UPDATE before the character
+-- FOR UPDATE (verified in table-model-phase-b.sql, 2026-12-07:
+-- the unlocked seat read, the parties FOR UPDATE, then the
+-- characters FOR UPDATE, in all three) — the missing lock was
+-- the CAMPAIGN row, which the trigger used to take after the
+-- character was already held. Grants: unchanged (CREATE OR
+-- REPLACE preserves them; the authenticated grants live in the
+-- ACL manifests, as for §5c/§5d). Behaviour is unchanged apart
+-- from lock order: same signatures, same defaults, same errors,
+-- same writes, same return values.
+CREATE OR REPLACE FUNCTION public.spend_spell_slot(p_character_id uuid, p_level integer, p_total integer, p_spell text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_char record;
+  v_campaign uuid;
+  v_party uuid;
+  v_member boolean;
+  v_dm boolean;
+  v_owner boolean;
+  v_ok boolean;
+  v_used integer;
+  v_new_used integer;
+  v_new_slots jsonb;
+  v_stored_used integer;
+  v_new_rev integer;
+  v_change_id uuid;
+  v_ord text;
+  v_server_total integer;
+begin
+  if p_level is null or p_total is null then
+    raise exception 'slot level and total are required';
+  end if;
+  if p_level < 1 or p_level > 9 then
+    raise exception 'invalid slot level';
+  end if;
+  if p_total < 0 then
+    raise exception 'invalid slot total';
+  end if;
+  if p_spell is null or btrim(p_spell) = '' then
+    raise exception 'spell is required';
+  end if;
+
+  -- Party-first lock order (one protocol): unlocked seat read to
+  -- learn the party, party lock, then character lock and seat
+  -- recheck. Seated logging must not lock character before party:
+  -- story deletion locks campaign/party then waits on characters,
+  -- and a story-linked log insert needs the campaign FK lock.
+  select party_id into v_party
+    from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_party is null then
+    raise exception 'character is not at a table';
+  end if;
+  select active_campaign_id into v_campaign
+    from public.parties where id = v_party for update;
+  if not found then
+    raise exception 'character is not at a table';
+  end if;
+  -- CHANGE (tenth hold review, 2026-12-07) — lock the campaign
+  -- row BEFORE the character row: the spell trigger (§5 above)
+  -- calls achievement_pre_lock_campaign_chain() while processing
+  -- the character_changes INSERT, but by then this RPC already
+  -- holds the character row. A story switch holding party +
+  -- campaign FOR UPDATE and waiting on that character while
+  -- this RPC's trigger waits on the campaign is a deadlock the
+  -- trigger-local lock cannot fix — the lock has to be taken
+  -- here, before the character lock, in the same party-first
+  -- order the switch takes: party FOR UPDATE (above), then
+  -- campaign FOR UPDATE, then character FOR UPDATE. FOR UPDATE
+  -- (not FOR NO KEY UPDATE) matches set_quest_status and the
+  -- switch RPCs; the trigger's chain-helper call is a
+  -- re-entrant no-op on these paths and a backstop for any
+  -- other character_changes writer. Skipped when the table has
+  -- no active campaign (v_campaign null): the log insert then
+  -- carries campaign_id null and the trigger returns before
+  -- locking anything.
+  if v_campaign is not null then
+    perform 1 from public.campaigns where id = v_campaign for update;
+  end if;
+  select id, party_id, user_id, slots_used, class, level
+    into v_char
+    from public.characters
+    where id = p_character_id
+    for update;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
+  end if;
+
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
+  v_owner := (v_char.user_id = auth.uid());
+  v_ok := auth.uid() is not null
+    and (public.is_admin() or (v_member and (v_dm or v_owner)));
+  if v_ok is not true then
+    raise exception 'not allowed';
+  end if;
+
+  -- The client-supplied total is not trusted: derive the total from
+  -- the character's class and level on the server and require the
+  -- client to agree, so an inflated total cannot bypass the
+  -- "no slots left" check.
+  v_server_total := public.spell_slot_total(v_char.class, v_char.level, p_level);
+  if v_server_total is null then
+    raise exception 'this character has no slots at this level';
+  end if;
+  if p_total is distinct from v_server_total then
+    raise exception 'slot total does not match the character';
+  end if;
+
+  v_used := coalesce((v_char.slots_used->>p_level::text)::integer, 0);
+  if v_used < 0 then
+    raise exception 'corrupt slot count';
+  end if;
+  if v_used >= v_server_total then
+    raise exception 'no slots left at this level';
+  end if;
+  v_new_used := v_used + 1;
+
+  perform set_config('app.slot_change', '1', true);
+  update public.characters set
+    slots_used = jsonb_set(
+      coalesce(slots_used, '{}'::jsonb),
+      array[p_level::text],
+      to_jsonb(v_new_used),
+      true
+    ),
+    updated_at = now()
+    where id = p_character_id
+    returning slots_used, revision into v_new_slots, v_new_rev;
+  -- A BEFORE UPDATE trigger can suppress an update without raising;
+  -- make sure the row actually changed before logging it.
+  if not found then
+    raise exception 'character update did not apply';
+  end if;
+  -- Return and log the stored count, not the calculated one: the
+  -- stored count must be exactly the prior count plus one.
+  v_stored_used := coalesce((v_new_slots->>p_level::text)::integer, 0);
+  if v_stored_used <> v_new_used then
+    raise exception 'slot count mismatch';
+  end if;
+  perform set_config('app.slot_change', '', true);
+
+  v_ord := case p_level when 1 then 'st' when 2 then 'nd' when 3 then 'rd' else 'th' end;
+  insert into public.character_changes
+    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
+    values (
+      v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, 'slot',
+      'Cast ' || p_spell || ' (' || p_level::text || v_ord || '-level slot)',
+      p_level, 'cast',
+      jsonb_build_object('level', p_level, 'spell', p_spell, 'from', v_used, 'to', v_stored_used, 'revision', v_new_rev)
+    )
+    returning id into v_change_id;
+  return jsonb_build_object('change_id', v_change_id, 'revision', v_new_rev, 'used', v_stored_used);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.log_cantrip_cast(p_character_id uuid, p_spell text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_char record;
+  v_campaign uuid;
+  v_party uuid;
+  v_member boolean;
+  v_dm boolean;
+  v_owner boolean;
+  v_ok boolean;
+  v_change_id uuid;
+begin
+  if p_spell is null or btrim(p_spell) = '' then
+    raise exception 'spell is required';
+  end if;
+
+  -- Party-first lock order (one protocol): unlocked seat read to
+  -- learn the party, party lock, then character lock and seat
+  -- recheck. Seated logging must not lock character before party:
+  -- story deletion locks campaign/party then waits on characters,
+  -- and a story-linked log insert needs the campaign FK lock.
+  select party_id into v_party
+    from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_party is null then
+    raise exception 'character is not at a table';
+  end if;
+  select active_campaign_id into v_campaign
+    from public.parties where id = v_party for update;
+  if not found then
+    raise exception 'character is not at a table';
+  end if;
+  -- CHANGE (tenth hold review, 2026-12-07) — lock the campaign
+  -- row BEFORE the character row: the spell trigger (§5 above)
+  -- calls achievement_pre_lock_campaign_chain() while processing
+  -- the character_changes INSERT, but by then this RPC already
+  -- holds the character row. A story switch holding party +
+  -- campaign FOR UPDATE and waiting on that character while
+  -- this RPC's trigger waits on the campaign is a deadlock the
+  -- trigger-local lock cannot fix — the lock has to be taken
+  -- here, before the character lock, in the same party-first
+  -- order the switch takes: party FOR UPDATE (above), then
+  -- campaign FOR UPDATE, then character FOR UPDATE. FOR UPDATE
+  -- (not FOR NO KEY UPDATE) matches set_quest_status and the
+  -- switch RPCs; the trigger's chain-helper call is a
+  -- re-entrant no-op on these paths and a backstop for any
+  -- other character_changes writer. Skipped when the table has
+  -- no active campaign (v_campaign null): the log insert then
+  -- carries campaign_id null and the trigger returns before
+  -- locking anything.
+  if v_campaign is not null then
+    perform 1 from public.campaigns where id = v_campaign for update;
+  end if;
+  select id, party_id, user_id, revision
+    into v_char
+    from public.characters
+    where id = p_character_id
+    for update;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
+  end if;
+
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
+  v_owner := (v_char.user_id = auth.uid());
+  v_ok := auth.uid() is not null
+    and (public.is_admin() or (v_member and (v_dm or v_owner)));
+  if v_ok is not true then
+    raise exception 'not allowed';
+  end if;
+
+  insert into public.character_changes
+    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
+    values (
+      v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, 'cantrip',
+      'Cast ' || p_spell || ' (cantrip)',
+      0, 'cast',
+      jsonb_build_object('spell', p_spell, 'revision', v_char.revision)
+    )
+    returning id into v_change_id;
+  return jsonb_build_object('change_id', v_change_id, 'revision', v_char.revision);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.log_ritual_cast(p_character_id uuid, p_spell text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_char record;
+  v_campaign uuid;
+  v_party uuid;
+  v_member boolean;
+  v_dm boolean;
+  v_owner boolean;
+  v_ok boolean;
+  v_change_id uuid;
+begin
+  if p_spell is null or btrim(p_spell) = '' then
+    raise exception 'spell is required';
+  end if;
+
+  -- Party-first lock order (one protocol): unlocked seat read to
+  -- learn the party, party lock, then character lock and seat
+  -- recheck. Seated logging must not lock character before party:
+  -- story deletion locks campaign/party then waits on characters,
+  -- and a story-linked log insert needs the campaign FK lock.
+  select party_id into v_party
+    from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_party is null then
+    raise exception 'character is not at a table';
+  end if;
+  select active_campaign_id into v_campaign
+    from public.parties where id = v_party for update;
+  if not found then
+    raise exception 'character is not at a table';
+  end if;
+  -- CHANGE (tenth hold review, 2026-12-07) — lock the campaign
+  -- row BEFORE the character row: the spell trigger (§5 above)
+  -- calls achievement_pre_lock_campaign_chain() while processing
+  -- the character_changes INSERT, but by then this RPC already
+  -- holds the character row. A story switch holding party +
+  -- campaign FOR UPDATE and waiting on that character while
+  -- this RPC's trigger waits on the campaign is a deadlock the
+  -- trigger-local lock cannot fix — the lock has to be taken
+  -- here, before the character lock, in the same party-first
+  -- order the switch takes: party FOR UPDATE (above), then
+  -- campaign FOR UPDATE, then character FOR UPDATE. FOR UPDATE
+  -- (not FOR NO KEY UPDATE) matches set_quest_status and the
+  -- switch RPCs; the trigger's chain-helper call is a
+  -- re-entrant no-op on these paths and a backstop for any
+  -- other character_changes writer. Skipped when the table has
+  -- no active campaign (v_campaign null): the log insert then
+  -- carries campaign_id null and the trigger returns before
+  -- locking anything.
+  if v_campaign is not null then
+    perform 1 from public.campaigns where id = v_campaign for update;
+  end if;
+  select id, party_id, user_id, revision
+    into v_char
+    from public.characters
+    where id = p_character_id
+    for update;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
+  end if;
+
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
+  v_owner := (v_char.user_id = auth.uid());
+  v_ok := auth.uid() is not null
+    and (public.is_admin() or (v_member and (v_dm or v_owner)));
+  if v_ok is not true then
+    raise exception 'not allowed';
+  end if;
+
+  insert into public.character_changes
+    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
+    values (
+      v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, 'ritual',
+      'Cast ' || p_spell || ' as a ritual',
+      0, 'cast',
+      jsonb_build_object('spell', p_spell, 'revision', v_char.revision)
+    )
+    returning id into v_change_id;
+  return jsonb_build_object('change_id', v_change_id, 'revision', v_char.revision);
+end;
+$function$;
+
 -- --- Ratings / reviews -------------------------------------------------------
 -- campaign_ratings: review only (five_star_story is about stories).
 -- story_ratings: review for the rater + rating_received for the author,
@@ -3383,6 +3931,58 @@ begin
      or position('achievement_pre_lock_campaign_chain' in pg_get_functiondef('public.trg_achievement_story_published()'::regprocedure))
        > position('record_achievement_event' in pg_get_functiondef('public.trg_achievement_story_published()'::regprocedure)) then
     raise exception 'trg_achievement_story_published must pre-lock the chain before recording (ninth hold review).';
+  end if;
+  -- TENTH HOLD REVIEW (2026-12-07): manual completion and the
+  -- spell RPCs take their parent locks BEFORE the write that can
+  -- emit — the trigger-local chain call cannot fix an order the
+  -- caller already broke.
+  -- (a) set_campaign_complete (§5e) must lock the party row
+  -- FOR UPDATE before the completed_at UPDATE.
+  if position('from public.parties where id = v_party for update' in pg_get_functiondef('public.set_campaign_complete(uuid, boolean)'::regprocedure)) = 0
+     or position('from public.parties where id = v_party for update' in pg_get_functiondef('public.set_campaign_complete(uuid, boolean)'::regprocedure))
+       > position('update public.campaigns' in pg_get_functiondef('public.set_campaign_complete(uuid, boolean)'::regprocedure)) then
+    raise exception 'set_campaign_complete must lock the party row FOR UPDATE before the completed_at UPDATE (tenth hold review).';
+  end if;
+  -- (b) set_quest_status (deployed, not rewritten) must lock
+  -- party before campaign: the auto-complete path's party-first
+  -- claim rests on it, and the quest trigger's chain call runs
+  -- after this RPC's UPDATE.
+  if position('from public.parties where id = v_party for update' in pg_get_functiondef('public.set_quest_status(uuid, text)'::regprocedure)) = 0
+     or position('from public.parties where id = v_party for update' in pg_get_functiondef('public.set_quest_status(uuid, text)'::regprocedure))
+       > position('from public.campaigns where id = v_campaign for update' in pg_get_functiondef('public.set_quest_status(uuid, text)'::regprocedure)) then
+    raise exception 'set_quest_status must lock the party row before the campaign row (tenth hold review).';
+  end if;
+  -- (c) Each spell RPC (§5f) must lock the campaign row before
+  -- the character row, and the party row before the campaign row.
+  -- The anchor after the character lock is the seat recheck
+  -- ('if v_char.party_id is distinct from v_party then'), which
+  -- sits immediately after the character FOR UPDATE in all three.
+  for v_fn in
+    select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in ('spend_spell_slot', 'log_cantrip_cast', 'log_ritual_cast')
+  loop
+    if position('perform 1 from public.campaigns where id = v_campaign for update' in pg_get_functiondef(v_fn.oid)) = 0
+       or position('perform 1 from public.campaigns where id = v_campaign for update' in pg_get_functiondef(v_fn.oid))
+         > position('if v_char.party_id is distinct from v_party then' in pg_get_functiondef(v_fn.oid))
+       or position('from public.parties where id = v_party for update' in pg_get_functiondef(v_fn.oid))
+         > position('perform 1 from public.campaigns where id = v_campaign for update' in pg_get_functiondef(v_fn.oid)) then
+      raise exception 'spell RPC % must lock party, then campaign, before the character row (tenth hold review).', v_fn.oid::regprocedure;
+    end if;
+  end loop;
+  -- (d) The chain helper must recheck the campaign's party
+  -- UNCONDITIONALLY after locking the campaign row — including
+  -- when the first read saw no party (null -> party is a move
+  -- the old guarded recheck missed) — and must fail closed on
+  -- a missing campaign row instead of locking nothing and
+  -- emitting against a ghost.
+  if pg_get_functiondef('public.achievement_pre_lock_campaign_chain(uuid)'::regprocedure)
+       not like '%campaign % not found%' then
+    raise exception 'achievement_pre_lock_campaign_chain must fail closed on a missing campaign row (tenth hold review).';
+  end if;
+  if pg_get_functiondef('public.achievement_pre_lock_campaign_chain(uuid)'::regprocedure)
+       ~ 'if v_party is not null then\s+select party_id into v_party_under_lock' then
+    raise exception 'achievement_pre_lock_campaign_chain must recheck the party unconditionally, even when the first read saw null (tenth hold review).';
   end if;
   -- The chain helper itself must use FOR NO KEY UPDATE, not FOR
   -- UPDATE (ninth hold review, 2026-12-06): FOR UPDATE would
