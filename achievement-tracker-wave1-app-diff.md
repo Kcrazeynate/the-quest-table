@@ -13,7 +13,7 @@ Wave 1 emission is **trigger-based**: the migration adds triggers on
 `parties`, `party_members`, `campaign_invites`, `campaign_ratings`,
 and `story_ratings`. Those triggers call the security-definer
 `record_achievement_event()`, which inserts the event and evaluates
-it in the same transaction. THREE existing RPC bodies are
+it in the same transaction. SEVEN existing RPC bodies are
 rewritten: `respond_campaign_invite` (chunk-1 §5b, fourth hold
 review, 2026-12-06) — a verbatim copy of `profile-friends.sql`
 plus the `membership_created` flag and the upfront sorted
@@ -25,11 +25,18 @@ pre-lock (eighth hold review, 2026-12-06: phase R source rows,
 phase E emitter lock + recipients; create INSERTs the new
 campaign before the old campaign's completion block, set verifies
 its destination before locking it), with a re-diff warning in the
-migration. The capture-and-diff for all three is a GATE BEFORE
+migration — and `set_campaign_complete` (chunk-1 §5e, tenth hold
+review, 2026-12-07) plus the three spell RPCs
+`spend_spell_slot` + `log_cantrip_cast` + `log_ritual_cast`
+(chunk-1 §5f, tenth hold review, 2026-12-07), verbatim copies
+with their lock-order CHANGEs. The capture-and-diff for all
+seven is a GATE BEFORE
 chunk 1 is applied (Step 0b), not a check under 'Apply chunk 1'.
-No OTHER RPC body is rewritten
-(`spend_spell_slot` untouched), so there is no other hand-copied
-body to drift out of sync.
+No OTHER RPC body is rewritten, so there is no other hand-copied
+body to drift out of sync. (Tenth hold review, 2026-12-07: the
+old "spend_spell_slot untouched" claim is retired — the spell
+RPCs ARE rewritten in §5f, because their trigger could not fix
+an order the RPCs had already broken; see §1's rewritten list.)
 
 That leaves exactly two app changes:
 
@@ -723,7 +730,10 @@ badges keep their exact current behaviour.
    "no RPC body is rewritten" claim is REMOVED: chunk 1
    rewrites exactly three RPCs, `respond_campaign_invite`
    (§5b) plus `create_party_campaign` +
-   `set_party_active_campaign` (§5c/§5d); see §1. (d) Step 4's
+   `set_party_active_campaign` (§5c/§5d); see §1. SUPERSEDED
+   by the tenth hold review, 2026-12-07: chunk 1 now rewrites
+   SEVEN RPCs — `set_campaign_complete` (§5e) and the three
+   spell RPCs (§5f) join §5b/§5c/§5d; see 6s. (d) Step 4's
    refresh wording is "when EITHER RPC returned a new award",
    with legacy-only / replay-only / both / neither /
    one-success-one-error cases.
@@ -803,6 +813,38 @@ badges keep their exact current behaviour.
    switch/sign-out clears it via `clearRenderedScorecard()`.
    (g) The present-tense 'earns from live activations only'
    for the deferred badge is removed everywhere.
+6s. **Tenth hold review fixes (2026-12-07).** (a) Manual
+   completion is party-first: chunk 1 rewrites
+   `set_campaign_complete` verbatim from
+   `phase4-parties.sql` (§5e) plus a party `FOR UPDATE`
+   before the `completed_at` UPDATE; the auto-complete path
+   was already party-first (`set_quest_status` locks party,
+   then campaign, then quest) and the switch end flow was
+   already phase-R locked — both are now asserted in §6
+   instead of assumed. A direct privileged/SQL-editor
+   `completed_at` UPDATE is not a supported app path. (b)
+   Spell RPCs lock the campaign before the character: chunk
+   1 rewrites `spend_spell_slot` + `log_cantrip_cast` +
+   `log_ritual_cast` verbatim from
+   `table-model-phase-b.sql` (§5f) plus a campaign `FOR
+   UPDATE` between the party lock and the character lock;
+   the trigger's chain-helper call is a re-entrant no-op on
+   those paths and a backstop for other writers. (c) The
+   chain helper rechecks the campaign's party
+   unconditionally (null -> party included) and fails closed
+   on a missing campaign row; §6 asserts both. (d) Step 0b
+   now captures and diffs all SEVEN rewritten RPC bodies,
+   and also captures `set_quest_status` +
+   `maybe_auto_complete_campaign` read-only (derivation
+   source for the switch-wins expectation, not rewritten).
+   (e) Probe 11 gains a manual-completion vs
+   end-and-switch contention probe, and the same-party
+   switch-wins expectation is derived from the deployed
+   `set_quest_status()` guards. (f) The Step 4 delayed-refetch
+   'previous render remains visible' line is qualified
+   token-refresh-only. (g) Backfill operator notes keep
+   event totals and award totals distinct: `origin =
+   'live'` counts live events, not live awards.
 6e. **Overloads.** `record_achievement_event()` has defaults, so it
    is callable with fewer than 9 arguments, and an earlier draft
    may have left a shorter overload behind. The migration revokes
@@ -866,11 +908,30 @@ them, or there is nothing left to diff against.
   `select pg_get_functiondef('public.create_party_campaign(uuid, text, text, text, uuid)'::regprocedure);`
   → save as `deployed-create_party_campaign.sql`;
   `select pg_get_functiondef('public.set_party_active_campaign(uuid, uuid, text, uuid)'::regprocedure);`
-  → save as `deployed-set_party_active_campaign.sql`.
+  → save as `deployed-set_party_active_campaign.sql`;
+  `select pg_get_functiondef('public.set_campaign_complete(uuid, boolean)'::regprocedure);`
+  → save as `deployed-set_campaign_complete.sql`;
+  `select pg_get_functiondef('public.spend_spell_slot(uuid, integer, integer, text)'::regprocedure);`
+  → save as `deployed-spend_spell_slot.sql`;
+  `select pg_get_functiondef('public.log_cantrip_cast(uuid, text)'::regprocedure);`
+  → save as `deployed-log_cantrip_cast.sql`;
+  `select pg_get_functiondef('public.log_ritual_cast(uuid, text)'::regprocedure);`
+  → save as `deployed-log_ritual_cast.sql`.
 - Diff each deployed body against the chunk-1 replacement (§5b /
-  §5c / §5d) with the CHANGE lines stripped, and save the unified
+  §5c / §5d / §5e / §5f) with the CHANGE lines stripped, and save the unified
   diffs to the rehearsal report. The file is the evidence, not a
   claim that a diff was run.
+- ALSO CAPTURE (read-only, NOT rewritten — tenth hold review,
+  2026-12-07): the deployed bodies of `set_quest_status(uuid,
+  text)` and `maybe_auto_complete_campaign()`, saved as
+  `deployed-set_quest_status.sql` and
+  `deployed-maybe_auto_complete_campaign.sql`. These are the
+  derivation source for the probe-11 switch-wins expectation
+  (the quest still commits and emits `quest_done` after the
+  campaign already completed — see probe 11 (b)): if either
+  body has gained a completion/active guard since this draft,
+  re-derive the expectation from the captured body before
+  running probe 11, do not trust the draft's expectation.
 - EXPECTED DIFF — anything else is drift in the source file that
   the chunk has not carried, and the chunk must be reconciled
   before it runs:
@@ -885,6 +946,21 @@ them, or there is nothing left to diff against.
     the row lock) + phase-R + re-check + phase-E calls, with the
     inline destination read/check block replaced by the check
     helper (eighth hold review, 2026-12-06).
+  - `set_campaign_complete` (§5e, tenth hold review,
+    2026-12-07): exactly the declare-block additions
+    (`v_party` / `v_locked_party`) + the party-first lock
+    block (plain party read, party `FOR UPDATE`, party re-read
+    under the lock, fail closed on a move) before the
+    `completed_at` UPDATE. The `$$` → `$function$` delimiter
+    change is not a body change and is ignored by the diff.
+  - `spend_spell_slot`, `log_cantrip_cast`, `log_ritual_cast`
+    (§5f, tenth hold review, 2026-12-07): exactly the
+    campaign `FOR UPDATE` block (guarded on `v_campaign` not
+    null) between the party lock and the character lock, in
+    each of the three. The deployed bodies already lock party
+    before character — if the captured body does NOT, the
+    draft's premise is wrong and the chunk must be reconciled
+    before it runs, not patched around.
 - POLICY GATE (same gate, same moment): `pg_policies` on
   `campaign_invites` has NO INSERT / UPDATE / DELETE policy
   (SELECT only), AND no `FOR ALL` policy —
@@ -905,7 +981,7 @@ them, or there is nothing left to diff against.
   that the write boundary works. Both move to Step 1b, run
   immediately after chunk 1 applies. What stays in Step 0b is
   only what can pass on a clean refreshed clone: the deployed
-  captures/diffs for all three rewritten RPCs, and the policy
+  captures/diffs for all seven rewritten RPCs, and the policy
   gate above (no write policy, no `FOR ALL` policy, RLS
   enabled).
 - If the gate fails, STOP: do not apply chunk 1. Reconcile the
@@ -964,8 +1040,9 @@ them, or there is nothing left to diff against.
     asserts the live `respond_campaign_invite` body sets it —
     the gate in Step 0b already re-diffed §5b; if the post-check
     raises here, the deployed body moved after the gate.
-  - GATE PASSED IN STEP 0b (eighth hold review, 2026-12-06): the
-    capture-and-diff for all three rewritten RPCs ran BEFORE this
+  - GATE PASSED IN STEP 0b (eighth hold review, 2026-12-06;
+    seven RPCs by the tenth, 2026-12-07): the
+    capture-and-diff for all seven rewritten RPCs ran BEFORE this
     step, on the refreshed clone, with the deployed bodies and the
     unified diffs saved to the rehearsal report. Do NOT apply
     chunk 1 if the gate failed — reconcile the drift first, then
@@ -1073,6 +1150,11 @@ award is expected behaviour rather than a masked miss.
    the spell RPC (`log_cantrip_cast`, PostgREST with the scratch
    user's JWT — not the app UI button, per the suppression rule
    above). Expect a `spell_cast` event and `first_spell` tier 1.
+   (Tenth hold review, 2026-12-07: the spell RPCs lock party,
+   then campaign, then character — §5f — so a cast racing a
+   story switch takes its parent locks before the character
+   row; the probe's no-deadlock expectation in probe 11 rests
+   on that order, not on the trigger alone.)
 3. **quest_done:** complete the scratch quest via the quest RPC
    (`set_quest_status`, PostgREST with the scratch user's JWT —
    not the app UI button, per the suppression rule above).
@@ -1388,6 +1470,26 @@ award is expected behaviour rather than a masked miss.
     order there is exactly ONE `campaign_completed` event set
     for A and exactly one `quest_done` set for the quest — a
     duplicate completion set, or a missing one, is a FAIL.
+    DERIVATION (tenth hold review, 2026-12-07 — do not assume
+    both transactions commit and emit; derive it from the
+    deployed `set_quest_status()` body captured in Step 0b):
+    `set_quest_status` locks party `FOR UPDATE`, then campaign
+    `FOR UPDATE`, then the quest row, checks DM only
+    (`is_campaign_dm` — no active-campaign and no
+    completed-campaign check), and updates the status
+    unguarded by completion state; the quest trigger fires on
+    a status change to Done regardless of `completed_at`;
+    `maybe_auto_complete_campaign`'s UPDATE sets
+    `completed_at` only `where completed_at is null`, so it is
+    a no-op here, and the completion trigger returns early on
+    the already-set value. That is why the losing quest
+    transaction still commits and still emits `quest_done`
+    after the switch wins. If the captured
+    `set_quest_status` body has gained a completion guard
+    since this draft, re-derive the expectation from that
+    body before running this probe — a quest that now raises
+    on a completed campaign is a changed expectation, not a
+    probe failure, and the draft must be updated to match.
     Record which transaction committed first (commit order, not
     wall-clock start order) and assert the event set matches
     THAT winner's expected set. NOTE: app sessions carry no 5s
@@ -1396,6 +1498,30 @@ award is expected behaviour rather than a masked miss.
     until the winner commits and then proceeds — a lock timeout
     here would mean the wait never resolved, i.e. a deadlock
     Postgres did not detect, not a too-short timeout.
+    MANUAL COMPLETION VS END-AND-SWITCH (tenth hold review,
+    2026-12-07): run the same-party case again with the quest
+    replaced by a MANUAL completion — one session completes
+    campaign A via `set_campaign_complete` (the §5e path, NOT
+    via a quest), the other end-and-switches the party
+    (against BOTH switch RPCs in separate runs, as above).
+    Assert NO deadlock and NO lock-timeout failure, and after
+    BOTH commit assert the event sets match the winner:
+    (a) MANUAL WINS: A's `campaign_completed` events +
+    snapshot from the manual completion, then the switch
+    proceeds — A is already completed, so its end block is
+    skipped — and B/C starts with `story_started` roster
+    events and the predecessor snapshot from A's completion.
+    (b) SWITCH WINS: A's `campaign_completed` events from the
+    switch's end block + B/C's `story_started` roster events,
+    and the manual completion then finds `completed_at`
+    already set — its UPDATE is a no-op on the value and the
+    completion trigger returns early, so NO second
+    `campaign_completed` set. In EITHER order there is exactly
+    ONE `campaign_completed` event set for A. This is the
+    probe the ninth-hold final-quest rehearsal never covered:
+    manual completion is the one completion path whose
+    party-first order used to come only from the trigger,
+    after the campaign row was already held.
 12. **Recheck only:** disable the quest trigger, complete a
     quest, re-enable it, call `recheck_achievements` → still
     missing (recheck cannot invent the event — it is event replay
@@ -1664,7 +1790,12 @@ clone stays clean for the next rehearsal.
     'Could not load' placeholder from the old session); (b)
     after a stale REFETCH is rejected, the previously rendered
     scorecard is still visible and unchanged (`scorecardData`
-    still the old session's good render, DOM untouched); (c)
+    still the old session's good render, DOM untouched) — BUT
+    ONLY IN THE TOKEN-REFRESH CASE (tenth hold review,
+    2026-12-07: the unqualified line contradicted the split
+    expectations above). Under an account switch or sign-out
+    the listener clears it — see (d) — so "still visible"
+    there is a FAIL, not a pass; (c)
     `goodScorecardAuth` / `goodScorecardUser` record only loads
     that rendered under the CURRENT auth generation and account
     — a rejected load never records them; (d) OLD SCORECARD
