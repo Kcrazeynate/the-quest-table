@@ -27,7 +27,7 @@ sheets need sign-in — the State and Archive files above do not). Tabs, in orde
 - Maps — the world map (Valenor by default) with fog of war, places, and the party's location; area maps for the place the party is in now.
 - Characters — the real sheets: modifiers, saves, all 18 skills, HP, temp HP, hit dice, death saves, attacks, spells, features. Read your character's sheet before you act.
 - Dice — the roller and the roll log. Rolls are saved with roller, die, modifier, and total.
-- State — the Campaign State and Archive, rendered from the files linked above.
+- State — the Campaign State and Archive, rendered from the files linked above. If the State tab shows a finished campaign (Frozen Sick) while the party is playing Dragon, the device's saved campaign is stale: switch to the party's active campaign (Dragon of Icespire Peak) instead of trusting the finished State.
 - Settings — theme, modes, music, notifications, pinned buttons, AI connection, account.
 
 ## How to DM here (the rules that matter)
