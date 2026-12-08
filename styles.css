@@ -2606,9 +2606,11 @@ body.hand-left .back-to-top {
    the DM has uncovered (v331 — v328's one small soft round hole
    per revealed cell read as a dotted row of little circles, and
    v327's one big circle per cluster was far too large). The
-   square grid lines are drawn on the canvas last, very faint,
-   so the squares are just barely there. No square per cell, no
-   feathering on the fog itself. */
+   square grid lines are drawn on the canvas last (v332: 0.16),
+   so the squares show on both fogged and revealed ground. No
+   square per cell, no feathering on the fog itself. The painted
+   mask must stay transparent where the fog stays — a solid-filled
+   mask erases all the fog under "destination-out" (v331 bug). */
 .map-cell {
   position: relative;
   cursor: pointer;
