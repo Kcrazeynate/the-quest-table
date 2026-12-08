@@ -6605,6 +6605,62 @@
       ["region:the-verdant-wilds", "The Verdant Wilds", 68, 68], ["region:the-south-isle", "The South Isle", 62, 88]
     ])
   };
+  // Traced region masks (v339, Nathan 2026-12-08): one FILLED mask
+  // per region per world, traced by Nathan in his Photoshop-like
+  // app, so a zone is a real shape instead of a circle plotted at a
+  // centre point. Each mask is a list of [x, y] points in PERCENT
+  // of the map image (x 0-100 left to right, y 0-100 top to bottom),
+  // traced clockwise around the zone; the polygon auto-closes, so
+  // the last point need not repeat the first. Empty until his traced
+  // files land -- see region-masks.md for the format he should send.
+  // When a region has a mask, the highlight FILLS the traced area;
+  // without one it falls back to the large ring, exactly as before.
+  var WORLD_MAP_REGION_MASKS = {
+    valenor: {}, aethoria: {}, thalindor: {}, pyravane: {},
+    sylvaris: {}, caelumere: {}, kharadune: {}, isilmere: {}
+  };
+  function storyRegionMask(map, regionId) {
+    var wid = storyWorldMapId(map);
+    var masks = (wid && WORLD_MAP_REGION_MASKS[wid]) || {};
+    return masks[regionId] || null;
+  }
+  function storyRegionMaskPoints(map, regionId) {
+    var poly = storyRegionMask(map, regionId);
+    if (!poly || poly.length < 3) return "";
+    return poly.map(function (p) { return (+p[0]).toFixed(1) + "," + (+p[1]).toFixed(1); }).join(" ");
+  }
+  // Label point for a region: the centroid of its traced mask when
+  // it has one, else the region's centre point.
+  function storyRegionLabelPoint(map, rg) {
+    var poly = storyRegionMask(map, rg.id);
+    if (poly && poly.length >= 3) {
+      var sx = 0, sy = 0;
+      poly.forEach(function (p) { sx += +p[0]; sy += +p[1]; });
+      return { x: sx / poly.length, y: sy / poly.length };
+    }
+    return { x: rg.x, y: rg.y };
+  }
+  // One highlight for a picked or hovered region, drawn as an SVG
+  // overlay (v339): viewBox 0 0 100 100 with preserveAspectRatio
+  // "none" maps percent coordinates straight onto the map at any
+  // preview size. The SVG sits above the map image (z-index 2) and
+  // never takes taps (pointer-events none), so the highlight can
+  // never hide behind the image the way the old 26px dot did.
+  // fillOpacity 0.25 for a pick, 0.18 for a hover.
+  function storyRegionHighlightSvg(map, rg, fillOpacity) {
+    if (!rg) return "";
+    var pts = storyRegionMaskPoints(map, rg.id);
+    var inner;
+    if (pts) {
+      inner = '<polygon points="' + pts + '" fill="rgba(216,164,25,' + fillOpacity + ')" stroke="#d8a419" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+    } else {
+      // No traced mask yet: a large ring, 15% of the map wide, the
+      // same size as the old .story-region-ring. Ellipse (ry 1.5x
+      // rx) reads as a circle on the 3:2 world maps.
+      inner = '<ellipse cx="' + rg.x + '" cy="' + rg.y + '" rx="7.5" ry="11.2" fill="rgba(216,164,25,' + fillOpacity + ')" stroke="#d8a419" stroke-width="3" vector-effect="non-scaling-stroke"/>';
+    }
+    return '<svg class="story-region-highlight" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + inner + '</svg>';
+  }
   // The regions for one map row: that world's own list, Valenor's
   // when the map is not a world map at all.
   function storyWorldRegions(map) {
@@ -6923,7 +6979,7 @@
       }).join("");
       // Hover ring (v290): outlines the region under the mouse
       // without picking it. Tap still picks, which is the phone path.
-      dots += '<div class="story-region-ring hidden"></div>';
+      dots += '<div class="story-region-highlight-wrap hidden"></div>';
       note = '<p class="hint">Regions overview: hover a region to outline it, tap a region name to pick it for this location.</p>';
     } else if (section && section.indexOf("region:") === 0) {
       // Same split as above: Valenor rings the region on its
@@ -6935,7 +6991,17 @@
       if (storyWorldMapId(map) === "valenor") img = "assets/world-map-regions-overlay.jpg";
       else img = map.image_url;
       if (picked) {
-        dots = '<div title="' + escapeHtml(picked.label) + '" style="position:absolute;left:' + picked.x.toFixed(1) + '%;top:' + picked.y.toFixed(1) + '%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;border:3px solid #d8a419;background:rgba(216,164,25,0.25);box-shadow:0 0 0 3px rgba(255,255,255,0.7);"></div>';
+        // (v339) The picked region is highlighted with the SVG
+        // overlay, not the old 26px dot: a filled mask when Nathan
+        // has traced one for this region, else a large ring, plus a
+        // name chip at the region's label point. The SVG sits above
+        // the map image (z-index 2, pointer-events none), so it can
+        // never hide behind the image the way the old dot did.
+        var lp = storyRegionLabelPoint(map, picked);
+        var lw = (String(picked.label).length * 2.0 + 3).toFixed(1);
+        var ll = Math.min(Math.max(lp.x, lw / 2), 100 - lw / 2).toFixed(1);
+        dots = storyRegionHighlightSvg(map, picked, 0.25);
+        dots += '<div class="story-region-hover-label" style="left:' + ll + '%;top:' + lp.y.toFixed(1) + '%;">' + escapeHtml(picked.label) + '</div>';
         note = '<p class="hint">Region: ' + escapeHtml(picked.label) + '.</p>';
       } else {
         var otherRg = storyRegionById(section);
@@ -6975,7 +7041,7 @@
           var left = Math.min(Math.max(rg.x, w / 2), 100 - w / 2).toFixed(1);
           dots += '<button type="button" class="story-region-btn" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;">' + '</button>';
         });
-        dots += '<div class="story-region-ring hidden"></div>';
+        dots += '<div class="story-region-highlight-wrap hidden"></div>';
         dots += '<div class="story-region-hover-label hidden"></div>';
         note = '<p class="hint">Hover a region on the map to see its name, tap it to pick it for this location. Markers are the places your table has explored.</p>';
       }
@@ -7123,6 +7189,7 @@
         var secSel = rowEl.querySelector('[data-f="map_section"]');
         if (!secSel) return;
         secSel.value = btn.getAttribute("data-story-region");
+        collectStoryForm();
         storyMarkDirty();
         renderStoryMapPreview(rowEl);
       });
@@ -7133,13 +7200,15 @@
       // the plain map has no baked labels; in the regions overview
       // there is no label element and the name is already visible.
       btn.addEventListener("mouseenter", function () {
-        var ring = preview.querySelector(".story-region-ring");
+        var wrap = preview.querySelector(".story-region-highlight-wrap");
         var rg = null;
         storyWorldRegions(map).forEach(function (r) { if (r.id === btn.getAttribute("data-story-region")) rg = r; });
-        if (!ring || !rg) return;
-        ring.style.left = rg.x.toFixed(1) + "%";
-        ring.style.top = rg.y.toFixed(1) + "%";
-        ring.classList.remove("hidden");
+        if (!wrap || !rg) return;
+        // (v339) Hover shows the same highlight as a pick: the
+        // traced mask filled, or the large ring when there is no
+        // mask yet. The old .story-region-ring circle is gone.
+        wrap.innerHTML = storyRegionHighlightSvg(map, rg, 0.18);
+        wrap.classList.remove("hidden");
         var label = preview.querySelector(".story-region-hover-label");
         if (label) {
           var lw = (rg.label.length * 2.0 + 3).toFixed(1);
@@ -7150,8 +7219,8 @@
         }
       });
       btn.addEventListener("mouseleave", function () {
-        var ring = preview.querySelector(".story-region-ring");
-        if (ring) ring.classList.add("hidden");
+        var wrap = preview.querySelector(".story-region-highlight-wrap");
+        if (wrap) { wrap.innerHTML = ""; wrap.classList.add("hidden"); }
         var label = preview.querySelector(".story-region-hover-label");
         if (label) label.classList.add("hidden");
       });
@@ -7568,6 +7637,12 @@
     editor.querySelectorAll("[data-story-section]").forEach(function (sel) {
       sel.addEventListener("change", function () {
         var rowEl = sel.closest(".story-list-row");
+        // (v339) The pick is collected into the story first, so a
+        // later editor re-render (tab switch, save, image upload)
+        // does not drop it back to the old section and lose the
+        // highlight. The map picker already did this; the section
+        // picker did not, which is how a picked region could vanish.
+        collectStoryForm();
         if (rowEl) renderStoryMapPreview(rowEl);
       });
     });
@@ -8837,6 +8912,7 @@
   var aiConnectionHasKey = false;
   var aiConnectionEnabled = true;
   var aiConnectionLoaded = false;
+  var aiConnectionLoadPromise = null;
   var aiConnectionTableMissing = false;
 
   // The key is only usable while the connection is switched on.
@@ -8859,31 +8935,47 @@
   // deployed yet the status call fails and the key is treated as
   // absent, so drafting falls back to the paste option instead of
   // crashing.
+  // Loads the signed-in user's AI connection. Callers share one
+  // in-flight load: the old code set aiConnectionLoaded = true the
+  // moment the load STARTED, so a caller arriving while the status
+  // invoke was still running (seconds on a cold Edge Function)
+  // returned at once with hasKey still false, and Parse showed the
+  // no-key fallback on the first tap while the second tap worked.
+  // A failed load is also NOT cached now: loaded is only set when
+  // a load actually completes, so the next call retries it instead
+  // of reporting "no key" forever after one swallowed failure.
   async function loadAiConnection(force) {
     if (aiConnectionLoaded && !force) return;
-    aiConnectionLoaded = true;
-    aiConnectionHasKey = false;
-    aiConnectionEnabled = true;
-    if (!currentUser) return;
-    var res = await db.from("ai_connections").select("enabled").eq("owner_id", currentUser.id).limit(1);
-    if (res.error) {
-      var msg = String((res.error && res.error.message) || "");
-      if (res.error.code === "42P01" || msg.indexOf("does not exist") !== -1 || msg.indexOf("relation") !== -1) {
-        aiConnectionTableMissing = true;
+    if (aiConnectionLoadPromise && !force) return aiConnectionLoadPromise;
+    aiConnectionLoadPromise = (async function () {
+      aiConnectionHasKey = false;
+      aiConnectionEnabled = true;
+      if (!currentUser) return false;
+      var res = await db.from("ai_connections").select("enabled").eq("owner_id", currentUser.id).limit(1);
+      if (res.error) {
+        var msg = String((res.error && res.error.message) || "");
+        if (res.error.code === "42P01" || msg.indexOf("does not exist") !== -1 || msg.indexOf("relation") !== -1) {
+          aiConnectionTableMissing = true;
+        }
+        return false;
       }
-      return;
-    }
-    aiConnectionTableMissing = false;
-    var row = (res.data && res.data[0]) || null;
-    aiConnectionEnabled = row ? row.enabled !== false : true;
-    if (!row) return;
-    try {
-      var st = await db.functions.invoke("gemini-ai", { body: { action: "status" } });
-      if (st.data && st.data.ok) {
-        aiConnectionHasKey = !!st.data.has_key;
-        if (typeof st.data.enabled === "boolean") aiConnectionEnabled = st.data.enabled;
-      }
-    } catch (e) {}
+      aiConnectionTableMissing = false;
+      var row = (res.data && res.data[0]) || null;
+      aiConnectionEnabled = row ? row.enabled !== false : true;
+      if (!row) return true;
+      try {
+        var st = await db.functions.invoke("gemini-ai", { body: { action: "status" } });
+        if (st.data && st.data.ok) {
+          aiConnectionHasKey = !!st.data.has_key;
+          if (typeof st.data.enabled === "boolean") aiConnectionEnabled = st.data.enabled;
+          return true;
+        }
+        return false;
+      } catch (e) { return false; }
+    })();
+    var ok = await aiConnectionLoadPromise;
+    aiConnectionLoadPromise = null;
+    aiConnectionLoaded = ok;
   }
 
   var STORY_CHECKLIST_DEFS = [
@@ -9309,19 +9401,41 @@
   // browser never sees the key. A missing function (not deployed
   // yet) is a plain message, not a crash, and the editor falls
   // back to the paste option through the no-key guard above it.
-  async function callGeminiJson(promptText) {
+  // One retry inside the call, so the DM does not have to tap
+  // again. The first invoke of a cold Edge Function can fail at
+  // the gateway before any function code runs; the function is
+  // warm by the second try. Only transport failures (throw,
+  // invoked.error, no usable data) and an unparseable answer are
+  // retried, once, after a short pause. A real answer from the
+  // function (rate limit, no key, Gemini error) is returned as-is
+  // and never retried; the function already retries Gemini 503s
+  // once itself.
+  async function callGeminiJson(promptText, retried) {
     if (!aiKeyAvailable()) return { ok: false, message: "No AI key is saved on your account. Save one in Settings, or use the copy and paste option below." };
-    var invoked;
+    var invoked = null;
     try {
       invoked = await db.functions.invoke("gemini-ai", { body: { action: "generate", prompt: promptText, json: true } });
     } catch (e) {
-      return { ok: false, message: "The AI connection is not set up yet. The Edge Function has not been deployed. Use the copy and paste option below." };
+      invoked = null;
     }
-    if (invoked.error || !invoked.data || !invoked.data.ok) {
-      return { ok: false, message: (invoked.data && invoked.data.message) || "The AI could not be reached. Check the connection and try again." };
+    if (!invoked || invoked.error || !invoked.data) {
+      if (!retried) {
+        await new Promise(function (r) { setTimeout(r, 2000); });
+        return callGeminiJson(promptText, true);
+      }
+      return { ok: false, message: "The AI could not be reached. Check the connection and try again." };
+    }
+    if (!invoked.data.ok) {
+      return { ok: false, message: invoked.data.message || "The AI could not be reached. Check the connection and try again." };
     }
     var data = parseAiJson(invoked.data.text);
-    if (!data) return { ok: false, message: "The AI sent back something that was not JSON. Try again." };
+    if (!data) {
+      if (!retried) {
+        await new Promise(function (r) { setTimeout(r, 1500); });
+        return callGeminiJson(promptText, true);
+      }
+      return { ok: false, message: "The AI sent back something that was not JSON. Try again." };
+    }
     return { ok: true, data: data };
   }
 
@@ -9552,6 +9666,7 @@
     var prompt = storyAiDraftPrompt(premise, villain, setting, currentStory.level_min, currentStory.level_max, currentStory.party_size, currentStory.length, currentStory.start_level);
     storyAiStartBusy("draft");
     await loadAiConnection();
+    if (!aiKeyAvailable()) await loadAiConnection(true);
     if (!aiKeyAvailable()) {
       storyAiStopBusy();
       storyAiShowFallback("draft", prompt);
@@ -9572,6 +9687,13 @@
 
   async function storyAiParse() {
     if (storyAiBusy || !currentStory) return;
+    // Parse works from any tab (2026-12-08): the parsed fields
+    // land mostly on Basics, so a parse started on another tab
+    // looked like nothing happened — the result was filled into a
+    // hidden panel. Switch to Basics first so the busy line, the
+    // note and the filled fields are all visible. Switching tabs
+    // only toggles hidden panels, so nothing typed is lost.
+    showStoryTab("basics");
     collectStoryForm();
     storyAiReadPanelInputs();
     var text = storyAiImportText.trim();
@@ -9583,6 +9705,7 @@
     var prompt = storyAiParsePrompt(text);
     storyAiStartBusy("parse");
     await loadAiConnection();
+    if (!aiKeyAvailable()) await loadAiConnection(true);
     if (!aiKeyAvailable()) {
       storyAiStopBusy();
       storyAiShowFallback("parse", prompt);
@@ -9606,6 +9729,7 @@
     collectStoryForm();
     storyAiStartBusy("check");
     await loadAiConnection();
+    if (!aiKeyAvailable()) await loadAiConnection(true);
     if (!aiKeyAvailable()) {
       storyAiStopBusy();
       storyAiSetNote("No AI key is saved on your account, so tick the boxes by hand. Save a key in Settings to check with AI.", true);
@@ -9652,6 +9776,10 @@
       renderStoryEditor();
       return;
     }
+    // Same as Parse (2026-12-08): the pasted answer fills fields
+    // mostly on Basics, so switch there first or the applied
+    // result sits in a hidden panel and looks like nothing happened.
+    showStoryTab("basics");
     collectStoryForm();
     var filled = storyAiApplyResult(data);
     storyAiFallbackPrompt = "";
@@ -9681,6 +9809,7 @@
     html += '<p class="hint" id="story-ai-draft-busy">' + escapeHtml((storyAiBusy && storyAiBusyKind === "draft") ? storyAiBusyMessage() : "") + '</p>';
     html += '<label for="story-ai-import">Or paste a whole adventure</label><textarea id="story-ai-import" rows="4">' + escapeHtml(storyAiImportText) + '</textarea>';
     html += '<p class="hint">The AI parses it into the fields. Photos or scans need text first.</p>';
+    html += '<p class="hint">Importing does not choose a map or a section for you. After parsing, pick a map yourself (or upload one), then pick the section on that map for each location.</p>';
     html += '<div class="row"><button type="button" id="story-ai-parse-btn"' + (storyAiBusy ? " disabled" : "") + '>Parse with AI</button></div>';
     html += '<p class="hint" id="story-ai-parse-busy">' + escapeHtml((storyAiBusy && storyAiBusyKind === "parse") ? storyAiBusyMessage() : "") + '</p>';
     if (storyAiFallbackPrompt) {
