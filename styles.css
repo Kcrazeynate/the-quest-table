@@ -6263,10 +6263,14 @@ button.story-save-saved, button.story-save-saved:hover {
   min-width: 0;
 }
 
-/* Story Creator map picker, regions overview (fix-batch #21): each
-   region name on the overlay is a transparent tap target. The name
-   itself is drawn on the image, so the button needs no visible
-   styling, only a hit area over the name. */
+/* Story Creator map picker, regions overview (fix-batch #21,
+   v344): each region is an invisible tap target over the map's
+   own art. There are no pre-placed region names anywhere now -
+   the Valenor overlay image with the names drawn on it is gone,
+   and the other worlds' visible name chips are gone too, because
+   the two label sets conflicted. A region's name shows only as
+   the pop-up chip on hover or when the region is picked, so the
+   button needs no visible styling, only a hit area. */
 .story-region-btn {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -6276,22 +6280,6 @@ button.story-save-saved, button.story-save-saved:hover {
   border: 0;
   background: transparent;
   cursor: pointer;
-}
-
-/* World-map picker (v285): the new worlds have no baked region
-   labels, so their region buttons carry the name as a visible
-   chip on the map art. Valenor keeps the plain transparent
-   buttons over its baked overlay. */
-.story-region-btn.story-region-label {
-  height: auto;
-  min-height: 0;
-  padding: 1px 5px;
-  font-size: 11px;
-  line-height: 1.4;
-  white-space: nowrap;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 8px;
 }
 
 /* Story Creator adventure check (fix-batch #22): the checkbox and
