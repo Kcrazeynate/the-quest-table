@@ -17308,10 +17308,13 @@
   // CSS), so the grid cells underneath still get every tap.
   // Redrawn on every grid render (load, reveal, hide, clear)
   // and on zoom / resize, because the canvas bitmap is sized
-  // to the wrap. Grid lines are drawn last, very faint
-  // (v331: v328 drew them at 0.20 and they read as graph paper
-  // over the fog, turning each revealed hole into a dotted
-  // circle), so the squares are just barely there.
+  // to the wrap. Grid lines are drawn last (v332: 0.16 — v331's
+  // 0.07 was invisible on the bright uncovered map, and v328's
+  // 0.20 read as graph paper over the fog), so the squares show
+  // on both fogged and revealed ground without dominating it.
+  // The mask itself must stay transparent where the fog stays:
+  // "destination-out" erases wherever the mask has any alpha,
+  // black included, so a solid-filled mask erases all the fog.
   function renderMapFog() {
     var canvas = $("map-fog-canvas");
     var wrap = $("map-wrap");
@@ -17330,8 +17333,15 @@
     ctx.clearRect(0, 0, w, h);
     var cellW = w / MAP_COLS, cellH = h / MAP_ROWS;
     // Build the painted mask on an offscreen canvas at the same
-    // size: black everywhere, one solid white disc per revealed
-    // cell. Disc radius 0.85 of a cell means adjacent discs
+    // size: TRANSPARENT everywhere, one solid white disc per
+    // revealed cell. The mask must stay transparent where the fog
+    // stays: renderMapFog erases the fog with
+    // globalCompositeOperation "destination-out", which erases
+    // wherever the mask has ANY alpha — black included. v331
+    // filled the mask solid black first, so the black background
+    // erased the fog over the whole map and Nathan's phone showed
+    // no fog at all (and no grid, at 0.07 on the bright map).
+    // Disc radius 0.85 of a cell means adjacent discs
     // overlap by most of a cell and even diagonal neighbours
     // overlap (2 x 0.85 > sqrt(2)), so the union has no holes.
     var mask = document.createElement("canvas");
@@ -17340,8 +17350,6 @@
     var mctx = mask.getContext("2d");
     if (!mctx) return;
     mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    mctx.fillStyle = "#000";
-    mctx.fillRect(0, 0, w, h);
     mctx.fillStyle = "#fff";
     var discR = Math.max(cellW, cellH) * 0.85;
     Object.keys(mapCells).forEach(function (key) {
@@ -17383,9 +17391,11 @@
     ctx.globalCompositeOperation = "destination-out";
     ctx.drawImage(mask, 0, 0, w, h);
     ctx.globalCompositeOperation = "source-over";
-    // Grid lines, very faint (v331, was 0.20 in v328): just
-    // enough to find a square, not graph paper over the fog.
-    ctx.strokeStyle = "rgba(255,240,200,0.07)";
+    // Grid lines (v332, was 0.07 in v331): visible enough to find
+    // a square on both fogged and revealed ground, not graph paper
+    // over the fog. 0.07 was invisible on the bright uncovered map,
+    // which is why Nathan's v331 screenshot showed no grid at all.
+    ctx.strokeStyle = "rgba(255,240,200,0.16)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (var gx = 1; gx < MAP_COLS; gx++) {
