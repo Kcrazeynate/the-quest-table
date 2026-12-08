@@ -2601,10 +2601,14 @@ body.hand-left .back-to-top {
 
 /* The grid cells are invisible tap targets only (v326). The fog
    itself is one canvas overlay (#map-fog-canvas, drawn by
-   renderMapFog in app.js): 90% fog everywhere (v327), with one
-   small soft round hole per revealed cell (v328), and the square
-   grid lines drawn on the canvas above the fog so the grid shows
-   again. No square per cell, no feathering on the fog itself. */
+   renderMapFog in app.js): one big 90% fog colour over the whole
+   map (v327), with a continuous painted mask erasing it wherever
+   the DM has uncovered (v331 — v328's one small soft round hole
+   per revealed cell read as a dotted row of little circles, and
+   v327's one big circle per cluster was far too large). The
+   square grid lines are drawn on the canvas last, very faint,
+   so the squares are just barely there. No square per cell, no
+   feathering on the fog itself. */
 .map-cell {
   position: relative;
   cursor: pointer;
@@ -2622,10 +2626,11 @@ body.hand-left .back-to-top {
   border: none;
 }
 
-/* One full-map fog mask (v326/v328, Nathan): a single canvas over
-   the whole map, painted 90% fog (v327), with one small soft round
-   see-through hole per revealed cell (v328) and faint grid lines
-   drawn above the fog so the square grid shows again. It sits above the map art
+/* One full-map fog mask (v326/v331, Nathan): a single canvas over
+   the whole map, painted 90% fog (v327), with one continuous
+   painted mask erasing the fog wherever the DM has uncovered,
+   and very faint grid lines drawn above the fog so the square
+   grid shows again. It sits above the map art
    and the tap grid and below the markers, and it never takes taps
    (pointer-events: none), so reveal/hide/measure/marker taps still
    land on the grid cells underneath. The DM still sees through the
