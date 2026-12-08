@@ -6620,7 +6620,19 @@
   // Westwood, magenta=Amethyst Grove, salmon=Shattered Bay, cyan=
   // Mirror Lake, bright green=Verdant Wilds, blue=the five island
   // regions Frost Isle / Cinder Isle / West Isles / East Isle /
-  // South Isle, one polygon each). Other worlds still empty.
+  // South Isle, one polygon each). Kharadune masks loaded v344
+  // from Nathan's traced image (Kharadune.jpg, 2026-12-08): all
+  // 14 regions, 373 points total, traced by colour (red=The Pale
+  // Hills, yellow=Mirror Lake, magenta=The Dragon's Spine, orange=
+  // The Ember Wastes, bright green=The Westwood, cyan=The Amethyst
+  // Grove, slate-blue=The Shattered Bay, dark green=The Verdant
+  // Wilds, blue=Stillwater Lake (the bottom-centre bay) plus the
+  // five island regions Frost Isle / Cinder Isle / West Isles /
+  // East Isle / South Isle, one polygon each).
+  // One extra painted shape was NOT loaded: an olive-green
+  // north-central hill belt (x37.9-73.4, y10.7-34.3) with no
+  // region centre inside it -- see region-masks-kharadune.json
+  // "unmapped". The other six worlds still empty.
   // When a region has a mask, the highlight FILLS the traced area;
   // without one it falls back to the large ring, exactly as before.
   var WORLD_MAP_REGION_MASKS = {
@@ -6641,7 +6653,24 @@
       "region:the-south-isle": [[57.2,86.1],[60.5,86.7],[62.5,89.4],[59.8,91.2],[57.7,91.6],[53.5,90.4],[52.6,88.9],[55.4,86.7]],
     },
     aethoria: {}, thalindor: {}, pyravane: {},
-    sylvaris: {}, caelumere: {}, kharadune: {}, isilmere: {}
+    sylvaris: {}, caelumere: {},
+    kharadune: {
+      "region:frost-isle": [[9.5,3.6],[12.0,5.2],[14.1,5.4],[17.5,8.1],[16.7,10.0],[14.2,11.4],[10.4,15.4],[7.4,15.4],[5.7,16.7],[2.7,12.4],[2.5,7.8],[9.4,3.6]],
+      "region:the-pale-hills": [[33.1,3.8],[36.5,5.3],[40.2,5.4],[42.0,8.0],[45.0,8.2],[46.8,9.6],[51.6,7.5],[53.1,8.5],[54.4,6.5],[61.7,4.4],[65.3,5.6],[66.2,7.5],[68.0,7.9],[68.6,10.6],[71.2,12.8],[72.5,12.9],[75.2,11.0],[78.3,13.0],[78.6,14.1],[75.1,16.1],[73.5,15.9],[73.2,14.9],[66.9,14.3],[64.5,12.1],[59.7,10.4],[47.3,12.4],[39.3,9.3],[34.0,12.1],[31.3,10.7],[25.4,9.8],[21.1,11.0],[19.8,9.7],[22.7,6.8],[23.8,6.7],[25.3,8.2],[28.0,6.1],[29.1,6.5],[31.6,5.6],[32.9,3.8]],
+      "region:cinder-isle": [[95.2,2.1],[96.4,2.2],[96.6,3.4],[93.5,6.1],[95.7,9.5],[97.7,10.2],[98.0,12.2],[97.0,14.3],[91.3,14.7],[89.6,14.0],[89.3,12.4],[87.1,12.0],[87.4,10.9],[86.8,9.9],[90.5,7.3],[95.1,2.1]],
+      "region:the-westwood": [[24.8,10.0],[31.4,10.9],[36.1,14.0],[40.8,14.2],[41.3,14.9],[38.6,17.6],[34.4,19.9],[32.6,27.8],[27.7,31.0],[23.2,40.8],[20.5,41.8],[13.1,41.6],[10.9,43.0],[7.0,42.7],[4.5,39.5],[2.5,31.1],[2.7,27.2],[3.6,25.8],[3.8,23.2],[6.7,21.2],[8.3,18.3],[12.8,15.8],[13.9,13.8],[18.1,12.2],[18.6,10.5],[19.7,10.1],[21.0,11.1],[22.6,11.0],[24.7,10.0]],
+      "region:stillwater-lake": [[47.1,75.0],[50.5,76.7],[54.6,81.4],[56.7,81.9],[58.7,84.9],[58.5,88.8],[56.3,91.5],[56.3,93.2],[54.6,95.1],[53.5,95.1],[52.8,92.7],[49.9,92.6],[48.4,94.2],[45.3,91.2],[43.0,91.1],[40.9,88.9],[38.7,88.7],[36.8,87.2],[36.3,84.9],[41.6,82.1],[43.2,77.7],[47.0,75.0]],
+      "region:the-amethyst-grove": [[21.7,41.6],[23.0,42.0],[28.5,50.7],[23.4,53.3],[19.9,56.8],[16.0,62.3],[7.8,65.5],[4.4,70.8],[3.6,70.2],[3.5,69.0],[3.6,65.5],[4.4,63.4],[4.2,60.0],[4.8,55.1],[4.2,54.0],[2.7,55.9],[1.7,53.9],[2.6,47.8],[4.2,44.5],[11.1,43.1],[12.9,41.8],[21.6,41.6]],
+      "region:the-dragons-spine": [[50.0,32.4],[50.8,32.3],[51.8,33.8],[52.7,38.8],[51.8,41.1],[51.7,47.8],[49.3,49.1],[46.5,49.0],[39.7,44.5],[37.2,39.7],[37.0,35.4],[39.8,33.3],[47.3,34.1],[49.9,32.4]],
+      "region:the-east-isle": [[94.8,36.5],[95.8,39.4],[97.9,41.3],[97.7,43.0],[98.6,43.7],[98.9,45.8],[97.9,46.7],[97.9,47.9],[96.2,50.8],[93.6,51.2],[91.3,49.0],[89.5,48.9],[89.5,47.2],[87.4,45.6],[88.7,42.5],[92.9,39.6],[94.7,36.5]],
+      "region:the-west-isles": [[6.5,81.1],[7.2,81.0],[8.2,83.2],[9.2,83.4],[11.0,85.9],[17.1,90.5],[17.4,92.0],[16.2,92.5],[12.0,90.8],[9.6,91.9],[8.3,89.6],[4.1,87.4],[3.6,83.4],[4.9,81.5],[6.4,81.1]],
+      "region:the-ember-wastes": [[80.3,13.7],[83.4,15.3],[83.9,18.1],[86.1,21.0],[85.5,23.7],[84.1,24.4],[83.4,27.8],[81.9,29.1],[81.8,31.9],[83.8,35.1],[84.3,39.4],[83.6,41.5],[80.8,43.7],[85.0,48.6],[85.2,52.6],[84.6,55.7],[80.9,62.1],[81.2,64.7],[79.4,70.8],[77.1,73.3],[73.9,72.2],[74.3,70.0],[73.2,68.3],[69.5,68.4],[66.1,63.4],[57.3,60.3],[57.5,52.8],[54.2,48.8],[51.8,47.9],[51.5,44.5],[52.7,36.9],[50.9,32.2],[55.0,28.2],[60.4,26.3],[65.0,23.2],[68.9,18.1],[72.3,17.5],[73.4,16.1],[75.1,16.2],[77.7,14.5],[79.4,14.6],[80.2,13.7]],
+      "region:the-shattered-bay": [[28.5,51.1],[30.7,51.1],[34.4,53.0],[41.0,54.7],[42.3,56.0],[42.6,59.2],[34.8,66.0],[30.9,74.0],[27.7,72.2],[20.7,71.9],[19.1,74.2],[16.4,82.1],[15.4,81.2],[14.6,75.7],[12.2,74.8],[10.6,73.1],[10.5,67.2],[8.9,67.6],[6.7,72.7],[5.5,71.7],[5.2,69.8],[7.9,65.6],[15.8,62.6],[23.3,53.6],[28.4,51.1]],
+      "region:mirror-lake": [[38.3,9.5],[47.1,12.5],[47.3,15.6],[47.0,18.2],[45.6,21.5],[44.2,22.9],[44.1,24.5],[39.3,29.9],[37.0,35.2],[37.0,39.5],[37.9,41.8],[40.4,45.4],[46.4,49.1],[49.7,49.2],[51.6,48.3],[54.9,49.7],[57.4,52.8],[57.6,54.2],[56.8,60.3],[53.8,61.7],[49.0,65.8],[45.0,67.5],[39.3,72.3],[33.8,75.2],[31.1,74.1],[32.6,70.0],[34.2,66.9],[37.7,63.1],[42.9,59.3],[43.2,58.4],[42.6,56.2],[41.0,54.5],[28.6,50.7],[24.5,44.7],[23.0,41.0],[27.7,31.1],[32.6,27.9],[34.4,20.0],[38.5,17.8],[41.3,15.0],[40.7,14.0],[36.0,13.8],[34.0,12.2],[38.2,9.5]],
+      "region:the-verdant-wilds": [[57.0,60.4],[66.3,63.7],[69.6,68.7],[73.0,68.4],[74.1,69.4],[74.2,70.7],[73.1,73.2],[73.3,76.6],[72.1,80.9],[70.1,82.6],[67.1,82.0],[65.8,84.0],[64.1,85.0],[63.9,86.8],[61.7,91.6],[55.4,95.2],[54.8,95.1],[56.4,93.2],[56.4,91.5],[58.7,88.6],[58.8,84.9],[56.6,81.6],[54.4,81.2],[52.3,78.1],[48.6,75.1],[46.3,74.9],[44.5,76.3],[42.8,78.1],[41.6,81.9],[36.3,84.7],[36.7,87.0],[33.9,91.2],[33.9,92.6],[32.6,94.5],[31.5,94.1],[30.4,91.8],[27.6,89.9],[26.6,86.5],[24.1,87.4],[23.0,83.6],[21.5,81.2],[19.7,81.3],[18.2,83.6],[17.1,82.5],[18.8,75.3],[20.8,72.0],[27.9,72.4],[32.2,75.2],[34.0,75.3],[39.6,72.3],[45.0,67.7],[49.0,66.0],[53.8,61.9],[56.8,60.4]],
+      "region:the-south-isle": [[89.9,73.0],[93.5,73.7],[95.1,76.4],[95.6,79.6],[95.2,83.9],[92.6,89.5],[88.2,90.0],[85.5,87.8],[83.9,88.1],[81.9,86.5],[85.0,80.2],[86.2,80.6],[85.9,82.2],[86.5,82.5],[88.0,80.7],[89.2,81.2],[90.6,80.1],[91.0,78.4],[90.3,76.9],[87.4,75.7],[88.5,73.6],[89.8,73.0]]
+    },
+    isilmere: {}
   };
   function storyRegionMask(map, regionId) {
     var wid = storyWorldMapId(map);
@@ -6684,6 +6713,39 @@
       inner = '<ellipse cx="' + rg.x + '" cy="' + rg.y + '" rx="7.5" ry="11.2" fill="rgba(216,164,25,' + fillOpacity + ')" stroke="#d8a419" stroke-width="3" vector-effect="non-scaling-stroke"/>';
     }
     return '<svg class="story-region-highlight" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + inner + '</svg>';
+  }
+  // Which region is at a point on the map, in percent coords
+  // (v344, Nathan): hovering the map should show the zone under
+  // the mouse, not just the thin name strip the region buttons
+  // cover. A traced mask wins by point-in-polygon (ray casting);
+  // a world with no mask yet falls back to the nearest region
+  // centre inside a wide ellipse around it, for regions that
+  // have no mask, so the whole zone area still answers the mouse.
+  // Returns null over the sea.
+  function storyRegionAtPoint(map, x, y) {
+    var regions = storyWorldRegions(map);
+    var i, j, rg, poly, inside, a, b;
+    for (i = 0; i < regions.length; i++) {
+      rg = regions[i];
+      poly = storyRegionMask(map, rg.id);
+      if (poly && poly.length >= 3) {
+        inside = false;
+        for (j = 0; j < poly.length; j++) {
+          a = poly[j]; b = poly[(j + 1) % poly.length];
+          if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+        }
+        if (inside) return rg;
+      }
+    }
+    var best = null, bestD = 1, dx, dy, d;
+    for (i = 0; i < regions.length; i++) {
+      rg = regions[i];
+      if (storyRegionMask(map, rg.id)) continue;
+      dx = (x - rg.x) / 14; dy = (y - rg.y) / 10;
+      d = dx * dx + dy * dy;
+      if (d < 1 && d < bestD) { best = rg; bestD = d; }
+    }
+    return best;
   }
   // The regions for one map row: that world's own list, Valenor's
   // when the map is not a world map at all.
@@ -6967,9 +7029,11 @@
   // image is shown with its sections (markers) drawn on it, and the
   // picked section is ringed. Marker positions use the same 48x32
   // grid formula as the main map view. The world map's Regions
-  // option swaps in the regions overlay, which already has the 14
-  // named regions drawn on it; each name is a tap target that picks
-  // that region as the section, and a picked region is ringed the
+  // option puts an invisible tap target over each region (v344:
+  // no pre-placed region names - the overlay image with the names
+  // drawn on it is gone, and the other worlds' visible name chips
+  // are gone too; a region's name shows only as the pop-up chip
+  // on hover or when picked), and a picked region is ringed the
   // same way a picked marker is. Only the picked marker gets a
   // visible label: clustered markers stack their labels on top of
   // each other so none of them can be read, and every dot still
@@ -6980,40 +7044,39 @@
     var dots = "";
     var note = "";
     if (section === "__regions__") {
-      // Valenor keeps its baked regions overlay, with the 14 names
-      // drawn on it. The other worlds have no overlay: the region
-      // buttons sit on the world's own map art, at that world's
-      // measured positions.
+      // (v344, Nathan) No pre-placed region names anywhere: the
+      // Valenor overlay image (same art with the 14 names drawn
+      // on it) is no longer swapped in, and no world shows a
+      // visible name chip on its region buttons. The two label
+      // sets conflicted - the drawn-on name and the pop-up chip
+      // saying the same name in a different style. Every region
+      // button is now an invisible tap target over the map's own
+      // art (the base Valenor art has no names baked in); the
+      // name shows only as the pop-up chip on hover or when a
+      // region is picked.
       var regions = storyWorldRegions(map);
-      var isValenor = storyWorldMapId(map) === "valenor";
-      if (isValenor) {
-        img = "assets/world-map-regions-overlay.jpg";
-      } else {
-        img = map.image_url;
-      }
       dots = regions.map(function (rg) {
         var w = (rg.label.length * 1.3 + 2).toFixed(1);
         var left = Math.min(Math.max(rg.x, w / 2), 100 - w / 2).toFixed(1);
-        // Valenor's overlay already has the names drawn on it, so
-        // its buttons stay invisible tap targets. The other worlds
-        // have no baked labels, so their buttons carry the name as
-        // a visible chip, or the DM would see a bare map with
-        // nothing to tap.
-        return '<button type="button" class="story-region-btn' + (isValenor ? '' : ' story-region-label') + '" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;">' + (isValenor ? '' : escapeHtml(rg.label)) + '</button>';
+        return '<button type="button" class="story-region-btn" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;">' + '</button>';
       }).join("");
       // Hover ring (v290): outlines the region under the mouse
       // without picking it. Tap still picks, which is the phone path.
       dots += '<div class="story-region-highlight-wrap hidden"></div>';
-      note = '<p class="hint">Regions overview: hover a region to outline it, tap a region name to pick it for this location.</p>';
+      // The hover name chip (v344): with no pre-placed names the
+      // overview needs the same pop-up label the plain map has,
+      // or hovering would show an outline with no name at all.
+      dots += '<div class="story-region-hover-label hidden"></div>';
+      note = '<p class="hint">Regions overview: hover a region to see its name and outline it, tap a region to pick it for this location.</p>';
     } else if (section && section.indexOf("region:") === 0) {
-      // Same split as above: Valenor rings the region on its
-      // overlay, other worlds ring it on their own map art. A
-      // region from another world has no position on this map, so
-      // the map shows with a note instead of a wrong ring.
+      // (v344) The region is ringed on the map's own art on
+      // every world - the Valenor overlay with the names drawn
+      // on it is gone, so its pre-placed names no longer fight
+      // the pop-up name chip. A region from another world has
+      // no position on this map, so the map shows with a note
+      // instead of a wrong ring.
       var picked = null;
       storyWorldRegions(map).forEach(function (rg) { if (rg.id === section) picked = rg; });
-      if (storyWorldMapId(map) === "valenor") img = "assets/world-map-regions-overlay.jpg";
-      else img = map.image_url;
       if (picked) {
         // (v339) The picked region is highlighted with the SVG
         // overlay, not the old 26px dot: a filled mask when Nathan
@@ -7057,8 +7120,9 @@
       // itself — hover it to see its name and outline, tap it to
       // pick it for this location. The dropdown stays as the other
       // way to pick. The buttons are transparent here on every
-      // world (unlike the regions overview, where other worlds show
-      // name chips), so the markers stay the thing you see.
+      // world (v344: the regions overview is the same now - no
+      // pre-placed name chips anywhere), so the markers stay the
+      // thing you see.
       if (storyIsWorldMap(map)) {
         storyWorldRegions(map).forEach(function (rg) {
           var w = (rg.label.length * 1.3 + 2).toFixed(1);
@@ -7071,123 +7135,20 @@
       }
     }
     return '<div class="story-map-zoom-viewport"><div class="story-map-zoom-wrap">' +
-      '<img src="' + escapeHtml(img) + '" alt="Map preview" class="story-map-zoom-img" onerror="this.style.display=\'none\'">' + dots + '</div></div>' +
-      '<div class="row story-map-zoom-row"><span class="zoom-label">Zoom</span>' +
-      '<button type="button" class="zoom-btn" data-story-zoom-out aria-label="Zoom out">-</button>' +
-      '<span class="zoom-level" data-story-zoom-label>1.0x</span>' +
-      '<button type="button" class="zoom-btn" data-story-zoom-in aria-label="Zoom in">+</button>' +
-      '<button type="button" class="zoom-btn" data-story-zoom-reset>Reset</button></div>' + note;
+      '<img src="' + escapeHtml(img) + '" alt="Map preview" class="story-map-zoom-img" onerror="this.style.display=\'none\'">' + dots + '</div></div>' + note;
   }
 
   // The map image is resolved when the preview renders: a
   // stored upload path needs a signed URL, while a legacy asset
   // path or full URL is used as-is. The preview is skipped if
   // the row picked another map while the URL was resolving.
-  // Story map preview zoom (v337, Nathan): the preview used to have
-  // no zoom of its own, so the only way to look closer at a location
-  // was the phone's pinch-zoom - and that scales the whole page,
-  // including the mood background art on either side of the content.
-  // Now the preview zooms in-app, like the main map: the zoom resizes
-  // only the wrap inside a fixed viewport, so the map (and its
-  // markers and regions) grow while the page background art stays
-  // put. Buttons step 0.5x, pinch is smooth, wheel zooms; all clamp
-  // 1-3x. One finger pans the viewport. The zoom resets when the
-  // preview re-renders (a different map or section picked).
-  function storyPreviewZoom(preview) {
-    var z = parseFloat(preview.dataset.zoom);
-    return (z && z >= 1) ? z : 1;
-  }
-
-  function applyStoryPreviewZoom(preview, z, smooth, keepFx, keepFy) {
-    var vp = preview.querySelector(".story-map-zoom-viewport");
-    var wrap = preview.querySelector(".story-map-zoom-wrap");
-    var label = preview.querySelector("[data-story-zoom-label]");
-    if (!vp || !wrap) return;
-    z = Math.min(3, Math.max(1, smooth ? z : Math.round(z * 2) / 2));
-    var oldW = Math.max(1, wrap.scrollWidth), oldH = Math.max(1, wrap.scrollHeight);
-    if (typeof keepFx !== "number") keepFx = (vp.scrollLeft + vp.clientWidth / 2) / oldW;
-    if (typeof keepFy !== "number") keepFy = (vp.scrollTop + vp.clientHeight / 2) / oldH;
-    preview.dataset.zoom = String(z);
-    wrap.style.width = (z * 100) + "%";
-    if (label) label.textContent = z.toFixed(1) + "x";
-    vp.scrollLeft = keepFx * wrap.scrollWidth - vp.clientWidth / 2;
-    vp.scrollTop = keepFy * wrap.scrollHeight - vp.clientHeight / 2;
-  }
-
-  function bindStoryPreviewZoom(preview) {
-    var vp = preview.querySelector(".story-map-zoom-viewport");
-    if (!vp) return;
-    preview.dataset.zoom = "1";
-    function zoomBy(d) { applyStoryPreviewZoom(preview, storyPreviewZoom(preview) + d); }
-    var outBtn = preview.querySelector("[data-story-zoom-out]");
-    var inBtn = preview.querySelector("[data-story-zoom-in]");
-    var resetBtn = preview.querySelector("[data-story-zoom-reset]");
-    if (outBtn) outBtn.addEventListener("click", function () { zoomBy(-0.5); });
-    if (inBtn) inBtn.addEventListener("click", function () { zoomBy(0.5); });
-    if (resetBtn) resetBtn.addEventListener("click", function () { applyStoryPreviewZoom(preview, 1); });
-    vp.addEventListener("wheel", function (e) {
-      e.preventDefault();
-      applyStoryPreviewZoom(preview, storyPreviewZoom(preview) + (e.deltaY < 0 ? 0.5 : -0.5));
-    }, { passive: false });
-    // Pinch zooms the preview, one finger pans it. touch-action:none
-    // (see styles.css) keeps the browser from pinch-zooming the whole
-    // page - and its background art - instead. Capture only once a
-    // pan actually starts, so a tap on a region button or marker
-    // still reaches it (same lesson as the main map, v325).
-    var pointers = new Map();
-    var panStart = null;
-    var pinchStart = null;
-    var dragged = false;
-    vp.addEventListener("pointerdown", function (e) {
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 1) {
-        panStart = { x: e.clientX, y: e.clientY, scrollLeft: vp.scrollLeft, scrollTop: vp.scrollTop };
-        dragged = false;
-      } else if (pointers.size === 2) {
-        var pts = Array.from(pointers.values());
-        pinchStart = {
-          dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
-          zoom: storyPreviewZoom(preview)
-        };
-        panStart = null;
-        try { vp.setPointerCapture(e.pointerId); } catch (err) {}
-      }
-    });
-    vp.addEventListener("pointermove", function (e) {
-      if (!pointers.has(e.pointerId)) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 1 && panStart) {
-        var dx = e.clientX - panStart.x, dy = e.clientY - panStart.y;
-        if (Math.abs(dx) + Math.abs(dy) > 8) {
-          if (!dragged) { try { vp.setPointerCapture(e.pointerId); } catch (err) {} }
-          dragged = true;
-        }
-        if (dragged) {
-          vp.scrollLeft = panStart.scrollLeft - dx;
-          vp.scrollTop = panStart.scrollTop - dy;
-        }
-      } else if (pointers.size === 2 && pinchStart) {
-        var pts2 = Array.from(pointers.values());
-        var dist = Math.hypot(pts2[0].x - pts2[1].x, pts2[0].y - pts2[1].y);
-        if (dist > 0) {
-          var rect = vp.getBoundingClientRect();
-          var midX = (pts2[0].x + pts2[1].x) / 2 - rect.left;
-          var midY = (pts2[0].y + pts2[1].y) / 2 - rect.top;
-          var wrap = preview.querySelector(".story-map-zoom-wrap");
-          var fx = (vp.scrollLeft + midX) / Math.max(1, wrap.scrollWidth);
-          var fy = (vp.scrollTop + midY) / Math.max(1, wrap.scrollHeight);
-          applyStoryPreviewZoom(preview, pinchStart.zoom * dist / pinchStart.dist, true, fx, fy);
-        }
-      }
-    });
-    function endPointer(e) {
-      pointers.delete(e.pointerId);
-      if (pointers.size < 2) pinchStart = null;
-      if (pointers.size === 0) panStart = null;
-    }
-    vp.addEventListener("pointerup", endPointer);
-    vp.addEventListener("pointercancel", endPointer);
-  }
+  // Story Creator map preview: no zoom (v345, Nathan, 13:00 PT:
+  // "take out the Zoom for the story creator map, it shouldn't
+  // zoom at all"). v337 had added in-app zoom (buttons, wheel,
+  // pinch, pan) and v343 had clipped it inside the frame, but
+  // Nathan wants none of it: the map shows fixed at 1x. The
+  // viewport/wrap class names stay as the containers the region
+  // hover/tap and highlight code queries for.
 
   async function renderStoryMapPreview(rowEl) {
     var preview = rowEl.querySelector(".story-map-preview");
@@ -7219,10 +7180,10 @@
       });
       // Hover outlines the region without picking it (mouse only;
       // on a phone the tap above is the pick, and the picked region
-      // is ringed in the single-region view). On the plain map
-      // view (v324) the hover also shows the region's name, since
-      // the plain map has no baked labels; in the regions overview
-      // there is no label element and the name is already visible.
+      // is ringed in the single-region view). The hover also shows
+      // the region's name in the pop-up chip (v344: the only place
+      // a region name appears on the map - there are no pre-placed
+      // labels anywhere now, in the overview or on the plain map).
       btn.addEventListener("mouseenter", function () {
         var wrap = preview.querySelector(".story-region-highlight-wrap");
         var rg = null;
@@ -7231,25 +7192,77 @@
         // (v339) Hover shows the same highlight as a pick: the
         // traced mask filled, or the large ring when there is no
         // mask yet. The old .story-region-ring circle is gone.
+        // The name chip is NOT shown here (v345): the geometry
+        // hover layer below (v344) already shows the name on
+        // mousemove anywhere over the zone, and showing this
+        // second chip at the button's centre point would put two
+        // identical name chips on the map at once. This handler
+        // only draws the outline; the geo layer owns the name.
         wrap.innerHTML = storyRegionHighlightSvg(map, rg, 0.18);
         wrap.classList.remove("hidden");
-        var label = preview.querySelector(".story-region-hover-label");
-        if (label) {
-          var lw = (rg.label.length * 2.0 + 3).toFixed(1);
-          label.textContent = rg.label;
-          label.style.left = Math.min(Math.max(rg.x, lw / 2), 100 - lw / 2).toFixed(1) + "%";
-          label.style.top = rg.y.toFixed(1) + "%";
-          label.classList.remove("hidden");
-        }
       });
       btn.addEventListener("mouseleave", function () {
         var wrap = preview.querySelector(".story-region-highlight-wrap");
         if (wrap) { wrap.innerHTML = ""; wrap.classList.add("hidden"); }
-        var label = preview.querySelector(".story-region-hover-label");
-        if (label) label.classList.add("hidden");
       });
     });
-    bindStoryPreviewZoom(preview);
+    // Hover by geometry (v344, Nathan): the region buttons are
+    // only thin strips over the region names, and once a region
+    // is picked the preview renders no buttons at all - so
+    // mousing over the map itself showed nothing. Now the mouse
+    // position over the map is tested against the region shapes,
+    // so hovering anywhere on a zone outlines it and shows its
+    // name, in every preview state (regions overview, a region
+    // picked, or the plain map). Click/tap still goes through
+    // the buttons and the dropdown. There is no zoom or pan on
+    // this preview (v345). The hover layer is a separate wrap/label
+    // (data-geo-hover-*), so it never clobbers the picked
+    // region's own highlight and name chip.
+    if (storyIsWorldMap(map)) {
+      var vp = preview.querySelector(".story-map-zoom-viewport");
+      var wrapEl = preview.querySelector(".story-map-zoom-wrap");
+      var geoWrap = preview.querySelector("[data-geo-hover-wrap]");
+      var geoLabel = preview.querySelector("[data-geo-hover-label]");
+      if (vp && wrapEl) {
+        if (!geoWrap) {
+          geoWrap = document.createElement("div");
+          geoWrap.className = "story-region-highlight-wrap hidden";
+          geoWrap.setAttribute("data-geo-hover-wrap", "1");
+          wrapEl.appendChild(geoWrap);
+        }
+        if (!geoLabel) {
+          geoLabel = document.createElement("div");
+          geoLabel.className = "story-region-hover-label hidden";
+          geoLabel.setAttribute("data-geo-hover-label", "1");
+          wrapEl.appendChild(geoLabel);
+        }
+        var hoveredId = null;
+        var clearGeoHover = function () {
+          hoveredId = null;
+          if (geoWrap) { geoWrap.innerHTML = ""; geoWrap.classList.add("hidden"); }
+          if (geoLabel) geoLabel.classList.add("hidden");
+        };
+        vp.addEventListener("mousemove", function (e) {
+          var rect = wrapEl.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          var px = (e.clientX - rect.left) / rect.width * 100;
+          var py = (e.clientY - rect.top) / rect.height * 100;
+          var rg = storyRegionAtPoint(map, px, py);
+          if (!rg) { if (hoveredId) clearGeoHover(); return; }
+          if (hoveredId === rg.id) return;
+          hoveredId = rg.id;
+          geoWrap.innerHTML = storyRegionHighlightSvg(map, rg, 0.18);
+          geoWrap.classList.remove("hidden");
+          var lp = storyRegionLabelPoint(map, rg);
+          var lw = (String(rg.label).length * 2.0 + 3).toFixed(1);
+          geoLabel.textContent = rg.label;
+          geoLabel.style.left = Math.min(Math.max(lp.x, lw / 2), 100 - lw / 2).toFixed(1) + "%";
+          geoLabel.style.top = lp.y.toFixed(1) + "%";
+          geoLabel.classList.remove("hidden");
+        });
+        vp.addEventListener("mouseleave", clearGeoHover);
+      }
+    }
   }
 
   // Image uploads (fix-batch #19 and #29): two Storage buckets
