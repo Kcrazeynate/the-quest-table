@@ -1,0 +1,219 @@
+-- ============================================================================
+-- Achievement Tracker — Wave 1 backfill (run AFTER chunk 1, clone first)
+-- ============================================================================
+-- Status: DRAFT for Nathan + reviewer review. DO NOT RUN ON PRODUCTION.
+-- Run chunk 1 first (it creates record_achievement_event, which this
+-- file calls). This file is intentionally separate from the migration:
+-- it is run once, by hand, after the dry-run counts below are reviewed.
+--
+-- Fourth hold review (2026-12-06 ~11:54 PT) — what changed in this file:
+--   * INVITES: the proof is campaign_invites.membership_created
+--     (set by respond_campaign_invite from the party_members
+--     INSERT's actual row count — chunk-1 §5b), not a timestamp
+--     comparison. The freeze requires membership_created IS TRUE.
+--     Historical invites answered before that column existed have
+--     NULL and are omitted as unprovable — a timestamp can be
+--     equal by coincidence; the row count is the insert result.
+--   * STORY COPIES: a copy's campaign must have been created AFTER
+--     launch (created_at >= achievement_tracker_launch.launched_at)
+--     as well as activated (first_started_at set) and started by
+--     a campaign member. A §7 mark on a pre-launch campaign is
+--     pre-launch evidence only — it does not prove this copy's
+--     story started at a table after launch — so pre-launch
+--     copies are omitted as unsupported historical candidates.
+--   * RUNNER ORDER + SEAL: run_backfill_section(p_run_id,
+--     p_section) processes a section's rows in RECIPIENT lock
+--     order (ORDER BY user_id, then source_created_at) instead
+--     of source timestamp order, so its advisory-lock order
+--     matches live emitters, and it REFUSES to run unless the
+--     freeze seal row exists AND matches the pinned snapshot the
+--     run was opened against (seal hash + count + freeze time
+--     vs the run's recorded values, plus a recomputed digest) —
+--     staged rows are never consumed from an unsealed or
+--     mismatched set, and never under the wrong run id.
+--   * RERUN PASS CRITERIA (see Part 1): a rerun passes when THAT
+--     run inserts 0 events and awards 0 new awards. Skipped
+--     (already recorded) may be nonzero — that is the expected
+--     idempotency signal, not a failure.
+--
+-- Seventh hold review (2026-12-06 ~16:50 PT) — what changed in this file:
+--   * EXPLICIT RUN IDS. begin_backfill_run(p_run_id) and
+--     run_backfill_section(p_run_id, p_section) now TAKE the run
+--     id from the operator instead of inventing / guessing one:
+--     run_backfill_section used to pick the newest 'running' run
+--     (ORDER BY started_at DESC LIMIT 1), so a section could be
+--     attributed to the wrong run. begin_backfill_run() used to
+--     generate its own id, so two opens could not be told apart
+--     by the operator. The operator generates one id (e.g.
+--     gen_random_uuid()), passes it to every call, and finish
+--     takes the same id. begin refuses an id that already exists
+--     and refuses while another run is 'running' — enforced by a
+--     partial unique index as well as the check, so the
+--     enforcement survives a race between two begins.
+--   * ONE RESULT PER DISTINCT SECTION. finish_backfill_run()
+--     used to count nine result ROWS, so nine rows for one
+--     section and none for another passed as complete. It now
+--     requires the eight DISTINCT expected sections to be present
+--     (set check, not a count), and a unique index on
+--     (run_id, section) makes a duplicate section result raise
+--     instead of silently adding a row.
+--   * PINNED SEALED SNAPSHOT. A run records freeze_hash,
+--     candidate_count AND freeze_frozen_at at begin. Every
+--     section re-verifies the CURRENT seal row against the run's
+--     pinned values AND recomputes the digest over the candidate
+--     table — the runner consumes the same sealed snapshot the
+--     run was opened against, not whatever the seal says today.
+--     Part 2 now actually runs the seal verification the prose
+--     used to promise (recomputed digest vs seal vs run).
+--   * STABLE DIGEST. The candidate digest formats
+--     source_created_at explicitly in UTC
+--     (to_char(..., 'YYYY-MM-DD"T"HH24:MI:SS.US')) instead of
+--     source_created_at::text, whose rendering depends on the
+--     operator session's TimeZone / datestyle — the same frozen
+--     set must hash the same in any session. payload::text is
+--     jsonb output (canonical, keys sorted), so it is stable.
+--   * a_story_worth_playing stays deferred (chunk-1 seventh
+--     hold): still no story_started section, still no author
+--     award from backfill.
+--
+-- Eighth hold review (2026-12-06 ~17:58 PT) — what changed in this file:
+--   * PINNED SNAPSHOT PER SECTION. run_backfill_section() used to
+--     verify the seal in separate statements (run row, seal row,
+--     recomputed whole-set digest) and only then open the
+--     candidate query — the verification did not cover what the
+--     section actually consumed. Now the section holds the run
+--     row FOR UPDATE for its whole duration (serializing with
+--     finish/mark-failed, so a section can no longer pass the
+--     'running' check while another operator marks the run
+--     failed), pins the candidate table with a SHARE lock,
+--     materializes its section's rows ONCE into a temp snapshot,
+--     and recomputes the digest FROM THE CONSUMED ROWS against a
+--     per-section digest sealed at freeze time
+--     (achievement_backfill_freeze_sections). A tampered set
+--     raises instead of running.
+--   * PART 2 FAILS ON A BAD SEAL. Part 2 used to report its
+--     verification SELECTs and then report anyway — a missing or
+--     mismatched seal produced a report that looked clean. Part 2
+--     now opens with a verification DO block that RAISES on a
+--     missing seal row, a whole-set or per-section digest
+--     mismatch, or a run whose pinned values no longer match the
+--     seal. Run Part 2 as one script with ON_ERROR_STOP: a failed
+--     verification suppresses the report below it.
+--   * NEGATIVE TESTS USE REPRESENTABLE STATES (app-diff Step 3).
+--     A "9 rows but 8 distinct sections" finish state cannot be
+--     built under the unique index on (run_id, section), so the
+--     finish test now hand-builds eight DISTINCT section names
+--     with one unexpected and one expected missing. A second
+--     running run and a duplicate section result are tested at
+--     their indexes (a direct INSERT must raise a unique
+--     violation). A successful rerun must itself finish
+--     'complete' under a NEW run id with 0 inserted / 0 new
+--     awards in every expected section (nonzero skips fine).
+--
+-- Ninth hold review (2026-12-06 ~18:17 PT) — what changed in this file:
+--   * PART 2 RUNS UNDER ONE SNAPSHOT. Part 2 verified the seal in
+--     a DO block and then reported in separate statements, so the
+--     data could change between a successful verification and the
+--     report queries. Part 2 is now ONE REPEATABLE READ
+--     transaction (BEGIN ... SET TRANSACTION ISOLATION LEVEL
+--     REPEATABLE READ ... COMMIT around the verification DO block
+--     AND every report SELECT): verification and reporting read
+--     the same snapshot, and a concurrent change after the
+--     verification cannot reach the printed report.
+--   * PART 2 REQUIRES THE EXACT EIGHT SEAL SECTIONS. Counting eight
+--     per-section seal rows and checking each row's digest does
+--     not catch an empty expected section replaced by an empty
+--     unexpected one (both hash the empty set the same way). The
+--     verification DO block now requires the SET of sealed
+--     sections to be exactly the eight expected names — the same
+--     check the freeze-reuse path already had.
+--   * finish_backfill_run() REJECTS AN UNKNOWN OR NON-RUNNING
+--     ID. The mark-failed path used to UPDATE ... WHERE status =
+--     'running' and print a success NOTICE after updating zero
+--     rows — a finish call against a typo'd or already-finished
+--     run id looked like a pass. It now raises on an unknown
+--     run_id and on a run whose status is not 'running', before
+--     either branch runs.
+--   * a_story_worth_playing wording corrected (ninth hold): the
+--     badge is DEFERRED outright (seventh hold) — it earns from
+--     NO activation, live or backfilled. The present-tense
+--     "earns from live activations only" in this file's sixth-
+--     hold notes was superseded text and is corrected wherever
+--     it appeared as live design.
+--
+-- Sixth hold review (2026-12-06 ~12:24 PT) — what changed in this file:
+--   * STORY COPIES OMITTED ENTIRELY. The story_started section is
+--     DELETED (freeze §7, the Part 1 call, and the Part 0 copy
+--     skip counts that belonged to it). A backfill copy row cannot
+--     prove the server-recorded association chunk 1 now requires
+--     for a_story_worth_playing: a copy row says a story was
+--     copied to a campaign, not who INITIATED the start at a
+--     table, and the old section inferred the starter from the
+--     campaign owner and the source from a copy row alone. The
+--     live award now needs the achievement_story_activations row
+--     (source story + campaign + initiating account, recorded at
+--     activation time), which no historical row can reconstruct.
+--     a_story_worth_playing earns NOTHING in wave 1: the badge is
+--     DEFERRED outright (seventh hold review, 2026-12-06) — no
+--     author event is emitted from any activation, live or
+--     backfilled, until the start flow binds the selected source
+--     story + campaign + initiating account at start time.
+--     the_story_continues was already not backfilled; it stays
+--     live-only, roster-based, and separate.
+--   * SEAL BINDS THE CANDIDATE CONTENTS. The freeze seal row now
+--     stores candidates_hash (a deterministic hash of the whole
+--     frozen candidate set, in a fixed order) and candidate_count.
+--     Part 1 refuses to run -- and Part 2 refuses to report --
+--     when the candidate table no longer hashes to the sealed
+--     value: a seal that only says 'a freeze happened at T' cannot
+--     prove the set it sealed is the set being consumed.
+--   * ONE RUN ID + COMPLETION STATUS. Part 1 is now one RUN, not
+--     ten independent calls: begin_backfill_run('<run_id>')
+--     opens a run
+--     (one run_id, status 'running', sealed hash recorded), every
+--     section row is written under that run_id, and
+--     finish_backfill_run() marks it 'complete' (or 'failed').
+--     Part 2 reports each section UNDER ITS RUN ID; the rerun
+--     pass criterion (0 inserted, 0 new awards) is judged per
+--     run_id, never by comparing totals across runs.
+--     (Seventh hold review, 2026-12-06: the run id is now
+--     SUPPLIED by the operator, not generated by begin; one
+--     active run is enforced by a partial unique index; finish
+--     requires the eight DISTINCT expected sections; the run is
+--     pinned to the sealed snapshot — see the seventh-hold note
+--     at the top of this file.)
+--   * SEPARATE SECTION TRANSACTIONS + WRITER PAUSE/DRAIN. Each
+--     section runs in its OWN transaction (its own SELECT --
+--     never wrap Part 1 in BEGIN ... COMMIT), and each section
+--     takes the emitter lock first. SUPERSEDED (twelfth hold
+--     review, 2026-12-07): the old claim that the emitter lock
+--     "cannot deadlock against live multi-recipient play" is
+--     WRONG — the emitter lock orders advisory locks only; it
+--     does NOT prevent deadlocks with live transactions that
+--     already hold source rows. That is still not a
+--     licence to run alongside live writers: before Part 1 the
+--     operator MUST pause writers / drain in-flight transactions
+--     (see the Part 1 header -- the pg_stat_activity check) and
+--     only proceed with zero in-flight achievement writers. If
+--     pause/drain cannot be established, do NOT run the backfill
+--     concurrently with live play; run it in a maintenance
+--     window instead. Safe coexistence is an operator-established
+--     precondition, not something the runner can prove from
+--     inside a section.
+--   * REPORT READS THE SEAL, NOT THE CANDIDATES. Part 0 / Part 2
+--     read the freeze timestamp (and hash, and count) from the
+--     SEAL row, so an empty freeze still reports when it froze.
+--     The old 'min(frozen_at) from candidates' returned no row
+--     at all when the freeze found zero candidates.
+--   * LIVE SKIP DIAGNOSTICS ARE SEPARATE FROM FROZEN COUNTS.
+--     The Part 0 skip queries read LIVE source tables at report
+--     time; they are labelled as such and must never be compared
+--     against the frozen eligible counts (the data may have moved
+--     since the freeze). They explain why rows did not become
+--     candidates at the time they are read -- nothing more.
+--   * NO SUBTRACTION FROM CUMULATIVE TOTALS. Part 2 no longer
+--     reports cumulative user_achievements totals with a note
+--     inviting the reader to subtract section totals to get live
+--     awards. That arithmetic was never valid: cumulative totals
+--     mix backfill awards, live awards, recheck awards, and the
+--     legacy check_achievements 
