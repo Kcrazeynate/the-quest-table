@@ -21,8 +21,26 @@ The Amethyst Grove, salmon = The Shattered Bay, cyan = Mirror Lake,
 bright green = The Verdant Wilds, blue = the five island regions, one
 polygon each (Frost Isle, Cinder Isle, West Isles, East Isle, South
 Isle). Zoning file (source of truth): `region-masks-valenor.json`.
-The other seven worlds still have no masks and fall back to the ring
-until Nathan traces them the same way.
+
+**Kharadune is done (v344, 2026-12-08).** Nathan sent one picture
+of Kharadune with all zones coloured in
+(`workspace/user/media_library/image/Kharadune.jpg`) and all 14
+Kharadune regions were traced from it by colour into
+`WORLD_MAP_REGION_MASKS` — 373 points total. Colour mapping: red =
+The Pale Hills, yellow = Mirror Lake, magenta = The Dragon's Spine,
+orange = The Ember Wastes, bright green = The Westwood, cyan = The
+Amethyst Grove, slate-blue = The Shattered Bay, dark green = The
+Verdant Wilds, blue = Stillwater Lake (the bottom-centre bay) plus
+the five island regions, one polygon each (Frost Isle, Cinder Isle,
+West Isles, East Isle, South Isle). Zoning file (source of truth):
+`region-masks-kharadune.json`. One extra painted shape was NOT
+loaded: an olive-green (96,169,52) north-central hill belt,
+x37.9–73.4, y10.7–34.3, between The Pale Hills, The Dragon's Spine,
+Mirror Lake and The Ember Wastes — no Kharadune region centre falls
+inside it, so it was left out rather than guessed into a region.
+Ask Nathan which region it belongs to, or whether it needs a new
+name. The other six worlds still have no masks and fall back to the
+ring until Nathan traces them the same way.
 
 For the other worlds, any ONE of these per region is enough. Send
 them for one world at a time; the same region name sits in a
