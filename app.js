@@ -159,6 +159,58 @@
     if (role !== "player" && role !== "dm") return;
     try { localStorage.setItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + id, role); } catch (e) {}
   }
+  // ---------- DM / Player test override (v334) ----------
+  //
+  // The automatic role stays the default: deriveAutoHubMode()
+  // below works out Player / DM / Spectator from the stored role
+  // choice, the character, and the membership role, exactly as
+  // before. The test override is a manual switch for testing
+  // only: it forces the acting mode to DM or Player on this
+  // device, on this table, without touching the automatic
+  // detection, the stored role choice, or the membership role.
+  // "auto" (the default) means no override — tap Automatic to go
+  // back. It is per user per table, in localStorage, like the
+  // role choice. It only changes which controls the app shows
+  // (the hub mode / isActingDm()); it does not grant server-side
+  // permissions, so a DM action the account is not allowed to do
+  // can still be refused by the database.
+  var ROLE_TEST_OVERRIDE_PREFIX = "hub-role-test-override-";
+  var lastAutoHubMode = "view";
+  function getRoleTestOverride() {
+    if (!currentUser) return "auto";
+    try {
+      var tid = tableId();
+      if (!tid) return "auto";
+      var v = localStorage.getItem(ROLE_TEST_OVERRIDE_PREFIX + currentUser.id + ":" + tid);
+      if (v === "dm" || v === "player") return v;
+    } catch (e) {}
+    return "auto";
+  }
+  function setRoleTestOverride(v) {
+    if (!currentUser) return;
+    var tid = tableId();
+    if (!tid) return;
+    if (v !== "dm" && v !== "player") v = "auto";
+    try {
+      if (v === "auto") localStorage.removeItem(ROLE_TEST_OVERRIDE_PREFIX + currentUser.id + ":" + tid);
+      else localStorage.setItem(ROLE_TEST_OVERRIDE_PREFIX + currentUser.id + ":" + tid, v);
+    } catch (e) {}
+  }
+  // Switching the test override re-derives the mode (the override
+  // is read in deriveHubMode) and re-loads the current tab, so
+  // the DM / Player controls on it change at once.
+  async function applyRoleTestOverride(v) {
+    setRoleTestOverride(v);
+    await refreshHubMode();
+    // refreshHubMode does nothing with no campaign loaded; the
+    // override still applies, so derive it straight from the
+    // override instead of leaving the old mode on screen.
+    if (!currentCampaign && getRoleTestOverride() !== "auto") applyHubMode(deriveHubMode([]));
+    renderSettingsRoleLine();
+    var active = document.querySelector(".tab-panel.active");
+    var name = active && active.id ? active.id.replace(/^tab-/, "") : "home";
+    switchTab(name, false);
+  }
   // The role picker's value in a start modal (story-start-role or
   // starter-start-role). Player is the default: the AI runs the game
   // unless a human picks Dungeon Master.
@@ -192,13 +244,23 @@
   // a player with a character here is a Player; the owner or party
   // DM with no character here is the DM; anyone else spectates.
   // A stored choice always wins over the default.
-  function deriveHubMode(rows) {
+  function deriveAutoHubMode(rows) {
     var choice = myRoleChoice();
     if (choice === "dm") return "dm";
     if (choice === "player") return "player";
     if (hasCharacterHere(rows)) return "player";
     if (isDm() || isPartyDm(currentParty ? currentParty.id : null)) return "dm";
     return "view";
+  }
+  // The test override (v334) wins over the automatic mode; with
+  // the override on "auto" the automatic mode is the mode.
+  function deriveHubMode(rows) {
+    var auto = deriveAutoHubMode(rows);
+    lastAutoHubMode = auto;
+    var ov = getRoleTestOverride();
+    if (ov === "dm") return "dm";
+    if (ov === "player") return "player";
+    return auto;
   }
   function applyHubMode(mode) {
     hubMode = mode;
@@ -233,18 +295,38 @@
     return hubMode === "dm";
   }
   // The Settings readout for the current role in this campaign.
+  // With a test override on, it says so, and names the automatic
+  // role underneath, so the override is never mistaken for the
+  // real role.
   function settingsRoleText() {
-    if (hubMode === "dm") return "Dungeon Master";
-    if (hubMode === "player") {
+    var base;
+    if (hubMode === "dm") base = "Dungeon Master";
+    else if (hubMode === "player") {
       var me = myCharacterId();
       var c = me && (charByPlayer || {})[me];
-      return c ? "Player (" + (c.name || "your character") + ")" : "Player";
+      base = c ? "Player (" + (c.name || "your character") + ")" : "Player";
+    } else base = "Spectator";
+    var ov = getRoleTestOverride();
+    if (ov !== "auto") {
+      var autoText = lastAutoHubMode === "dm" ? "Dungeon Master" : lastAutoHubMode === "player" ? "Player" : "Spectator";
+      base += " — testing as " + (ov === "dm" ? "Dungeon Master" : "Player") + " (your automatic role is " + autoText + ")";
     }
-    return "Spectator";
+    return base;
   }
   function renderSettingsRoleLine() {
     var el = $("settings-role-line");
     if (el) el.textContent = "Your role in this campaign: " + settingsRoleText() + ".";
+    renderRoleTestButtons();
+  }
+  // The pressed state of the three test-override buttons in
+  // Settings, following the stored override.
+  function renderRoleTestButtons() {
+    var ov = getRoleTestOverride();
+    var pairs = [["role-test-auto", "auto"], ["role-test-dm", "dm"], ["role-test-player", "player"]];
+    pairs.forEach(function (pair) {
+      var b = $(pair[0]);
+      if (b) b.setAttribute("aria-pressed", ov === pair[1] ? "true" : "false");
+    });
   }
 
   // The battle_state and music_state tables have integer primary keys
@@ -5699,6 +5781,17 @@
     loadAiUsage();
     var saveReminderSel = $("story-save-reminder-select");
     if (saveReminderSel) saveReminderSel.value = readStorySaveReminderPref();
+    // DM / Player test override buttons (v334): Automatic is the
+    // default; Test as DM / Test as Player force the acting mode
+    // for testing. onclick (not addEventListener) so re-loading
+    // Settings never stacks a second handler on the same button.
+    var roleTestAuto = $("role-test-auto");
+    if (roleTestAuto) roleTestAuto.onclick = function () { applyRoleTestOverride("auto"); };
+    var roleTestDm = $("role-test-dm");
+    if (roleTestDm) roleTestDm.onclick = function () { applyRoleTestOverride("dm"); };
+    var roleTestPlayer = $("role-test-player");
+    if (roleTestPlayer) roleTestPlayer.onclick = function () { applyRoleTestOverride("player"); };
+    renderRoleTestButtons();
     var account = $("settings-account");
     if (account) account.textContent = currentUser ? ("Signed in as " + currentUser.email) : "";
   }
@@ -19582,7 +19675,9 @@
     // in full screen. Zoom in/out, lock the map's position so it
     // cannot be panned by accident on the table screen, snap to a
     // location, and exit. The menu stays open for repeated zoom
-    // taps; picking a location or exiting closes it.
+    // taps; picking a location or exiting closes it. The list part
+    // scrolls inside a viewport-fitting menu (v333) and Exit full
+    // screen is pinned below it, so exit is always reachable.
     function setFsMenu(open) {
       var menu = $("map-fs-menu");
       var btn = $("map-fs-menu-btn");
