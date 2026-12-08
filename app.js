@@ -6108,7 +6108,7 @@
     var newBtn = $("story-new-btn");
     if (newBtn) {
       newBtn.classList.remove("hidden");
-      newBtn.onclick = async function () { if (!(await ensureProfileForCreate("story"))) return; openStoryEditor(blankStory()); };
+      newBtn.onclick = async function () { if (!(await ensureProfileForCreate("story"))) return; storyAiClearPanel(); openStoryEditor(blankStory()); };
     }
     if (!configured) {
       list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
@@ -8701,8 +8701,10 @@
   var GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent";
   var storyAiBusy = false;
   var storyAiBusyKind = "";
-  var storyAiBusyTimer = null;
-  var storyAiBusyIdx = 0;
+  // The one funny busy message picked when the current AI job started.
+  // Nathan (2026-12-08): show ONE random message, underneath the button,
+  // static — never cycle through all of them, and never put it in the button.
+  var storyAiBusyMessageText = "";
   var STORY_AI_BUSY_MESSAGES = [
     "Rolling for initiative\u2026",
     "The DM is scribbling behind the screen\u2026",
@@ -9285,40 +9287,49 @@
     storyAiNoteIsError = !!isError;
   }
 
+  // New story starts with a blank AI panel (2026-12-08): the last
+  // paste stayed in the import box and the "Adventure parsed"
+  // note stayed up, because the panel state lives in module state
+  // so re-renders do not wipe what the DM typed. Clearing happens
+  // only here, on New story — never on a re-render, and never when
+  // opening an existing story.
+  function storyAiClearPanel() {
+    storyAiImportText = "";
+    storyAiDraftInputs = { premise: "", villain: "", setting: "" };
+    storyAiNote = "";
+    storyAiNoteIsError = false;
+    storyAiUncertain = [];
+    storyAiFallbackPrompt = "";
+    storyAiFallbackKind = "";
+    storyAiFallbackAnswer = "";
+    storyChecklistEvidence = {};
+  }
+
   function storyAiBusyMessage() {
-    return STORY_AI_BUSY_MESSAGES[storyAiBusyIdx % STORY_AI_BUSY_MESSAGES.length];
+    return storyAiBusyMessageText;
   }
-  function storyAiBusyBtnLabel(kind, label) {
-    return (storyAiBusy && storyAiBusyKind === kind) ? storyAiBusyMessage() : label;
-  }
+  // The busy line lives underneath the pressed button (rendered by
+  // storyAiHtml / storyChecklistHtml); the button label itself never
+  // changes while the AI works.
   function storyAiApplyBusyUi() {
-    var note = $("story-ai-note");
-    if (note) { note.className = "hint"; note.textContent = storyAiBusyMessage(); }
-    [["story-ai-draft-btn", "draft", "Draft with AI"], ["story-ai-parse-btn", "parse", "Parse with AI"], ["story-ai-check-btn", "check", "Check with AI"]].forEach(function (b) {
+    [["story-ai-draft-btn", "draft", "Draft with AI", "story-ai-draft-busy"], ["story-ai-parse-btn", "parse", "Parse with AI", "story-ai-parse-busy"], ["story-ai-check-btn", "check", "Check with AI", "story-ai-check-busy"]].forEach(function (b) {
       var btn = $(b[0]);
-      if (!btn) return;
-      btn.disabled = storyAiBusy;
-      btn.textContent = storyAiBusyBtnLabel(b[1], b[2]);
+      if (btn) { btn.disabled = storyAiBusy; btn.textContent = b[2]; }
+      var line = $(b[3]);
+      if (line) line.textContent = (storyAiBusy && storyAiBusyKind === b[1]) ? storyAiBusyMessage() : "";
     });
   }
   function storyAiStartBusy(kind) {
     storyAiBusy = true;
     storyAiBusyKind = kind;
-    storyAiBusyIdx = 0;
-    storyAiSetNote(storyAiBusyMessage(), false);
+    storyAiBusyMessageText = STORY_AI_BUSY_MESSAGES[Math.floor(Math.random() * STORY_AI_BUSY_MESSAGES.length)];
     renderStoryEditor();
     storyAiApplyBusyUi();
-    if (storyAiBusyTimer) clearInterval(storyAiBusyTimer);
-    storyAiBusyTimer = setInterval(function () {
-      storyAiBusyIdx++;
-      storyAiNote = storyAiBusyMessage();
-      storyAiApplyBusyUi();
-    }, 2200);
   }
   function storyAiStopBusy() {
     storyAiBusy = false;
     storyAiBusyKind = "";
-    if (storyAiBusyTimer) { clearInterval(storyAiBusyTimer); storyAiBusyTimer = null; }
+    storyAiBusyMessageText = "";
   }
 
   function storyAiReadPanelInputs() {
@@ -9554,10 +9565,12 @@
     html += '<label for="story-ai-premise">Premise (your idea)</label><textarea id="story-ai-premise" rows="2">' + escapeHtml(storyAiDraftInputs.premise) + '</textarea>';
     html += '<label for="story-ai-villain">Villain</label><textarea id="story-ai-villain" rows="2">' + escapeHtml(storyAiDraftInputs.villain) + '</textarea>';
     html += '<label for="story-ai-setting">Setting</label><textarea id="story-ai-setting" rows="2">' + escapeHtml(storyAiDraftInputs.setting) + '</textarea>';
-    html += '<div class="row"><button type="button" id="story-ai-draft-btn"' + (storyAiBusy ? " disabled" : "") + '>' + escapeHtml(storyAiBusyBtnLabel("draft", "Draft with AI")) + '</button></div>';
+    html += '<div class="row"><button type="button" id="story-ai-draft-btn"' + (storyAiBusy ? " disabled" : "") + '>Draft with AI</button></div>';
+    html += '<p class="hint" id="story-ai-draft-busy">' + escapeHtml((storyAiBusy && storyAiBusyKind === "draft") ? storyAiBusyMessage() : "") + '</p>';
     html += '<label for="story-ai-import">Or paste a whole adventure</label><textarea id="story-ai-import" rows="4">' + escapeHtml(storyAiImportText) + '</textarea>';
     html += '<p class="hint">The AI parses it into the fields. Photos or scans need text first.</p>';
-    html += '<div class="row"><button type="button" id="story-ai-parse-btn"' + (storyAiBusy ? " disabled" : "") + '>' + escapeHtml(storyAiBusyBtnLabel("parse", "Parse with AI")) + '</button></div>';
+    html += '<div class="row"><button type="button" id="story-ai-parse-btn"' + (storyAiBusy ? " disabled" : "") + '>Parse with AI</button></div>';
+    html += '<p class="hint" id="story-ai-parse-busy">' + escapeHtml((storyAiBusy && storyAiBusyKind === "parse") ? storyAiBusyMessage() : "") + '</p>';
     if (storyAiFallbackPrompt) {
       html += '<label for="story-ai-fallback-prompt">Prompt for your AI</label><textarea id="story-ai-fallback-prompt" rows="6" readonly>' + escapeHtml(storyAiFallbackPrompt) + '</textarea>';
       html += '<div class="row"><button type="button" id="story-ai-copy-btn">Copy prompt</button></div>';
@@ -9594,7 +9607,8 @@
       var ev = storyChecklistEvidence[d.key];
       html += '<div class="story-check-row"><div class="story-check-top"><label><input type="checkbox" id="story-check-' + d.key + '" data-story-check="' + d.key + '"' + (checked ? " checked" : "") + '><span>' + d.label + '</span></label>' + storyHelpBtnHtml("check." + d.key) + '</div>' + (ev ? '<p class="hint story-check-ev">Shows in: ' + escapeHtml(storyFieldLabel(ev)) + '</p>' : "") + '</div>';
     });
-    html += '<div class="row"><button type="button" id="story-ai-check-btn"' + (storyAiBusy ? " disabled" : "") + '>' + escapeHtml(storyAiBusyBtnLabel("check", "Check with AI")) + '</button></div>';
+    html += '<div class="row"><button type="button" id="story-ai-check-btn"' + (storyAiBusy ? " disabled" : "") + '>Check with AI</button></div>';
+    html += '<p class="hint" id="story-ai-check-busy">' + escapeHtml((storyAiBusy && storyAiBusyKind === "check") ? storyAiBusyMessage() : "") + '</p>';
     html += '</div>';
     return html;
   }
