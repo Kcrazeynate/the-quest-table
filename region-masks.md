@@ -10,9 +10,24 @@ all masks are empty until Nathan's traced files land.
 
 ## What to send
 
-Any ONE of these per region is enough. Send them for Valenor first;
-the same region name sits in a different place on each of the other
-seven worlds, so those need their own traces later.
+**Valenor is done (v342, 2026-12-08).** Nathan sent one picture of
+the default map with all zones coloured in
+(`workspace/user/media_library/image/generated-image__3.jpg`) and all
+14 Valenor regions were traced from it by colour into
+`WORLD_MAP_REGION_MASKS` — 534 points total. Colour mapping: red =
+The Frostpeaks, yellow = The Dragon's Spine, slate-blue = Stillwater
+Lake, orange = The Ember Wastes, dark green = The Westwood, magenta =
+The Amethyst Grove, salmon = The Shattered Bay, cyan = Mirror Lake,
+bright green = The Verdant Wilds, blue = the five island regions, one
+polygon each (Frost Isle, Cinder Isle, West Isles, East Isle, South
+Isle). Zoning file (source of truth): `region-masks-valenor.json`.
+The other seven worlds still have no masks and fall back to the ring
+until Nathan traces them the same way.
+
+For the other worlds, any ONE of these per region is enough. Send
+them for one world at a time; the same region name sits in a
+different place on each of the other seven worlds, so those need
+their own traces.
 
 ### Option A (easiest): a list of points — JSON
 
@@ -77,4 +92,6 @@ layer per zone) and the points will be pulled out of it here.
 one entry per world, one polygon per region id. `storyRegionHighlightSvg()`
 draws the mask as a filled gold polygon when one exists, else the
 large ring. The picked region's name chip sits at the mask's
-centroid. No mask data is invented — the table is all empty `{}` now.
+centroid. No mask data is invented — Valenor's 14 are traced from
+Nathan's 2026-12-08 image (see above); the other worlds' tables are
+still all empty `{}` until he traces them.
