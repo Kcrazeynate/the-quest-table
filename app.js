@@ -6980,14 +6980,125 @@
         note = '<p class="hint">Hover a region on the map to see its name, tap it to pick it for this location. Markers are the places your table has explored.</p>';
       }
     }
-    return '<div style="position:relative;width:100%;margin-top:8px;">' +
-      '<img src="' + escapeHtml(img) + '" alt="Map preview" style="display:block;width:100%;height:auto;" onerror="this.style.display=\'none\'">' + dots + '</div>' + note;
+    return '<div class="story-map-zoom-viewport"><div class="story-map-zoom-wrap">' +
+      '<img src="' + escapeHtml(img) + '" alt="Map preview" class="story-map-zoom-img" onerror="this.style.display=\'none\'">' + dots + '</div></div>' +
+      '<div class="row story-map-zoom-row"><span class="zoom-label">Zoom</span>' +
+      '<button type="button" class="zoom-btn" data-story-zoom-out aria-label="Zoom out">-</button>' +
+      '<span class="zoom-level" data-story-zoom-label>1.0x</span>' +
+      '<button type="button" class="zoom-btn" data-story-zoom-in aria-label="Zoom in">+</button>' +
+      '<button type="button" class="zoom-btn" data-story-zoom-reset>Reset</button></div>' + note;
   }
 
   // The map image is resolved when the preview renders: a
   // stored upload path needs a signed URL, while a legacy asset
   // path or full URL is used as-is. The preview is skipped if
   // the row picked another map while the URL was resolving.
+  // Story map preview zoom (v337, Nathan): the preview used to have
+  // no zoom of its own, so the only way to look closer at a location
+  // was the phone's pinch-zoom - and that scales the whole page,
+  // including the mood background art on either side of the content.
+  // Now the preview zooms in-app, like the main map: the zoom resizes
+  // only the wrap inside a fixed viewport, so the map (and its
+  // markers and regions) grow while the page background art stays
+  // put. Buttons step 0.5x, pinch is smooth, wheel zooms; all clamp
+  // 1-3x. One finger pans the viewport. The zoom resets when the
+  // preview re-renders (a different map or section picked).
+  function storyPreviewZoom(preview) {
+    var z = parseFloat(preview.dataset.zoom);
+    return (z && z >= 1) ? z : 1;
+  }
+
+  function applyStoryPreviewZoom(preview, z, smooth, keepFx, keepFy) {
+    var vp = preview.querySelector(".story-map-zoom-viewport");
+    var wrap = preview.querySelector(".story-map-zoom-wrap");
+    var label = preview.querySelector("[data-story-zoom-label]");
+    if (!vp || !wrap) return;
+    z = Math.min(3, Math.max(1, smooth ? z : Math.round(z * 2) / 2));
+    var oldW = Math.max(1, wrap.scrollWidth), oldH = Math.max(1, wrap.scrollHeight);
+    if (typeof keepFx !== "number") keepFx = (vp.scrollLeft + vp.clientWidth / 2) / oldW;
+    if (typeof keepFy !== "number") keepFy = (vp.scrollTop + vp.clientHeight / 2) / oldH;
+    preview.dataset.zoom = String(z);
+    wrap.style.width = (z * 100) + "%";
+    if (label) label.textContent = z.toFixed(1) + "x";
+    vp.scrollLeft = keepFx * wrap.scrollWidth - vp.clientWidth / 2;
+    vp.scrollTop = keepFy * wrap.scrollHeight - vp.clientHeight / 2;
+  }
+
+  function bindStoryPreviewZoom(preview) {
+    var vp = preview.querySelector(".story-map-zoom-viewport");
+    if (!vp) return;
+    preview.dataset.zoom = "1";
+    function zoomBy(d) { applyStoryPreviewZoom(preview, storyPreviewZoom(preview) + d); }
+    var outBtn = preview.querySelector("[data-story-zoom-out]");
+    var inBtn = preview.querySelector("[data-story-zoom-in]");
+    var resetBtn = preview.querySelector("[data-story-zoom-reset]");
+    if (outBtn) outBtn.addEventListener("click", function () { zoomBy(-0.5); });
+    if (inBtn) inBtn.addEventListener("click", function () { zoomBy(0.5); });
+    if (resetBtn) resetBtn.addEventListener("click", function () { applyStoryPreviewZoom(preview, 1); });
+    vp.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      applyStoryPreviewZoom(preview, storyPreviewZoom(preview) + (e.deltaY < 0 ? 0.5 : -0.5));
+    }, { passive: false });
+    // Pinch zooms the preview, one finger pans it. touch-action:none
+    // (see styles.css) keeps the browser from pinch-zooming the whole
+    // page - and its background art - instead. Capture only once a
+    // pan actually starts, so a tap on a region button or marker
+    // still reaches it (same lesson as the main map, v325).
+    var pointers = new Map();
+    var panStart = null;
+    var pinchStart = null;
+    var dragged = false;
+    vp.addEventListener("pointerdown", function (e) {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        panStart = { x: e.clientX, y: e.clientY, scrollLeft: vp.scrollLeft, scrollTop: vp.scrollTop };
+        dragged = false;
+      } else if (pointers.size === 2) {
+        var pts = Array.from(pointers.values());
+        pinchStart = {
+          dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+          zoom: storyPreviewZoom(preview)
+        };
+        panStart = null;
+        try { vp.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    });
+    vp.addEventListener("pointermove", function (e) {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1 && panStart) {
+        var dx = e.clientX - panStart.x, dy = e.clientY - panStart.y;
+        if (Math.abs(dx) + Math.abs(dy) > 8) {
+          if (!dragged) { try { vp.setPointerCapture(e.pointerId); } catch (err) {} }
+          dragged = true;
+        }
+        if (dragged) {
+          vp.scrollLeft = panStart.scrollLeft - dx;
+          vp.scrollTop = panStart.scrollTop - dy;
+        }
+      } else if (pointers.size === 2 && pinchStart) {
+        var pts2 = Array.from(pointers.values());
+        var dist = Math.hypot(pts2[0].x - pts2[1].x, pts2[0].y - pts2[1].y);
+        if (dist > 0) {
+          var rect = vp.getBoundingClientRect();
+          var midX = (pts2[0].x + pts2[1].x) / 2 - rect.left;
+          var midY = (pts2[0].y + pts2[1].y) / 2 - rect.top;
+          var wrap = preview.querySelector(".story-map-zoom-wrap");
+          var fx = (vp.scrollLeft + midX) / Math.max(1, wrap.scrollWidth);
+          var fy = (vp.scrollTop + midY) / Math.max(1, wrap.scrollHeight);
+          applyStoryPreviewZoom(preview, pinchStart.zoom * dist / pinchStart.dist, true, fx, fy);
+        }
+      }
+    });
+    function endPointer(e) {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinchStart = null;
+      if (pointers.size === 0) panStart = null;
+    }
+    vp.addEventListener("pointerup", endPointer);
+    vp.addEventListener("pointercancel", endPointer);
+  }
+
   async function renderStoryMapPreview(rowEl) {
     var preview = rowEl.querySelector(".story-map-preview");
     if (!preview) return;
@@ -7045,6 +7156,7 @@
         if (label) label.classList.add("hidden");
       });
     });
+    bindStoryPreviewZoom(preview);
   }
 
   // Image uploads (fix-batch #19 and #29): two Storage buckets
