@@ -228,14 +228,44 @@ function initAuthGenListener() {
       // clear: the rendered scorecard is still that account's,
       // and clearing it would blank a good render on an hourly
       // refresh.
+      // SIXTEENTH HOLD REVIEW (2026-12-07): compare against
+      // goodScorecardUser, NOT currentUser.id. The listener and
+      // the app's own sign-in code BOTH write currentUser, so if
+      // the app assigns first, prevId already equals the new id
+      // and clearRenderedScorecard() never runs. goodScorecardUser
+      // is written ONLY by the render path (refreshProfileScorecard
+      // sets it to the account that rendered; clearRenderedScorecard
+      // resets it), so it is the honest record of whose scorecard
+      // is actually on screen. prevId is kept only for the
+      // fresh-load trigger below.
       var prevId = currentUser ? currentUser.id : null;
+      var prevRenderedUser = goodScorecardUser;
       authGen++;
       profileLoadGen++; // invalidate pending profile loads, same moment
       if (session && session.user) currentUser = session.user;
       else if (event === "SIGNED_OUT") currentUser = null;
       if (event === "SIGNED_OUT"
-          || (session && session.user && session.user.id !== prevId)) {
+          || (session && session.user && session.user.id !== prevRenderedUser)) {
         clearRenderedScorecard();
+        // SIXTEENTH HOLD REVIEW (2026-12-07): a fresh load after
+        // a console sign-in as B. showProfilePanel() only runs on
+        // navigation, so nothing used to trigger a load after a
+        // console sign-in — the cleared scorecard stayed blank
+        // until the user navigated away and back. If the profile
+        // panel is open (activeProfilePanel === "profile") and an
+        // account had been rendered or signed in before, load
+        // fresh under the new session now. viewedProfileId was
+        // cleared by clearRenderedScorecard(), so the load targets
+        // the new account's own profile. On a first-ever sign-in
+        // (prevRenderedUser and prevId both null) there is no
+        // stale render to replace, so no load is forced here —
+        // navigation loads as normal.
+        if (session && session.user
+            && (prevRenderedUser !== null || prevId !== null)
+            && typeof activeProfilePanel !== "undefined"
+            && activeProfilePanel === "profile") {
+          loadProfileRecord();
+        }
       }
     }
   });
@@ -244,6 +274,16 @@ function initAuthGenListener() {
 //   initAuthGenListener();
 // initDb() already returns early if db exists, so the listener is
 // registered exactly once even if initDb() is re-entered.
+// CONSOLE HANDLE (sixteenth hold review, 2026-12-07): app.js is
+// wrapped in an IIFE, so its `var db` is NOT global — verified
+// in live app.js (line 10, classic script at index.html:1899,
+// no window.db anywhere). Every Step 4 console test that calls
+// `db.auth.*` / `db.rpc(...)` would throw ReferenceError.
+// initDb() therefore also sets `window.db = db;` right after
+// createClient (the anon client already embedded in the page;
+// no secret is exposed — it is the same client the app uses).
+// Step 4 snippets use `window.db` and assert it exists first:
+//   if (typeof window.db !== "object") throw new Error("window.db missing");
 
 // Last target + auth generation + account that rendered
 // successfully. A failed OPTIONAL refresh (post-recheck refetch)
@@ -311,14 +351,22 @@ async function refreshProfileScorecard(target, gen, auth, myId) {
   try {
     res = await db.rpc("get_profile_scorecard", { p_user_id: target });
   } catch (e) { res = { error: e }; }
-  if (gen !== profileLoadGen) return; // stale: a newer load started
-  if (auth !== authGen) return; // stale: session replaced (sign-out, switch, refresh)
+  // SIXTEENTH HOLD REVIEW (2026-12-07): this helper returns a
+  // boolean — false means the load was DROPPED as stale (a newer
+  // load started, or the session/account changed), true means it
+  // rendered, wrote the error placeholder, or preserved an
+  // already-good render. loadProfileRecord() uses the false
+  // return to retry the INITIAL load once when the account is
+  // unchanged (below): a TOKEN_REFRESHED / SIGNED_IN bump must
+  // not leave a blank scorecard with nothing to reload it.
+  if (gen !== profileLoadGen) return false; // stale: a newer load started
+  if (auth !== authGen) return false; // stale: session replaced (sign-out, switch, refresh)
   // Session boundary: the user who started this load is no longer
   // signed in (signed out, or another account signed in). Never
   // write another session's profile data — or its error box — into
   // this DOM. This check runs before ANY write below.
-  if (!currentUser || currentUser.id !== myId) return;
-  if (target !== (viewedProfileId || currentUser.id)) return; // viewing someone else now
+  if (!currentUser || currentUser.id !== myId) return false;
+  if (target !== (viewedProfileId || currentUser.id)) return false; // viewing someone else now
   if (res.error || !res.data) {
     // Preserve the first successful render (fourth hold review,
     // 2026-12-06; keyed to auth generation by the fifth): if this
@@ -328,12 +376,12 @@ async function refreshProfileScorecard(target, gen, auth, myId) {
     // INITIAL load failure, when there is nothing good to
     // preserve — and it is neutral, not a claim about a database
     // update that may or may not have happened.
-    if (goodScorecardTarget === target && goodScorecardAuth === auth && goodScorecardUser === myId) return;
+    if (goodScorecardTarget === target && goodScorecardAuth === auth && goodScorecardUser === myId) return true;
     ["achievements", "completed", "levels", "characters"].forEach(function (n) {
       var box = $("scorecard-" + n);
       if (box) box.innerHTML = '<p class="empty">Could not load the game record. Try again later.</p>';
     });
-    return;
+    return true;
   }
   scorecardData = res.data;
   goodScorecardTarget = target;
@@ -352,6 +400,9 @@ async function refreshProfileScorecard(target, gen, auth, myId) {
   renderScorecardCompleted();
   renderScorecardLevels();
   renderScorecardCharacters();
+  return true; // rendered (sixteenth hold review: the success path
+  // must return true too, or loadProfileRecord() would treat a
+  // good render as dropped and retry it).
 }
 
 async function loadProfileRecord() {
@@ -368,7 +419,23 @@ async function loadProfileRecord() {
   // fetch + render does not wait on check/recheck. Recovery runs
   // after the render, in the background — a slow or failing
   // achievement call must never delay or block the profile.
-  await refreshProfileScorecard(target, gen, auth, myId);
+  // RETRY ONCE ON A DROPPED INITIAL LOAD (sixteenth hold review,
+  // 2026-12-07): any SIGNED_IN or TOKEN_REFRESHED bump (some
+  // supabase-js versions re-fire SIGNED_IN on tab refocus) kills
+  // an in-flight initial load — the guard above drops it, and
+  // nothing used to reload, so the user saw a blank scorecard.
+  // Keep the guard, but if the helper reports the load dropped
+  // (false) AND the account is unchanged (same user id — a
+  // refresh or a re-fire, not a switch), retry the initial load
+  // ONCE with a fresh generation. An account change never
+  // retries: the new account's load comes from the listener's
+  // fresh-load trigger (initAuthGenListener) or navigation.
+  var rendered = await refreshProfileScorecard(target, gen, auth, myId);
+  if (!rendered && currentUser && currentUser.id === myId) {
+    gen = ++profileLoadGen;
+    auth = authGen;
+    rendered = await refreshProfileScorecard(target, gen, auth, myId);
+  }
   if (gen !== profileLoadGen || auth !== authGen || !currentUser || currentUser.id !== myId) return;
   // Returned RPC error vs thrown exception are different things:
   // db.rpc resolves with { error } on a PostgREST error and throws
@@ -506,9 +573,15 @@ badges keep their exact current behaviour.
 
 - **"Achievement earned!" toast.** The evaluator returns newly earned
   `[{key, tier}]`, but triggers do not return values to the app, so
-  there is nothing to toast from yet. Badges appear on the next
-  profile load (via the recheck call). A toast needs a "recent awards"
-  read — a small follow-up, not a wave-1 blocker.
+  there is nothing to toast from yet. Badges earned on the profile
+  path appear on the SAME visit, via the coalesced refresh (§1,
+  checklist 6j) — the "next profile load" line this bullet used
+  to carry contradicted §1b and 6j and is corrected here
+  (sixteenth hold review, 2026-12-07). Only the campaign-event
+  path stays next-visit: a badge earned mid-campaign, where no
+  scorecard is visible, appears on the next profile load. A toast
+  needs a "recent awards" read — a small follow-up, not a
+  wave-1 blocker.
 - **Boss checkbox, `rolls.natural` save, combat-outcome call.** Wave 2.
 - **Moving the old 7 into `achievement_definitions`.** Optional later
   pass; do not churn working code to prove a point.
@@ -713,10 +786,12 @@ badges keep their exact current behaviour.
    Step 4 smoke, runtime evidence — not wording: counting two
    `db.rpc()` calls is NOT enough — a builder return that is
    never consumed may never start its request. In the
-   clone-pointed app console: (a) wrap `db.rpc` with a counter,
+   clone-pointed app console (via `window.db` — sixteenth hold
+   review, 2026-12-07: bare `db` is IIFE-scoped, not global):
+   (a) wrap `window.db.rpc` with a counter,
    call `noteAchievements()`, assert BOTH
    `check_achievements` and `recheck_achievements` were
-   dispatched; (b) stub `db.rpc` to return a `.then()`-ONLY
+   dispatched; (b) stub `window.db.rpc` to return a `.then()`-ONLY
    object (has `.then`, NO `.catch`) whose `.then` records
    when it is consumed — assert BOTH stubs are consumed, i.e.
    both requests actually EXECUTE, and no unhandled rejection
@@ -1441,7 +1516,17 @@ auth user in the clone), a fresh party + campaign + quest owned
 by that user, and scratch characters. Run the actions through
 real signed-in sessions (clone-pointed app or PostgREST with the
 user's JWT), not privileged SQL — privileged SQL is diagnostics
-only and proves nothing about the supported path.
+only and proves nothing about the supported path. ONE PERMITTED
+EXCEPTION (sixteenth hold review, 2026-12-07): Probe 11's forced
+orderings need held-open transactions, which PostgREST cannot
+do (it commits every RPC as one statement). Those orderings run
+in a direct SQL session with `set role authenticated` and
+`request.jwt.claims` set to the scratch user — the same code
+path (the same RPC bodies, the same triggers, the same RLS
+role), only the transport is psql instead of PostgREST. That
+exception covers Probe 11's forced orderings ONLY; every other
+probe still goes through real sessions, and privileged SQL
+elsewhere stays diagnostics-only.
 
 FIRST-BADGE RULE: assertions about `first_character`,
 `first_spell`, and any other first-time badge use a FRESH scratch
@@ -1595,20 +1680,23 @@ award is expected behaviour rather than a masked miss.
    (Note: `can_rate_story` reads legacy `campaign_players`, a
    pre-existing quirk — if the probe rating is rejected there,
    flag it as pre-existing, do not weaken the trigger.)
-9. **Invite, positive + negatives:** (d) POSITIVE (fourth hold
-   review, 2026-12-06): send an invite to a non-member, have
-   them accept via `respond_campaign_invite` → the party_members
-   row IS inserted, `campaign_invites.membership_created` is TRUE
+9. **Invite, positive + negatives (lettering corrected,
+   sixteenth hold review, 2026-12-07 — the positive case used
+   to be lettered (d) while the negatives ran (a)–(c)):**
+   (a) POSITIVE (fourth hold review, 2026-12-06): send an invite
+   to a non-member, have them accept via
+   `respond_campaign_invite` → the party_members row IS
+   inserted, `campaign_invites.membership_created` is TRUE
    (assert the flag by diagnostic read), ONE `invite_accepted`
    event, and `welcoming_table` for the inviter.
-   (a) an accepted invite whose membership insert did not happen must emit NO
+   (b) an accepted invite whose membership insert did not happen must emit NO
    `invite_accepted` event (membership guard in the trigger).
-   (b) Invitee ALREADY belongs to the table: send an invite to a
+   (c) Invitee ALREADY belongs to the table: send an invite to a
    current party member, have them accept → NO `invite_accepted`
    event and NO `welcoming_table` award for the inviter (the
    acceptance created no membership — the trigger requires
    `membership_created` TRUE; assert the flag is FALSE).
-   (c) JOIN-BY-CODE THEN ACCEPT (third hold review, 2026-12-06):
+   (d) JOIN-BY-CODE THEN ACCEPT (third hold review, 2026-12-06):
    send an invite to a non-member, have them join the table BY
    CODE first, then accept the invite → NO `invite_accepted` event
    and NO `welcoming_table` award for the inviter. The acceptance
@@ -1680,10 +1768,10 @@ award is expected behaviour rather than a masked miss.
     no evidence for it), finish story A at the same table, then
     activate the unmarked campaign → a `story_started` event IS
     emitted (the start is recorded, but with NO predecessor and
-    NO author — fourth hold review, 2026-12-06, so it earns
-    `the_story_continues` cannot fire (and
+    NO author — fourth hold review, 2026-12-06 — so
+    `the_story_continues` cannot fire, and
     `a_story_worth_playing` is deferred outright — seventh hold
-    review, 2026-12-06 — and earns from no activation at all))
+    review, 2026-12-06 — and earns from no activation at all),
     and NO `the_story_continues` award fires. The campaign is now marked,
     so switching away and back again is a resume (no event).
     (e) AUTHOR DEFERRED — ACTIVATION THEN COPY (seventh hold
@@ -1728,7 +1816,28 @@ award is expected behaviour rather than a masked miss.
     `a_story_worth_playing` award — the source is ambiguous and
     the trigger must not pick one with LIMIT 1. The roster
     events for `the_story_continues` still emit normally.
-11. **Concurrency:** fire two quest completions for the same
+11. **Concurrency — FORCED ORDERINGS VIA DIRECT SQL SESSION
+    (sixteenth hold review, 2026-12-07):** PostgREST commits
+    every RPC as one statement, so the forced orderings below
+    ("start the winner, let it take the party lock, start the
+    loser so it blocks, then commit the winner and release the
+    loser") CANNOT be run as written through PostgREST — and
+    Probe 11 is the only evidence for the lock-order claims, so
+    this must be fixed, not hand-waved. Run each forced ordering
+    in a direct SQL session (psql to the clone) as the scratch
+    user: `set role authenticated;` then set
+    `request.jwt.claims` to the scratch user's JWT claims
+    (`set request.jwt.claims = '{"sub": "<scratch user id>",
+    "role": "authenticated", "aud": "authenticated"}';`), then
+    open two transactions in two sessions, call the RPCs with
+    `select public.<rpc>(...)` inside them, and commit in the
+    forced order. This is the ONE permitted exception to the
+    no-privileged-SQL rule (Step 2 header): the calls run the
+    SAME RPC bodies under the SAME authenticated role — the
+    transport is psql, the code path is unchanged — and no
+    privileged write bypasses RLS. Record the COMMIT ORDER
+    (which transaction committed first) in each run, not just
+    the start order. Fire two quest completions for the same
     user at once (two sessions, overlapping transactions); after
     BOTH commit, assert the event rows and tier counts are exactly
     right IMMEDIATELY — before any recheck runs. Also fire a quest
@@ -1983,6 +2092,15 @@ campaign, quest, characters, their events and awards) so the
 clone stays clean for the next rehearsal.
 
 ### Step 3 — Backfill dry-run, then run, on the clone
+- CANDIDATE FILTERS, CONFIRMED IN RAW SQL (sixteenth hold
+  review, 2026-12-07 — the reviewer could not see the Part 0a
+  builders): the `level_snapshot` and `gold_snapshot` builders
+  both filter `left(coalesce(c.player, ''), 4) <> 'npc_'` AND
+  `coalesce(c.dismissed, false) = false` (backfill file, Part 0a
+  candidate inserts), and the Part 0 skip diagnostics count the
+  same exclusions. An `npc_*` companion or a dismissed
+  character never becomes a level/gold candidate, at any level
+  or balance.
 - Run Part 0a (FREEZE) of
   `migrations/achievement-backfill-wave1.sql` AS ONE SCRIPT,
   BEGIN through COMMIT (the REPEATABLE READ wrapper is part of
@@ -2015,6 +2133,15 @@ clone stays clean for the next rehearsal.
   it is not the pause itself, and it cannot PREVENT a new
   writer starting (fourteenth hold review, 2026-12-07): the
   pause is the operator's gate; the query only observes it.
+  RECORD THE PAUSE (sixteenth hold review, 2026-12-07): the
+  pause is a HARD GATE in the report, not a note. When writers
+  are paused, insert the attestation row (Part 1 header gives
+  the SQL: `started_at = now()`, `ended_at` NULL, scope
+  'wave1-backfill'); after the Part 1c audit passes, set
+  `ended_at = now()`. `verify_backfill_acceptance()` raises
+  without an attestation covering [first run started_at,
+  audit audited_at], and Part 2 prints the row — a lapse
+  with no record can no longer pass every check.
 - ONE SEQUENCE (thirteenth hold review, 2026-12-07 — the old
   text described Part 1 running before the Part 0 dry-run
   review, then running Part 1 again; there is exactly one
@@ -2074,8 +2201,13 @@ clone stays clean for the next rehearsal.
     is ABSENT, then remove the fault WITHOUT removing the
     definition, and run the audit. Assert the exact award is
     absent before the audit and present after it. Run the
-    fault injection and the audit in SEPARATE transactions
-    (or use a savepoint for the expected error) so the
+    fault injection and the audit in SEPARATE transactions — one
+    transaction per step, no savepoint alternative (sixteenth
+    hold review, 2026-12-07: the draft said "separate
+    transactions (or use a savepoint)" in one place and "one
+    rolled-back transaction" in the pre-existing case — pick
+    one. Separate transactions it is, with an explicit cleanup
+    step below, because a COMMITTED fault needs one) — so the
     expected failure does not roll back the setup. Also run
     the repeat-audit gate case: pass the audit once, inject a
     NEW fault, fail the repeat audit, and assert Part 2
@@ -2100,9 +2232,15 @@ clone stays clean for the next rehearsal.
   or awarded anything was a RECOVERY run — report it as one,
   with the failed run it recovered from, not as the
   idempotency rerun. The named audit must be 'passed' AND
-  the latest audit row for the seal. Part 2's DO block
-  verifies the SEAL
-  only; this function is the named-run acceptance.
+  the latest audit row for the seal — AND (sixteenth hold
+  review, 2026-12-07) it must have run AFTER the first run
+  completed (`audited_at > first run completed_at`), the live
+  events that exist now must still equal the audit's stored
+  scope (same live-event count, same newest (created_at, id)),
+  and a writer-pause attestation row must cover [first run
+  started_at, audit audited_at]. Part 2's DO block verifies
+  the SEAL only; this function is the named-run acceptance,
+  called in the same snapshot as the report.
 - Run Part 2 after Part 1. Compare against the Part 2 snapshot
   checks in the backfill file (Nathan: `first_character`,
   `seasoned_adventurer` tier 5, `character_for_every_occasion`
@@ -2221,15 +2359,20 @@ clone stays clean for the next rehearsal.
   event can already exist after a fail-soft evaluation warned
   and skipped a definition, and the backfill's duplicate-key
   path returns it without reevaluating. Controlled case, on
-  the scratch clone, in a rolled-back transaction: use a fault
-  in a VALID, QUALIFYING definition (see the Step 3 Part 1c
-  repair case — a bogus `rule_type` definition proves the
-  audit fails, but it cannot give the audit a legitimate
-  missing award to repair, so it does not demonstrate repair).
-  Make the definition's evaluator branch fail in a controlled
-  way during live evaluation, record a live event of that type
-  with `p_strict = false` (it must WARN and record the event
-  with NO award for that definition), then run
+  the scratch clone, in SEPARATE transactions with an explicit
+  cleanup step (sixteenth hold review, 2026-12-07 — the old
+  text said "in a rolled-back transaction", which conflicts
+  with the Part 1c repair case's separate transactions; one
+  form, this one): use a fault in a VALID, QUALIFYING
+  definition (see the Step 3 Part 1c repair case — a bogus
+  `rule_type` definition proves the audit fails, but it cannot
+  give the audit a legitimate missing award to repair, so it
+  does not demonstrate repair). (1) In its own transaction,
+  COMMIT the fault (a temporary guard that throws for that
+  definition only). (2) In a separate transaction, record a
+  live event of that type with `p_strict = false` (it must
+  WARN and record the event with NO award for that
+  definition). (3) In a separate transaction, run
   `select public.audit_live_events_strict();` — it MUST report
   the failure (failures = 1, status 'failed' in
   `achievement_live_audit_log`) and MUST NOT RAISE: the call
@@ -2237,12 +2380,17 @@ clone stays clean for the next rehearsal.
   fourteenth-hold text said it raises — that version rolled
   the row and every repair back). Query the log AFTER the
   call returns and assert the row is there; Part 2 must refuse
-  the seal on the failed audit. Remove the fault WITHOUT
-  removing the definition, re-run the audit — it must PASS
+  the seal on the failed audit. (4) In its own transaction,
+  remove the fault WITHOUT removing the definition — the
+  CLEANUP step: delete the temporary guard / restore the
+  definition branch — and assert the fault is gone (the
+  definition evaluates cleanly on a scratch event) before
+  proceeding. (5) Re-run the audit — it must PASS
   (failures = 0) and the exact award the first evaluation
-  missed must now be present as a repaired award. Roll the
-  transaction back afterwards (the fault must never survive
-  into the rehearsal).
+  missed must now be present as a repaired award. A committed
+  fault with no cleanup step must never survive into the
+  rehearsal; the cleanup assertion in step (4) is the proof
+  it did not.
 - Re-run the SAME Part 1 (same frozen set, no re-freeze) as a NEW
   run (new run_id). Pass criteria, PER RUN ID (fourth hold
   review, 2026-12-06; per run_id by the sixth, 2026-12-06): the
@@ -2271,6 +2419,16 @@ clone stays clean for the next rehearsal.
   cumulative totals at all).
 
 ### Step 4 — App smoke (clone-pointed local build, as in Phase B)
+- CONSOLE HANDLE (sixteenth hold review, 2026-12-07): the
+  `db.rpc` / `db.auth.*` console snippets below assume `db` is
+  reachable — it was NOT: app.js wraps everything in an IIFE,
+  so `var db` is function-scoped, not global (verified in live
+  app.js). `initDb()` now sets `window.db = db` after
+  createClient; assert `typeof window.db === "object"` in the
+  console before any snippet that uses it, and write the
+  snippets as `window.db.rpc(...)` / `window.db.auth.*`. A
+  module-scoped or IIFE-scoped `db` breaks them — the assertion
+  is the check, not an assumption.
 - Point a local copy of the app at the clone (Phase B precedent).
 - FRESH FIXTURE FOR FIRST-TIME ASSERTIONS (fourth hold review,
   2026-12-06): every first-time badge assertion in this step uses
@@ -2317,19 +2475,23 @@ clone stays clean for the next rehearsal.
   In the clone-pointed app, open another player's profile (target
   = that player) as user A; while the scorecard RPC is in flight,
   sign in as user B in the same page (console:
-  `db.auth.signInWithPassword(...)`, which replaces `currentUser`
-  without a reload — the sign-out button reloads, so it cannot
-  produce this interleaving on its own); let the first load
-  resolve. Assert the first load wrote NOTHING — no
+  `window.db.auth.signInWithPassword(...)`, which replaces
+  `currentUser` without a reload — the sign-out button reloads,
+  so it cannot produce this interleaving on its own); let the
+  first load resolve. Assert the first load wrote NOTHING — no
   `scorecardData` change, no DOM paint, no error placeholder —
-  for B's session. Repeat with the target as your OWN profile
+  for B's session. Then assert the FRESH load under B renders:
+  the listener's fresh-load trigger (initAuthGenListener,
+  sixteenth hold review) loads B's own profile when the profile
+  panel is open — a cleared scorecard that stays blank is a
+  FAIL, not a pass. Repeat with the target as your OWN profile
   (A's own profile open, switch to B): the stale load must not
   paint A's scorecard over B's view. The captured AUTH
   GENERATION checked inside `refreshProfileScorecard` is what
   stops it; the generation alone would not.
   - SIGN-OUT MID-LOAD (fifth hold review, 2026-12-06): same
     setup, target held open, sign out while the scorecard RPC is
-    in flight (console `db.auth.signOut()` WITHOUT the reload
+    in flight (console `window.db.auth.signOut()` WITHOUT the reload
     the button does, so the page stays alive): the load must
     write nothing — no paint, no error placeholder — and
     `goodScorecardAuth` must not record the signed-out load.
@@ -2337,7 +2499,7 @@ clone stays clean for the next rehearsal.
     2026-12-06): the case the user-id check could NOT catch.
     Same setup, target held open, NO new profile load: while the
     scorecard RPC is in flight, replace A's session in place
-    (console `db.auth.refreshSession()` — fires TOKEN_REFRESHED
+    (console `window.db.auth.refreshSession()` — fires TOKEN_REFRESHED
     and bumps `authGen`; the user id is unchanged). Assert the
     first load wrote NOTHING for the new session. Then load the
     profile fresh under the new session and confirm it renders
@@ -2349,10 +2511,10 @@ clone stays clean for the next rehearsal.
     a fresh sign-in replaces the whole session after a sign-out,
     and they must each be exercised on their own. Same setup,
     target held open, NO new profile load: while the scorecard
-    RPC is in flight, sign OUT (console `db.auth.signOut()`
+    RPC is in flight, sign OUT (console `window.db.auth.signOut()`
     WITHOUT the reload the button does, so the page stays alive)
     and then sign back in AS THE SAME ACCOUNT A (console
-    `db.auth.signInWithPassword(...)` with A's credentials — a
+    `window.db.auth.signInWithPassword(...)` with A's credentials — a
     fresh session, the same user id). Assert the first load
     wrote NOTHING for the new session, and that the fresh load
     that follows under the new session renders normally. A pass
@@ -2449,7 +2611,7 @@ clone stays clean for the next rehearsal.
     rule is the TOKEN REFRESH case; the switch/sign-out case
     clears by design, and the fresh-sign-in case clears on the
     sign-out leg and re-renders on the sign-in leg. How to delay a
-    response: in the console, wrap `db.rpc` for
+    response: in the console, wrap `window.db.rpc` for
     `get_profile_scorecard` with a 3-second delay BEFORE
     starting the load (restore the wrapper afterwards); the
     delay must apply to the exact fetch under test (initial or
@@ -2477,16 +2639,16 @@ clone stays clean for the next rehearsal.
   here required it and contradicted the implementation (§6k1).
   What Step 4 checks instead is THENABLE CONSUMPTION AND
   INDEPENDENT DISPATCH (the §6k1 test, run here in the
-  clone-pointed app): (a) stub `db.rpc` to return a `.then()`-
+  clone-pointed app): (a) stub `window.db.rpc` to return a `.then()`-
   ONLY object (has `.then`, NO `.catch`) whose `.then` records
   when it is consumed — call `noteAchievements()`, assert BOTH
   stubs are consumed, i.e. both requests actually EXECUTE, and
-  no unhandled rejection escapes; (b) stub `db.rpc` to THROW
+  no unhandled rejection escapes; (b) stub `window.db.rpc` to THROW
   SYNCHRONOUSLY for the first name only — assert the second RPC
   STILL dispatches and executes; (c) force one to reject
   (rejected promise for one name only) and assert the other
   STILL dispatches. A builder return that is never consumed may
-  never start its request — counting two `db.rpc()` calls is
+  never start its request — counting two `window.db.rpc()` calls is
   NOT enough.
 
 ### Step 5 — Report
@@ -2495,7 +2657,14 @@ probe results per badge (including every negative test),
 backfill freeze time + dry-run counts vs the per-section ACTUALS
 from `achievement_backfill_runs` (inserted events and new awards,
 not pre-insert checks or cumulative totals), idempotency re-run
-result (all-zero run row), and the app smoke result.
+result (all-zero run row), and the app smoke result. SIXTEENTH
+HOLD REVIEW (2026-12-07): the report is also the pause evidence
+— print the writer-pause attestation row (id, started_at,
+ended_at) and the audit's scope (id, audited_at, live_event_count,
+newest live (created_at, id)) next to the live counts Part 2
+printed, plus the three acceptance ids (first run, rerun, audit).
+A report without the attestation and the audit scope is
+incomplete: the pause is a hard gate, not a note.
 Production run needs his explicit go-ahead after that report —
 same rule as Phase B.
 
@@ -2503,4 +2672,4 @@ same rule as Phase B.
 
 - [achievement-tracker-wave1-chunk1.sql](sandbox://workspace/dnd-hub/migrations/achievement-tracker-wave1-chunk1.sql)
 - [achievement-backfill-wave1.sql](sandbox://workspace/dnd-hub/migrations/achievement-backfill-wave1.sql)
-- [achievement-tracker-design.md](sandbox://workspace/dnd-hub/achievement-tracker-design.md) (updated: Q1 locked, wave counts corrected 14/7, a_story_worth_playing deferred, eighth-hold lock-order + backfill-integrity fixes)
+- [achievement-tracker-design.md](sandbox://workspace/dnd-hub/achievement-tracker-design.md) (updated: Q1 locked, wave counts stated once — 15 designed, 14 active, 1 deferred, 7 in Wave 2; registry 22 definitions, 14 active — a_story_worth_playing deferred, eighth-hold lock-order + backfill-integrity fixes)
