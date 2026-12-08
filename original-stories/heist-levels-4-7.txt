@@ -1,0 +1,254 @@
+Title: The Gilded Hollow
+
+One-sentence premise: A patron hires the party to rob the most warded vault in Valenor, but halfway through the job the vault's defenses turn on the crew, and the thing they were hired to steal was never the real prize.
+
+Player-facing description: In the river-city of Valenor, where merchant princes lock their fortunes behind spell and steel, a patron offers the party a fortune to crack the Gilded Hollow, the vault beneath the Exchange of Nine Coins. The plan is clean, the crew is ready, and the vault's defenses are older and cleverer than anyone admitted. Three trails lead into the job, but the first suspect is not the whole story.
+
+Lowest level: 4
+Highest level: 7
+Party size: 4
+Starting level: 4
+Setting / world: Valenor, a river-city of merchant princes, coin-houses, and warded vaults, where the Exchange of Nine Coins rules trade and the Gilded Hollow holds the fortunes of the city's richest families.
+Tone and genre: Caper heist with magical defenses, double-crosses, and a tense escape; clever and suspenseful, with room for humor and betrayal.
+Estimated length: One-shot
+Structure: Node-based
+Status: Ready to run
+
+Hook: The party is summoned to a candlelit back room above a Valenor gambling house, where a patron calling herself Lady Ilara Venn offers them a fortune: break into the Gilded Hollow, the vault beneath the Exchange of Nine Coins, and steal the sealed strongbox marked with nine coins. She provides the plan, the crew contacts, and half the payment up front. The job is set for the night of the Grand Audit, when the Exchange's guards are thinnest and its wards are briefly recalibrated.
+
+Alternative hook: A nervous vault clerk named Tam Orrin slips the party a folded note in a market crowd: the Gilded Hollow's wards are about to be reset, someone inside the Exchange is planning a theft, and he will pay for anyone willing to find out who before the night of the Grand Audit.
+
+What the players know at the start: The Gilded Hollow lies beneath the Exchange of Nine Coins and holds a sealed strongbox marked with nine coins. The patron, Lady Ilara Venn, promises 1,000 gold pieces on delivery, half up front. The plan has three parts to arrange before the night of the Grand Audit: a way past the street-level guards, a way through the vault's magical wards, and a way out through the old river sluice. They may investigate in any order.
+
+DM-only background (what really happened): Twenty years ago, the merchant prince Aldric Kess built the Gilded Hollow to hold more than coin. Beneath the strongboxes, in a sealed lower chamber, lies the Ledger of Nine Debts, a book that records every bribe, forgery, and broken oath the merchant princes of Valenor used to build their fortunes. Aldric died before he could use it, and the ledger has slept under the vault ever since. Lady Ilara Venn is not a merchant at all. She is Aldric's daughter, raised in exile after the other princes seized her father's house, and she has spent years posing as a patron to hire crews to steal the ledger, not the strongbox. The strongbox is a decoy, filled with marked coin that the Exchange can trace. The real plan is this: the crew opens the vault, the vault's defenses turn inward as they always do when the lower chamber is breached, and Ilara walks away with the ledger while the crew takes the blame for a theft of coin they never truly committed. The vault's wards were designed by Aldric himself, and they were built to betray anyone who opens the lower chamber without his blood or his key. The night watch captain, Ser Bram Hollis, suspects a theft is coming, but he believes the thief is the vault's own warden, Old Fenwick, because Fenwick has been seen copying ward diagrams. Fenwick is innocent. He has been copying the diagrams to warn the Exchange that the wards are failing, and he has been too frightened of losing his post to say so plainly. The crew's inside contact, the fence called Marlow Quill, knows more than he admits: he once worked for Aldric and recognizes Ilara's name, but he is keeping quiet because Ilara is paying him to.
+
+Antagonist name: Lady Ilara Venn
+
+Antagonist goal: Recover the Ledger of Nine Debts from the lower chamber of the Gilded Hollow and use it to blackmail or ruin the merchant princes who destroyed her father's house.
+
+Antagonist plan: Hire the party as a disposable crew to open the vault, let them take the decoy strongbox of marked coin, trigger the vault's inward-turning defenses so the crew is trapped or blamed, and slip into the lower chamber herself to take the ledger while the Exchange hunts the wrong thieves.
+
+Antagonist motivation: Ilara watched her father's house fall to men who bribed, forged, and lied their way into his fortune, and she believes the ledger is the only weapon that can make them pay. She is willing to sacrifice a crew of strangers to get it, because she has already lost everything once.
+
+Stakes: If the party fails, they will be blamed for the theft of the Exchange's coin, hunted by the city watch, and marked as thieves across Valenor. If Ilara succeeds, she will hold the secrets of every merchant prince in the city, and Valenor's trade will bend to blackmail. If the ledger is destroyed or exposed, the city's ruling families may fall, and the chaos that follows will hurt the poor of Valenor first.
+
+Failure condition: The vault seals with the party inside, the alarm is raised before the crew escapes, or Ilara leaves with the ledger while the party takes the blame. Nobody has to die for the party to lose. The crew is arrested, the marked coin is traced back to them, Ilara vanishes, and the ledger becomes her weapon.
+
+Climax: In the lower chamber of the Gilded Hollow, the vault's defenses turn on the crew, the strongbox springs open to reveal marked coin, and Ilara steps out of the dark to take the Ledger of Nine Debts. The party must decide in that moment whether to stop her, help her, take the ledger for themselves, destroy it, or hand it to the watch. They may fight her hired blades, outwit the vault's guardians, negotiate with her, expose the ledger to the Exchange, or slip away with the truth and leave the coin behind.
+
+Rewards: If the party completes the job as hired and delivers the strongbox, Ilara pays 1,000 gold pieces, although the marked coin inside makes the payment dangerous to spend. If the party exposes Ilara or returns the ledger to the Exchange, the Exchange pays 600 gold pieces and grants the party a writ of pardon for the break-in. The vault also holds the Key of Nine Doors, an uncommon wondrous item. Once per day, a creature holding it can use an action to unlock one nonmagical lock or suppress one magical ward for 1 minute. If the party keeps the ledger, they gain leverage over Valenor's merchant princes instead of gold.
+
+Progression: Use milestone progression. Award a milestone when the party breaches the vault and survives the defenses turning, and another when the job's true outcome is resolved. In a one-shot, the party levels up after the adventure if the DM wants the consequence to carry into the next story.
+
+Locations / scenes:
+
+Location 1
+Name: The Gambling House Back Room
+Description: A candlelit room above the gambling house where Lady Ilara Venn lays out the job. Maps of the Exchange, a list of crew contacts, and a velvet purse of advance coin sit on the table. Ilara is calm, generous, and careful never to say what is actually inside the strongbox.
+Read-aloud text: Candlelight catches the gold rings on the patron's fingers as she spreads a map of the Exchange across the table. Below, dice rattle and coins change hands, but up here the room is quiet, and every word she says sounds like it has been rehearsed.
+Read-aloud trigger: When the party meets Lady Ilara Venn.
+
+Location 2
+Name: The Exchange of Nine Coins
+Description: A marble hall of counting tables, clerks, and armed guards, where merchants argue over rates beneath a great brass scale. The vault door stands at the back, flanked by ward-stones and a roster of the night watch. This lead points toward the guards' rotation and the Grand Audit.
+Read-aloud text: The Exchange smells of ink, brass polish, and nervous sweat. Clerks hurry between counting tables while guards watch the vault door, and above it all hangs a brass scale the size of a wagon, its pans swaying gently though no one is touching it.
+Read-aloud trigger: When the party enters the Exchange during business hours.
+
+Location 3
+Name: The Warden's Office and Ward Diagrams
+Description: Old Fenwick's cramped office is stacked with ward diagrams, maintenance logs, and half-finished warnings he never sent. The diagrams show the vault's defenses and a lower chamber that does not appear on any public map. This lead points toward the hidden chamber and Fenwick's innocence.
+Read-aloud text: The warden's office is a paper maze of ward diagrams pinned over older diagrams, each one corrected in a shakier hand than the last. One sheet shows a chamber beneath the vault that no map of the Exchange admits exists.
+Read-aloud trigger: When the party searches Fenwick's office.
+
+Location 4
+Name: Marlow Quill's Fence Shop
+Description: A cluttered shop of second-hand goods, false-bottomed chests, and quiet customers. Marlow sells the party tools for the job and knows more about Ilara than he admits. A hidden ledger of his own records his old work for Aldric Kess. This lead points toward Ilara's true identity.
+Read-aloud text: The fence shop smells of old leather and lamp oil. Marlow Quill counts coins without looking at them, and every drawer in the place has a false bottom. When you mention the name Venn, his hands stop moving for exactly one heartbeat too long.
+Read-aloud trigger: When the party visits Marlow Quill to buy tools or ask questions.
+
+Location 5
+Name: The Gilded Hollow Vault
+Description: A hall of strongboxes behind a door of spell and steel, guarded by animated suits of armor and a floor that remembers every footstep. The strongbox marked with nine coins sits in plain sight. The vault's wards turn inward the moment the lower chamber is opened, sealing doors and waking guardians. This is where the plan goes wrong.
+Read-aloud text: The vault is silent in a way that feels deliberate, as if the stone itself is listening. Strongboxes line the walls like sleeping animals, and the one marked with nine coins waits in the center of the room, lit by a single shaft of cold light.
+Read-aloud trigger: When the party enters the vault.
+
+Location 6
+Name: The Lower Chamber and the River Sluice
+Description: A flooded lower chamber beneath the vault holds the Ledger of Nine Debts on a stone lectern, surrounded by black water and the vault's oldest guardians. A rusted sluice gate leads out to the river, but opening it floods the chamber and drowns the ledger if the party is careless. This is where the final choice is made.
+Read-aloud text: Black water laps against the lectern where the ledger waits, its cover stamped with nine coins. Behind you, the vault door grinds shut. Ahead, the rusted sluice gate groans toward the river, and the water begins to rise.
+Read-aloud trigger: When the party descends into the lower chamber.
+
+NPCs:
+
+NPC 1
+Name: Lady Ilara Venn
+Role: Patron of the heist
+Appearance and personality: A poised human woman in dark green velvet, with a calm voice and a habit of answering questions with better questions. She is generous with coin and careful with the truth.
+What they want: Ilara wants the Ledger of Nine Debts and revenge on the merchant princes who destroyed her father's house. She wants something different from the party: she wants them to take the blame while she takes the ledger.
+What they know: She knows the ledger lies in the lower chamber, the strongbox is a decoy of marked coin, and the vault's defenses will turn on anyone who opens the chamber. She does not tell the party any of this.
+
+NPC 2
+Name: Old Fenwick
+Role: Warden of the Gilded Hollow and first suspect
+Appearance and personality: A stooped elderly human with ink-stained cuffs, a trembling hand, and a habit of muttering ward formulas under his breath. He is frightened, honest, and loyal to a fault.
+What they want: Fenwick wants to keep his post, warn the Exchange that the wards are failing, and retire without disgrace.
+What they know: He knows the ward diagrams, the failing wards, and the existence of the lower chamber. He does not know Ilara's plan or that the strongbox is a decoy.
+
+NPC 3
+Name: Marlow Quill
+Role: Fence and crew contact
+Appearance and personality: A sly halfling with quick fingers, a louder laugh than the room requires, and a habit of counting coins when he is nervous. He is charming, cautious, and loyal to whoever pays last.
+What they want: Marlow wants his fee, a clean cut of the job, and no trouble with the watch.
+What they know: He once worked for Aldric Kess and recognizes the name Venn, but he keeps quiet because Ilara pays him to. He lies when asked about Ilara's past, and his lie has a good reason: he is afraid Ilara will have him killed if he talks, and he is protecting his family as well as himself.
+
+NPC 4
+Name: Ser Bram Hollis
+Role: Captain of the night watch
+Appearance and personality: A broad-shouldered human veteran in a watch captain's cloak, blunt, suspicious, and fair when given proof. He trusts procedure more than people.
+What they want: Bram wants to catch the thief before the Grand Audit, protect the Exchange, and prove the watch is not corrupt.
+What they know: He suspects Fenwick because he has seen the warden copying ward diagrams. He does not know about Ilara, the ledger, or the lower chamber.
+
+NPC 5
+Name: Tam Orrin
+Role: Nervous vault clerk
+Appearance and personality: A young human clerk with ink on his sleeves and a habit of looking over his shoulder. He is earnest, frightened, and braver than he looks.
+What they want: Tam wants to stop the theft before it happens, keep his job, and not be the one blamed when something goes wrong.
+What they know: He knows the ward reset schedule, the guards' rotation, and that someone inside the Exchange has been asking about the lower chamber. He does not know who Ilara is.
+
+Encounters:
+
+Encounter 1
+Type: Social
+Objective: Negotiate the job with Ilara, meet the crew contacts, and decide which of the three leads to follow first.
+Creatures: None
+CR: None
+Terrain and tactics: The gambling house back room is quiet and private. Ilara deflects questions about the strongbox's contents. Marlow offers tools at a steep price. Tam's warning note may arrive during the meeting.
+
+Encounter 2
+Type: Exploration
+Objective: Scout the Exchange, learn the guards' rotation, and find a way past the street-level watch.
+Creatures: 4 guards
+CR: 1/8
+Terrain and tactics: Counting tables, crowds of merchants, and the great brass scale provide cover and distraction. The guards can be bribed, distracted, or avoided entirely. A raised alarm brings Ser Bram Hollis, a veteran, to investigate.
+
+Encounter 3
+Type: Puzzle
+Objective: Study Fenwick's ward diagrams and find a way through the vault's magical defenses without triggering them.
+Creatures: None
+CR: None
+Terrain and tactics: The diagrams, maintenance logs, and Tam's knowledge of the reset schedule each reveal part of the answer. Any two sources are enough to open the vault safely. A wrong guess wakes the ward-stones and alerts the watch.
+
+Encounter 4
+Type: Combat
+Objective: Survive the vault's defenses turning inward when the lower chamber is opened.
+Creatures: 2 animated armor, 1 helmed horror
+CR: 1 and 4
+Terrain and tactics: Strongboxes, narrow aisles, and a floor that remembers footsteps limit movement. The guardians protect the lower chamber and stop fighting if the party retreats from it or speaks Aldric Kess's name, which Fenwick's diagrams record as a ward-key.
+
+Encounter 5
+Type: Combat
+Objective: Hold the vault entrance while Ilara's hired blades try to seal the party inside.
+Creatures: 1 doppelganger disguised as a guard, 2 thugs, 1 spy
+CR: 3, 1/2, and 1
+Terrain and tactics: The vault door, the stairwell, and the sluice passage shape the fight. The doppelganger tries to sow confusion by mimicking a party member. The fight can be avoided by exposing the blades to Ser Bram Hollis or by slipping out through the sluice before they arrive.
+
+Encounter 6
+Type: Social
+Objective: Confront Ilara in the lower chamber and decide the fate of the Ledger of Nine Debts.
+Creatures: Lady Ilara Venn, represented by a mage if combat begins, plus 1 veteran as her bodyguard
+CR: 6 and 3
+Terrain and tactics: Black water, the stone lectern, and the rising sluice water surround the choice. Fighting can drive Ilara back, but only a decision about the ledger ends the job. The party may stop her, help her, take the ledger, destroy it, or hand it to the watch.
+
+Secrets and clues:
+
+Secret or clue 1
+Text: The strongbox marked with nine coins is filled with marked coin that the Exchange can trace to anyone who spends it.
+What conclusion it supports: The strongbox is a decoy, and the real prize lies elsewhere.
+How it can be found: Inspect the coin through Marlow Quill, or search Fenwick's maintenance logs.
+
+Secret or clue 2
+Text: Fenwick's ward diagrams show a lower chamber beneath the vault that appears on no public map.
+What conclusion it supports: The vault hides something more valuable than coin, and Fenwick was studying the wards to warn the Exchange, not to rob it.
+How it can be found: Search Fenwick's office or earn his trust.
+
+Secret or clue 3
+Text: Marlow Quill once worked for Aldric Kess, the merchant prince who built the Gilded Hollow, and he recognizes the name Venn.
+What conclusion it supports: Ilara is connected to Aldric Kess and is not the merchant she claims to be.
+How it can be found: Search Marlow's hidden ledger or earn his trust.
+
+Secret or clue 4
+Text: The vault's wards were designed to turn inward and seal the vault when the lower chamber is opened without Aldric's key.
+What conclusion it supports: The plan will go wrong halfway through, and whoever opens the chamber is meant to be trapped or blamed.
+How it can be found: Study the ward diagrams with Tam's knowledge of the reset schedule.
+
+Secret or clue 5
+Text: Ser Bram Hollis suspects Fenwick because he has seen the warden copying ward diagrams, but Fenwick's copies are warnings he was too frightened to send.
+What conclusion it supports: The first suspect, Fenwick, is innocent, and the real thief is using the suspicion against him.
+How it can be found: Interview Bram, follow Fenwick, or read the unsent warnings in his office.
+
+Secret or clue 6
+Text: The Ledger of Nine Debts records the bribes, forgeries, and broken oaths of Valenor's merchant princes, and Ilara Venn is Aldric Kess's daughter, come to reclaim it.
+What conclusion it supports: Ilara's true goal is revenge and blackmail, not coin, and the crew was hired to take the blame.
+How it can be found: Open the lower chamber, confront Ilara, or piece together Marlow's ledger and the ward diagrams.
+
+Quests / objectives:
+
+Quest 1
+Giver: Lady Ilara Venn
+Goal: Break into the Gilded Hollow and steal the strongbox marked with nine coins.
+Completion condition: The party enters the vault and takes the strongbox before the Grand Audit ends.
+Reward: 1,000 gold pieces from Ilara, although the marked coin inside makes the payment dangerous to spend.
+
+Quest 2
+Giver: Tam Orrin
+Goal: Scout the Exchange and learn who is planning a theft before the night of the Grand Audit.
+Completion condition: The party learns the guards' rotation, the ward reset schedule, or the existence of the lower chamber.
+Reward: Tam gives the party the ward reset schedule and a key to the clerks' stairwell.
+
+Quest 3
+Giver: Old Fenwick
+Goal: Prove Fenwick is not the thief and warn the Exchange that the vault's wards are failing.
+Completion condition: The party finds the unsent warnings, the ward diagrams, or the lower chamber, and shows Bram Hollis that Fenwick was trying to help.
+Reward: Fenwick teaches the party the ward-key, Aldric Kess's name, which calms the vault's guardians.
+
+Quest 4
+Giver: Marlow Quill
+Goal: Decide what to do with the truth about Ilara once the party learns who she really is.
+Completion condition: The party confronts Ilara, exposes her, helps her, or takes the ledger for themselves in the lower chamber.
+Reward: Marlow offers the party a share of his fee and a permanent fence contact in Valenor if they survive the job.
+
+Adventure checklist evidence:
+
+Three separate leads: The Exchange scouting trail, Fenwick's ward diagrams, and Marlow Quill's fence shop can each be investigated in any order. Each lead independently points toward the guards' rotation, the failing wards, the lower chamber, Ilara's identity, or the decoy strongbox.
+
+Twist in the middle and twist at the end: In the middle, the party learns that the vault's defenses turn inward when the lower chamber is opened, and the plan goes wrong as the vault seals around them. At the end, the party learns that Ilara is Aldric Kess's daughter, the strongbox is a decoy of marked coin, and the real prize is the Ledger of Nine Debts. The first suspect, Fenwick, is not the thief and is not the whole story.
+
+Choice with a real cost: In the lower chamber, the party must choose what happens to the ledger. They can give it to Ilara and let her blackmail the merchant princes, keeping her payment but handing her power over Valenor. They can hand it to the watch and earn a pardon, but the merchant princes will bury it and nothing will change. They can destroy it and end the blackmail, but the proof of the princes' crimes is lost forever. Or they can keep it themselves, gaining leverage over the city's rulers and making themselves targets. Every option costs something.
+
+Non-combat way to win and way to lose without dying: The party can win without combat by scouting the Exchange, solving the ward puzzle, speaking Aldric's name to calm the guardians, exposing Ilara to Bram Hollis, and negotiating the ledger's fate. They can lose without dying if the vault seals, the alarm is raised, Ilara escapes with the ledger, and the party is arrested and blamed for a theft they did not truly commit.
+
+NPC who wants something different and NPC who lies for a good reason: Ilara wants the ledger and revenge, while the party was hired for coin, and she wants them to take the blame while she takes the prize. Marlow lies about Ilara's past because he is afraid she will have him killed if he talks, and because he is protecting his family as well as himself.
+
+Consequence that carries forward: The fate of the ledger changes Valenor after the job. If Ilara takes it, the merchant princes live under blackmail and the party is hunted as her accomplices. If the watch takes it, the princes bury it and Fenwick is cleared but the city stays corrupt. If it is destroyed, the princes are safe and Ilara becomes an enemy with nothing left to lose. If the party keeps it, they hold leverage over Valenor's rulers and every prince in the city will want them found. If the party fails, the marked coin, the arrest warrants, and Ilara's escape become the seed of the next adventure.
+
+Endings:
+
+Ending 1
+Kind: Victory
+Text: The party escapes through the river sluice with the ledger's fate decided on their own terms. Fenwick is cleared, Bram Hollis has the truth, and the Gilded Hollow stands open and empty behind them. Valenor will remember the night someone robbed the unrobbable vault.
+
+Ending 2
+Kind: Negotiation
+Text: The party strikes a bargain with Ilara in the lower chamber. She takes the ledger but agrees to spare the innocent, pay the crew in clean coin, and leave Valenor's poor out of her revenge. The merchant princes will pay for their crimes, but the party has helped put a blackmailer in power.
+
+Ending 3
+Kind: Compromise
+Text: The job succeeds, but the price is visible. Either the party keeps the marked coin and must launder it slowly, Fenwick loses his post despite his innocence, or Ilara escapes with a copy of the ledger's pages. The vault is robbed, yet Valenor must live with what the robbery cost.
+
+Ending 4
+Kind: Retreat
+Text: The party slips out through the sluice without the strongbox or the ledger. Nobody dies, but the alarm is raised, the watch issues warrants in their names, Ilara vanishes with the ledger, and the crew is blamed for a theft they never finished.
+
+Ending 5
+Kind: Tragic
+Text: The vault seals with the party inside, or Ilara leaves them to the watch while she walks away with the ledger. The crew is arrested, the marked coin is traced back to them, and Valenor's merchant princes learn that their secrets are now owned by a woman who has nothing left to lose.
