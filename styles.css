@@ -6692,26 +6692,12 @@ body.light #tab-quests .chat-composer {
   margin-top: 0;
 }
 
-/* Story Creator map preview zoom (v337, Nathan): the preview had no
-   zoom of its own, so looking closer meant the phone's pinch-zoom -
-   which scales the whole page, including the mood background art on
-   either side of the content. Now the preview zooms in-app, like the
-   main map: a fixed viewport, and the zoom only resizes the wrap
-   inside it, so the map (and its markers and regions) grow while the
-   page background art stays put. touch-action:none keeps the browser
-   from pinch-zooming the page instead; pinch and drag on the preview
-   are handled in bindStoryPreviewZoom.
-   (v343, Nathan, PC screenshot at 1.5x: the zoomed map spilled out
-   to the right past the preview frame, over the background art.
-   The viewport had overflow:auto and no definite width - its width
-   was only implied by aspect-ratio + max-height, so nothing pinned
-   it to the panel. Now the viewport has a definite width:100% /
-   max-width:100% and clips with overflow:hidden, the preview div
-   is a second clip layer, and the wrap clips its own contents too.
-   Panning still works: an overflow:hidden box is still a scroll
-   container, and the zoom/pan handlers drive scrollLeft/scrollTop
-   directly. The zoom row below is a sibling of the viewport, so it
-   stays visible.) */
+/* Story Creator map preview (v345, Nathan: no zoom on this map
+   at all). v337 had added in-app zoom and v343 had clipped it
+   inside the frame; both are gone now - the map shows fixed at
+   1x, no buttons, no wheel/pinch zoom, no pan. The viewport and
+   wrap stay as the fixed frame the region hover/tap and
+   highlight code queries for. */
 .story-map-zoom-viewport {
   overflow: hidden;
   width: 100%;
@@ -6721,8 +6707,6 @@ body.light #tab-quests .chat-composer {
   max-height: 60vh;
   margin-top: 8px;
   border-radius: 8px;
-  touch-action: none;
-  overscroll-behavior: contain;
 }
 .story-map-zoom-wrap {
   position: relative;
@@ -6746,8 +6730,4 @@ body.light #tab-quests .chat-composer {
   display: block;
   width: 100%;
   height: auto;
-}
-.story-map-zoom-row {
-  margin-top: 0.4rem;
-  align-items: center;
 }
