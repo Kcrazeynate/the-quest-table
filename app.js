@@ -53,8 +53,14 @@
   var myParties = [];           // parties for currentUser: { id, name, role, active_campaign_id, join_code }
   var currentParty = null;      // the party of currentCampaign, or null
 
+  // v329: no fallback to the finished couples campaign. When no
+  // campaign is resolved yet (or the load failed), this is null and
+  // the State/Home glance show "no active story" instead of Frozen
+  // Sick. Angela's AI hit the finished state because a stale saved
+  // campaign (see resolveActiveCampaignId) made the finished story
+  // the current one; a null fallback can never do that.
   function campaignId() {
-    return currentCampaign ? currentCampaign.id : COUPLES_CAMPAIGN_ID;
+    return currentCampaign ? currentCampaign.id : null;
   }
 
   // Table model (Phase B): characters live on the table (party),
@@ -248,6 +254,7 @@
   // campaign always maps to the same rows and two campaigns never share
   // one. A later migration may give these tables uuid ids instead.
   function campaignIntId(kind) {
+    if (!campaignId()) return null;
     if (campaignId() === COUPLES_CAMPAIGN_ID) {
       return kind === "skip" ? 2 : 1;
     }
@@ -266,9 +273,11 @@
   // Campaigns tab. The DM approval flow sets it when a character is
   // created. Until it is set, the user has no "own" character.
   function myPlayerKey() {
+    if (!campaignId()) return null;
     try { return localStorage.getItem(MY_PLAYER_KEY_PREFIX + campaignId()) || null; } catch (e) { return null; }
   }
   function setMyPlayerKey(key) {
+    if (!campaignId()) return;
     try {
       if (key) localStorage.setItem(MY_PLAYER_KEY_PREFIX + campaignId(), key);
       else localStorage.removeItem(MY_PLAYER_KEY_PREFIX + campaignId());
@@ -855,11 +864,18 @@
     if (saved) {
       var savedCampaign = null;
       myCampaigns.forEach(function (c) { if (c.id === saved) savedCampaign = c; });
-      // The player's own saved choice sticks: a player can open any
-      // campaign they are in, including a saved or ended one, and
-      // stays there until they switch. The DM's party switch only
-      // updates what the cards show.
-      if (savedCampaign) return saved;
+      // The player's own saved choice sticks, unless it is a
+      // finished campaign: a device that saved Frozen Sick before
+      // Dragon became the table's active story would otherwise
+      // keep opening the finished story (and its State) forever,
+      // even though the party has moved on. A finished saved
+      // campaign is stale: clear it and follow the party's active
+      // campaign below. A player can still open a finished campaign
+      // deliberately from the campaign switcher.
+      if (savedCampaign && !savedCampaign.completed_at) return saved;
+      if (savedCampaign && savedCampaign.completed_at) {
+        try { localStorage.removeItem(ACTIVE_CAMPAIGN_KEY); } catch (e) {}
+      }
     }
     // No saved campaign (or the saved one is gone): if the player is
     // in a party, follow that party's active campaign first.
@@ -872,8 +888,16 @@
         if (pa && !pa.completed_at) return pa.id;
       }
     }
+    // No party active campaign: prefer a campaign that is not
+    // finished. Only when every campaign the player is in is
+    // finished (or there is just one) do we return the first
+    // membership at all, which is a deliberate view of that story,
+    // never a silent fallback to Frozen Sick while an active story
+    // exists.
     for (var j = 0; j < myMemberships.length; j++) {
-      if (myMemberships[j].campaign_id === COUPLES_CAMPAIGN_ID) return COUPLES_CAMPAIGN_ID;
+      var mc = null;
+      myCampaigns.forEach(function (c) { if (c.id === myMemberships[j].campaign_id) mc = c; });
+      if (mc && !mc.completed_at) return mc.id;
     }
     return myMemberships.length ? myMemberships[0].campaign_id : null;
   }
@@ -3277,6 +3301,10 @@
   async function loadHomeGlance() {
     var glance = $("home-glance");
     if (!glance) return;
+    if (!campaignId()) {
+      glance.innerHTML = '<p class="empty">No active story yet.</p>';
+      return;
+    }
     glance.innerHTML = '<p class="empty">Loading...</p>';
     try {
       var s = await fetchCampaignState(campaignId());
@@ -10216,6 +10244,7 @@
   // campaign asked for is never used: a stale mirror is worse than
   // no state at all.
   async function fetchCampaignState(id) {
+    if (!id) throw new Error("no active campaign");
     var res = await fetch("campaign-state-" + id + ".json?t=" + Date.now());
     if (res.ok) {
       var s = await res.json();
@@ -10239,6 +10268,11 @@
     var wrap = $("state-current");
     var arch = $("state-archive");
     if (!wrap) return;
+    if (!campaignId()) {
+      wrap.innerHTML = '<p class="empty">No active story yet. Pick a story on the table first, then the State will show where the party is.</p>';
+      if (arch) arch.innerHTML = '<p class="empty">No archive for this campaign yet.</p>';
+      return;
+    }
     wrap.innerHTML = '<p class="empty">Loading state...</p>';
     try {
       var s = await fetchCampaignState(campaignId());
