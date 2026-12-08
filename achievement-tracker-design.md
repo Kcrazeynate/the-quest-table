@@ -13,7 +13,7 @@ Author: Rick (for Nathan's approval)
 - **Q6 — First Review: LOCKED (clarified).** A story is the template (the written adventure in Story Creator / on the Mission Board); a campaign is the played instance of that story on a table. A rating is a rating: either a story rating or a campaign rating counts as a review.
 - **Q7 — Back from the Brink: LOCKED.** 3 death-save successes after at least 1 failure.
 - **Q8 — Boss definition: LOCKED.** DM-flagged `combatants.is_boss` checkbox.
-- **Q9 — Launch scope: LOCKED.** Waves, whichever is easiest: wave 1 first (14 needing no new app data — eighth hold review, 2026-12-06: the locked line used to say 15, but `a_story_worth_playing` is deferred, so wave 1 is 14 active, wave 2 is 7, and 1 is deferred), then wave 2 (7 combat / rolls ones).
+- **Q9 — Launch scope: LOCKED.** Waves, whichever is easiest: wave 1 first (15 designed, 14 active, 1 deferred — stated once, sixteenth hold review, 2026-12-07: the summary said "15", the Files note said "14/7", and the registry check is 22 total definitions and 14 active; the one count is 15 designed = 14 active + 1 deferred (`a_story_worth_playing`), with 7 in Wave 2, so the registry holds 15 + 7 = 22 definitions, 14 active), then wave 2 (7 combat / rolls ones).
 - **Q1 — Treasure Hunter: LOCKED (Nathan, 2026-12-06).** Current gold on hand only (not lifetime earned, not a single gain), tiered every 500 GP: 500, 1000, 1500, … The tier is the highest multiple of 500 the player's richest character currently holds. Awards are permanent once earned — spending the gold afterwards does not take the badge away.
 
 ## The problem
@@ -1010,6 +1010,94 @@ was run or deployed.
    definition. Recovery runs are not idempotency reruns, and
    inserted counts alone need not equal sealed counts when
    some candidates already had recorded keys.
+
+## Sixteenth hold review fixes (Perplexity, 2026-12-07 ~15:35 PT)
+
+Verdict: Hold; no production approval. No new evidence-honesty
+defects in the backfill's acceptance path; the app diff closes
+the session race from the earlier review. Three blockers below,
+plus smaller fixes. The reviewer read File 3 Part 1 close,
+Part 1c, acceptance and Part 2 in full, and all of File 4; for
+File 1, File 2, and File 3 Parts 0–1 builders it had only the
+earlier summary and what File 4 says — it did NOT re-verify the
+dismissed-gold fix, the `membership_created` write or
+`v_def_new` accumulation, the two-phase pre-lock, or the level
+and gold candidate filters in the raw SQL. This pass answers
+that offer: the excerpts it asked for (chunk-1 §5–§6 and
+backfill Parts 0a–1) are prepared as separate paste-ready files
+in `achievement-review-chunks/` (extra-chunk1-s5-s6.md,
+extra-backfill-p0-p1.md — NOT counted in the four-file prompt),
+so the next reviewer can re-check them in full.
+
+1. **Audit scope is now provable, not just point-in-time.**
+   The audit was bound only to the seal hash; acceptance never
+   required it to postdate the first run, nothing compared its
+   scope to the live events at Part 2 time, and the pause left
+   no record — a lapse would pass every check. Fix, all in the
+   backfill file: `audit_live_events_strict()` now stores the
+   live-event scope it covered on the audit row
+   (`live_event_count`, plus the (created_at, id) maximum of
+   the live events it saw); `verify_backfill_acceptance()`
+   requires `audited_at > first run completed_at`, requires
+   the live count and max to still equal the audited values
+   (checked inside Part 2's REPEATABLE READ snapshot, and
+   re-checked in Part 2's DO block against the LATEST audit
+   row), and requires a writer-pause attestation row
+   (`achievement_writer_pause_attestation`, operator-only like
+   the other staging tables) covering [first run started_at,
+   audit audited_at]. Part 2's report prints the audit scope
+   next to the live counts now, and the attestation row. The
+   pause is a HARD GATE in the report, not a note.
+2. **Probe 11 forced orderings can actually run.** PostgREST
+   commits every RPC as one statement, so "start the winner,
+   let it take the party lock, start the loser, commit the
+   winner" could not be run as written — and Probe 11 is the
+   only evidence for the lock-order claims. Fix: the ONE
+   permitted exception to the no-privileged-SQL rule — forced
+   orderings run in a direct SQL session with `set role
+   authenticated` and `request.jwt.claims` set to the scratch
+   user, calling the same RPC bodies under the same role (the
+   transport is psql, the code path is unchanged), with the
+   commit order recorded in each run. Every other probe still
+   goes through real sessions.
+3. **Account-switch clear is no longer fragile, and dropped
+   loads are retried.** `initAuthGenListener` compared the new
+   user to `currentUser.id`, but the listener and the app's own
+   sign-in code both write `currentUser` — if the app assigned
+   first, the clear never ran. It now compares against
+   `goodScorecardUser`, which only the render path writes.
+   `refreshProfileScorecard()` now returns a boolean (false =
+   dropped as stale); `loadProfileRecord()` retries the INITIAL
+   load ONCE when the account is unchanged (a TOKEN_REFRESHED
+   / SIGNED_IN re-fire no longer leaves a blank scorecard with
+   nothing to reload it). And after a console sign-in as B, the
+   listener triggers a fresh load when the profile panel is
+   open — `showProfilePanel()` only runs on navigation, so
+   nothing used to load B's profile at all. Step 4 asserts the
+   fresh load under B renders, not just that the stale load
+   wrote nothing.
+4. **Smaller fixes.** Pause enforcement: the attestation makes
+   it a hard gate (item 1). Fault-injection wording: ONE form
+   — separate transactions with an explicit cleanup step
+   (a committed fault needs one); the "rolled-back transaction"
+   and "or use a savepoint" alternatives are removed. Console
+   tests need a reachable `db`: verified in live app.js that
+   `var db` is IIFE-scoped, NOT global (classic script, no
+   `window.db`) — `initDb()` now sets `window.db = db` after
+   createClient, and Step 4 asserts it exists and uses
+   `window.db.*` in its snippets. `begin_backfill_run` takes
+   `FOR UPDATE` on the freeze row for the in-call race; the
+   cross-call protection is still the pinned-values check.
+   Candidate filters confirmed in raw SQL: level and gold
+   builders exclude `npc_*` companions and dismissed
+   characters (backfill Part 0a, stated in Step 3). Probe 9
+   re-lettered (positive first, (a)–(f) in order); probe 10(d)
+   garbled clause rewritten. §1c corrected: profile badges are
+   same-visit via the coalesced refresh (§1b, 6j); only the
+   campaign-event path stays next-visit. Counts stated once:
+   15 designed, 14 active, 1 deferred, 7 in Wave 2; registry
+   22 definitions, 14 active. Part 2's header comment fixed
+   ("Part 2 runs as-- ACCEPTANCE" paste damage).
 
 ## Thirteenth hold review fixes (Perplexity, 2026-12-07 ~14:49 PT)
 
