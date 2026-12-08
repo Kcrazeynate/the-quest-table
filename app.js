@@ -17288,22 +17288,30 @@
     renderMapFog();
   }
 
-  // One full-map fog mask (v326/v328, Nathan): instead of a square
-  // on every grid cell, a single canvas over the whole map is
-  // painted fog, then a soft round hole is punched for each
-  // revealed cell, one small feathered circle per square (~1.3
-  // cells across), so a revealed cluster reads as the union of
-  // small circles, not one big disc. v327 grouped a cluster into
-  // one big circle and Nathan said the brush was much too large:
-  // at 12 miles per square you would not see a whole cluster from
-  // a shoreline, so the holes go back to one per cell. Covered
-  // ground stays 90% fog with no feathering. The canvas never
-  // takes taps (pointer-events: none in CSS), so the grid cells
-  // underneath still get every tap. Redrawn on every grid render
-  // (load, reveal, hide, clear) and on zoom / resize, because the
-  // canvas bitmap is sized to the wrap. Grid lines are drawn on
-  // the canvas last (v328), faint, above the fog, so the square
-  // grid shows again over both fogged and revealed ground.
+  // One full-map fog mask (v326/v328/v331, Nathan): one big fog
+  // colour over the whole map, 90% opaque, and a PAINTED mask on
+  // top of it — not a circle per cell. The fog is a single layer:
+  // the whole canvas is filled with the fog colour, then the
+  // painted mask erases it wherever the DM has uncovered. The mask
+  // is built from the revealed cells (so persistence, copy-over
+  // and Clear still work off per-cell rows), but it is drawn as
+  // one continuous shape: each revealed cell is a solid disc
+  // about 1.7 cells across, so neighbouring discs overlap
+  // heavily and the union is continuous with no gaps, and the
+  // whole mask is then blurred, so the only feathering is at the
+  // outer edge of a clearing — never a dotted row of little
+  // circles, and never the one giant disc v327 grouped a cluster
+  // into. A tap paints one soft spot about a square wide; a drag
+  // paints a continuous stroke (see paintMapLine, which fills
+  // every cell between pointer samples so a fast drag leaves no
+  // gaps). The canvas never takes taps (pointer-events: none in
+  // CSS), so the grid cells underneath still get every tap.
+  // Redrawn on every grid render (load, reveal, hide, clear)
+  // and on zoom / resize, because the canvas bitmap is sized
+  // to the wrap. Grid lines are drawn last, very faint
+  // (v331: v328 drew them at 0.20 and they read as graph paper
+  // over the fog, turning each revealed hole into a dotted
+  // circle), so the squares are just barely there.
   function renderMapFog() {
     var canvas = $("map-fog-canvas");
     var wrap = $("map-wrap");
@@ -17320,39 +17328,64 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = "source-over";
     ctx.clearRect(0, 0, w, h);
-    // 90% opaque fog for players (v327: v326 made it solid, Nathan
-    // wants the map art faintly visible through, as in v323); the
-    // DM still sees through it further (0.45) to run the game and
-    // place markers, and a DM previewing as a visitor sees 90% fog.
-    var fogAlpha = (isActingDm() && !previewMode) ? 0.45 : 0.9;
-    ctx.fillStyle = "rgba(33,25,16," + fogAlpha + ")";
-    ctx.fillRect(0, 0, w, h);
-    // One soft round hole per revealed cell (v328): a feathered
-    // circle about 1.3 cells across, fully clear in the core and
-    // fading to nothing at the edge, so neighbouring holes overlap
-    // and a cluster reads as a union of small circles.
-    ctx.globalCompositeOperation = "destination-out";
     var cellW = w / MAP_COLS, cellH = h / MAP_ROWS;
-    var cellR = Math.max(cellW, cellH) * 1.3 / 2;
+    // Build the painted mask on an offscreen canvas at the same
+    // size: black everywhere, one solid white disc per revealed
+    // cell. Disc radius 0.85 of a cell means adjacent discs
+    // overlap by most of a cell and even diagonal neighbours
+    // overlap (2 x 0.85 > sqrt(2)), so the union has no holes.
+    var mask = document.createElement("canvas");
+    mask.width = Math.round(w * dpr);
+    mask.height = Math.round(h * dpr);
+    var mctx = mask.getContext("2d");
+    if (!mctx) return;
+    mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    mctx.fillStyle = "#000";
+    mctx.fillRect(0, 0, w, h);
+    mctx.fillStyle = "#fff";
+    var discR = Math.max(cellW, cellH) * 0.85;
     Object.keys(mapCells).forEach(function (key) {
       if (!mapCells[key]) return;
       var p = key.split(",");
       var cx = (parseInt(p[0], 10) + 0.5) * cellW, cy = (parseInt(p[1], 10) + 0.5) * cellH;
-      var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cellR);
-      g.addColorStop(0, "rgba(0,0,0,1)");
-      g.addColorStop(0.55, "rgba(0,0,0,1)");
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(cx, cy, cellR, 0, Math.PI * 2);
-      ctx.fill();
+      mctx.beginPath();
+      mctx.arc(cx, cy, discR, 0, Math.PI * 2);
+      mctx.fill();
     });
+    // Blur the whole mask so the edge of a clearing feathers
+    // softly instead of ending in a hard ring. Blur radius is
+    // about 0.4 of a cell: the inside of a clearing stays fully
+    // clear, only its outer edge fades. Drawn via a temp canvas
+    // because blurring a canvas onto itself is not reliable.
+    var blurPx = Math.max(2, Math.max(cellW, cellH) * 0.4);
+    var tmp = document.createElement("canvas");
+    tmp.width = mask.width;
+    tmp.height = mask.height;
+    var tctx = tmp.getContext("2d");
+    if (tctx) {
+      tctx.filter = "blur(" + blurPx + "px)";
+      tctx.drawImage(mask, 0, 0);
+      mctx.setTransform(1, 0, 0, 1, 0, 0);
+      mctx.clearRect(0, 0, mask.width, mask.height);
+      mctx.drawImage(tmp, 0, 0);
+    }
+    // One big fog colour over the whole map (v331: v326 made it
+    // solid, v327 restored 90% — the map art stays faintly
+    // visible through, as Nathan wants). The DM still sees
+    // through it further (0.45) to run the game and place
+    // markers, and a DM previewing as a visitor sees 90% fog.
+    var fogAlpha = (isActingDm() && !previewMode) ? 0.45 : 0.9;
+    ctx.fillStyle = "rgba(33,25,16," + fogAlpha + ")";
+    ctx.fillRect(0, 0, w, h);
+    // Erase the fog wherever the painted mask is white. The
+    // blurred edge erases it only partly, which is the soft
+    // feather at the edge of a clearing.
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.drawImage(mask, 0, 0, w, h);
     ctx.globalCompositeOperation = "source-over";
-    // Grid lines, faint, above the fog (v328): the v326 cells are
-    // invisible tap targets, so the square grid vanished under the
-    // fog canvas. Draw one line per square over the whole map, so
-    // the grid shows on fogged and revealed ground alike.
-    ctx.strokeStyle = "rgba(255,240,200,0.20)";
+    // Grid lines, very faint (v331, was 0.20 in v328): just
+    // enough to find a square, not graph paper over the fog.
+    ctx.strokeStyle = "rgba(255,240,200,0.07)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (var gx = 1; gx < MAP_COLS; gx++) {
@@ -17748,17 +17781,22 @@
     });
   }
 
-  // Painting the fog mask (v326, Nathan): the DM's brush is one
-  // square, a feathered circle per square (see renderMapFog).
-  // Reveal paints a hole, Hide paints fog back on (erasing). The
-  // underlying data is still one revealed-cells row per square, so
-  // persistence, copy-over and Clear all work exactly as before;
-  // only the interaction is a brush stroke instead of toggling
-  // tiles one tap at a time. A stroke paints each square once
-  // (paintStroke.seen), so dragging back over a square does not
-  // re-write it, and a failed write is left unmarked so the next
-  // pass over it retries. The mask is redrawn after each painted
-  // square, so the hole appears under the brush as you drag.
+  // Painting the fog mask (v326/v331, Nathan): the DM's brush
+  // is about one square, painting a continuous soft-edged mask
+  // (see renderMapFog) — a freehand stroke, not a row of
+  // discrete circles. Reveal paints the mask away, Hide paints
+  // fog back on (erasing). The underlying data is still one
+  // revealed-cells row per square, so persistence, copy-over and
+  // Clear all work exactly as before; only the interaction is a
+  // brush stroke instead of toggling tiles one tap at a time. A
+  // stroke paints each square once (paintStroke.seen), so
+  // dragging back over a square does not re-write it, and a
+  // failed write is left unmarked so the next pass over it
+  // retries. The mask is redrawn after each painted square, so
+  // the clearing appears under the brush as you drag.
+  // paintMapLine fills every cell between two pointer samples,
+  // so a fast drag cannot skip a square and leave a gap in the
+  // stroke.
   var paintStroke = null;
   async function paintMapCell(x, y, reveal) {
     var key = x + "," + y;
@@ -17774,6 +17812,19 @@
     }
     if (reveal) mapCells[key] = true; else delete mapCells[key];
     renderMapFog();
+  }
+
+  // Paint every cell on the line from (x0,y0) to (x1,y1), so a
+  // brush stroke is continuous even when pointermove samples
+  // jump two or more squares in one event.
+  async function paintMapLine(x0, y0, x1, y1, reveal) {
+    var steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    if (!steps) { await paintMapCell(x1, y1, reveal); return; }
+    for (var i = 0; i <= steps; i++) {
+      var x = Math.round(x0 + (x1 - x0) * i / steps);
+      var y = Math.round(y0 + (y1 - y0) * i / steps);
+      await paintMapCell(x, y, reveal);
+    }
   }
 
   async function onMapCellClick(x, y, fx, fy) {
@@ -19474,7 +19525,7 @@
         btn.classList.add("selected");
         mapMode = btn.id.replace("map-mode-", "");
         $("map-mode-hint").textContent =
-          mapMode === "reveal" ? "Paint the fog away: drag across the map with a one-square feathered brush, or tap a dark square." :
+          mapMode === "reveal" ? "Paint the fog away: drag across the map to uncover it with a soft brush, or tap a dark square." :
           mapMode === "hide" ? "Paint fog back on: drag to erase what you uncovered, or tap a revealed square." :
           mapMode === "measure" ? "Tap two squares or places to measure the distance between them." :
           "Tap a revealed square to mark a place there.";
@@ -19652,7 +19703,11 @@
           if (view) view.classList.add("map-painting");
           try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
           var pt0 = mapPointFromEvent(e);
-          if (pt0) paintMapCell(pt0.x, pt0.y, paintStroke.reveal);
+          if (pt0) {
+            paintStroke.lastX = pt0.x;
+            paintStroke.lastY = pt0.y;
+            paintMapCell(pt0.x, pt0.y, paintStroke.reveal);
+          }
           return;
         }
         // Do NOT capture the pointer here (v325): capturing on
@@ -19697,11 +19752,21 @@
         if (!pointers.has(e.pointerId)) return;
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (paintStroke) {
-          // Brush stroke: paint the square under the pointer.
-          // No pan while painting — the map stays put under the
-          // brush, and the fog mask redraws under it as you drag.
+          // Brush stroke: paint a continuous line from the last
+          // pointer sample to this one, so a fast drag leaves no
+          // gaps in the mask. No pan while painting — the map
+          // stays put under the brush, and the fog mask redraws
+          // under it as you drag.
           var pt = mapPointFromEvent(e);
-          if (pt) paintMapCell(pt.x, pt.y, paintStroke.reveal);
+          if (pt) {
+            if (typeof paintStroke.lastX === "number" && typeof paintStroke.lastY === "number") {
+              paintMapLine(paintStroke.lastX, paintStroke.lastY, pt.x, pt.y, paintStroke.reveal);
+            } else {
+              paintMapCell(pt.x, pt.y, paintStroke.reveal);
+            }
+            paintStroke.lastX = pt.x;
+            paintStroke.lastY = pt.y;
+          }
           return;
         }
         if (pointers.size === 1 && panStart) {
