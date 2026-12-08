@@ -783,6 +783,18 @@ header .subtitle {
   color: #f0c96a;
 }
 
+/* Role test override buttons in Settings (v334): the pressed one
+   reads as on, same dark button with a gold border as a pinned
+   toggle, clearly different from the gold fill a button shows
+   while it is being pressed. */
+#role-test-auto[aria-pressed="true"],
+#role-test-dm[aria-pressed="true"],
+#role-test-player[aria-pressed="true"] {
+  background: #342f27;
+  border-color: #d9a441;
+  color: #f0c96a;
+}
+
 .pinned-toggle:focus-visible {
   outline: 3px solid #d9a441;
   outline-offset: 3px;
@@ -2492,6 +2504,37 @@ body.hand-left .back-to-top {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+  /* v333: the menu used to grow past the screen, so Exit full screen
+     sat half-cut below the bottom edge on a phone and could not be
+     reached. The menu now fits the viewport (its top edge sits 4rem
+     down from the screen top: 0.75rem controls offset + 3.25rem menu
+     offset) and only the list inside it scrolls. In landscape the
+     screen is short, so this is what keeps the menu usable there. */
+  max-height: calc(100vh - 4.75rem);
+  max-height: calc(100dvh - 4.75rem - env(safe-area-inset-bottom, 0px));
+}
+/* The scrollable part of the menu: zoom, lock, and the location
+   list. Touch scrolling with momentum on iOS; overscroll-behavior
+   keeps a scroll at the end of the list from panning the map
+   behind the menu. min-height: 0 lets it shrink inside the flex
+   menu instead of forcing the menu taller than the screen. */
+.map-fs-menu-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+/* Exit full screen sits outside the scrolling list, pinned to the
+   bottom of the menu, so it is always reachable however long the
+   location list is. The top border marks it off from the list. */
+.map-fs-menu #map-fs-exit {
+  flex: none;
+  border-top: 1px solid #57503f;
+  border-radius: 0 0 6px 6px;
 }
 .map-fs-menu-item {
   display: flex;
@@ -6534,6 +6577,30 @@ body.light .story-page {
   z-index: 3;
 }
 
+/* Picked/hovered region highlight (v339): one SVG overlay that
+   covers the whole map preview, above the image (z-index 2) and
+   never intercepting taps (pointer-events none). It draws the
+   region's traced mask as a filled shape when one exists, or a
+   large ring when it does not. Replaces the old 26px dot, which
+   could hide behind the map image, and the .story-region-ring
+   circle, which could not draw a traced shape at all. The
+   .story-region-ring rule below is now unused and stays only so
+   nothing else breaks if it is referenced. */
+.story-region-highlight {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+.story-region-highlight-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
 /* Chat-style log composers (v320): Turn Log, Campaign Log and Quest
    Logs all share one layout now — list above, composer pinned at the
    bottom like the AI Chat, newest entry right above the entry box.
@@ -6635,4 +6702,36 @@ body.light #tab-quests .chat-composer {
 
 .log-filter button {
   margin-top: 0;
+}
+
+/* Story Creator map preview zoom (v337, Nathan): the preview had no
+   zoom of its own, so looking closer meant the phone's pinch-zoom -
+   which scales the whole page, including the mood background art on
+   either side of the content. Now the preview zooms in-app, like the
+   main map: a fixed viewport, and the zoom only resizes the wrap
+   inside it, so the map (and its markers and regions) grow while the
+   page background art stays put. touch-action:none keeps the browser
+   from pinch-zooming the page instead; pinch and drag on the preview
+   are handled in bindStoryPreviewZoom. */
+.story-map-zoom-viewport {
+  overflow: auto;
+  aspect-ratio: 3 / 2;
+  max-height: 60vh;
+  margin-top: 8px;
+  border-radius: 8px;
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+.story-map-zoom-wrap {
+  position: relative;
+  width: 100%;
+}
+.story-map-zoom-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.story-map-zoom-row {
+  margin-top: 0.4rem;
+  align-items: center;
 }
