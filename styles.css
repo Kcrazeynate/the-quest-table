@@ -6712,9 +6712,23 @@ body.light #tab-quests .chat-composer {
    inside it, so the map (and its markers and regions) grow while the
    page background art stays put. touch-action:none keeps the browser
    from pinch-zooming the page instead; pinch and drag on the preview
-   are handled in bindStoryPreviewZoom. */
+   are handled in bindStoryPreviewZoom.
+   (v343, Nathan, PC screenshot at 1.5x: the zoomed map spilled out
+   to the right past the preview frame, over the background art.
+   The viewport had overflow:auto and no definite width - its width
+   was only implied by aspect-ratio + max-height, so nothing pinned
+   it to the panel. Now the viewport has a definite width:100% /
+   max-width:100% and clips with overflow:hidden, the preview div
+   is a second clip layer, and the wrap clips its own contents too.
+   Panning still works: an overflow:hidden box is still a scroll
+   container, and the zoom/pan handlers drive scrollLeft/scrollTop
+   directly. The zoom row below is a sibling of the viewport, so it
+   stays visible.) */
 .story-map-zoom-viewport {
-  overflow: auto;
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   aspect-ratio: 3 / 2;
   max-height: 60vh;
   margin-top: 8px;
@@ -6725,6 +6739,20 @@ body.light #tab-quests .chat-composer {
 .story-map-zoom-wrap {
   position: relative;
   width: 100%;
+  max-width: none;
+  overflow: hidden;
+}
+/* Second clip layer (v343): even if the viewport ever sized wide
+   again, the preview div clips it to the location card. */
+.story-map-preview {
+  overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
+}
+/* The location card must never be forced wider than the panel by
+   the preview inside it (v343). */
+.story-list-row {
+  min-width: 0;
 }
 .story-map-zoom-img {
   display: block;
