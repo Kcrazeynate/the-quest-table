@@ -55,8 +55,8 @@
 
   // v329: no fallback to the finished couples campaign. When no
   // campaign is resolved yet (or the load failed), this is null and
-  // the State/Home glance show "no active story" instead of Frozen
-  // Sick. Angela's AI hit the finished state because a stale saved
+  // the State/Home glance retry (v330, limited, reason shown)
+  // instead of Frozen Sick. Angela's AI hit the finished state because a stale saved
   // campaign (see resolveActiveCampaignId) made the finished story
   // the current one; a null fallback can never do that.
   function campaignId() {
@@ -755,6 +755,11 @@
     err.classList.remove("hidden");
   }
 
+  // v330: why the active campaign last failed to resolve, in plain
+  // words. Shown to the player when retries run out, so the failure
+  // can be fixed instead of stared at.
+  var lastCampaignResolveError = "";
+
   async function loadMyMemberships() {
     myMemberships = [];
     myCampaigns = [];
@@ -763,9 +768,10 @@
     myParties = [];
     partiesAvailable = false;
     currentParty = null;
-    if (!currentUser) return false;
+    lastCampaignResolveError = "";
+    if (!currentUser) { lastCampaignResolveError = "You are not signed in."; return false; }
     var mRes = await db.from("campaign_members").select("campaign_id, role").eq("user_id", currentUser.id);
-    if (mRes.error) return false;
+    if (mRes.error) { lastCampaignResolveError = "Your campaign memberships could not be read (network or database error)."; return false; }
     myMemberships = mRes.data || [];
     // Parties load even when the player has no campaigns yet: a
     // player can join a party that has no campaign in it yet.
@@ -778,7 +784,7 @@
       // it runs, read the old columns so sign-in still works.
       cRes = await db.from("campaigns").select("id, name").in("id", ids);
     }
-    if (cRes.error) return false;
+    if (cRes.error) { lastCampaignResolveError = "Your campaigns could not be read (network or database error)."; return false; }
     myCampaigns = (cRes.data || []).map(function (c) {
       return { id: c.id, name: c.name, party_id: c.party_id || null, completed_at: c.completed_at || null, owner_id: c.owner_id || null };
     });
@@ -900,6 +906,39 @@
       if (mc && !mc.completed_at) return mc.id;
     }
     return myMemberships.length ? myMemberships[0].campaign_id : null;
+  }
+
+  // v330: retry resolving the active campaign, with a LIMIT, not
+  // unlimited retries, and a visible retry state. Never shows a
+  // blank no-state and never falls back to the finished couples
+  // campaign. Returns true when a campaign resolved. Stops early
+  // when retrying cannot help (not signed in, or not a member of
+  // any campaign yet) instead of burning attempts on it. The caller
+  // shows campaignResolveReason() when this returns false.
+  var CAMPAIGN_RESOLVE_MAX_ATTEMPTS = 3;
+  function campaignResolveReason() {
+    if (lastCampaignResolveError) return lastCampaignResolveError;
+    if (!currentUser) return "You are not signed in.";
+    if (!myMemberships.length) return "You are not a member of any campaign yet.";
+    return "Your active campaign could not be found.";
+  }
+  async function ensureActiveCampaign(statusEl) {
+    var attempts = 0;
+    while (!campaignId() && attempts < CAMPAIGN_RESOLVE_MAX_ATTEMPTS) {
+      attempts++;
+      if (statusEl) statusEl.innerHTML = '<p class="empty">Finding your active story… (attempt ' + attempts + ' of ' + CAMPAIGN_RESOLVE_MAX_ATTEMPTS + ')</p>';
+      await loadMyMemberships();
+      if (campaignId()) return true;
+      // Retrying cannot fix these: stop and show the reason.
+      if (!currentUser || !myMemberships.length) break;
+      if (attempts < CAMPAIGN_RESOLVE_MAX_ATTEMPTS) await new Promise(function (r) { setTimeout(r, 1000); });
+    }
+    return !!campaignId();
+  }
+  function showCampaignResolveFailed(wrap, retryFn, retryBtnId) {
+    wrap.innerHTML = '<p class="empty">Could not find your active story: ' + escapeHtml(campaignResolveReason()) + ' Tap Try again, reload the page, or sign out and sign back in. If it keeps failing, ask the DM to check you are still a member of the table.</p><p><button class="btn" id="' + retryBtnId + '">Try again</button></p>';
+    var btn = $(retryBtnId);
+    if (btn) btn.addEventListener("click", retryFn);
   }
 
   function setActiveCampaign(id) {
@@ -3302,8 +3341,10 @@
     var glance = $("home-glance");
     if (!glance) return;
     if (!campaignId()) {
-      glance.innerHTML = '<p class="empty">No active story yet.</p>';
-      return;
+      // v330: retry (limited, with the reason shown), never a blank
+      // no-state and never the finished story.
+      var foundGlance = await ensureActiveCampaign(glance);
+      if (!foundGlance) { showCampaignResolveFailed(glance, loadHomeGlance, "glance-retry-btn"); return; }
     }
     glance.innerHTML = '<p class="empty">Loading...</p>';
     try {
@@ -10269,9 +10310,11 @@
     var arch = $("state-archive");
     if (!wrap) return;
     if (!campaignId()) {
-      wrap.innerHTML = '<p class="empty">No active story yet. Pick a story on the table first, then the State will show where the party is.</p>';
+      // v330: retry (limited, with the reason shown), never a blank
+      // no-state and never the finished story.
       if (arch) arch.innerHTML = '<p class="empty">No archive for this campaign yet.</p>';
-      return;
+      var found = await ensureActiveCampaign(wrap);
+      if (!found) { showCampaignResolveFailed(wrap, loadState, "state-retry-btn"); return; }
     }
     wrap.innerHTML = '<p class="empty">Loading state...</p>';
     try {
