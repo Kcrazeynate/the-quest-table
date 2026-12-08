@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=211">
+<link rel="stylesheet" href="styles.css?v=212">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1035,6 +1035,12 @@
           <div class="card">
             <p class="hint">Player or Dungeon Master is chosen when a campaign is started. The AI runs the game unless a human picks Dungeon Master.</p>
             <p id="settings-role-line" class="meta">Your role in this campaign: loading.</p>
+            <div class="actions" role="group" aria-label="Test your view as Dungeon Master or Player">
+              <button type="button" id="role-test-auto" aria-pressed="true">Automatic</button>
+              <button type="button" id="role-test-dm" aria-pressed="false">Test as DM</button>
+              <button type="button" id="role-test-player" aria-pressed="false">Test as Player</button>
+            </div>
+            <p class="hint">Testing only, on this device and this table: Automatic is your real role. Test as DM shows the DM controls (map Reveal/Hide brush, DM fog, DM bar) so you can try them; it does not change your role for anyone else. Tap Automatic to go back.</p>
           </div>
       
         </div>
@@ -1898,6 +1904,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=333"></script>
+<script src="app.js?v=334"></script>
 </body>
 </html>
