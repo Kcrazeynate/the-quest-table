@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=210">
+<link rel="stylesheet" href="styles.css?v=211">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -800,11 +800,13 @@
         <div id="map-fs-controls" class="map-fs-controls hidden">
           <button type="button" id="map-fs-menu-btn" class="map-fs-btn" aria-label="Map menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
           <div id="map-fs-menu" class="map-fs-menu hidden">
-            <button type="button" id="map-fs-zoom-in" class="map-fs-menu-item">Zoom in</button>
-            <button type="button" id="map-fs-zoom-out" class="map-fs-menu-item">Zoom out</button>
-            <button type="button" id="map-fs-lock" class="map-fs-menu-item" aria-pressed="false">Lock map position</button>
-            <div class="map-fs-menu-label">Location</div>
-            <div id="map-fs-locations" class="map-fs-locations"></div>
+            <div class="map-fs-menu-scroll">
+              <button type="button" id="map-fs-zoom-in" class="map-fs-menu-item">Zoom in</button>
+              <button type="button" id="map-fs-zoom-out" class="map-fs-menu-item">Zoom out</button>
+              <button type="button" id="map-fs-lock" class="map-fs-menu-item" aria-pressed="false">Lock map position</button>
+              <div class="map-fs-menu-label">Location</div>
+              <div id="map-fs-locations" class="map-fs-locations"></div>
+            </div>
             <button type="button" id="map-fs-exit" class="map-fs-menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg><span>Exit full screen</span></button>
           </div>
         </div>
@@ -1896,6 +1898,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=332"></script>
+<script src="app.js?v=333"></script>
 </body>
 </html>
