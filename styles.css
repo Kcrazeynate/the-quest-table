@@ -4358,22 +4358,55 @@ body.light .npc-toggle.active { background: #d9a441; border-color: #d9a441; colo
   margin: 0.75rem 0;
 }
 
-/* "New messages" pill (v312): appears above the composer when new
-   chat messages arrive while the reader is scrolled up; tapping it
-   jumps to the bottom. Hidden otherwise (global .hidden). Gold on
-   dark text, readable in both themes. */
+/* Jump-to-bottom button (v312 as the "New messages" pill; v361 a
+   round down-arrow button, the reverse of the page's back-to-top
+   button): sits above the composer and shows whenever the reader
+   is scrolled up away from the newest message, new arrivals or
+   not; tapping it jumps to the bottom and it hides again there
+   (global .hidden). Dark with a gold arrow normally; when new
+   messages arrived while the reader was up top it fills gold
+   (.has-new) so the arrival still stands out. */
 .aichat-new-btn {
   flex: none;
   align-self: center;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  border: 1px solid #4a4033;
+  border-radius: 50%;
+  background: #211910;
+  color: #d9a441;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+
+.aichat-new-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.aichat-new-btn:hover {
+  background: #d9a441;
+  color: #211910;
+}
+
+.aichat-new-btn.has-new {
   background: #d9a441;
   color: #241d10;
-  border: 1px solid #f0c96a;
-  border-radius: 999px;
-  padding: 0.35rem 0.9rem;
-  font-size: 0.85rem;
-  font-weight: bold;
-  cursor: pointer;
-  margin: 0 0 0.5rem;
+  border-color: #f0c96a;
+}
+
+.aichat-new-btn:focus-visible {
+  outline: 3px solid #d9a441;
+  outline-offset: 3px;
 }
 
 /* Composer pinned at the bottom: the textarea and its buttons
