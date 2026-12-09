@@ -11906,9 +11906,11 @@
     renderPartyMarkers();
   }
 
-  // Highlight the place marker where the party is, instead of drawing a
-  // big token over it. Re-applied after every marker render, since
-  // renderMapMarkers rebuilds the layer from scratch.
+  // Second signal under the party banner: the place marker where the
+  // party is gets a brighter, larger party-here treatment than a
+  // quest destination's static gold ring (v348). Re-applied after
+  // every marker render, since renderMapMarkers rebuilds the layer
+  // from scratch.
   function applyPartyHighlight() {
     document.querySelectorAll(".map-marker.party-here").forEach(function (m) { m.classList.remove("party-here"); });
     partyLocations.forEach(function (loc) {
@@ -11917,20 +11919,33 @@
     });
   }
 
+  // The party's current spot gets its own banner on top of the place
+  // marker (v348, Nathan 2026-12-08: on the live map it was hard to
+  // tell where the party is — three explored clusters all lit up the
+  // same, and the old party-here glow was the same tiny gold ring a
+  // quest destination gets). The banner is a big pulsing gold ring
+  // with a star token and a "Party here" label naming the place, so
+  // at a glance the party's spot reads as HERE and every other
+  // explored place just reads as explored. One banner per place:
+  // split groups standing on the same marker share it. The place
+  // marker underneath keeps its party-here class as a second signal.
+  // Fog data and revealed cells are untouched; this is display only.
   function renderPartyMarkers() {
     var layer = $("party-markers");
     if (!layer) return;
+    var seen = {};
     layer.innerHTML = partyLocations.map(function (loc, i) {
       var mk = mapMarkers.find(function (m) { return m.id === loc.marker_id; });
       if (!mk) return "";
-      // The party is at a marked place: highlight that marker instead of
-      // covering it with a token.
-      if (document.querySelector('.map-marker[data-marker-id="' + loc.marker_id + '"]')) return "";
+      if (seen[loc.marker_id]) return "";
+      seen[loc.marker_id] = true;
       var color = PARTY_COLORS[i % PARTY_COLORS.length];
       var left = (fineCoord(mk.x) / MAP_COLS * 100).toFixed(2);
       var top = (fineCoord(mk.y) / MAP_ROWS * 100).toFixed(2);
-      return '<div class="party-marker" data-party-idx="' + i + '" style="left:' + left + '%;top:' + top + '%;--party-color:' + color + '">' +
-        '<span class="party-token"></span><span class="party-label">' + escapeHtml(loc.label) + '</span></div>';
+      var label = "★ Party here · " + mk.label;
+      if (loc.label && loc.label !== "Full party") label += " — " + loc.label;
+      return '<div class="party-marker party-here-banner" data-party-idx="' + i + '" style="left:' + left + '%;top:' + top + '%;--party-color:' + color + '">' +
+        '<span class="party-here-ring" aria-hidden="true"></span><span class="party-token party-here-token">★</span><span class="party-label party-here-label">' + escapeHtml(label) + '</span></div>';
     }).join("");
     layer.querySelectorAll(".party-marker").forEach(function (el) {
       el.addEventListener("click", function (e) {
