@@ -1,0 +1,11 @@
+CHARACTER-WRITE CHECK (Step 0b, 2026-12-08)
+Half 1 — DEPLOYED switch bodies (refreshed clone):
+  create_party_campaign: 1 x 'update public.characters'; other character writes: 0
+    mirror line: 90; completion emitter line: 74; parties UPDATE line: 94
+  set_party_active_campaign: 1 x 'update public.characters'; other character writes: 0
+    mirror line: 76; completion emitter line: 62; parties UPDATE line: 66
+Half 2 — PROPOSED replacements (chunk-1 text §5c/§5d):
+  create_party_campaign: mirror at body line 99; phase-R lines: 37 89 ; phase-E line: 103
+  set_party_active_campaign: mirror at body line 49; phase-R lines: 31 ; phase-E line: 60
+Guards: mirror wrapped in set_config('app.character_move','1') in both proposed bodies; deployed block_campaign_move allows campaign_id change only under that flag; block_character_stat_change move path allows only party_id/campaign_id/player/join_mode/status/updated_at/revision under the flag.
+Downstream trigger: chunk-1 trg_achievement_character_stats is AFTER UPDATE OF level, gold, dismissed, player — a campaign_id/updated_at-only mirror does not fire it.
