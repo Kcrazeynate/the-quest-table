@@ -209,9 +209,55 @@ for Nathan to name, assign, or split:
   The South Isle, even though it is the only unassigned island
   shape in that sea.
 
-The other two worlds (Thalindor and Sylvaris) still have no
-masks and fall back to the ring until Nathan traces them the
-same way.
+**Thalindor is PARTLY done (v368, 2026-12-09).** Nathan sent
+one picture of Thalindor with all zones coloured in
+(`workspace/user/media_library/image/Thalindor.jpg`). Like
+Aethoria, Isilmere, Pyravane and Caelumere, this painting does
+not line up one shape to one region centre everywhere, so only
+the **11 regions with exactly one centre in exactly one shape**
+were loaded into `WORLD_MAP_REGION_MASKS` — 298 points total.
+Colour mapping: yellow = five regions, one polygon each (Frost
+Isle, Cinder Isle, The East Isle, The West Isles, The South
+Isle — the south-eastern crescent genuinely holds The South
+Isle centre, unlike the crescents on Aethoria, Pyravane and
+Caelumere); red = The Frostpeaks (the northern strip) and
+Stillwater Lake (the centre-south shape); dark green = The
+Westwood; purple = The Amethyst Grove; grey = The Dragon's
+Spine; orange = The Ember Wastes. Zoning file (source of
+truth): `region-masks-thalindor.json`. One tracing note: the
+grey Dragon's Spine polygon follows the shape's solid painted
+body; the colour alone also catches grey sea-cliff texture
+tendrils down the east coast, which were excluded by interior
+flatness, the same method as Isilmere. NOT loaded, all listed
+under `"unmapped"` in that file with their traced points kept,
+for Nathan to name, assign, or split:
+
+- The **bright green** southern mainland shape holds TWO
+  centres: Mirror Lake and The Verdant Wilds. One shape was
+  not loaded as two regions, and it was not split — splitting
+  would invent a border Nathan did not draw.
+- Three shapes hold **no** centre: the cyan round shape at
+  the centre (ringed by The Westwood's dark green shape), the
+  blue shape at the centre-east, and the olive-green mainland
+  shape at the south-east (The Verdant Wilds centre falls in
+  the bright green shape about 4.5 percent of the map width
+  west of the olive shape's edge at that height — the same
+  situation as the unmapped olive shapes on Kharadune and
+  Aethoria).
+- One region has **no painted shape at its centre at all**:
+  The Shattered Bay (16,68 — open water in the channel
+  between the orange Ember Wastes mainland and the yellow
+  West Isles island, about 1.7 percent of the map width from
+  the nearest painted shore). It was not assumed to be either
+  neighbouring shape.
+- Two loaded centres sit right at their shape's edge:
+  Stillwater Lake's centre pixel is the red paint itself,
+  just inside the red centre-south shape's southern edge, and
+  The South Isle's centre pixel is the yellow paint itself,
+  just inside the crescent's inner edge.
+
+The one remaining world (Sylvaris) still has no masks and
+falls back to the ring until Nathan traces it the same way.
 
 For the other worlds, any ONE of these per region is enough. Send
 them for one world at a time; the same region name sits in a
@@ -283,7 +329,7 @@ draws the mask as a filled gold polygon when one exists, else the
 large ring. The picked region's name chip sits at the mask's
 centroid. No mask data is invented — Valenor's 14 and
 Kharadune's 14 are traced from Nathan's 2026-12-08 images,
-Aethoria's 8, Isilmere's 12, Pyravane's 11 and Caelumere's
-10 from his 2026-12-09 images (see above); the other two
-worlds' tables are still all empty `{}`
-until he traces them.
+Aethoria's 8, Isilmere's 18, Pyravane's 11, Caelumere's
+10 and Thalindor's 11 from his 2026-12-09 images (see above);
+Sylvaris's table is still empty `{}`
+until he traces it.
