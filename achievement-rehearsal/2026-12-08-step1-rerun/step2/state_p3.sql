@@ -1,0 +1,1 @@
+select user_id, count(*) filter (where event_type='quest_done') as qd, count(*) filter (where event_type='campaign_completed') as cc from public.achievement_events where campaign_id='d63dedc2-bf17-4787-9313-19434196e9b8' group by user_id order by user_id;
