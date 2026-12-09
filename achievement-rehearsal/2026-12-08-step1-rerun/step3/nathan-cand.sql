@@ -1,0 +1,1 @@
+select section, event_type, character_id, payload, source_created_at from public.achievement_backfill_candidates where user_id='b9544048-5add-48bf-b465-24cd339c5bb0' order by section, source_created_at;
