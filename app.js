@@ -12075,14 +12075,18 @@
     renderMoveCharacterButton();
   }
 
-  // If a player has a character in another campaign but none here,
-  // offer a "Move my character here" button at the top of the
-  // Characters tab, so they can move it later if they declined the
-  // prompt when they joined. DMs do not get the button.
+  // If a player has no character here yet, the Characters tab offers
+  // them one — following the same v180 rule as promptFirstCharacter:
+  // vault characters are offered to bring in first, and making a new
+  // character is always an option. A move out of another campaign is
+  // never the only option: it is offered only when the player has
+  // exactly one character, in another campaign and none in the vault,
+  // and even then beside "Make a new character". DMs do not get the
+  // card.
   async function renderMoveCharacterButton() {
     var list = $("characters-list");
     if (!list || isActingDm() || !currentUser) return;
-    if (list.querySelector("[data-move-character]")) return;
+    if (list.querySelector("[data-move-character]") || list.querySelector("[data-bring-vault-character]") || list.querySelector("[data-make-new-character]")) return;
     var mine = myPlayerKey();
     if (mine && charByPlayer[mine]) return;
     var all = null;
@@ -12091,23 +12095,71 @@
       if (res.error || !res.data) return;
       all = res.data;
     } catch (e) { return; }
+    var vault = (all || []).filter(function (c) { return !c.party_id; });
     var elsewhere = (all || []).filter(function (c) { return c.party_id && c.party_id !== tableId(); });
-    if (!elsewhere.length) return;
-    var char = elsewhere[0];
-    var oldName = "another campaign";
-    try {
-      var cn = await db.from("parties").select("name").eq("id", char.party_id).single();
-      if (!cn.error && cn.data && cn.data.name) oldName = cn.data.name;
-    } catch (e) {}
-    var label = char.name ? char.name + " (" + playerLabel(char.player) + ")" : playerLabel(char.player);
     var card = document.createElement("div");
     card.className = "card";
-    card.innerHTML = '<p class="title">Your character is in ' + escapeHtml(oldName) + '</p>' +
-      '<p>' + escapeHtml(label) + ' lives with you. Move it here to play in this campaign. This leaves your party in ' + escapeHtml(oldName) + '.</p>' +
-      '<div class="actions"><button type="button" data-move-character="' + char.id + '">Move ' + escapeHtml(char.name || "my character") + ' here</button></div>';
-    list.insertBefore(card, list.firstChild);
-    var btn = card.querySelector("[data-move-character]");
-    if (btn) btn.addEventListener("click", function () { offerCharacterMove(char); });
+    var newBtn;
+    if (vault.length) {
+      // Vault characters first: bring one in, or make a new one.
+      // Moving a character out of another campaign is not offered
+      // at all here — the vault is the way in.
+      var buttons = vault.map(function (c) {
+        return '<button type="button" data-bring-vault-character="' + c.id + '">Bring in ' + escapeHtml(c.name || "my character") + '</button>';
+      }).join("");
+      card.innerHTML = '<p class="title">Bring in a character from your vault</p>' +
+        '<p>You have no character at this table yet. Bring in one of your vault characters, or make a new one for this campaign. A character can only be at one table at a time, so characters in other campaigns stay where they are.</p>' +
+        '<div class="actions">' + buttons + '<button type="button" data-make-new-character="1">Make a new character</button></div>';
+      list.insertBefore(card, list.firstChild);
+      card.querySelectorAll("[data-bring-vault-character]").forEach(function (btn) {
+        btn.addEventListener("click", async function () {
+          if (await bringVaultCharacter(btn.dataset.bringVaultCharacter, tableId())) location.reload();
+        });
+      });
+      newBtn = card.querySelector("[data-make-new-character]");
+      if (newBtn) newBtn.addEventListener("click", function () {
+        var key = firstCharacterKey();
+        if (key) openCharModal(key, null);
+      });
+      return;
+    }
+    if (elsewhere.length === 1 && (all || []).length === 1) {
+      // Single character, none in the vault: moving it is the
+      // secondary choice, beside making a new one — never the only
+      // option.
+      var char = elsewhere[0];
+      var oldName = "another campaign";
+      try {
+        var cn = await db.from("parties").select("name").eq("id", char.party_id).single();
+        if (!cn.error && cn.data && cn.data.name) oldName = cn.data.name;
+      } catch (e) {}
+      var label = char.name ? char.name + " (" + playerLabel(char.player) + ")" : playerLabel(char.player);
+      card.innerHTML = '<p class="title">Your character is in ' + escapeHtml(oldName) + '</p>' +
+        '<p>' + escapeHtml(label) + ' lives with you. Move it here to play in this campaign. This leaves your party in ' + escapeHtml(oldName) + '.</p>' +
+        '<div class="actions"><button type="button" data-make-new-character="1">Make a new character</button><button type="button" data-move-character="' + char.id + '">Move ' + escapeHtml(char.name || "my character") + ' here</button></div>';
+      list.insertBefore(card, list.firstChild);
+      var mvBtn = card.querySelector("[data-move-character]");
+      if (mvBtn) mvBtn.addEventListener("click", function () { offerCharacterMove(char); });
+      newBtn = card.querySelector("[data-make-new-character]");
+      if (newBtn) newBtn.addEventListener("click", function () {
+        var key = firstCharacterKey();
+        if (key) openCharModal(key, null);
+      });
+      return;
+    }
+    if (elsewhere.length) {
+      // Several characters elsewhere, none in the vault: the move is
+      // not offered — make a new character for this campaign.
+      card.innerHTML = '<p class="title">You have no character at this table yet</p>' +
+        '<p>A character can only be at one table at a time, so your characters in other campaigns stay where they are. Make a new character for this campaign.</p>' +
+        '<div class="actions"><button type="button" data-make-new-character="1">Make a new character</button></div>';
+      list.insertBefore(card, list.firstChild);
+      newBtn = card.querySelector("[data-make-new-character]");
+      if (newBtn) newBtn.addEventListener("click", function () {
+        var key = firstCharacterKey();
+        if (key) openCharModal(key, null);
+      });
+    }
   }
 
   // ---------- Character approval (DM approves new characters) ----------
