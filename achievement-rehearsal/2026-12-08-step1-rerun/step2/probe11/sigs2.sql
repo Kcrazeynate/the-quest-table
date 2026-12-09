@@ -1,0 +1,1 @@
+select proname, pg_get_function_identity_arguments(oid) as args from pg_proc where pronamespace='public'::regnamespace and (proname like '%seat%' or proname like '%table%' or proname like '%move%' or proname like '%vault%') order by proname;
