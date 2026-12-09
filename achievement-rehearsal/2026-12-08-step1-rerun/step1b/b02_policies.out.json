@@ -1,0 +1,1 @@
+[{"policyname":"Own invites read","cmd":"SELECT","permissive":"PERMISSIVE","roles":"{public}","qual":"((from_user_id = auth.uid()) OR (to_user_id = auth.uid()))","with_check":null}]
