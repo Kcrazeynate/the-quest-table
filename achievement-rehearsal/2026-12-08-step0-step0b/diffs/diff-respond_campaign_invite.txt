@@ -1,0 +1,73 @@
+--- deployed-respond_campaign_invite (body)
++++ proposed-chunk1-respond_campaign_invite (body)
+@@ -8,6 +8,11 @@
+   v_owner uuid;
+   v_completed timestamptz;
+   v_active uuid;
++  -- CHANGE (1): rows actually inserted by the party_members INSERT
++  -- below (1 = this acceptance created the membership, 0 = the
++  -- joiner was already a member and ON CONFLICT DO NOTHING
++  -- inserted nothing).
++  v_party_inserted integer := 0;
+ begin
+   if auth.uid() is null then
+     raise exception 'respond_campaign_invite requires a signed-in user.';
+@@ -86,9 +91,36 @@
+         raise exception 'That campaign is no longer the one the party is playing.';
+       end if;
+     end if;
++    -- CHANGE (2) — whole-transaction advisory lock order. The
++    -- emitter lock comes FIRST (sixth hold review, 2026-12-06):
++    -- this transaction emits for two users, and the emitter lock
++    -- is what orders it against every other multi-recipient
++    -- transaction before either per-user lock is taken.
++    perform public.achievement_acquire_emitter_lock();
++    -- CHANGE (2) — whole-transaction advisory lock order. This
++    -- transaction is about to emit for TWO users in a fixed,
++    -- unsorted order: the party_members INSERT below fires the
++    -- table_joined trigger (locks the JOINER), and the invite
++    -- UPDATE after it fires the invite_accepted trigger (locks
++    -- the INVITER). When joiner > inviter that is a descending
++    -- lock order. Take BOTH advisory locks up front, in ascending
++    -- user_id order, HERE — after the party + campaign row locks
++    -- above (so the party-first row-lock order shared with
++    -- join_party is preserved) and before any insert. The
++    -- triggers' recorder calls then re-acquire already-held locks
++    -- (advisory xact locks are re-entrant), so the transaction's
++    -- lock order is sorted throughout. Same key format as
++    -- record_achievement_event ('achievement:<user_id>').
++    perform pg_advisory_xact_lock(hashtext('achievement:' || least(v_to, v_from)::text));
++    perform pg_advisory_xact_lock(hashtext('achievement:' || greatest(v_to, v_from)::text));
+     -- They go right into the campaign AND the party (both). The
+     -- character they bring still needs DM approval through the
+     -- existing pending flow; nothing here touches characters.
++    -- The insert counter is reset here, immediately before the
++    -- inserts it measures (sixth hold review, 2026-12-06): the
++    -- UPDATE below must only ever write THIS acceptance's result,
++    -- never a value left over from an earlier path in the call.
++    v_party_inserted := 0;
+     insert into public.campaign_members (campaign_id, user_id, role)
+     values (v_campaign, auth.uid(), 'player')
+     on conflict (campaign_id, user_id) do nothing;
+@@ -96,13 +128,19 @@
+       insert into public.party_members (party_id, user_id, role)
+       values (v_party, auth.uid(), 'player')
+       on conflict (party_id, user_id) do nothing;
++      -- CHANGE (1): the actual insert result. 1 = this acceptance
++      -- created the membership; 0 = ON CONFLICT DO NOTHING (the
++      -- joiner was already a member — e.g. joined by code first).
++      get diagnostics v_party_inserted = row_count;
+     end if;
+     update public.campaign_invites
+-    set status = 'accepted', responded_at = now()
++    set status = 'accepted', responded_at = now(),
++        membership_created = (v_party_inserted > 0)
+     where id = p_invite_id;
+   else
+     update public.campaign_invites
+-    set status = 'declined', responded_at = now()
++    set status = 'declined', responded_at = now(),
++        membership_created = false
+     where id = p_invite_id;
+   end if;
+   return true;
