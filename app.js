@@ -7175,6 +7175,561 @@ function noteAchievements() {
       '<p class="hint">The world this adventure plays in. Valenor is the original world. When the story starts as a campaign, the campaign opens with this world map; existing campaigns keep the world they already have.</p>' +
       '<p class="hint">Region names are the same on every world, but each world puts them in its own places — pick a location\'s map and section after choosing the world.</p></div>';
   }
+  // ---------- Auto-placement of story places (v362, Nathan) ----------
+  //
+  // Before v362 the app had NO auto-placement: a story's locations
+  // carried a region pick (map_section "region:<slug>") but nothing
+  // ever turned them into map markers. Pins only arrived by a DM
+  // tapping in marker mode, by copyTableWorldState copying another
+  // campaign's pins word for word, or by one-off hand seeds — the
+  // v305 Dragon seed guessed its coordinates by eye and put
+  // Gnomengarde in the open ocean, which is what Nathan found on
+  // 2026-12-09. This is the missing piece, tightened the way he
+  // approved that day:
+  //
+  // 1. Region-bound: a pin may only land inside the place's named
+  //    region on that world — the traced mask when the world has
+  //    one, else the wide ellipse around the region's own centre
+  //    point on that world. Region sets are PER WORLD (Nathan,
+  //    2026-12-09): each world's list is its own, a region name
+  //    from another world is never borrowed, and if the place's
+  //    region does not exist on the chosen world the placer falls
+  //    back to terrain matching alone (and only for a place with a
+  //    specific terrain need) or leaves the place unplaced.
+  // 2. Terrain-matched: WORLD_MAP_TERRAIN is a 48x32 read of each
+  //    shipped world map's art, precomputed by
+  //    autoplace/build_terrain.py (O = open ocean, water connected
+  //    to the map edge; L = inland lake, enclosed water; F =
+  //    forest; M = hills/mountains; S = snow; D = desert; . = open
+  //    land). A mine wants high ground, a lake place wants the
+  //    shore of a real lake (a small enclosed body — a big bay
+  //    counts as sea), a port wants the sea shore, a forest place
+  //    wants trees. No pin ever lands in open water unless the
+  //    place is on an island region, and even then it lands on the
+  //    island's land, never in the water itself.
+  // 3. Checked before saving: on land, inside the region, at
+  //    least a square clear of every other pin. A candidate that
+  //    fails is relaxed step by step (exact terrain, then shore
+  //    only, then any land in the region) — never past those
+  //    three hard rules.
+  // 4. Ask instead of guessing: if nothing passes, the place is
+  //    left UNPLACED. It shows under "Other places" on the Maps
+  //    tab with a "Place on the map" button for the DM, who taps
+  //    the spot it belongs (see armPlaceOnMap). A missing pin the
+  //    DM places in two seconds beats a confident wrong one.
+  var AP_COLS = 48, AP_ROWS = 32;
+  var WORLD_MAP_TERRAIN = {
+    "valenor": [
+      "DDDDDDDDDDDDDDDDMDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+      "DDDDDDDDDD...MMMMMMMMMMMM.DDDDMMDDDDDDDDDDDDDDDD",
+      "DDD.DDDMMMM.LMMMLLLMMMMMMMMMMMMMMMM.DDDD.DDDDDDD",
+      "DDDDD.MMMMMMMMM.LLLL.LLMLLLLLLMLLMMMM..D..DDDDDD",
+      "DDDD.MMMMLL.MM...MMMM.LLMLLLLLMMLLLLMMM...DDDDDD",
+      "DDDDMMMMLL.MFFMMMMMMMMMMMMMLLLLM.MMMLMMM..DDMMDD",
+      "DDD.MM.LLLFFFMMMMMMMMMMMMMMMM..LMMLLLLMMMMMM..DD",
+      "DDD.MLLL.FFFMMMMMMMM.....DMMMMMMM.LLLLLMMMMM.MDD",
+      "DDDMMLL.FF....F.MMMM...DD.....DM.D..LLLLLLMMMMDD",
+      "DDDMMLFF..FFF.FF.M....D....DDDDDDDD..DM.MMMMMMDD",
+      "DDDMM.F..F....FFFF.......M..DDDDDDDDDDDDDDD.MMDD",
+      "DDDMMF..F..D...........L....DDDDDDDDDD..DDDDMMDD",
+      "DDMMM..F....L.....M.....L...DDD...D...DD.LMMMMDD",
+      "DDDMM.....LLLL..M.MM....D...DDDD...DDDDLLLLMMMDD",
+      "DD.MM..L.LLLLLD................DDDDDDD.LLLLLMMDD",
+      "DD.MM..LLLLLLL....DD..F......DDDDDDDD.LL.MLMMDDD",
+      "DD.MM...LLLLLLL.DDDD...........DDDDDD.LLMLLMMDDD",
+      "DDDMM...LLLLL.LL......DD.......D.DDDD.LLLLMMMDDD",
+      "DDDMMM..MLLLLL......DD..........DDDDDDMLLLMMMDDD",
+      "DDD.MMMMLLLLLLL.DD..FF...FF........DDDD.LLMMMDDD",
+      "DDD.MMMLLLLLLLL....FF...L.FF..FF...DDDDMLLMM.DDD",
+      "DDDDMMMLLLMLLL..FF.F.FFLLFFFF.FF...DDD.LLLLM.DDD",
+      "DDDD.MMLLL..L...FFFFFFFFFFFFFFFF....DDDD..MMMDDD",
+      "DDDDDMMMLL......F...FF....FFF..D..........MMMDDD",
+      "DDDDD.MMMLM.......FFFF.....F....F......LLMLMMDDD",
+      "DDDD...MMMM............D...M...........LLLMMDDDD",
+      "DDD....MMML.MLLL........LLLL...DD...MML.LMM.DDDD",
+      "DDDD....MMMLLLLLLL.....LLLLLLLLMD...MLLMMMDDDDDD",
+      "DDDDDDD..MMMMMMLL...MMLLLML...LLM...MMMMMDDDDDDD",
+      "DDDDDDDDDDDMMMMMMMMMMMMMMMMMMMMM.MMMMMMDDDDDDDDD",
+      "DDDDDDDDDDDDMMMMMMMMMMMMMMMMMMMMMMMMMMDDDDDDDDDD",
+      "DDDDDDDDDDDDDDDDDMMMDDDDDDDDDDDDMMDDDDDDDDDDDDDD"
+    ],
+    "aethoria": [
+      ".DDDD.M.DMMMM.DMMM.M....DM...MM..DDDDDDDDD..DDD.",
+      "DDDDDMM...M.MMMMLMMMLLLMMMLM.M.MMMMMMMDMMDD.DDDD",
+      "DDDML........MM.L.......L...M..MMLLLMMMMMMM.MDDD",
+      "DDMLL........LMM.MM.M.SS...LLLLL..L..MMMMMM.MMDD",
+      "DDMLLLLL...LLLM..MMM.MM..S.LL.L..M.....MM.....MD",
+      "DMM...LLL.MMM......M...M.L..MM.......MMMM.....MD",
+      "DMM....MM..M...MM......MM...M.........MMMM....M.",
+      "DMM.....LLL..MMM.....M.......D.D.........MMLLLMD",
+      "DMML......MMMMMMM.........D...DDDD.........MMMMD",
+      "DML..D..MMM..M.MM................DDDDDD......MMD",
+      ".M.LLLDDMMM...MM...........D...M.DDDDDD.DDD..MMD",
+      ".MMLL.M...MMMM..MM..........DDDDDDD.DD.D.DD..MDD",
+      "MMM.....MM..D..........DDDDDDDDDDDDDDD..D.....MD",
+      "M....L..M.MM.........DDDDDDD.DDDDDDDDDD..D...MMD",
+      "MM.MM.......MMMM.....DDDDDDDDDDDDDDDDDDDDD.MMMMD",
+      "DM.M.M.M.MM..M....M..DDDDDDDDDDDDDDDDDDDD..M.LMD",
+      ".....MMMMMM..D..........DDDDDDDDDDDDDDD.DDMLLLMD",
+      "DM.....MM..............D.DDDD.D.DDDDDD...LL...MD",
+      "DML.......D....DDD....DDDD...DDD...DD....LM..MMM",
+      "DMLLL............DDDD..D................MLM...M.",
+      "DMMLLL.M...........DD...................MM.MLMMD",
+      "DDMLLLLL.............DD...............MMMM..LLMD",
+      "DMLLMMLLLL...........F..............MMMM....LLMD",
+      "DMMMM.MMLLMM.........................MM......MMD",
+      "DDMMMMMMMMLL.MML.............D............MMMMMD",
+      "DD...M..MMML.M.LLMMM.........................MMD",
+      "DMMM...MMMMM.....MLL..............D........D.MMD",
+      "DMM.M....LMM...M...LL..MM.....MD...L..M.....LMMD",
+      "DDMM...MLMM.M...M...LLL.L....D..LLL.LLM....LMMDD",
+      "DDDDMMMMMMMM.........LLLL.....LLLL.D.MMLL..MMDDD",
+      "DDDDDDDDDDDMMMLLMMM.M.MMMMMMMMMMMMMMMMMMMMMDDDDD",
+      ".DDDDDDDDDDDDDDDMMMMMMMDDDDMMD.DDDDDDDDDD.DDDD.."
+    ],
+    "thalindor": [
+      "DDD.........DOOOOO.OO...DD...OM..D.MM.DDDDDDDDD.",
+      "DDMOOOOOOOOOOOOOOOOO.S.L.......LLLLLMMLMMMMMMMDD",
+      "DMOOOOOOOOOOOOO.M...S.L.S........LLLLLLLMLLMMMMD",
+      ".MOO...OOOOO...S...S.....SSL..M.M...LLLLL....LMD",
+      "DOOO..OOOO..MMMM...MMM...LLLL...M...MLLLL....LMD",
+      "DD.OOOOOO...MMM...MMMM.M..LL.M...DMM.M.LLL...L.D",
+      "DMOOOO......F..F...M.............MM...MM.LLLLLMD",
+      "DMOOOO................M..........M....MMLLLLLMMD",
+      ".MOOOO.......................M..MMMM.MM.LLLLLMMD",
+      "DM..............D......MMMMM.M...MMMMMM..LLLLLMD",
+      "DML........F.....F...F.MM.MMMM...MMMMMMM...LLLMD",
+      "DLL..........F...........MMM.DD.MMMMMMMM...LLLMD",
+      "DM..........D......DD....MMMM..DMMMMMMMM...LLLMD",
+      "DM......DDDDDDDD.........MMM.....MMM..MMML.LLLMD",
+      "D......DDDDDDDD.......DDD....D...MM.....MDLLLLLD",
+      "D.L.DDDDDDDDDDDDDD...DDDDDD..........M...LLL.LLD",
+      "DLLDDDDDDDDDDDD.DDDDDDD.MM.M.......MM..FLLLMMMLD",
+      "DLLL...DDDDDDDDD...DDD........D...MM....LLMMMMM.",
+      "DDLL...DDDDDDDDDDDDDD.DD.......FF......LL.MMMMMD",
+      "DMLLLL..DDDDDDDDDDDDD...DDDD...........LLLMMM.MD",
+      "DMLLLLLLLDDDDDDDDDD..FF.................LLLMM..D",
+      "DMLLLLLLLD..DDD....FFFFFF.......MM.....LLLL..L.D",
+      "DD.LLLLLLL.......FFFFM.FF.........MM....LLLLLLLD",
+      "DD.LL.LLLLLL....FFFFFFF..F...........M.LLLLLLLMD",
+      "DM..LLLLLLLLL....FFFFFFF..F...........LLL.LLLLMD",
+      "DML..F.FL..LLLLLLFF..FFFFFFF.......M.LLLL.MLLLMD",
+      "DM.L.F.....LLLLL..LL.FFFFFF.........LLLL..MLLLMD",
+      "DMLLL.FFLL.F.LLLLFLLLLFFFF...LLLLL.LLLLLL.F.M.MD",
+      "DDM..LLL......LLLLLFLL.FF.FF.LL.LLLLLLLMLL...MMD",
+      "DDML..LLL.L....LLLLLLL.FLLLF.FF.LLLLLLMMLLLMMMDD",
+      "DDDMLMLLLL.LM..L.MMMMLLLLLLMM.MMLLLLMMMDMMMMMDDD",
+      "DDDDDD.DDDDDDDDMMDDDDD..DDDDDDDDMDDDDDDDDDDDDDD."
+    ],
+    "pyravane": [
+      "DOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOD",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO...OOOOOOOOOOO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOO......M..M.OOOOO.V.OO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOO...D..M.MM..MMOOOO...OO",
+      "OOOOOOOOO..O.OOOOOOO..OO...ML..M.M....V..OOOOOOO",
+      "OOOOOO..FFFFFFFFM.F.......FLF.MMMMM..V..M.OOOOOO",
+      "OOOO...M..FFLLFFFFFFF.FFFFFFF.MM..M........OOOOO",
+      "OOOOO..MMMMFLLFFFFFFFFFFFFFFMMM.............OOOO",
+      "OOOOOD..MMMFFFFFFFFFFFFFFFF.MMMM........M....OOO",
+      "OOOOODD......FFLFFFFFFFFFFF..MM......M....OO.OOO",
+      "OODODD.V.....M.FFFFFFFFFFFF.........M....OOOOOOO",
+      "O.DDDDDVV...MM.FFFFFFFFFFF.............L.OOOOOOO",
+      "OODDDD..VV...MMM...FFFFFFFFM.......L....MOOOOOOO",
+      "OODDDDDD.....MM.F..F.FFFFFF.M..........MMOOOOOOO",
+      "ODDDDDDV...D.MMM.DLLL.FFFF.MM.......MMMMMOOOOOOO",
+      "ODDDDDDD.....M..LLLL.F..F.MMMLLLLM.MM...OOOO.OOO",
+      "OOODDDDD.......LLLLL....MMMMMLLLMMMOOOOOOOOOOOOO",
+      "OOODDDD.....MMMLLLLLLLL..MM.LLLLMM..OOM.OOOOOOOO",
+      "OODODD....DDMMM.L.LLLLLL.M.MMLLLM.OOOOOO.MOOOOOO",
+      "OOOOD...V..FFMMMFF.LLLLL..MMMMMMM...M.MMMMOOOOOO",
+      "OOOODODD.FFFFFF.FLLLLLLLDD.MMMMMMMMMMMMMMOOOOOOO",
+      "OOOOOO.FFFFFFFFF.LLLLL...MMM.ML.MMMM..MMOOOOOOOO",
+      "OOOOOOOFFFFFFFFFFL.LLL.FFMMF....F....OOMOOOOOOOO",
+      "OOOOOOOFFFFLFFFFFLLLL.FFFM.F..L.FFOOOOOOOOOOF.OO",
+      "OOOOOOOOOFFFFFFFFFFFFFFFF..FL.FF..FOOOOOOOOOF.OO",
+      "OOOOOOOOOOOFFFFFMFFFFFFF....FFFFFFFOOOOOOOOO..OO",
+      "OOFFFOOOOOOOFFFFFFFFFFFFF.FFOFOFLFOOOOOOOOOFFMOO",
+      "OOOOFOOOOOOOOFFFFFFFFFFO.FO.OFOO.OOOOOOOO.F..OOO",
+      "OOOOOOOOOOOOOOOFFOOOOFOOOOOFOOOOOOOOOOOOOOOOOOOO",
+      "DOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOD",
+      "DDDDOOOODDDOOOOOOOOOOOOOOOOOOOOOOODOODDDDOOOODDD"
+    ],
+    "sylvaris": [
+      "DOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOD",
+      "DOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "OOOOOOOO.OOOOOOOOOOOOOOOOOOOOOOOOFOOOOOOOOO.OOOO",
+      "OOOOOOOOFOOOOOOOOOOOOO.FFFOOOOOOOOOOOOFOOO...OOO",
+      "OOOOOFOFOOOOOOOOOOOOOO.FFFOOOOOFOOOOOOOOOOOOOOOD",
+      "OOOOOF.FFFOOOOOOFOOOOOFOOOOOF..OOOF...FFOOOOOOOO",
+      "OOO.OOF.MFFOOFOFFFFOOOFFFFFF..L.FOFFF..FFF..OOOO",
+      "OOOOFFF..FFFFFFFFFFFFFFF.FFF.M..FF....LF...FFOOO",
+      "OOOFFMMLFFFFFFFF.FFFFF.FFF....D.D....LL.L.FFF.OO",
+      "OOO..MM.FFFFFFFF..FFD.FF....DDD.V..LLLL..OOFOOOO",
+      "OOOOOO..FFFFFFFFFFFF.F.....DDDD..V...MMM..OOOOOO",
+      "OOOOOF..FFFFFF....FFFF.M..VDDVVVV...MMMMMMOOOOOO",
+      "OOOFFFFM.FFFFFFF.DFD.F......V.D....F.LLM..OOOOOO",
+      "OO..OOF.FFFFFFFFFFFFFF.MFFFFFF......F...OOOOOOOO",
+      "OOOOOFFFFFFFLFFFFFFFFFFFFFFFFFFFFF.LFFFFOOOOOOOO",
+      "OOOOFFFF.FFFFFFFFFFFFLFFFFFFFFFFFFFFFFFFOOOOOOOO",
+      "OOOF.OOF.FFFFFFFFFFFFFOFFFFFFFFFFFM.FFFOOOOO.OOO",
+      "OOOOOO.M.F...FFFFFFFFFOFFFFF..FFFFMF.FOOOOOOOOOO",
+      "OOOOO..M.DDDDDD..D.FFOOFFFF.DDD...D..FFOOOOOOOOO",
+      "OOOOOOFM.FFD.DDDDD..OOOOOOF.DD.DDDDD...FO.OOOOOO",
+      "OOOOOOOFMMMF.DDDDF.FOOOOOO..F.DD..DDD..OOOOOOOOD",
+      "OOOOOOOFFF.FFF..FFOOOOOOOOOOFD.FFFFFDD.OOOOOOOOO",
+      "OOOOOOOOOOF.FFFFFF.OOOOOOOOOFFFFFFFOFFOOOOOOOOOO",
+      "OOOFOOOOOOFFFFFFFFOOOOOOOOOOFF.FFFOOO.OOOOO.FOOO",
+      "OOO.OOOOOOFFFMFFFFOOOOOOOOOOFFFFFFFOOOOOOOOOFOOO",
+      "OOOOOOOOOOOFOFFFFFFOOOOOOOFFFFOFFFFOOOOOOOOFFOOO",
+      "OOOOOOFOOOOOO.OOOOOOOOOOOOOFOOOFOFOOOOOO.FF.OOOO",
+      "OOOOOOOOOOOOOOFOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "DOOOOOOOOOOOO.OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "DDOOODDDOOOOOOOOOOOOOOOOODOOOOOOOOODDDDODOOODDDD"
+    ],
+    "caelumere": [
+      "DOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOODD",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO...OO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOM.OOOOM..OO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOFM..OOOOOOOOO",
+      "OOOOOOOOOOOOFFOOOOFFOFFF.FFFOFFFFF..MM.OOOOOOOOO",
+      "OOOOOOOOOFFOFFF..MMFFFF.....FFF..OOOO.OOOOOOOOOO",
+      "OOOOOOOOFF.FFF.LM...F.......FF.F.OOOOOOOOOOOOOOO",
+      "DOOOOOOFF...FFM.M..DDD.....FF.FFOO..OOOOOOOOOOOO",
+      "OOOOOO.F.FFF.ML.DDDD.DDDDD..FFMOOOOOOOOOOOOOOOOO",
+      "OOOOOOFFFFFLLLM.DDDVVVVDD..FFMMMOOOOOOOOOOOOOOOO",
+      "OOOOOO.FFFFFMMMDDDDDVD.DD.FFMMOOOOOOOOOOOOOOOOOO",
+      "OOOOOOOOFFFMMMDDDD..D.FFFFFFFMO.OOOOOOOOOOOOOOOO",
+      "OOOOOOOOFF.MMM.DD.DDFFLLFFFFFFMOOOOOOOOOOOOOOOOO",
+      "OOOOOOOOF.MML.FFFFFFFLLLLLFFFFF.OOOOOOOOOOOOOOOO",
+      "OOOOOOOOFF.MM.FFFFFFLLLLLLLFFFF.MMOO.OOOOOOOOOOO",
+      "OOOOOOOOOOF..MFFFFLLLLLLLLLFFFFFFOOOOOOOOOOOOOOO",
+      "OOOOOOOOOOO.M.FFFFLLLLLLFLFFFFFF.OOOOOOOOOOOOOOO",
+      "OOOOOOOOOOO..M..FFFFFFLFFFFF.DDDDOOOOOOOOOOOOOOO",
+      "OOOOOOOOOOOO....D...FFLL.F.DDD.MOOOOOOOOOOOOOOOO",
+      "OOFFOOOOOOOOO.MFDDDDDD.L.DD.DD..OOOOOOOOOFOOOOOO",
+      "OOOOOOOOOOOOOOF.DD..DDDDLDDDDD...OOOOOOOOO.FOOOO",
+      "OOOFOOOOOOOOOOFM.OO..DD.DDDD..DDDOOOOOOOOOOFFOOO",
+      "OOOOOOOOOOOOOOO..OOO.F.L.FDDD.OOOOOOOOOOOO.FFOOO",
+      "OOOOOOOOOOOOOOF.OOOOOO...FFDOOOOOOOOOOOOOOFFOOOO",
+      "OOOOOOOO.OOOOFMOOOOOOOOOO.FOOOOOOOOOOOOOFF.OOOOO",
+      "OOOOOOOOO.OFFFOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOD",
+      "OOOOOOOOOO.O..OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+      "DOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOD",
+      "DDOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOODDOOODDD"
+    ],
+    "kharadune": [
+      "DMMMM.MMMMMMM.MMM.OOMMMMMMMMOMM.O.MM......MMMMMD",
+      "MMLMMMMLLLMLLLLMMMMMMLLLLLLMMMMOOOOOOOOOOOMMMMMM",
+      "MMLLLL..MMMMM.....MMMMMMMM....LMOOOOOOOOOOMMMMMM",
+      "MMLLLLLMMMMMMMMMMMM....MM.M.MM..OOOOOOOMOOMMMMMM",
+      "M.LLLLMMMMMM.MMMMMM.DD.MDDMMM.DM..MMMMMMOOOMOOOM",
+      "DLLLMMM.MM.D.DMMMMMD..DDDDD...DDDMMMMM.MOOOOOOOM",
+      ".LLM..F.......MMMD...DDDDD..DDD.....MMMMMOOOOOOM",
+      "ML.M....FM....MMDDD..DD....D..DD.........OOOOOOD",
+      ".LM.M.......D.MDDDDDDD...DD..DDDDDDDDDD.OOOOOOOM",
+      ".L..MM.....DDDDDD..DDDDDDDDDDDDDDDDDD.MOOOOOOOOM",
+      ".LMMM.......DD....DDDDDDDDDDDDDDDDDDD..OOOOOOOMM",
+      "MLM.M......DD.MM.DDDDDDDDDDDDDDDDDDDDD..OOOOOOOM",
+      "ML.M..MM......M..DDD..DM.DDDDDDDDDDDD.MMOOOOOMOM",
+      ".LLMMMMMM..DDD.M...DMD.DDDDDDDDDDDDDD.MOOOOMMMMM",
+      ".L.MMMMMM.DDDD..MMDD.DDDDDDDDDDDDDDDDMMOOOOMMMMM",
+      ".L.MMMMM...MDDDD.M..DDDDDDDDDDDDDDDDDDD.OOOMMMM.",
+      "M..MMMMMMMM.DDDDDD...DDDDDDDDDDDDDDDDDDD.OOOOOO.",
+      "...MMMMMMMMM..D...DDDDDDDD.DDDDDDDDDD.D.OOOOOOOM",
+      ".O.MMMMMMM.....DDD.....DDD.DDDDDDDDDDD..OOOOOOMM",
+      ".O.MMMMMM.DDDMMM...DDDDDDDDDDDDDDDDDDDMOOOOOOOMD",
+      "OO...MMM.DDDDDM..DDDD.D.DD...DDDDD.DDDMOOOOOOOMM",
+      ".O..MM.DDD..DDDDDD...DDD........DDDDDM.OOOOOOOMM",
+      ".O.OOO.DDDDMDD.DD.D...F.........DD..MMOOOOOOOOOM",
+      "MOOOOO.MM......DDD................MOOOOOOOOOOOOM",
+      "MOMOOOOM.....MM..............M.....OOOOOOOOMMOOM",
+      "MMMOOOO..M....M........M...........OOOOOOOOOM.OM",
+      "MMMMOOOO.OO.....................OOOOOOOOOOMMMMOM",
+      "MLMMMOOOOOOO..................MOOOOOOOOO.MMMM.MM",
+      "MMOOMMOOOOOOOO...OOOO.....O...OOOOOOOOOOOOMMOOMD",
+      "DMOOOOO.MOOOOOO.OOOOOOOOOOO.OOOOOOOOOOOOOOOOOMMD",
+      "DMMMMOMLLMMMMMMMOOOOMOMOOOOOOMMMMMMMMMMMMMMMMMMD",
+      "DDMMMMMMDDMMMDMMMMMMMMMMDMMMMDDDDMMMMMMDDDMDMDDD"
+    ],
+    "isilmere": [
+      "DDDDDDDDDDMMMMMMMMMMMMMMMDDDDDDDDDDDDDDDDDDDDDDD",
+      "DDDDDD.MMMMMMMMLLLLLLLMMLMMMMMMM.MMMMMMMMDDDDDDD",
+      "DDDDMMMMLLLLL.ML....LLLL.LLLLLMMMLLMMMMMMM..DDDD",
+      "DD.MMLLMMMMLLLMMLL...LL..LLLLLLMMLLM..MMLMMM.DDD",
+      "D.MMMMM....M...MM.LLL.M..MMMMMMMMMM...MMMMMMM.DD",
+      "DMMMMM.L.......M..MMM....MM...MMM.....MMMMMMMMDD",
+      "DMMM....L...........MM.M..DD..........D..MMMMMMD",
+      "DMM....L...........MM...................D..DMMMD",
+      "DM...ML......................M.............MMMMD",
+      "MM.....L.D....M.............LL............MMMMMD",
+      "MMM...ML......MM..M........LLLLLM..........LMMMM",
+      "MMM......L............DDDD....LMM.......MLLLMLMM",
+      "MMMLL....L...FF......D.DDDDDLLM..M.....MLLMM.MMM",
+      "MMM.....LL............D.DDDDDDD........MLM....MM",
+      "MMM...L.LLL...DDDDD.....D.DDDDDDDM......L.....MM",
+      "MMM..LLLL..DDDDDDDDDD......DDDDDD.....M..LLMD.MM",
+      "DMM.L..L.DDDDDDDDDDD.....DL.DDDDM.M....MMMLMMMMD",
+      "DMMMLLL..DDDDDDDDD..DD.D......D.DDDDDDDD..MLMMMD",
+      "DMMLL......DDDDDDDDDD...DDDDDDDDDDD........MLMMD",
+      "D.MLMM..MM....DDDDDD......DDDDDDDD....MMM...MMMD",
+      "D.MML..MLL.M...DD.........DDDDD.......MLLM.MMMMD",
+      "DDMMLM...LLLLM...MM........FFF.F...F.MLLLLMMMMMD",
+      "D.MMLLMMLLL........L...........F.....MM.LLLLMMMD",
+      "DMMMLLLLLLLM...................F.....L...MLLLMMD",
+      "D.MMLLLLLLLLLLM.MM.....F..M..........L....L.LMMD",
+      "DDMMMLLLMM...LLLLLMM.......LLMLL......LL.LLLLMMD",
+      "DD.MMLLLM.....LMLLLM....LLLLLLLLL...M.M...LLLM.D",
+      "DDDMMMMLLL......MLLMMMMLLLLL.L.....MMMM.MLLMMMDD",
+      "DDD.MMMMLLLLML..M.LLM.MLLL..L......MMMMMMMMMMDDD",
+      "DDD..MMMMMMMMMMMMLMMMMM.LLLL......L.MMMMMMM.DDDD",
+      "DDDDDDDMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM.DDDDDD",
+      "DDDDDDDDDDDDDDDMMMDDDDDDMMMDDMMMMMDDDDDDDDDDDDDD"
+    ]
+  };
+  var apBodiesCache = {};
+  function apTerrainGrid(worldId) {
+    return (worldId && WORLD_MAP_TERRAIN[worldId]) || null;
+  }
+  function apCellClass(worldId, gx, gy) {
+    var grid = apTerrainGrid(worldId);
+    if (!grid || gx < 0 || gy < 0 || gx >= AP_COLS || gy >= AP_ROWS) return null;
+    return grid[gy].charAt(gx);
+  }
+  function apIsWater(ch) { return ch === "O" || ch === "L"; }
+  // Connected water bodies for a world, computed once. A body is a
+  // lake only when it is enclosed (never touches the map edge via
+  // open-ocean cells) and small; a big enclosed bay counts as sea.
+  function apWaterBodies(worldId) {
+    if (apBodiesCache[worldId]) return apBodiesCache[worldId];
+    var bodies = { byCell: {}, list: [] };
+    var grid = apTerrainGrid(worldId);
+    if (grid) {
+      var seen = {};
+      for (var sy = 0; sy < AP_ROWS; sy++) for (var sx = 0; sx < AP_COLS; sx++) {
+        if (!apIsWater(grid[sy].charAt(sx)) || seen[sx + "," + sy]) continue;
+        var body = { size: 0, enclosed: true, cells: [] };
+        var stack = [[sx, sy]];
+        seen[sx + "," + sy] = true;
+        while (stack.length) {
+          var c = stack.pop();
+          body.size++;
+          body.cells.push(c);
+          if (grid[c[1]].charAt(c[0]) === "O") body.enclosed = false;
+          var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+          for (var di = 0; di < 4; di++) {
+            var nx = c[0] + dirs[di][0], ny = c[1] + dirs[di][1];
+            if (nx < 0 || ny < 0 || nx >= AP_COLS || ny >= AP_ROWS) continue;
+            if (seen[nx + "," + ny] || !apIsWater(grid[ny].charAt(nx))) continue;
+            seen[nx + "," + ny] = true;
+            stack.push([nx, ny]);
+          }
+        }
+        body.lake = body.enclosed && body.size <= 24;
+        var idx = bodies.list.length;
+        bodies.list.push(body);
+        body.cells.forEach(function (cell) { bodies.byCell[cell[0] + "," + cell[1]] = idx; });
+      }
+    }
+    apBodiesCache[worldId] = bodies;
+    return bodies;
+  }
+  // "lake", "sea", or null (not water) for the water at a cell.
+  function apWaterKindAt(worldId, gx, gy) {
+    if (!apIsWater(apCellClass(worldId, gx, gy))) return null;
+    var bodies = apWaterBodies(worldId);
+    var b = bodies.list[bodies.byCell[gx + "," + gy]];
+    return b && b.lake ? "lake" : "sea";
+  }
+  // The region entry for THIS world, or null when this world does
+  // not have that region at all. Never borrowed from another world.
+  function apRegionFor(map, regionId) {
+    if (!regionId) return null;
+    var regions = storyWorldRegions(map);
+    for (var i = 0; i < regions.length; i++) if (regions[i].id === regionId) return regions[i];
+    return null;
+  }
+  function apPointInRegion(map, regionId, gx, gy) {
+    var x = (gx + 0.5) / AP_COLS * 100, y = (gy + 0.5) / AP_ROWS * 100;
+    var poly = storyRegionMask(map, regionId);
+    if (poly && poly.length >= 3) {
+      var inside = false;
+      for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        var a = poly[i], b = poly[j];
+        if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+      }
+      return inside;
+    }
+    var rg = apRegionFor(map, regionId);
+    if (!rg) return false;
+    var dx = (x - rg.x) / 14, dy = (y - rg.y) / 10;
+    return dx * dx + dy * dy < 1;
+  }
+  // What ground a place wants. want: terrain classes that fit, in
+  // order of fit; shore: "lake" or "sea" when the place belongs on
+  // that water's shore; specific: the need is narrow enough to
+  // place by terrain alone when the named region is missing.
+  function apProfile(label, kind, regionId) {
+    var name = (label || "") + " " + (kind || "");
+    var rid = regionId || "";
+    var prof = { want: [".", "D", "F", "M", "S"], shore: null, specific: false };
+    if (/lake/.test(rid) || /\blake\b/i.test(name)) {
+      prof.shore = "lake";
+      prof.want = [".", "D", "F"];
+      prof.specific = true;
+    } else if (kind === "Port" || kind === "Lighthouse" || /bay/.test(rid) || /\b(port|harbour|harbor)\b/i.test(name)) {
+      prof.shore = "sea";
+      prof.want = [".", "D", "F"];
+      prof.specific = true;
+    }
+    if (kind === "Mine" || kind === "Cave" || kind === "Tomb" || kind === "Dungeon" || /excavat|\bmine\b|quarry/i.test(name)) {
+      prof.want = ["M"];
+      prof.specific = true;
+    } else if (kind === "Camp" || /wood|grove|wilds/.test(rid) || /forest|grove|\bwood\b/i.test(name)) {
+      prof.want = ["F"];
+      prof.specific = true;
+    }
+    return prof;
+  }
+  function apGuessKind(label) {
+    var n = " " + String(label || "").toLowerCase() + " ";
+    var byWord = [
+      ["Mine", /\b(mine|excavation|quarry)\b/], ["Cave", /\bcave\b/],
+      ["Tomb", /\b(tomb|crypt)\b/], ["Castle", /\bcastle\b/],
+      ["Fort", /\bfort\b/], ["Watchtower", /\b(watchtower|watch tower)\b/],
+      ["Lighthouse", /\blighthouse\b/], ["Port", /\b(port|harbour|harbor|docks?)\b/],
+      ["Bridge", /\bbridge\b/], ["Temple", /\btemple\b/], ["Shrine", /\bshrine\b/],
+      ["Inn", /\binn\b/], ["Tavern", /\btavern\b/], ["Mill", /\bmill\b/],
+      ["Farm", /\bfarm\b/], ["Graveyard", /\b(graveyard|cemetery)\b/],
+      ["Ruins", /\bruins?\b/], ["Village", /\bvillage\b/], ["Town", /\btown\b/],
+      ["City", /\bcity\b/], ["Camp", /\bcamp\b/], ["House", /\b(house|cottage|hut)\b/]
+    ];
+    for (var i = 0; i < byWord.length; i++) if (byWord[i][1].test(n)) return byWord[i][0];
+    return "Place";
+  }
+  // Pick the spot for one place on one map, or null when no spot
+  // passes. existing: the map's current markers ({x, y} fine
+  // coords). Returns fine coords (square centres).
+  function apPickSpot(map, label, kind, regionId, existing) {
+    var worldId = storyWorldMapId(map);
+    var grid = apTerrainGrid(worldId);
+    if (!grid) return null; // no terrain read for this world: never guess
+    var rg = regionId ? apRegionFor(map, regionId) : null;
+    var prof = apProfile(label, kind, regionId);
+    // The named region is not on this world (per-world region
+    // sets): only a place with a specific terrain need may still
+    // be placed, by terrain alone. A generic place waits for the DM.
+    if (regionId && !rg && !prof.specific) return null;
+    if (!regionId && !prof.specific) return null;
+    var anchor = rg ? storyRegionLabelPoint(map, rg) : null;
+    function spaced(gx, gy) {
+      for (var i = 0; i < existing.length; i++) {
+        var dx = existing[i].x - (gx + 0.5), dy = existing[i].y - (gy + 0.5);
+        if (dx * dx + dy * dy < 1) return false;
+      }
+      return true;
+    }
+    function shoreOk(gx, gy) {
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        if (apWaterKindAt(worldId, gx + dx, gy + dy) === prof.shore) return true;
+      }
+      return false;
+    }
+    function nearWant(gx, gy) {
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        if (prof.want.indexOf(apCellClass(worldId, gx + dx, gy + dy)) !== -1) return true;
+      }
+      return false;
+    }
+    // Relaxation ladder: exact terrain (+ shore), then shore with
+    // any land, then any land. Region, land, and spacing are hard
+    // at every level.
+    for (var level = 0; level < 3; level++) {
+      var best = null, bestScore = -Infinity;
+      for (var gy = 0; gy < AP_ROWS; gy++) for (var gx = 0; gx < AP_COLS; gx++) {
+        var ch = grid[gy].charAt(gx);
+        if (apIsWater(ch)) continue;
+        if (rg && !apPointInRegion(map, regionId, gx, gy)) continue;
+        if (!spaced(gx, gy)) continue;
+        var wantHit = prof.want.indexOf(ch) !== -1;
+        if (level === 0 && !wantHit && !nearWant(gx, gy)) continue;
+        if (level === 0 && prof.want.length === 1 && !wantHit) continue; // a mine sits ON high ground, not just near it
+        if (prof.shore && level < 2 && !shoreOk(gx, gy)) continue;
+        var score = 0;
+        if (wantHit) score += 4;
+        else if (nearWant(gx, gy)) score += 1;
+        if (prof.shore && shoreOk(gx, gy)) score += 4;
+        if (anchor) {
+          var ax = (gx + 0.5) / AP_COLS * 100, ay = (gy + 0.5) / AP_ROWS * 100;
+          score -= Math.sqrt((ax - anchor.x) * (ax - anchor.x) + (ay - anchor.y) * (ay - anchor.y)) / 25;
+        }
+        if (score > bestScore) { bestScore = score; best = { x: gx + 0.5, y: gy + 0.5 }; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  var startFlowPlaceNote = "";
+  // Turn a started story's locations into markers on the new
+  // campaign's maps, one pass, best effort: a placement problem
+  // never fails a start. Locations that already have a marker (by
+  // name) are skipped, so a copied world state is never doubled.
+  async function autoPlaceStoryMarkers(cid, storyObj) {
+    var out = { placed: [], unplaced: [] };
+    if (!cid || !storyObj || !storyObj.fields) return out;
+    var locs = storyObj.fields.locations || [];
+    if (!locs.length) return out;
+    try {
+      var mapsRes = await db.from("maps").select("*").eq("campaign_id", cid);
+      if (mapsRes.error || !mapsRes.data || !mapsRes.data.length) return out;
+      var campMaps = mapsRes.data;
+      var markersByMap = {};
+      for (var mi = 0; mi < campMaps.length; mi++) {
+        var mkRes = await db.from("map_markers").select("*").eq("campaign_id", cid).eq("map_id", campMaps[mi].id);
+        markersByMap[campMaps[mi].id] = (!mkRes.error && mkRes.data) ? mkRes.data.slice() : [];
+      }
+      for (var li = 0; li < locs.length; li++) {
+        var loc = locs[li];
+        var name = ((loc && loc.name) || "").trim();
+        if (!name) continue;
+        var target = null, worldId = null;
+        if (typeof loc.map_id === "string" && loc.map_id.indexOf("world:") === 0) worldId = loc.map_id.slice(6);
+        if (loc.map_id && !worldId) {
+          campMaps.forEach(function (m) { if (String(m.id) === String(loc.map_id)) target = m; });
+          if (target) worldId = storyWorldMapId(target);
+        }
+        if (!target) {
+          var wantWorld = worldId || storyObj.fields.world_map || "valenor";
+          campMaps.forEach(function (m) { if (!target && storyWorldMapId(m) === wantWorld) target = m; });
+        }
+        if (!target) continue; // its world is not a map in this campaign yet
+        var existing = markersByMap[target.id];
+        if (existing.some(function (m) { return normName(m.label) === normName(name); })) continue;
+        var regionId = (loc.map_section && loc.map_section.indexOf("region:") === 0) ? loc.map_section : null;
+        var kind = apGuessKind(name);
+        var spot = apPickSpot(target, name, kind, regionId, existing);
+        if (!spot) { out.unplaced.push(name); continue; }
+        var ins = await db.from("map_markers").insert({ campaign_id: cid, map_id: target.id, x: spot.x, y: spot.y, label: name, kind: kind });
+        if (ins.error) { out.unplaced.push(name); continue; }
+        existing.push({ x: spot.x, y: spot.y, label: name });
+        out.placed.push(name);
+        // Uncover the ground around the new pin, the same patch a
+        // hand seed gets, so the place is not standing in fog.
+        for (var cy = Math.floor(spot.y) - 1; cy <= Math.floor(spot.y) + 1; cy++) {
+          for (var cx = Math.floor(spot.x) - 1; cx <= Math.floor(spot.x) + 1; cx++) {
+            if (cx < 0 || cy < 0 || cx >= AP_COLS || cy >= AP_ROWS) continue;
+            await db.from("map_cells").upsert({ campaign_id: cid, map_id: target.id, x: cx, y: cy, revealed: true }, { onConflict: "map_id,x,y" });
+          }
+        }
+      }
+    } catch (e) { /* best effort: placement never fails a start */ }
+    return out;
+  }
   // Make sure a new campaign opens with the picked world. A
   // campaign that already has a world map keeps it: this never
   // re-points an existing campaign, it only fills the gap for a
@@ -8511,6 +9066,7 @@ function noteAchievements() {
   // the note says plainly what did and did not happen.
   async function applyStartFlowCharacterChoice(partyId, choice) {
     startFlowCharacterNote = "";
+    startFlowPlaceNote = "";
     startFlowNewCharacterPending = false;
     if (!partyId || !currentUser || !choice || choice === "keep") return;
     var seated = await mySeatedCharacterAt(partyId);
@@ -8912,6 +9468,13 @@ function noteAchievements() {
     // row in this campaign (v288), and carry the fix back to the
     // original story so the next start is already clean.
     var startResolved = await resolveVirtualWorldMapsInStory(newCampaignId, storyStartSnapshot);
+    // Auto-place the story's places on the new campaign's maps
+    // (v362): region-bound, terrain-matched, checked. Anything
+    // that cannot be placed well is left for the DM, not guessed.
+    var startPlaced = await autoPlaceStoryMarkers(newCampaignId, storyStartSnapshot);
+    if (startPlaced.unplaced.length) {
+      startFlowPlaceNote = "These places from the story could not be placed on the map automatically: " + startPlaced.unplaced.join(", ") + ". They are listed under Other places on the Maps tab, where the DM can place each one with a tap.";
+    }
     // The host's role in this campaign (v257): Player or Dungeon
     // Master, picked in the start review. Saved before the switch,
     // so the mode derives from the pick, not from ownership.
@@ -8949,7 +9512,7 @@ function noteAchievements() {
     var body = $("story-start-body");
     if (body) body.innerHTML = "<p>Started as a campaign. The framework is saved to the campaign, and the campaign AI reads it from there. You are now on the new campaign.</p>" +
       (publicFailed ? "<p>The public setting did not save. Change it in Campaign Settings, under Invite.</p>" : "") +
-      (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+      (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") + (startFlowPlaceNote ? "<p>" + escapeHtml(startFlowPlaceNote) + "</p>" : "") +
       (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "");
     var title = $("story-start-title");
     if (title) title.textContent = "Campaign started";
@@ -8970,7 +9533,7 @@ function noteAchievements() {
     if (body) {
       body.innerHTML = "<p>The campaign started, but the framework did not save to it. Copy it below and paste it into your AI by hand.</p>" +
         (publicFailed ? "<p>The public setting did not save either. Change it in Campaign Settings, under Invite.</p>" : "") +
-        (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+        (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") + (startFlowPlaceNote ? "<p>" + escapeHtml(startFlowPlaceNote) + "</p>" : "") +
         (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "") +
         '<p><textarea id="story-start-framework" readonly rows="12">' + escapeHtml(storyFrameworkText(storyStartSnapshot)) + "</textarea></p>" +
         '<div class="row"><button type="button" id="story-start-copy-btn">Copy framework</button></div>';
@@ -9183,7 +9746,7 @@ function noteAchievements() {
       await switchCampaignInPlace(newCampaignId);
       var body = $("story-start-body");
       if (body) body.innerHTML = "<p>The campaign started, but the story framework did not copy. The campaign is running without a framework for now.</p>" +
-        (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+        (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") + (startFlowPlaceNote ? "<p>" + escapeHtml(startFlowPlaceNote) + "</p>" : "") +
         (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "");
       var title = $("story-start-title");
       if (title) title.textContent = "Campaign started";
@@ -9201,6 +9764,11 @@ function noteAchievements() {
       // Virtual world picks in the copied framework (v288).
       if (await resolveVirtualWorldMapsInStory(newCampaignId, storyStartSnapshot)) {
         await db.from("stories").update({ fields: storyStartSnapshot.fields }).eq("id", copyId);
+      }
+      // Auto-place the story's places (v362), same as a story start.
+      var sharedPlaced = await autoPlaceStoryMarkers(newCampaignId, storyStartSnapshot);
+      if (sharedPlaced.unplaced.length) {
+        startFlowPlaceNote = "These places from the story could not be placed on the map automatically: " + sharedPlaced.unplaced.join(", ") + ". They are listed under Other places on the Maps tab, where the DM can place each one with a tap.";
       }
     }
     storyClearDirty();
@@ -9221,7 +9789,7 @@ function noteAchievements() {
     if (body) {
       if (storyStartSnapshot) {
         body.innerHTML = "<p>Campaign started. No AI is connected, so copy the framework below and paste it into your own AI.</p>" +
-          (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+          (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") + (startFlowPlaceNote ? "<p>" + escapeHtml(startFlowPlaceNote) + "</p>" : "") +
           (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "") +
           '<p><textarea id="story-start-framework" readonly rows="12">' + escapeHtml(storyFrameworkText(storyStartSnapshot)) + "</textarea></p>" +
           '<div class="row"><button type="button" id="story-start-copy-btn">Copy framework</button></div>';
@@ -9240,7 +9808,7 @@ function noteAchievements() {
         });
       } else {
         body.innerHTML = "<p>Campaign started. No AI is connected, and the framework could not be loaded to copy. The story copy is saved to the campaign, so connect an AI in Settings, Your AI, and it will pick it up.</p>" +
-          (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+          (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") + (startFlowPlaceNote ? "<p>" + escapeHtml(startFlowPlaceNote) + "</p>" : "") +
           (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "");
       }
     }
@@ -9469,7 +10037,7 @@ function noteAchievements() {
     var starter = starterStartStarter;
     var body = $("starter-start-body");
     if (body) body.innerHTML = "<p>Started as a campaign. The starter is recorded on the campaign, and the framework comes next. You are now on the new campaign.</p>" +
-      (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+      (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") + (startFlowPlaceNote ? "<p>" + escapeHtml(startFlowPlaceNote) + "</p>" : "") +
       (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "") +
       (starter ? '<p><textarea id="starter-start-premise" readonly rows="8">' + escapeHtml(starter.description || starter.synopsis || "") + "</textarea></p>" +
       '<div class="row"><button type="button" id="starter-start-copy-btn">Copy premise</button></div>' : "");
@@ -10500,6 +11068,39 @@ function noteAchievements() {
     return null;
   }
 
+  // v361: on a fresh page load, the chat-order lists (Turn Log,
+  // Campaign Log, Quest Logs) open on the most current entry, not
+  // the oldest — Nathan's general rule: "Everything should start
+  // with the most current information." These lists render oldest
+  // at the top and newest at the bottom right above the sticky
+  // composer, and the page is the scroller, so landing on the
+  // newest entry means scrolling the composer (the foot of the
+  // list) to the bottom of the screen, once, the first time a
+  // loaded list is actually viewed. The flag is per view per
+  // campaign and is only spent by a render whose tab is on screen:
+  // the startup loads and the 15s poll render hidden tabs too, and
+  // those must neither yank the page nor spend the landing. Later
+  // switches, polls, searches, and refreshes never scroll, exactly
+  // as before. (The AI Chat popup has its own version of this —
+  // see aiChatOpenedCampaign.)
+  var logLandedAtNewest = {};
+  function landListAtNewest(view, listId, panelId) {
+    var key = view + ":" + campaignId();
+    if (logLandedAtNewest[key]) return;
+    var panel = $(panelId);
+    if (!panel || !panel.classList.contains("active")) return;
+    var list = $(listId);
+    if (!list || !list.lastElementChild) return;
+    logLandedAtNewest[key] = true;
+    var form = panel.querySelector("form.chat-composer");
+    var target = form || list.lastElementChild;
+    function go() { target.scrollIntoView({ block: "end" }); }
+    go();
+    // Once more after layout settles, in case the first scroll was
+    // measured before the freshly shown panel reached full height.
+    requestAnimationFrame(go);
+  }
+
   async function loadMessages() {
     var list = $("messages-list");
     if (!configured) {
@@ -10526,6 +11127,7 @@ function noteAchievements() {
     turnLogRows = res.data.slice();
     rebuildAuthorFilter();
     renderMessages();
+    landListAtNewest("board", "messages-list", "tab-board");
   }
 
   // Search/filter (v321): the Turn Log is the one log with an
@@ -10629,26 +11231,47 @@ function noteAchievements() {
   // the reader's: a render only scrolls to the bottom when the reader
   // was already near the bottom, or just sent a message, or just
   // opened the chat. When new messages arrive while the reader is
-  // scrolled up, the position is kept and a "New messages" pill
-  // appears above the composer instead; tapping it jumps to the
-  // bottom. A render with no new messages restores the exact
+  // scrolled up, the position is kept and a jump-to-bottom button
+  // appears above the composer instead (v361: the round down-arrow
+  // button, which shows whenever the reader is scrolled up, with a
+  // filled-gold state when new messages are waiting); tapping it
+  // jumps to the bottom. A render with no new messages restores the exact
   // position it had before, so a poll never moves the reader at all.
   var aiChatSig = "";
   var aiChatForceBottom = false;
+  // v361: the campaign whose chat has already had its first open
+  // this page load. The first open of a conversation forces the
+  // bottom (newest message); later opens of the same conversation
+  // leave the reader where they left off.
+  var aiChatOpenedCampaign = null;
   var aiChatHasUnseen = false;
   function aiChatNearBottom(list) {
     return list.scrollHeight - list.scrollTop - list.clientHeight <= 80;
   }
-  function aiChatShowNewBtn(show) {
+  // v361: one jump-to-bottom control, not two. The round
+  // down-arrow button above the composer shows whenever the reader
+  // is scrolled up away from the newest message (the reverse of
+  // the page's back-to-top button), whether or not anything new
+  // has arrived; when new messages HAVE landed while the reader
+  // was up top, it also carries the filled-gold has-new state. It
+  // hides again at the bottom. This replaces the v312 pill's
+  // show/hide calls: visibility is derived from the scroll
+  // position here, and the unseen flag only picks the state.
+  function aiChatSyncJumpBtn() {
+    var list = $("aichat-list");
     var btn = $("aichat-new-btn");
-    if (btn) btn.classList.toggle("hidden", !show);
+    if (!list || !btn) return;
+    var show = !aiChatNearBottom(list);
+    btn.classList.toggle("hidden", !show);
+    btn.classList.toggle("has-new", show && aiChatHasUnseen);
+    btn.title = (show && aiChatHasUnseen) ? "New messages — jump to the newest" : "Jump to the newest message";
   }
   function aiChatScrollToBottom() {
     var list = $("aichat-list");
     if (!list) return;
     list.scrollTop = list.scrollHeight;
     aiChatHasUnseen = false;
-    aiChatShowNewBtn(false);
+    aiChatSyncJumpBtn();
   }
 
   function aiChatText(body) {
@@ -10684,7 +11307,7 @@ function noteAchievements() {
       maybeAutoMoodFromAll();
       aiChatSig = "";
       aiChatHasUnseen = false;
-      aiChatShowNewBtn(false);
+      aiChatSyncJumpBtn();
       list.innerHTML = '<p class="empty">No messages yet. Say hello to the DM below.</p>';
       return;
     }
@@ -10710,17 +11333,38 @@ function noteAchievements() {
     // and show the "New messages" pill instead of yanking them down.
     var newSig = res.data.length + ":" + res.data[res.data.length - 1].id;
     aiChatSig = newSig;
-    if (newSig === prevSig) {
-      list.scrollTop = prevScrollTop;
-    } else if (wasNearBottom || forceBottom) {
+    if (forceBottom) {
+      // v361: a forced trip to the bottom (the first open of this
+      // conversation, or the reader just sent a message) wins over
+      // the same-messages restore below. Before v361 the restore
+      // ran first, and because the startup and poll loads establish
+      // the signature while the panel is still hidden, the first
+      // open after a fresh page load "restored" a position of 0 and
+      // landed on the oldest message even though the open had armed
+      // the force. Later opens never arm the force (see
+      // openAiChatPanel), so their restore is untouched.
       list.scrollTop = list.scrollHeight;
       aiChatHasUnseen = false;
-      aiChatShowNewBtn(false);
+      // The panel was unhidden in the same breath as this load, so
+      // re-apply the scroll once the browser has laid it out, in
+      // case the set above was clamped before the panel had size.
+      requestAnimationFrame(function () {
+        var panel = $("aichat-panel");
+        if (panel && !panel.classList.contains("hidden")) {
+          list.scrollTop = list.scrollHeight;
+          aiChatSyncJumpBtn();
+        }
+      });
+    } else if (newSig === prevSig) {
+      list.scrollTop = prevScrollTop;
+    } else if (wasNearBottom) {
+      list.scrollTop = list.scrollHeight;
+      aiChatHasUnseen = false;
     } else {
       list.scrollTop = prevScrollTop;
       aiChatHasUnseen = true;
-      aiChatShowNewBtn(true);
     }
+    aiChatSyncJumpBtn();
   }
 
   async function postAiChat(e) {
@@ -11220,6 +11864,7 @@ function noteAchievements() {
     logEntryRows = res.data.slice();
     logEntryEffects = effectsByLog;
     renderLogEntries();
+    landListAtNewest("log", "log-list", "tab-log");
   }
 
   // Search (v321): text search over title + body. Log entries have
@@ -15696,6 +16341,7 @@ function noteAchievements() {
     }
     questRows = res.data.slice();
     renderQuests();
+    landListAtNewest("quests", "quests-list", "tab-quests");
   }
 
   // Search (v321): text search over title + description + status.
@@ -18312,6 +18958,12 @@ function noteAchievements() {
   var questsEdit = false;
   var suppressMapClick = false;
   var npcsByName = {};
+  // The current campaign's story locations (from its story
+  // snapshot), for the unplaced-places list on the Maps tab (v362).
+  var storyLocsForCampaign = [];
+  // A place the DM armed from that list: the next marker-mode tap
+  // on the map puts this label down instead of prompting (v362).
+  var pendingPlaceLabel = null;
   var mapZoom = 1;
   // Full-screen table display: when locked, the map cannot be
   // panned or pinch/wheel zoomed by accident; the menu zoom buttons
@@ -18437,6 +19089,15 @@ function noteAchievements() {
     if (!npcsRes.error && npcsRes.data) {
       npcsRes.data.forEach(function (n) {
         npcsByName[normName(n.name)] = n;
+      });
+    }
+    storyLocsForCampaign = [];
+    var storyLocsRes = await db.from("stories").select("fields").eq("campaign_id", campaignId());
+    if (!storyLocsRes.error && storyLocsRes.data) {
+      storyLocsRes.data.forEach(function (s) {
+        ((s.fields && s.fields.locations) || []).forEach(function (l) {
+          if (l && l.name) storyLocsForCampaign.push(l);
+        });
       });
     }
     closeMapTooltip();
@@ -18953,13 +19614,37 @@ function noteAchievements() {
     var rows = Object.keys(npcsByName).map(function (k) { return npcsByName[k]; }).filter(function (n) {
       return (n.kind || "").toLowerCase() === "place" && !marked[normName(n.name)];
     });
-    if (!rows.length) {
+    // Story places with no marker on this map (v362): locations
+    // from the campaign's story that auto-placement could not
+    // place well, or whose world was added later. The DM places
+    // each one with a tap instead of the app guessing.
+    var npcNames = {};
+    rows.forEach(function (n) { npcNames[normName(n.name)] = true; });
+    var curMap = mapsList.find(function (m) { return m.id === currentMapId; });
+    var curWorld = curMap ? storyWorldMapId(curMap) : null;
+    var storyRows = storyLocsForCampaign.filter(function (l) {
+      if (marked[normName(l.name)] || npcNames[normName(l.name)]) return false;
+      var w = null;
+      if (typeof l.map_id === "string" && l.map_id.indexOf("world:") === 0) w = l.map_id.slice(6);
+      else if (l.map_id) {
+        var mm = mapsList.find(function (m) { return String(m.id) === String(l.map_id); });
+        if (mm) w = storyWorldMapId(mm);
+      }
+      return !w || !curWorld || w === curWorld;
+    });
+    if (!rows.length && !storyRows.length) {
       wrap.classList.add("hidden");
       list.innerHTML = "";
       return;
     }
     wrap.classList.remove("hidden");
-    list.innerHTML = rows.map(function (n) {
+    list.innerHTML = storyRows.map(function (l) {
+      return '<div class="card place-card">' +
+        '<p class="title">' + escapeHtml(l.name) + '</p>' +
+        '<p class="meta">From your story, not on the map yet.</p>' +
+        (isActingDm() ? '<div class="actions"><button type="button" data-place-arm="' + escapeHtml(l.name) + '">Place on the map</button></div>' : "") +
+        '</div>';
+    }).join("") + rows.map(function (n) {
       var img = n.image_url ? '<img class="place-thumb" src="' + escapeHtml(n.image_url) + '" alt="">' : "";
       var areaBtn = (n.area_map_url && (n.visited || placesEdit)) ? '<button type="button" class="area-map-btn" data-area-map="' + escapeHtml(n.area_map_url) + '">View area map</button>' : "";
       return '<div class="card place-card">' + img +
@@ -18981,6 +19666,33 @@ function noteAchievements() {
         loadMapView();
       });
     });
+    list.querySelectorAll("[data-place-arm]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        armPlaceOnMap(btn.dataset.placeArm);
+      });
+    });
+  }
+
+  // Arm tap-to-place for one unplaced story place (v362): the DM
+  // taps "Place on the map", then taps the spot it belongs. The
+  // next marker-mode tap puts this label down (see onMapCellClick)
+  // and uncovers the squares around it, so a hand-placed pin gets
+  // the same fog patch an auto-placed one does.
+  function armPlaceOnMap(label) {
+    if (!isActingDm()) return;
+    pendingPlaceLabel = label;
+    if (!mapEdit) {
+      var toggle = $("map-edit-toggle");
+      if (toggle) toggle.click();
+    }
+    mapMode = "marker";
+    document.querySelectorAll(".map-modes .mode-btn").forEach(function (b) {
+      b.classList.toggle("selected", b.id === "map-mode-marker");
+    });
+    var hint = $("map-mode-hint");
+    if (hint) hint.textContent = "Tap the map where " + label + " belongs. The squares around it will be uncovered.";
+    var vp = $("map-viewport");
+    if (vp) vp.scrollIntoView({ block: "center" });
   }
 
   // Painting the fog mask (v326/v331, Nathan): the DM's brush
@@ -19050,6 +19762,30 @@ function noteAchievements() {
     } else if (mapMode === "hide") {
       await paintMapCell(x, y, false);
     } else if (mapMode === "marker") {
+      if (pendingPlaceLabel) {
+        // Placing an unplaced story place the DM armed (v362):
+        // no prompts, no reveal-first rule — the tap IS the
+        // placement, and the squares around it get uncovered.
+        var armedLabel = pendingPlaceLabel;
+        pendingPlaceLabel = null;
+        var armedX = (typeof fx === "number") ? fx : x + 0.5;
+        var armedY = (typeof fy === "number") ? fy : y + 0.5;
+        var armedRes = await db.from("map_markers").insert({ campaign_id: campaignId(), map_id: currentMapId, x: armedX, y: armedY, label: armedLabel, kind: apGuessKind(armedLabel) });
+        if (armedRes.error) {
+          appAlert("Could not add the place. Check the connection and try again.");
+          return;
+        }
+        for (var acy = y - 1; acy <= y + 1; acy++) {
+          for (var acx = x - 1; acx <= x + 1; acx++) {
+            if (acx < 0 || acy < 0 || acx >= AP_COLS || acy >= AP_ROWS) continue;
+            await db.from("map_cells").upsert({ campaign_id: campaignId(), map_id: currentMapId, x: acx, y: acy, revealed: true }, { onConflict: "map_id,x,y" });
+          }
+        }
+        var armedHint = $("map-mode-hint");
+        if (armedHint) armedHint.textContent = armedLabel + " is on the map.";
+        loadMapView();
+        return;
+      }
       if (!mapCells[key]) {
         appAlert("Reveal this area first, then you can mark a place on it.");
         return;
@@ -20018,8 +20754,15 @@ function noteAchievements() {
       document.body.classList.add("aichat-open");
       syncAiChatWhoLabel();
       if (menuBackdrop) menuBackdrop.classList.remove("hidden");
-      // v311: opening the chat fresh shows the newest messages.
-      aiChatForceBottom = true;
+      // v311/v361: the FIRST open of a conversation shows the
+      // newest messages. Later opens of the same conversation keep
+      // the remember-where-you-left-off restore, which Nathan
+      // confirmed feels right, so the force is armed only once per
+      // campaign per page load.
+      if (aiChatOpenedCampaign !== campaignId()) {
+        aiChatForceBottom = true;
+        aiChatOpenedCampaign = campaignId();
+      }
       loadAiChat();
     }
     document.querySelectorAll("[data-open-aichat]").forEach(function (btn) {
@@ -20498,17 +21241,17 @@ function noteAchievements() {
     $("aichat-form").addEventListener("submit", postAiChat);
     $("aichat-refresh").addEventListener("click", loadAiChat);
 
-    // Chat scroll (v311): track whether the reader is at the bottom.
-    // Scrolling back down hides the "New messages" pill (its job is
-    // done); tapping the pill jumps to the bottom. Registered once
-    // here, not in loadAiChat, so a re-render never stacks handlers.
+    // Chat scroll (v311/v361): the jump-to-bottom button follows
+    // the reader's scroll position — it appears as soon as they
+    // scroll up to read something old, and reaching the bottom
+    // clears the unseen flag and hides it again; tapping the
+    // button jumps to the bottom. Registered once here, not in
+    // loadAiChat, so a re-render never stacks handlers.
     var aiChatListEl = $("aichat-list");
     if (aiChatListEl) {
       aiChatListEl.addEventListener("scroll", function () {
-        if (aiChatNearBottom(aiChatListEl)) {
-          aiChatHasUnseen = false;
-          aiChatShowNewBtn(false);
-        }
+        if (aiChatNearBottom(aiChatListEl)) aiChatHasUnseen = false;
+        aiChatSyncJumpBtn();
       });
     }
     var aiChatNewBtn = $("aichat-new-btn");
