@@ -1,0 +1,2 @@
+select (select count(*) from information_schema.tables where table_schema='public' and table_name like 'achievement_backfill%') as backfill_tables,
+(select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('begin_backfill_run','run_backfill_section','finish_backfill_run','audit_live_events_strict','verify_backfill_acceptance','achievement_backfill_candidates_hash')) as backfill_funcs;
