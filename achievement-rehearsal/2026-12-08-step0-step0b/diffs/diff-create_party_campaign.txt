@@ -1,0 +1,86 @@
+--- deployed-create_party_campaign (body)
++++ proposed-chunk1-create_party_campaign (body)
+@@ -26,6 +26,16 @@
+   if public.is_party_dm(p_party_id) is not true then
+     raise exception 'Only the party DM can start a campaign for the party.';
+   end if;
++  -- CHANGE (seventh hold review, 2026-12-06; TWO PHASES by the
++  -- eighth, 2026-12-06) — canonical lock protocol (§5c), phase R:
++  -- lock the OLD campaign row only, BEFORE any write that can
++  -- emit. NO advisory lock is taken here: the new campaign row
++  -- does not exist yet, so phase E (emitter lock + recipients)
++  -- cannot run until after the INSERT below. The old single
++  -- helper took phase E here with a NULL destination — emitter
++  -- locks before the new row existed.
++  perform public.achievement_pre_lock_story_switch_rows(
++    v_old_campaign, null);
+   -- Stale-start check: reject a request whose view of the active
+   -- campaign no longer matches the locked row. The default for
+   -- p_expected_active_id is the nil UUID
+@@ -57,6 +67,41 @@
+   -- rejects direct completed_at / party_id writes). Set the flag for
+   -- the rest of this call and clear it before returning.
+   perform set_config('app.campaign_state_change', '1', true);
++  -- CHANGE (eighth hold review, 2026-12-06) — MOVED: the INSERT
++  -- runs BEFORE the old campaign's completed_at block below. In
++  -- Phase B the completion UPDATE came first, so the completion
++  -- emitter fired before the new campaign row existed. The INSERT
++  -- takes the new row's lock, and the phase-R re-lock + phase-E
++  -- calls below complete the canonical order before any emitter
++  -- fires. (An exception in the block below rolls the whole
++  -- transaction back, so the early INSERT persists nothing on
++  -- failure.)
++  insert into public.campaigns (name, owner_id, party_id, starter_id)
++  values (btrim(p_name), auth.uid(), p_party_id, v_starter_id)
++  returning id into v_new_id;
++  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
++  -- protocol (§5c), phase R for the new row + phase E: the new row
++  -- now exists and is locked (this re-acquires its lock); then the
++  -- emitter lock + the full recipient union (old campaign members
++  -- + party members, ascending) BEFORE the completed_at UPDATE
++  -- below (the first emitter in this transaction) and before the
++  -- parties UPDATE at the end (the activation emitter).
++  perform public.achievement_pre_lock_story_switch_rows(
++    null, v_new_id);
++  -- CHANGE (twelfth hold review, 2026-12-07) — MIRROR BEFORE
++  -- PHASE E (§5c (3b)): the campaign_id mirror UPDATE moves
++  -- here, after phase R and before phase E, so the switch locks
++  -- every seated character row BEFORE taking any recipient
++  -- advisory lock. It changes only campaign_id / updated_at
++  -- (companions sit at the table, approved Q6: no copy), so the
++  -- stats trigger emits nothing for it.
++  perform set_config('app.character_move', '1', true);
++  update public.characters
++  set campaign_id = v_new_id, updated_at = now()
++  where party_id = p_party_id;
++  perform set_config('app.character_move', '', true);
++  perform public.achievement_pre_lock_story_switch_emitters(
++    v_old_campaign, p_party_id);
+   if v_old_campaign is not null then
+     select completed_at into v_old_completed
+     from public.campaigns where id = v_old_campaign;
+@@ -69,22 +114,14 @@
+       end if;
+     end if;
+   end if;
+-  insert into public.campaigns (name, owner_id, party_id, starter_id)
+-  values (btrim(p_name), auth.uid(), p_party_id, v_starter_id)
+-  returning id into v_new_id;
+   insert into public.campaign_members (campaign_id, user_id, role)
+   select v_new_id, user_id,
+     case when role = 'dm' then 'owner' else 'player' end
+   from public.party_members where party_id = p_party_id
+   on conflict (campaign_id, user_id) do nothing;
+   -- Companions sit at the table (approved Q6): no copy. Seated
+-  -- characters are already there; only the campaign_id mirror moves
+-  -- to the new story.
+-  perform set_config('app.character_move', '1', true);
+-  update public.characters
+-  set campaign_id = v_new_id, updated_at = now()
+-  where party_id = p_party_id;
+-  perform set_config('app.character_move', '', true);
++  -- characters are already there; the campaign_id mirror moved
++  -- above, before phase E (twelfth hold review, 2026-12-07).
+   update public.parties set active_campaign_id = v_new_id where id = p_party_id;
+   perform set_config('app.campaign_state_change', '', true);
+   return v_new_id;
