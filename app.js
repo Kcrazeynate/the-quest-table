@@ -4488,7 +4488,7 @@ async function loadProfileRecord() {
         ? '<div data-mode="interact"><label>Bring to a table</label><div class="row"><select data-vault-target="' + escapeHtml(c.id) + '">' + campaignOptions + '</select>' +
           '<button type="button" data-vault-bring="' + escapeHtml(c.id) + '">Bring in</button><button type="button" data-vault-new-table="' + escapeHtml(c.id) + '">New table</button></div></div>'
         : '<div class="actions"><button type="button" data-vault-new-table="' + escapeHtml(c.id) + '">New table</button></div>';
-      return '<div class="card"><div class="npc-summary">' + pic +
+      return '<div class="card"><div class="npc-summary vault-card-summary" data-vault-summary="' + escapeHtml(c.id) + '" title="See the full sheet">' + pic +
         '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
         '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
         '</div></div>' +
@@ -4502,6 +4502,20 @@ async function loadProfileRecord() {
       btn.addEventListener("click", function () {
         var row = null;
         rows.forEach(function (r) { if (r.id === btn.dataset.vaultView) row = r; });
+        if (row) openVaultSheet(row);
+      });
+    });
+    // Card tap (v356): tapping the card's picture/name area opens the
+    // full sheet too, not just the Full sheet button (Nathan: "I can't
+    // click on the character cards in the vault again to see all their
+    // info"). The summary holds no buttons, so no tap is stolen; a tap
+    // on the portrait image would otherwise only open the lightbox
+    // through the delegated IMG handler, so stop that here.
+    list.querySelectorAll("[data-vault-summary]").forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var row = null;
+        rows.forEach(function (r) { if (r.id === el.dataset.vaultSummary) row = r; });
         if (row) openVaultSheet(row);
       });
     });
@@ -12545,10 +12559,18 @@ function noteAchievements() {
       ? '<div class="actions"><button type="button" data-pending-approve="' + c.player + '">Approve</button>' +
         '<button type="button" class="small-danger" data-pending-reject="' + c.player + '">Reject</button></div>'
       : '<p class="meta">Waiting for the DM to approve this character.</p>';
+    // Portrait (v356): the pending card never rendered image_url, so a
+    // character brought in with a picture (Borg Wolfmaw) showed no
+    // portrait here even though the picture was on the row all along.
+    // Same npc-pic / fallback tile the party and vault cards use.
+    var picHtml = c.image_url
+      ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
+      : '<div class="npc-pic npc-pic-fallback">' + escapeHtml((c.class || "?").charAt(0)) + '</div>';
     return '<div class="card sheet pending-card">' +
-      '<div class="char-head"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
-      '<span class="level">' + escapeHtml(labelFromPlayer(c.player)) + '</span></div>' +
-      '<p class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</p>' +
+      '<div class="npc-summary">' + picHtml +
+      '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
+      '<span class="meta">' + escapeHtml(labelFromPlayer(c.player)) + '</span>' +
+      '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span></div></div>' +
       '<div class="sheet-scores">' + scores + '</div>' +
       (c.inventory ? '<p><strong>Inventory</strong></p>' + listHtml(textLines(c.inventory)) : '') +
       flagsHtml + actions + '</div>';
@@ -20056,7 +20078,7 @@ function noteAchievements() {
 
     document.addEventListener("click", function (e) {
       var t = e.target;
-      if (t && t.tagName === "IMG" && !t.closest("#image-lightbox") && !t.closest(".key-item")) {
+      if (t && t.tagName === "IMG" && !t.closest("#image-lightbox") && !t.closest(".key-item") && !t.closest("[data-vault-summary]")) {
         e.stopPropagation();
         openLightbox(t.src);
       }
