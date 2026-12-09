@@ -1,0 +1,1 @@
+select payload->>'gold_from' as from_g, payload->>'gold_to' as to_g, idempotency_key from public.achievement_events where user_id='485c0585-750d-4c48-8e05-3c2751f87746' and event_type='gold_gained' order by created_at;
