@@ -6730,6 +6730,26 @@ body.light .story-page {
   margin-top: 0;
 }
 
+/* v360: the Campaign Log composer's optional-sections toggle is a
+   quiet full-width strip, not another gold action button, so the
+   collapsed composer reads as just Title / Entry / Add entry. The
+   optional sections it opens keep their normal stacked spacing. */
+#log-optional-toggle {
+  width: 100%;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  border: 1px dashed #57503f;
+  color: #e0c98f;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+#log-optional > div {
+  margin-bottom: 0.5rem;
+}
+
 /* Chat-order lists: entries are closer together than the old
    newest-first cards, so a long log reads like a conversation. */
 #messages-list .card,
