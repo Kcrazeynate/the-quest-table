@@ -11930,6 +11930,19 @@
   // split groups standing on the same marker share it. The place
   // marker underneath keeps its party-here class as a second signal.
   // Fog data and revealed cells are untouched; this is display only.
+  // v353 (Nathan, 2026-12-08 20:21 PT): the ring + star token stay
+  // always visible, but the "Party here" label text only shows when
+  // the user taps the party marker — it hides again when the marker
+  // is tapped again or when anything else on the map is tapped (the
+  // same taps that open/close the party tooltip). partyLabelIdx
+  // remembers which banner's label is up so a re-render keeps it.
+  var partyLabelIdx = null;
+
+  function hidePartyLabels() {
+    partyLabelIdx = null;
+    document.querySelectorAll(".party-marker.label-on").forEach(function (m) { m.classList.remove("label-on"); });
+  }
+
   function renderPartyMarkers() {
     var layer = $("party-markers");
     if (!layer) return;
@@ -11944,13 +11957,20 @@
       var top = (fineCoord(mk.y) / MAP_ROWS * 100).toFixed(2);
       var label = "★ Party here · " + mk.label;
       if (loc.label && loc.label !== "Full party") label += " — " + loc.label;
-      return '<div class="party-marker party-here-banner" data-party-idx="' + i + '" style="left:' + left + '%;top:' + top + '%;--party-color:' + color + '">' +
+      return '<div class="party-marker party-here-banner' + (partyLabelIdx === i ? ' label-on' : '') + '" data-party-idx="' + i + '" style="left:' + left + '%;top:' + top + '%;--party-color:' + color + '">' +
         '<span class="party-here-ring" aria-hidden="true"></span><span class="party-token party-here-token">★</span><span class="party-label party-here-label">' + escapeHtml(label) + '</span></div>';
     }).join("");
     layer.querySelectorAll(".party-marker").forEach(function (el) {
       el.addEventListener("click", function (e) {
         e.stopPropagation();
-        togglePartyTooltip(parseInt(el.dataset.partyIdx, 10));
+        var idx = parseInt(el.dataset.partyIdx, 10);
+        var wasOn = el.classList.contains("label-on");
+        hidePartyLabels();
+        if (!wasOn) {
+          el.classList.add("label-on");
+          partyLabelIdx = idx;
+        }
+        togglePartyTooltip(idx);
       });
     });
     applyPartyHighlight();
@@ -17885,11 +17905,17 @@
     var tip = $("map-tooltip");
     if (tip) tip.classList.add("hidden");
     openTooltipMarker = null;
+    // Closing the tooltip (tap elsewhere on the map, tap the party
+    // marker again, tab switch) also hides the party label (v353).
+    hidePartyLabels();
   }
 
   function toggleMapTooltip(markerId) {
     var tip = $("map-tooltip");
     if (!tip) return;
+    // Tapping a place marker counts as tapping elsewhere for the
+    // party label: hide it (v353).
+    hidePartyLabels();
     var mk = mapMarkers.find(function (m) { return m.id === markerId; });
     if (!mk) return;
     if (openTooltipMarker === markerId) {
