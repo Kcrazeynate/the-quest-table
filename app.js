@@ -3085,6 +3085,41 @@
 
   // ---------- home overview (signed-in Home tab) ----------
 
+  // The Story picker: lists the ACTIVE campaigns the user is in,
+  // across all their tables, so picking one switches the view (and
+  // with it the table) in place. It is view-only (v257): it never
+  // changes a party's active campaign; the DM moves the party to
+  // another campaign through the Start/switch flow, not by picking
+  // here. Completed campaigns stay out of the dropdown (v359, they
+  // live in their own section on the player Home). Rendered on the
+  // player Home and, since v370, on the DM screen too: the DM branch
+  // of loadHomeOverview used to hide the player Home wholesale,
+  // picker included, and return early, so a DM had no switcher on
+  // Home at all (Nathan, 2026-12-09: started a new solo table as DM
+  // with Cassian and Frozen Sick, and there was no dropdown to
+  // switch between his tables).
+  function renderHomeStoryPicker(picker, selectId) {
+    if (!picker) return;
+    var pickerOptions = myCampaigns.filter(function (c) { return !c.completed_at; });
+    var viewingCompleted = !!(currentCampaign && currentCampaign.completed_at);
+    if (pickerOptions.length > 1 || (viewingCompleted && pickerOptions.length >= 1)) {
+      picker.innerHTML = '<label for="' + selectId + '">Story</label><select id="' + selectId + '">' +
+        (viewingCompleted ? '<option value="" selected>Pick an active story</option>' : '') +
+        pickerOptions.map(function (c) {
+          return '<option value="' + escapeHtml(c.id) + '"' + (currentCampaign && c.id === currentCampaign.id ? " selected" : "") + '>' + escapeHtml(c.name) + '</option>';
+        }).join("") + '</select>';
+      var sel = picker.querySelector("select");
+      if (sel) sel.addEventListener("change", function () {
+        var id = sel.value;
+        if (!id || id === campaignId()) return;
+        setActiveCampaign(id);
+        switchCampaignInPlace(id);
+      });
+    } else {
+      picker.innerHTML = "";
+    }
+  }
+
   async function loadHomeOverview() {
     var nameEl = $("home-campaign-name");
     var picker = $("home-campaign-picker");
@@ -3126,6 +3161,10 @@
       if (dmName) dmName.textContent = currentCampaign ? ("DM: " + currentCampaign.name) : "DM screen";
       var dmBackRow = $("dm-back-profile-row");
       if (dmBackRow) dmBackRow.classList.remove("hidden");
+      // v370: the same Story/table switcher the player Home has,
+      // rendered into the DM view's own picker container. Without
+      // it a DM in several tables had no dropdown on Home at all.
+      renderHomeStoryPicker($("dm-campaign-picker"), "dm-campaign-select");
       loadDmScreen();
       return;
     }
@@ -3146,25 +3185,10 @@
       // down of active campaigns). They render in their own
       // "Completed campaigns" section below, where tapping one still
       // opens it for viewing, exactly as picking it here used to.
-      var pickerOptions = myCampaigns.filter(function (c) { return !c.completed_at; });
+      // v370: the dropdown itself is rendered by renderHomeStoryPicker,
+      // shared with the DM screen so both Homes switch the same way.
+      renderHomeStoryPicker(picker, "home-campaign-select");
       var completedOptions = myCampaigns.filter(function (c) { return !!c.completed_at; });
-      var viewingCompleted = !!(currentCampaign && currentCampaign.completed_at);
-      if (pickerOptions.length > 1 || (viewingCompleted && pickerOptions.length >= 1)) {
-        picker.innerHTML = '<label for="home-campaign-select">Story</label><select id="home-campaign-select">' +
-          (viewingCompleted ? '<option value="" selected>Pick an active story</option>' : '') +
-          pickerOptions.map(function (c) {
-            return '<option value="' + escapeHtml(c.id) + '"' + (currentCampaign && c.id === currentCampaign.id ? " selected" : "") + '>' + escapeHtml(c.name) + '</option>';
-          }).join("") + '</select>';
-        var sel = $("home-campaign-select");
-        if (sel) sel.addEventListener("change", function () {
-          var id = sel.value;
-          if (!id || id === campaignId()) return;
-          setActiveCampaign(id);
-          switchCampaignInPlace(id);
-        });
-      } else {
-        picker.innerHTML = "";
-      }
       var completedBox = $("home-completed-campaigns");
       if (completedBox) {
         if (completedOptions.length) {
@@ -11204,8 +11228,8 @@ function noteAchievements() {
   // with the most current information." These lists render oldest
   // at the top and newest at the bottom right above the sticky
   // composer, and the page is the scroller, so landing on the
-  // newest entry means scrolling the composer (the foot of the
-  // list) to the bottom of the screen, once, the first time a
+  // newest entry means scrolling the foot of the list to the
+  // bottom of the screen, once, the first time a
   // loaded list is actually viewed. The flag is per view per
   // campaign and is only spent by a render whose tab is on screen:
   // the startup loads and the 15s poll render hidden tabs too, and
@@ -11223,8 +11247,27 @@ function noteAchievements() {
     if (!list || !list.lastElementChild) return;
     logLandedAtNewest[key] = true;
     var form = panel.querySelector("form.chat-composer");
-    var target = form || list.lastElementChild;
-    function go() { target.scrollIntoView({ block: "end" }); }
+    function go() {
+      // v370: scroll the newest ENTRY, never the composer. The
+      // composer is sticky (v320), so wherever the page sits it is
+      // already stuck to the bottom of the screen, and
+      // scrollIntoView on it is a no-op — the v361 version scrolled
+      // the form and never moved the page at all, so a fresh load
+      // still opened on the oldest entry (Nathan, 2026-12-09;
+      // proven in a headless repro: scrollY stayed 0). The last
+      // entry is plain in-flow content: scroll it to the bottom of
+      // the screen, then on by however much of it the composer
+      // covers, so it parks right above the composer, the chat
+      // landing. The overlap is measured rather than fixed, so
+      // the repeat call below does not ratchet the page further.
+      var last = list.lastElementChild;
+      if (!last) return;
+      last.scrollIntoView({ block: "end" });
+      if (form) {
+        var overlap = last.getBoundingClientRect().bottom - form.getBoundingClientRect().top + 12;
+        if (overlap > 0) window.scrollBy(0, overlap);
+      }
+    }
     go();
     // Once more after layout settles, in case the first scroll was
     // measured before the freshly shown panel reached full height.
