@@ -112,7 +112,43 @@ Nathan to name, assign, or split:
   south-western sea (the other five red shapes each held exactly
   one region centre and were loaded).
 
-The other four worlds still have no masks and fall back to the
+**Pyravane is PARTLY done (v366, 2026-12-09).** Nathan sent one
+picture of Pyravane with all zones coloured in
+(`workspace/user/media_library/image/Pyravane.jpg`). Like
+Aethoria and Isilmere, this painting does not line up one shape
+to one region centre everywhere, so only the **11 regions with
+exactly one centre in exactly one shape** were loaded into
+`WORLD_MAP_REGION_MASKS` — 643 points total. Colour mapping:
+red = four island regions, one polygon each (Frost Isle, Cinder
+Isle, The East Isle, The West Isles); cyan (north) = The
+Frostpeaks; salmon = The Westwood; orange = The Ember Wastes;
+magenta = The Amethyst Grove; purple = The Hollow Rift; dark
+green = The Verdant Wilds; olive-green = Mirror Lake. Zoning
+file (source of truth): `region-masks-pyravane.json`. NOT
+loaded, all listed under `"unmapped"` in that file with their
+traced points kept, for Nathan to name, assign, or split:
+
+- The **blue** shape (centre) holds TWO centres: Stillwater
+  Lake and The Dragon's Spine. One shape was not loaded as two
+  regions, and it was not split — splitting would invent a
+  border Nathan did not draw.
+- Five shapes hold **no** centre: the yellow shape in the
+  north-east (the volcano corner), the yellow strip down the
+  western side (The Westwood centre falls in the salmon shape
+  and The Ember Wastes centre in the orange shape beside it),
+  the small cyan shape at the centre-south (The Dragon's Spine
+  centre falls just west of it, inside the blue shape), the
+  grey shape at the centre-east, and the red crescent island
+  in the south-eastern sea.
+- Two regions have **no painted shape at their centre at
+  all**: The Shattered Bay (6,68 — open water just off the
+  western shore of the orange Ember Wastes shape) and The
+  South Isle (89,78 — open water in the bay of the red
+  crescent island; the crescent was not assumed to be The
+  South Isle even though it is the only unassigned island
+  shape in that sea).
+
+The other three worlds still have no masks and fall back to the
 ring until Nathan traces them the same way.
 
 For the other worlds, any ONE of these per region is enough. Send
@@ -185,6 +221,7 @@ draws the mask as a filled gold polygon when one exists, else the
 large ring. The picked region's name chip sits at the mask's
 centroid. No mask data is invented — Valenor's 14 and
 Kharadune's 14 are traced from Nathan's 2026-12-08 images,
-Aethoria's 8 and Isilmere's 12 from his 2026-12-09 images (see
-above); the other four worlds' tables are still all empty `{}`
+Aethoria's 8, Isilmere's 12 and Pyravane's 11 from his
+2026-12-09 images (see above); the other three worlds' tables
+are still all empty `{}`
 until he traces them.
