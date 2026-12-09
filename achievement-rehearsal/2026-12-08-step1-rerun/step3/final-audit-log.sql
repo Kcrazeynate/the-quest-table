@@ -1,0 +1,1 @@
+select id, freeze_hash, audited_at, evaluated, repaired_awards, failures, status, live_event_count, live_event_max_at, live_event_max_id from public.achievement_live_audit_log order by audited_at desc limit 1;
