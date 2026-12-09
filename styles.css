@@ -2306,7 +2306,7 @@ body.light .push-card {
    the map fills it. The use case is a second screen laid flat on
    the table, so the map is the whole view: the zoom row, the hint,
    the measure panel and the places list are hidden, and the only
-   control is one hamburger menu button floating in the corner.
+   control is one compass button floating in the corner.
    The map is fitted to the screen by
    script (see mapFitScale in app.js): the 3:2 map fills the
    limiting dimension and centres in the other, so it never
@@ -2338,7 +2338,16 @@ body.light .push-card {
    and they stayed on top of the full-screen map. While the map is
    full screen they go away too, along with the music panel and the
    nav menu if either was open; the only control left is the
-   full-screen hamburger inside the map view. */
+   full-screen compass inside the map view. (v349, Nathan 19:17 PT:
+   the profile pill, the notifications bell, and the back-to-top
+   button must not even be visible in full-screen map mode — they
+   are hidden here too, not just moved, so only the map and its own
+   menu button show. The bell used to sit exactly on top of the
+   menu button in portrait: both were ~44px at top 12px / right
+   12px, and the bell won the paint order because #app
+   (position:relative, z-index 1) traps the full-screen map's
+   z-index 300 inside its own stacking context, while the bell and
+   pill are fixed at the root with z-index 41.) */
 body.map-fullscreen-on .music-float-btn,
 body.map-fullscreen-on .home-btn,
 body.map-fullscreen-on .preview-float-btn,
@@ -2347,7 +2356,11 @@ body.map-fullscreen-on .menu-btn,
 body.map-fullscreen-on #pinned-btns,
 body.map-fullscreen-on #music-panel,
 body.map-fullscreen-on #aichat-panel,
-body.map-fullscreen-on #nav-menu {
+body.map-fullscreen-on #nav-menu,
+body.map-fullscreen-on .notif-bell-btn,
+body.map-fullscreen-on .profile-avatar-btn,
+body.map-fullscreen-on .notifications-panel,
+body.map-fullscreen-on .back-to-top {
   display: none;
 }
 
@@ -2456,9 +2469,14 @@ body.hand-left .back-to-top {
 }
 
 /* Floating full-screen controls: in full screen the only control
-   is the hamburger menu button in the corner. Opening it gives
-   zoom in/out, lock the map's position, snap to a location, and
-   exit. Small and translucent, so the map stays the view. */
+   is the compass in the corner. It looks like a map north pointer,
+   not a menu button — a round, translucent disc that blends into
+   the map, kind of hidden until you look for it — and tapping it
+   opens the same menu (zoom in/out, lock the map's position, snap
+   to a location, exit). The needle always points straight up:
+   north is the top of the map, and nothing ever rotates it — the
+   map itself has no rotation, and no pan, zoom, or script touches
+   this button's transform. */
 .map-fs-controls {
   position: absolute;
   top: 0.75rem;
@@ -2472,25 +2490,28 @@ body.hand-left .back-to-top {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(33, 25, 16, 0.85);
+  background: rgba(33, 25, 16, 0.55);
   color: #f2e9d5;
-  border: 1px solid #d9a441;
-  border-radius: 8px;
+  border: 1px solid rgba(217, 164, 65, 0.55);
+  border-radius: 50%;
   font-size: 1.25rem;
   font-weight: 700;
   cursor: pointer;
+  box-shadow: none;
 }
 /* The generic button:hover is light gold and stays stuck on iOS
-   after a tap; keep the floating button dark in every state. */
+   after a tap; keep the compass dark in every state. */
 .map-fs-btn:hover,
 .map-fs-btn:active {
-  background: rgba(33, 25, 16, 0.95);
+  background: rgba(33, 25, 16, 0.8);
   border-color: #d9a441;
 }
 .map-fs-btn svg {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.6rem;
+  height: 1.6rem;
   display: block;
+  /* Never rotate the compass: north stays at the top of the map. */
+  transform: none;
 }
 .map-fs-menu {
   position: absolute;
