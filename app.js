@@ -8734,6 +8734,9 @@ function noteAchievements() {
     if (note) { note.className = "hint"; note.textContent = ""; }
     await loadMyParties();
     await loadAiConnection();
+    await loadStartFlowCharacters();
+    startFlowCharacterNote = "";
+    startFlowNewCharacterPending = false;
     storyStartDmParties = myParties.filter(function (p) { return p.role === "dm"; });
     var missing = story ? sharedStoryMissingChecklist(story) : storyMissingChecklist();
     storyStartGoText = missing.length ? "Start anyway" : "Start campaign";
@@ -8753,6 +8756,13 @@ function noteAchievements() {
         html += '<p><label>Party <select id="story-start-party">' +
           storyStartDmParties.map(function (p) { return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name || "Party") + "</option>"; }).join("") +
           "</select></label></p>";
+      }
+      // Your character for this story (v357): keep the seated one,
+      // bring in a vault character instead, or make a new one. Only
+      // the starting player's own seat is ever changed.
+      if (storyStartDmParties.length) {
+        var storyStartPartyId = storyStartDmParties[0].id;
+        html += '<div id="story-start-character-choice-wrap">' + startCharacterChoiceHtml("story-start-character", storyStartPartyId) + "</div>";
       }
       // Who can join: same choice as Campaign Settings, Invite.
       // Private is the default. Public means the campaign is listed
@@ -8790,6 +8800,11 @@ function noteAchievements() {
         var n = $("story-start-note");
         if (n) { n.className = "hint"; n.textContent = "Copied."; }
       });
+      var storyPartySel = $("story-start-party");
+      if (storyPartySel) storyPartySel.addEventListener("change", function () {
+        var wrap = $("story-start-character-choice-wrap");
+        if (wrap) wrap.innerHTML = startCharacterChoiceHtml("story-start-character", storyPartySel.value);
+      });
     }
     var goBtn = $("story-start-go-btn");
     if (goBtn) {
@@ -8821,6 +8836,9 @@ function noteAchievements() {
       if (note) { note.className = "error"; note.textContent = "Pick a party first."; }
       return;
     }
+    // The character choice is read before the switch prompt covers
+    // the review; it only takes effect once the new campaign exists.
+    var characterChoice = startCharacterChoiceValue("story-start-character");
     if (goBtn) { goBtn.disabled = true; goBtn.textContent = "Starting..."; }
     var party = partyById(partyId);
     var oldAction = null;
@@ -8849,6 +8867,11 @@ function noteAchievements() {
     // A campaign was just started: check for the "first campaign
     // created" and "first campaign DM'd" achievements.
     await noteAchievements();
+    // Your character for this story (v357): the new campaign is the
+    // party's active one now, so a vault bring-in seats the picked
+    // character in this story, and the previously seated character
+    // (if any) goes back to the vault.
+    await applyStartFlowCharacterChoice(partyId, characterChoice);
     // The world for the new campaign (v285): the pick from the
     // start review, Valenor when it has none. A campaign that
     // already has a world map keeps it.
@@ -8895,7 +8918,9 @@ function noteAchievements() {
   function storyShowStartDone(publicFailed) {
     var body = $("story-start-body");
     if (body) body.innerHTML = "<p>Started as a campaign. The framework is saved to the campaign, and the campaign AI reads it from there. You are now on the new campaign.</p>" +
-      (publicFailed ? "<p>The public setting did not save. Change it in Campaign Settings, under Invite.</p>" : "");
+      (publicFailed ? "<p>The public setting did not save. Change it in Campaign Settings, under Invite.</p>" : "") +
+      (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+      (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "");
     var title = $("story-start-title");
     if (title) title.textContent = "Campaign started";
     var note = $("story-start-note");
@@ -8915,6 +8940,8 @@ function noteAchievements() {
     if (body) {
       body.innerHTML = "<p>The campaign started, but the framework did not save to it. Copy it below and paste it into your AI by hand.</p>" +
         (publicFailed ? "<p>The public setting did not save either. Change it in Campaign Settings, under Invite.</p>" : "") +
+        (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+        (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "") +
         '<p><textarea id="story-start-framework" readonly rows="12">' + escapeHtml(storyFrameworkText(storyStartSnapshot)) + "</textarea></p>" +
         '<div class="row"><button type="button" id="story-start-copy-btn">Copy framework</button></div>';
       var copyBtn = $("story-start-copy-btn");
@@ -8983,6 +9010,9 @@ function noteAchievements() {
     if (note) { note.className = "hint"; note.textContent = ""; }
     await loadMyParties();
     await loadAiConnection();
+    await loadStartFlowCharacters();
+    startFlowCharacterNote = "";
+    startFlowNewCharacterPending = false;
     storyStartDmParties = myParties.filter(function (p) { return p.role === "dm"; });
     // Next story (v257, renamed Phase B): the party is already fixed, so there is
     // no picker. The picked story starts with this party.
@@ -9008,6 +9038,13 @@ function noteAchievements() {
           storyStartDmParties.map(function (p) { return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name || "Party") + "</option>"; }).join("") +
           "</select></label></p>";
       }
+      // Your character for this story (v357): keep the seated one,
+      // bring in a vault character instead, or make a new one. Only
+      // the starting player's own seat is ever changed.
+      if (nextParty || storyStartDmParties.length) {
+        var sharedStartPartyId = nextParty ? nextParty.id : storyStartDmParties[0].id;
+        html += '<div id="story-start-character-choice-wrap">' + startCharacterChoiceHtml("story-start-character", sharedStartPartyId) + "</div>";
+      }
       // Your role in this campaign (v257): hosting does not equal
       // DMing. Player is the default: the AI runs the game unless
       // the host picks Dungeon Master.
@@ -9022,6 +9059,11 @@ function noteAchievements() {
         html += "<p>No AI is connected, or it is switched off. Connect one in Settings, Your AI, and the campaign AI will use it. Or start anyway: the framework will be shown here to copy after the campaign starts.</p>";
       }
       body.innerHTML = html;
+      var sharedPartySel = $("story-start-party");
+      if (sharedPartySel) sharedPartySel.addEventListener("change", function () {
+        var wrap = $("story-start-character-choice-wrap");
+        if (wrap) wrap.innerHTML = startCharacterChoiceHtml("story-start-character", sharedPartySel.value);
+      });
     }
     var goBtn = $("story-start-go-btn");
     if (goBtn) {
@@ -9052,6 +9094,9 @@ function noteAchievements() {
       if (note) { note.className = "error"; note.textContent = "Pick a party first."; }
       return;
     }
+    // The character choice is read before the switch prompt covers
+    // the review; it only takes effect once the new campaign exists.
+    var characterChoice = startCharacterChoiceValue("story-start-character");
     if (goBtn) { goBtn.disabled = true; goBtn.textContent = "Starting..."; }
     var party = partyById(partyId);
     var oldAction = null;
@@ -9080,6 +9125,11 @@ function noteAchievements() {
     // A campaign was just started: check for the "first campaign
     // created" and "first campaign DM'd" achievements.
     await noteAchievements();
+    // Your character for this story (v357): the new campaign is the
+    // party's active one now, so a vault bring-in seats the picked
+    // character in this story, and the previously seated character
+    // (if any) goes back to the vault.
+    await applyStartFlowCharacterChoice(partyId, characterChoice);
     // The world for the new campaign (v285): the pick from the
     // start review, Valenor when it has none.
     var sharedStartWorldSel = $("story-start-world_map");
@@ -9102,7 +9152,9 @@ function noteAchievements() {
       setActiveCampaign(newCampaignId);
       await switchCampaignInPlace(newCampaignId);
       var body = $("story-start-body");
-      if (body) body.innerHTML = "<p>The campaign started, but the story framework did not copy. The campaign is running without a framework for now.</p>";
+      if (body) body.innerHTML = "<p>The campaign started, but the story framework did not copy. The campaign is running without a framework for now.</p>" +
+        (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+        (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "");
       var title = $("story-start-title");
       if (title) title.textContent = "Campaign started";
       if (note) { note.className = "hint"; note.textContent = ""; }
@@ -9139,6 +9191,8 @@ function noteAchievements() {
     if (body) {
       if (storyStartSnapshot) {
         body.innerHTML = "<p>Campaign started. No AI is connected, so copy the framework below and paste it into your own AI.</p>" +
+          (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+          (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "") +
           '<p><textarea id="story-start-framework" readonly rows="12">' + escapeHtml(storyFrameworkText(storyStartSnapshot)) + "</textarea></p>" +
           '<div class="row"><button type="button" id="story-start-copy-btn">Copy framework</button></div>';
         var copyBtn = $("story-start-copy-btn");
@@ -9155,7 +9209,9 @@ function noteAchievements() {
           if (n) { n.className = "hint"; n.textContent = "Copied."; }
         });
       } else {
-        body.innerHTML = "<p>Campaign started. No AI is connected, and the framework could not be loaded to copy. The story copy is saved to the campaign, so connect an AI in Settings, Your AI, and it will pick it up.</p>";
+        body.innerHTML = "<p>Campaign started. No AI is connected, and the framework could not be loaded to copy. The story copy is saved to the campaign, so connect an AI in Settings, Your AI, and it will pick it up.</p>" +
+          (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+          (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "");
       }
     }
     var title = $("story-start-title");
@@ -9212,6 +9268,9 @@ function noteAchievements() {
     if (note) { note.className = "hint"; note.textContent = ""; }
     await loadMyParties();
     await loadAiConnection();
+    await loadStartFlowCharacters();
+    startFlowCharacterNote = "";
+    startFlowNewCharacterPending = false;
     starterStartDmParties = myParties.filter(function (p) { return p.role === "dm"; });
     // Next story (v257, renamed Phase B): the party is already fixed, so there is
     // no picker and no fresh-party option. The picked starter starts
@@ -9230,6 +9289,13 @@ function noteAchievements() {
         options += '<option value="__fresh__">Fresh party, just me</option>';
         html += '<p><label>Party <select id="starter-start-party">' + options + "</select></label></p>";
       }
+      // Your character for this story (v357): keep the seated one,
+      // bring in a vault character instead, or make a new one. Only
+      // the starting player's own seat is ever changed. A fresh
+      // party has no seated character, so it offers the vault and
+      // the new-character option.
+      var starterStartPartyId = nextParty ? nextParty.id : (starterStartDmParties.length ? starterStartDmParties[0].id : null);
+      html += '<div id="starter-start-character-choice-wrap">' + startCharacterChoiceHtml("starter-start-character", starterStartPartyId) + "</div>";
       // Your role in this campaign (v257): hosting does not equal
       // DMing. Player is the default: the AI runs the game unless
       // the host picks Dungeon Master.
@@ -9255,6 +9321,11 @@ function noteAchievements() {
         } catch (e) {}
         var n = $("starter-start-note");
         if (n) { n.className = "hint"; n.textContent = "Copied."; }
+      });
+      var starterPartySel = $("starter-start-party");
+      if (starterPartySel) starterPartySel.addEventListener("change", function () {
+        var wrap = $("starter-start-character-choice-wrap");
+        if (wrap) wrap.innerHTML = startCharacterChoiceHtml("starter-start-character", starterPartySel.value === "__fresh__" ? null : starterPartySel.value);
       });
     }
     var goBtn = $("starter-start-go-btn");
@@ -9299,6 +9370,9 @@ function noteAchievements() {
       }
       expectedActive = party.active_campaign_id || null;
     }
+    // The character choice is read before the switch prompt covers
+    // the review; it only takes effect once the new campaign exists.
+    var characterChoice = startCharacterChoiceValue("starter-start-character");
     if (goBtn) { goBtn.disabled = true; goBtn.textContent = "Starting..."; }
     var oldAction = null;
     if (party) {
@@ -9328,6 +9402,11 @@ function noteAchievements() {
     // A campaign was just started: check for the "first campaign
     // created" and "first campaign DM'd" achievements.
     await noteAchievements();
+    // Your character for this story (v357): the new campaign is the
+    // party's active one now, so a vault bring-in seats the picked
+    // character in this story, and the previously seated character
+    // (if any) goes back to the vault.
+    await applyStartFlowCharacterChoice(partyId, characterChoice);
     // The world for the new campaign (v304): starters open on
     // Valenor, the default world, just like story starts do via
     // ensureCampaignWorldMap. A starter used to start with no map
@@ -9360,6 +9439,8 @@ function noteAchievements() {
     var starter = starterStartStarter;
     var body = $("starter-start-body");
     if (body) body.innerHTML = "<p>Started as a campaign. The starter is recorded on the campaign, and the framework comes next. You are now on the new campaign.</p>" +
+      (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+      (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "") +
       (starter ? '<p><textarea id="starter-start-premise" readonly rows="8">' + escapeHtml(starter.description || starter.synopsis || "") + "</textarea></p>" +
       '<div class="row"><button type="button" id="starter-start-copy-btn">Copy premise</button></div>' : "");
     var copyBtn = $("starter-start-copy-btn");
@@ -20183,7 +20264,14 @@ function noteAchievements() {
     // from the DM's own story.
     var startGoBtn = $("story-start-go-btn");
     if (startGoBtn) startGoBtn.addEventListener("click", function () {
-      if (storyStartIsDone) { storyHideStartModal(); return; }
+      if (storyStartIsDone) {
+        // A "Make a new character" pick at the start (v357) opens
+        // the character builder once the start modal closes.
+        var wantsNew = startFlowNewCharacterPending;
+        storyHideStartModal();
+        if (wantsNew) openCharacterCreatorForCurrentTable();
+        return;
+      }
       if (sharedStoryStart) { sharedStoryDoStart(); return; }
       storyDoStart();
     });
@@ -20194,7 +20282,12 @@ function noteAchievements() {
     // the starter, or closes the modal once it has started.
     var starterGoBtn = $("starter-start-go-btn");
     if (starterGoBtn) starterGoBtn.addEventListener("click", function () {
-      if (starterStartIsDone) { starterHideStartModal(); return; }
+      if (starterStartIsDone) {
+        var wantsNew = startFlowNewCharacterPending;
+        starterHideStartModal();
+        if (wantsNew) openCharacterCreatorForCurrentTable();
+        return;
+      }
       starterStartDo();
     });
     var starterCancelBtn = $("starter-start-cancel-btn");
