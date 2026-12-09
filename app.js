@@ -3135,17 +3135,25 @@
     var shareBtn = $("home-share-btn");
     if (shareBtn) shareBtn.classList.toggle("hidden", !isDm());
     if (picker) {
-      // The picker lists every campaign the player is in. Players
-      // can open whatever campaign they want; the DM only updates
-      // what shows up on the card. The picker is view-only (v257):
-      // it never changes the party's active campaign. The DM moves
-      // the party to another campaign through the Start/switch flow,
-      // not by picking here.
-      var pickerOptions = myCampaigns;
-      if (pickerOptions.length > 1) {
+      // The picker lists the ACTIVE campaigns the player is in.
+      // Players can open whatever campaign they want; the DM only
+      // updates what shows up on the card. The picker is view-only
+      // (v257): it never changes the party's active campaign. The DM
+      // moves the party to another campaign through the Start/switch
+      // flow, not by picking here.
+      // v358: completed campaigns no longer live in this dropdown
+      // (Nathan: they should live in their own area, not in the drop
+      // down of active campaigns). They render in their own
+      // "Completed campaigns" section below, where tapping one still
+      // opens it for viewing, exactly as picking it here used to.
+      var pickerOptions = myCampaigns.filter(function (c) { return !c.completed_at; });
+      var completedOptions = myCampaigns.filter(function (c) { return !!c.completed_at; });
+      var viewingCompleted = !!(currentCampaign && currentCampaign.completed_at);
+      if (pickerOptions.length > 1 || (viewingCompleted && pickerOptions.length >= 1)) {
         picker.innerHTML = '<label for="home-campaign-select">Story</label><select id="home-campaign-select">' +
+          (viewingCompleted ? '<option value="" selected>Pick an active story</option>' : '') +
           pickerOptions.map(function (c) {
-            return '<option value="' + escapeHtml(c.id) + '"' + (currentCampaign && c.id === currentCampaign.id ? " selected" : "") + '>' + escapeHtml(c.name) + (c.completed_at ? ' (finished)' : '') + '</option>';
+            return '<option value="' + escapeHtml(c.id) + '"' + (currentCampaign && c.id === currentCampaign.id ? " selected" : "") + '>' + escapeHtml(c.name) + '</option>';
           }).join("") + '</select>';
         var sel = $("home-campaign-select");
         if (sel) sel.addEventListener("change", function () {
@@ -3156,6 +3164,28 @@
         });
       } else {
         picker.innerHTML = "";
+      }
+      var completedBox = $("home-completed-campaigns");
+      if (completedBox) {
+        if (completedOptions.length) {
+          completedBox.innerHTML = '<h3>Completed campaigns</h3><div class="list">' +
+            completedOptions.map(function (c) {
+              var when = c.completed_at ? new Date(c.completed_at).toLocaleDateString() : "";
+              return '<div class="card"><p class="title">' + escapeHtml(c.name) + '</p>' +
+                '<p class="meta">Finished' + (when ? ' ' + escapeHtml(when) : '') + (currentCampaign && c.id === currentCampaign.id ? ' · Viewing now' : '') + '</p>' +
+                '<div class="row"><button type="button" data-completed-view="' + escapeHtml(c.id) + '">View</button></div></div>';
+            }).join("") + '</div>';
+          completedBox.querySelectorAll("[data-completed-view]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var id = btn.dataset.completedView;
+              if (!id || id === campaignId()) return;
+              setActiveCampaign(id);
+              switchCampaignInPlace(id);
+            });
+          });
+        } else {
+          completedBox.innerHTML = "";
+        }
       }
     }
     // Next story (v257, renamed Phase B): once this campaign is complete, the DM
