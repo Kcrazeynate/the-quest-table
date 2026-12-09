@@ -1,0 +1,1 @@
+q01: [{"frozen_at":"2026-12-09 07:45:35.417235+00","sealed_hash":"af1573110910cf4022fa0a17c51269b8","sealed_candidates":14,"candidates_now":14,"hash_now":"af1573110910cf4022fa0a17c51269b8"}]
