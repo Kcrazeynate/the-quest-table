@@ -79,38 +79,54 @@ for Nathan to name, assign, or split:
   Neither was assumed to be one of the unassigned blue island
   shapes.
 
-**Isilmere is PARTLY done (v365, 2026-12-09).** Nathan sent one
-picture of Isilmere with all zones coloured in
+**Isilmere is DONE (v365, completed v367, 2026-12-09).**
+Nathan sent one picture of Isilmere with all zones coloured in
 (`workspace/user/media_library/image/Isilmere.jpg`). Like
 Aethoria, this painting does not line up one shape to one region
-centre everywhere, so only the **12 regions with exactly one
-centre in exactly one shape** were loaded into
-`WORLD_MAP_REGION_MASKS` — 509 points total. Colour mapping:
+centre everywhere, so v365 loaded only the **12 regions with
+exactly one centre in exactly one shape** into
+`WORLD_MAP_REGION_MASKS` — 509 points. Colour mapping for those:
 red = five island/coastal regions, one polygon each (The
 Frostpeaks, The West Isles, Cinder Isle, The East Isle, The
 South Isle); bright green = The Westwood and The Verdant Wilds;
 grey = The Amethyst Grove; purple = The Dragon's Spine;
 slate-blue = Stillwater Lake; orange = The Ember Wastes; blue =
 The Shattered Bay. Zoning file (source of truth):
-`region-masks-isilmere.json`. NOT loaded, all listed under
-`"unmapped"` in that file with their traced points kept, for
-Nathan to name, assign, or split:
+`region-masks-isilmere.json`.
 
-- The **dark-green** shape (north-east) holds TWO centres:
-  Frost Isle and Mirror Lake. One shape was not loaded as two
-  regions, and it was not split — splitting would invent a
-  border Nathan did not draw.
-- Five shapes hold **no** centre: a purple enclave entirely
-  inside the grey Amethyst Grove shape (The Amethyst Grove
-  centre itself falls in the grey, roughly 1–2% north-west of
-  the enclave's edge — Nathan to say whether the enclave is the
-  grove itself, part of it, or a separate region), the
-  pale-yellow shape at the centre (directly south of Stillwater
-  Lake), the cyan east-west belt (centre-south), the olive-green
-  southern mainland (the same situation as the unmapped olive
-  shapes on Kharadune and Aethoria), and a red island in the
-  south-western sea (the other five red shapes each held exactly
-  one region centre and were loaded).
+The six remaining shapes were completed in **v367** under
+Nathan's ruling of 2026-12-09: "Give them new names if you have
+to", named by comparing each shape to the land it covers on the
+clean map art (Nathan also confirmed the olive shape was
+painted mostly over swamp land). Isilmere now has **18 regions,
+every one with a traced mask — 763 points total**:
+
+- The **dark-green** shape (north-east), which held TWO old
+  centres (Frost Isle and Mirror Lake), is ONE new region:
+  **The Frostwood** — on the clean art it covers the snowy
+  northern forest (the Frost Isle centre sits on its icy
+  north-east coast, the Mirror Lake centre on its forested
+  hills). **Frost Isle and Mirror Lake are retired as Isilmere
+  region names** (Isilmere only; other worlds keep theirs).
+- The **purple enclave** inside the grey Amethyst Grove shape
+  is its own region: **The Amethyst Heart** — on the art it
+  covers the purple amethyst crystal cluster in the mountain
+  valley at the grove's heart.
+- The **pale-yellow** centre shape is **The Golden Plains**
+  (golden open plains crossed by the river south of Stillwater
+  Lake).
+- The **cyan** centre-south belt is **The Sunlit Savanna**
+  (open savanna with scattered flat-top trees).
+- The **olive-green** southern mainland is **The Murkwater
+  Swamp** (the southern wetlands and channels; Nathan's swamp
+  call).
+- The **red island** in the south-western sea is **The Lone
+  Isle** (a single lone hilly island).
+
+Each new region's centre is the centroid of its traced shape
+(verified inside the shape), in Isilmere's `worldRegions` list,
+so the Story Creator picker and the auto-placer use the same
+18 names as the masks.
 
 **Pyravane is PARTLY done (v366, 2026-12-09).** Nathan sent one
 picture of Pyravane with all zones coloured in
@@ -148,8 +164,54 @@ traced points kept, for Nathan to name, assign, or split:
   South Isle even though it is the only unassigned island
   shape in that sea).
 
-The other three worlds still have no masks and fall back to the
-ring until Nathan traces them the same way.
+**Caelumere is PARTLY done (v367, 2026-12-09).** Nathan sent one
+picture of Caelumere with all zones coloured in
+(`workspace/user/media_library/image/Caelumere.jpg`). Like
+Aethoria, Isilmere and Pyravane, this painting does not line up
+one shape to one region centre everywhere, so only the **10
+regions with exactly one centre in exactly one shape** were
+loaded into `WORLD_MAP_REGION_MASKS` — 658 points total. Colour
+mapping: yellow = five regions, one polygon each (Frost Isle,
+Cinder Isle, The East Isle, The West Isles, The Shattered Bay —
+the long western strip and spiral); cyan = The Frostpeaks;
+red = The Westwood; bright green = Mirror Lake; orange = The
+Verdant Wilds (the southern mainland shape); grey = The Ashen
+Scar. Zoning file (source of truth):
+`region-masks-caelumere.json`. One tracing note: the grey
+Ashen Scar shape's eastern edge feathers out into the sea
+texture in thin tendrils, so its loaded polygon follows the
+solid painted body, not every tendril. NOT loaded, all listed
+under `"unmapped"` in that file with their traced points kept,
+for Nathan to name, assign, or split:
+
+- The **dark-green** shape (centre) holds TWO centres:
+  Stillwater Lake and The Amethyst Grove. One shape was not
+  loaded as two regions, and it was not split — splitting would
+  invent a border Nathan did not draw.
+- The **orange** shape (centre-west) holds TWO centres: The
+  Ember Wastes and The Dragon's Spine. Same treatment, same
+  reason. (The other orange shape, the southern mainland, held
+  exactly one centre, The Verdant Wilds, and was loaded.)
+- Five shapes hold **no** centre: the purple shape
+  north-east of centre (The Amethyst Grove centre falls just
+  south-west of it, inside the dark-green shape, about 1.4
+  percent of the map width from its edge), the blue shape at
+  the centre-north, the blue island in the southern sea, the
+  small bright-green enclave at the centre-south (an enclave
+  on the southern edge of the dark-green shape; the same
+  bright green is Mirror Lake's colour on the western
+  mainland), and the yellow crescent island in the
+  south-eastern sea.
+- One region has **no painted shape at its centre at all**:
+  The South Isle (86,72 — open water in the bay of the yellow
+  crescent island, about 1.1 percent of the map width from the
+  nearest painted shore). The crescent was NOT assumed to be
+  The South Isle, even though it is the only unassigned island
+  shape in that sea.
+
+The other two worlds (Thalindor and Sylvaris) still have no
+masks and fall back to the ring until Nathan traces them the
+same way.
 
 For the other worlds, any ONE of these per region is enough. Send
 them for one world at a time; the same region name sits in a
@@ -221,7 +283,7 @@ draws the mask as a filled gold polygon when one exists, else the
 large ring. The picked region's name chip sits at the mask's
 centroid. No mask data is invented — Valenor's 14 and
 Kharadune's 14 are traced from Nathan's 2026-12-08 images,
-Aethoria's 8, Isilmere's 12 and Pyravane's 11 from his
-2026-12-09 images (see above); the other three worlds' tables
-are still all empty `{}`
+Aethoria's 8, Isilmere's 12, Pyravane's 11 and Caelumere's
+10 from his 2026-12-09 images (see above); the other two
+worlds' tables are still all empty `{}`
 until he traces them.
