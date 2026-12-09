@@ -1,0 +1,14 @@
+{
+  "app.js has recheck_achievements": true,
+  "app.js has window.db =": true,
+  "app.js has refreshProfileScorecard": true,
+  "app.js has clearRenderedScorecard": true,
+  "app.js has goodScorecardAuth": true,
+  "app.js has reconcile_achievements (must be absent)": false,
+  "app.js has check_achievements (noteAchievements)": true,
+  "config.js points at clone yenjnwgshqattyxbsnra": true,
+  "config.js points at production lstaouwvgalwceswnwvi": false,
+  "node --check app.js": "PASS",
+  "local serve URL": "http://localhost:8137/index.html",
+  "note": "Clone-app copy only; production app.js/config.js md5s unchanged (e983b83a9892f03c6edfa354708724bb / c2c7c27689832042ffca2e10931a5e2b)."
+}
