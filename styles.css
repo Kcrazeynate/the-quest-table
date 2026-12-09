@@ -2769,6 +2769,68 @@ body.hand-left .back-to-top {
   fill: currentColor;
 }
 
+/* Seniority chains (v371): a chain top carries a small count
+   badge showing how many places are tucked inside it. Fanned
+   children step down a size per level, so the seniority reads
+   at a glance: full size on top, smaller inside, smallest at
+   the bottom of the chain. */
+.map-marker .chain-count {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 2px;
+  background: #d9a441;
+  color: #211910;
+  border: 1px solid #211910;
+  border-radius: 7px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.map-marker.chain-d1 .map-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.map-marker.chain-d1 .map-icon svg {
+  width: 7.5px;
+  height: 7.5px;
+}
+
+.map-marker.chain-d1 .pin {
+  width: 5px;
+  height: 5px;
+}
+
+.map-marker.chain-d2 .map-icon {
+  width: 9px;
+  height: 9px;
+}
+
+.map-marker.chain-d2 .map-icon svg {
+  width: 6px;
+  height: 6px;
+}
+
+.map-marker.chain-d2 .pin {
+  width: 4px;
+  height: 4px;
+}
+
+.chain-inside-label {
+  display: block;
+  margin-top: 8px;
+}
+
+.chain-inside-label select {
+  max-width: 100%;
+}
+
 .place-icon {
   display: inline-flex;
   vertical-align: middle;
