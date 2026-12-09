@@ -19947,7 +19947,7 @@
     $("map-zoom-reset").addEventListener("click", function () { setMapZoom(1); });
     // Full screen is a CSS class on #map-view (no Fullscreen API, so
     // it works on iPhone Safari). In full screen the map fills the
-    // screen and the only control is the hamburger menu button
+    // screen and the only control is the compass button
     // floating in the corner; the zoom row and the other panels are
     // hidden by CSS. Entering or leaving changes the viewport size,
     // so the map is re-fitted to the screen once the new layout has
@@ -19978,7 +19978,7 @@
       if (!view) return;
       setMapFullscreen(!view.classList.contains("map-fullscreen"));
     });
-    // The full-screen hamburger menu: the only control over the map
+    // The full-screen compass menu: the only control over the map
     // in full screen. Zoom in/out, lock the map's position so it
     // cannot be panned by accident on the table screen, snap to a
     // location, and exit. The menu stays open for repeated zoom
