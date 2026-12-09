@@ -1,0 +1,83 @@
+--- deployed-set_party_active_campaign (body)
++++ proposed-chunk1-set_party_active_campaign (body)
+@@ -1,8 +1,6 @@
+ declare
+   v_old_campaign uuid;
+   v_old_completed timestamptz;
+-  v_new_party uuid;
+-  v_new_completed timestamptz;
+ begin
+   if auth.uid() is null then
+     raise exception 'set_party_active_campaign requires a signed-in user.';
+@@ -19,17 +17,48 @@
+   if public.is_party_dm(p_party_id) is not true then
+     raise exception 'Only the party DM can switch the party''s active campaign.';
+   end if;
+-  select party_id, completed_at into v_new_party, v_new_completed
+-  from public.campaigns where id = p_campaign_id;
+-  if not found then
+-    raise exception 'Campaign not found.';
+-  end if;
+-  if v_new_party is distinct from p_party_id then
+-    raise exception 'That campaign is not in this party.';
+-  end if;
+-  if v_new_completed is not null then
+-    raise exception 'That campaign is finished.';
+-  end if;
++  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
++  -- protocol (§5c), destination CHECK BEFORE any destination
++  -- lock: verify the supplied campaign belongs to this locked
++  -- party and is not finished, with a plain read (no row lock).
++  -- The seventh-hold helper locked the destination first and
++  -- checked it after, so a switch to another party's campaign
++  -- took a row lock outside this party's chain.
++  perform public.achievement_check_story_switch_destination(
++    p_campaign_id, p_party_id);
++  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
++  -- protocol (§5c), phase R: lock BOTH campaign rows (old + new).
++  perform public.achievement_pre_lock_story_switch_rows(
++    v_old_campaign, p_campaign_id);
++  -- CHANGE (eighth hold review, 2026-12-06) — destination
++  -- RE-CHECK under the lock: the row may have moved or finished
++  -- between the plain read above and the lock. The second call
++  -- reads the locked row, so a stale check cannot let a moved
++  -- campaign through.
++  perform public.achievement_check_story_switch_destination(
++    p_campaign_id, p_party_id);
++  -- CHANGE (twelfth hold review, 2026-12-07) — MIRROR BEFORE
++  -- PHASE E (§5c (3b)): the campaign_id mirror UPDATE moves
++  -- here, after phase R + the destination re-check and before
++  -- phase E, so the switch locks every seated character row
++  -- BEFORE taking any recipient advisory lock. It changes only
++  -- campaign_id / updated_at, so the stats trigger emits
++  -- nothing for it. (A later raise in this RPC rolls the whole
++  -- transaction back, so a doomed mirror persists nothing.)
++  perform set_config('app.character_move', '1', true);
++  update public.characters
++  set campaign_id = p_campaign_id, updated_at = now()
++  where party_id = p_party_id;
++  perform set_config('app.character_move', '', true);
++  -- CHANGE (eighth hold review, 2026-12-06) — canonical lock
++  -- protocol (§5c), phase E: emitter lock + the full recipient
++  -- union BEFORE the completed_at UPDATE below (the first emitter
++  -- in this transaction) and before the parties UPDATE at the end
++  -- (the activation emitter). The new campaign row is locked by
++  -- phase R above, so the activation trigger's first_started_at
++  -- UPDATE runs on an already-locked row.
++  perform public.achievement_pre_lock_story_switch_emitters(
++    v_old_campaign, p_party_id);
+   -- An 'end' confirmation must name the story it expected to end,
+   -- same stale-check shape as create_party_campaign, so an old
+   -- confirmation cannot end a newer story. The argument is required
+@@ -66,11 +95,6 @@
+     case when role = 'dm' then 'owner' else 'player' end
+   from public.party_members where party_id = p_party_id
+   on conflict (campaign_id, user_id) do nothing;
+-  perform set_config('app.character_move', '1', true);
+-  update public.characters
+-  set campaign_id = p_campaign_id, updated_at = now()
+-  where party_id = p_party_id;
+-  perform set_config('app.character_move', '', true);
+   perform set_config('app.campaign_state_change', '', true);
+   return true;
+ end;
