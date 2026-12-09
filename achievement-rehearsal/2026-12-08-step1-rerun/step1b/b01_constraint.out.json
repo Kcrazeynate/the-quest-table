@@ -1,0 +1,1 @@
+[{"conname":"campaign_invites_membership_created_state","def":"CHECK ((((membership_created IS NOT TRUE) OR (status = 'accepted'::text)) AND ((status <> 'pending'::text) OR (membership_created IS NULL))))"}]
