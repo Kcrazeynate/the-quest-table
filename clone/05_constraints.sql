@@ -11,6 +11,8 @@ alter table public.campaigns add constraint campaigns_pkey PRIMARY KEY (id);
 alter table public.character_changes add constraint character_changes_pkey PRIMARY KEY (id);
 alter table public.characters add constraint characters_pkey PRIMARY KEY (id);
 alter table public.combatants add constraint combatants_pkey PRIMARY KEY (id);
+alter table public.cutover_gate_state add constraint cutover_gate_state_pkey PRIMARY KEY (id);
+alter table public.cutover_smoke_identities add constraint cutover_smoke_identities_pkey PRIMARY KEY (user_id);
 alter table public.dm_animations add constraint dm_animations_pkey PRIMARY KEY (id);
 alter table public.dm_events add constraint dm_events_pkey PRIMARY KEY (id);
 alter table public.friend_requests add constraint friend_requests_pkey PRIMARY KEY (id);
@@ -36,11 +38,13 @@ alter table public.starter_ratings add constraint starter_ratings_pkey PRIMARY K
 alter table public.starters add constraint starters_pkey PRIMARY KEY (id);
 alter table public.stories add constraint stories_pkey PRIMARY KEY (id);
 alter table public.story_ratings add constraint story_ratings_pkey PRIMARY KEY (story_id, user_id);
+alter table public.table_saved_maps add constraint table_saved_maps_pkey PRIMARY KEY (id);
 alter table public.user_achievements add constraint user_achievements_pkey PRIMARY KEY (user_id, key, tier);
 alter table public.ai_connections add constraint ai_connections_owner_id_key UNIQUE (owner_id);
 alter table public.characters add constraint characters_campaign_player_key UNIQUE (campaign_id, player);
 alter table public.map_cells add constraint map_cells_map_id_x_y_key UNIQUE (map_id, x, y);
 alter table public.push_subscriptions add constraint push_subscriptions_endpoint_key UNIQUE (endpoint);
+alter table public.table_saved_maps add constraint table_saved_maps_party_id_world_id_key UNIQUE (party_id, world_id);
 alter table public.ai_connections add constraint ai_connections_api_key_check CHECK (((char_length(api_key) > 0) AND (char_length(api_key) <= 512)));
 alter table public.ai_connections add constraint ai_connections_daily_cap_check CHECK (((daily_cap >= 1) AND (daily_cap <= 999999)));
 alter table public.ai_connections add constraint ai_connections_provider_check CHECK ((provider = 'gemini'::text));
@@ -50,6 +54,8 @@ alter table public.campaign_members add constraint campaign_members_role_check C
 alter table public.campaign_ratings add constraint campaign_ratings_rating_check CHECK (((rating >= 1) AND (rating <= 5)));
 alter table public.characters add constraint characters_slots_used_is_object CHECK ((jsonb_typeof(slots_used) = 'object'::text));
 alter table public.characters add constraint characters_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])));
+alter table public.cutover_gate_state add constraint cutover_gate_state_id_check CHECK (id);
+alter table public.cutover_gate_state add constraint cutover_gate_state_state_check CHECK ((state = ANY (ARRAY['closed'::text, 'smoke'::text, 'open'::text])));
 alter table public.dm_animations add constraint dm_animations_effect_check CHECK ((effect = ANY (ARRAY['gold'::text, 'damage'::text, 'heal'::text, 'levelup'::text, 'slot'::text, 'item'::text, 'down'::text, 'turn'::text, 'xp'::text, 'sparkle'::text])));
 alter table public.dm_events add constraint dm_events_effect_check CHECK ((effect = ANY (ARRAY['gold'::text, 'damage'::text, 'heal'::text, 'levelup'::text, 'slot'::text, 'item'::text, 'down'::text, 'turn'::text, 'xp'::text, 'sparkle'::text])));
 alter table public.dm_events add constraint dm_events_kind_check CHECK ((kind = ANY (ARRAY['custom'::text, 'turn'::text])));
@@ -87,6 +93,7 @@ alter table public.campaign_ratings add constraint campaign_ratings_user_id_fkey
 alter table public.campaigns add constraint campaigns_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id);
 alter table public.campaigns add constraint campaigns_party_id_fkey FOREIGN KEY (party_id) REFERENCES parties(id) ON DELETE SET NULL;
 alter table public.character_changes add constraint character_changes_character_id_fkey FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE;
+alter table public.character_changes add constraint character_changes_party_id_fkey FOREIGN KEY (party_id) REFERENCES parties(id) ON DELETE SET NULL;
 alter table public.characters add constraint characters_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE;
 alter table public.characters add constraint characters_party_id_fkey FOREIGN KEY (party_id) REFERENCES parties(id) ON DELETE SET NULL;
 alter table public.characters add constraint characters_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
@@ -133,4 +140,5 @@ alter table public.stories add constraint stories_owner_id_fkey FOREIGN KEY (own
 alter table public.stories add constraint stories_source_story_id_fkey FOREIGN KEY (source_story_id) REFERENCES stories(id) ON DELETE SET NULL;
 alter table public.story_ratings add constraint story_ratings_story_id_fkey FOREIGN KEY (story_id) REFERENCES stories(id) ON DELETE CASCADE;
 alter table public.story_ratings add constraint story_ratings_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+alter table public.table_saved_maps add constraint table_saved_maps_party_id_fkey FOREIGN KEY (party_id) REFERENCES parties(id) ON DELETE CASCADE;
 alter table public.user_achievements add constraint user_achievements_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
