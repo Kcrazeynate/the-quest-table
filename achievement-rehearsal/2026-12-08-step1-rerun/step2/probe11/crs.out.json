@@ -1,0 +1,1 @@
+{"message":"Failed to run sql query: ERROR:  42883: function \"public.can_rate_story(uuid,uuid)\" does not exist\nLINE 1: select pg_get_functiondef('public.can_rate_story(uuid,uuid)'::regprocedure) as def;\n                                  ^\n"}
