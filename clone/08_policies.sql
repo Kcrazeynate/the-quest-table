@@ -24,15 +24,14 @@ create policy "Own rating delete" on public.campaign_ratings as PERMISSIVE for d
 create policy "Own rating update" on public.campaign_ratings as PERMISSIVE for update to public using (((user_id = auth.uid()) AND can_rate_campaign(campaign_id))) with check (((user_id = auth.uid()) AND can_rate_campaign(campaign_id)));
 create policy "Own rating write" on public.campaign_ratings as PERMISSIVE for insert to public with check (((user_id = auth.uid()) AND can_rate_campaign(campaign_id)));
 create policy "Ratings read" on public.campaign_ratings as PERMISSIVE for select to public using ((auth.uid() IS NOT NULL));
-create policy "Owner delete" on public.campaigns as PERMISSIVE for delete to public using (((owner_id = auth.uid()) OR is_admin()));
 create policy "Owner update" on public.campaigns as PERMISSIVE for update to public using (((owner_id = auth.uid()) OR is_admin())) with check (((owner_id = auth.uid()) OR is_admin()));
 create policy "Public campaigns readable" on public.campaigns as PERMISSIVE for select to public using (((is_public = true) OR is_campaign_member(id) OR is_admin() OR (owner_id = auth.uid())));
 create policy "Signed-in create" on public.campaigns as PERMISSIVE for insert to public with check (((auth.uid() IS NOT NULL) AND ((owner_id = auth.uid()) OR is_admin())));
-create policy "Members read" on public.character_changes as PERMISSIVE for select to public using ((is_campaign_member(campaign_id) OR is_admin()));
-create policy "DM delete" on public.characters as PERMISSIVE for delete to public using ((((campaign_id IS NULL) AND (user_id = auth.uid())) OR is_campaign_dm(campaign_id) OR is_admin()));
-create policy "Members read" on public.characters as PERMISSIVE for select to public using ((((campaign_id IS NULL) AND (user_id = auth.uid())) OR is_campaign_member(campaign_id) OR is_admin()));
-create policy "Own insert" on public.characters as PERMISSIVE for insert to public with check ((((campaign_id IS NULL) AND (user_id = auth.uid())) OR (is_campaign_member(campaign_id) AND (user_id = auth.uid()) AND (status = 'pending'::text)) OR is_campaign_dm(campaign_id) OR is_admin()));
-create policy "Own update" on public.characters as PERMISSIVE for update to public using ((((campaign_id IS NULL) AND (user_id = auth.uid())) OR (is_campaign_member(campaign_id) AND (user_id = auth.uid())) OR is_campaign_dm(campaign_id) OR is_admin())) with check ((((campaign_id IS NULL) AND (user_id = auth.uid())) OR (is_campaign_member(campaign_id) AND (user_id = auth.uid())) OR is_campaign_dm(campaign_id) OR is_admin()));
+create policy "Members read" on public.character_changes as PERMISSIVE for select to public using ((((campaign_id IS NOT NULL) AND is_campaign_member(campaign_id)) OR ((campaign_id IS NULL) AND is_party_member(party_id)) OR is_admin()));
+create policy "Members read" on public.characters as PERMISSIVE for select to public using ((((party_id IS NULL) AND (campaign_id IS NULL) AND (user_id = auth.uid())) OR is_party_member(party_id) OR is_admin()));
+create policy "Own insert" on public.characters as PERMISSIVE for insert to public with check (((party_id IS NULL) AND (campaign_id IS NULL) AND (user_id = auth.uid())));
+create policy "Own update" on public.characters as PERMISSIVE for update to public using ((((party_id IS NULL) AND (campaign_id IS NULL) AND (user_id = auth.uid())) OR (is_party_member(party_id) AND (user_id = auth.uid())) OR is_party_dm(party_id) OR is_admin())) with check ((((party_id IS NULL) AND (campaign_id IS NULL) AND (user_id = auth.uid())) OR (is_party_member(party_id) AND (user_id = auth.uid())) OR is_party_dm(party_id) OR is_admin()));
+create policy "Vault delete" on public.characters as PERMISSIVE for delete to public using (((party_id IS NULL) AND (campaign_id IS NULL) AND ((user_id = auth.uid()) OR is_admin())));
 create policy "DM delete" on public.combatants as PERMISSIVE for delete to public using ((is_campaign_dm(campaign_id) OR is_admin()));
 create policy "DM insert" on public.combatants as PERMISSIVE for insert to public with check ((is_campaign_dm(campaign_id) OR is_admin()));
 create policy "DM update" on public.combatants as PERMISSIVE for update to public using ((is_campaign_dm(campaign_id) OR is_admin())) with check ((is_campaign_dm(campaign_id) OR is_admin()));
@@ -114,4 +113,7 @@ create policy "Own story rating delete" on public.story_ratings as PERMISSIVE fo
 create policy "Own story rating insert" on public.story_ratings as PERMISSIVE for insert to public with check (((user_id = auth.uid()) AND can_rate_story(story_id)));
 create policy "Own story rating update" on public.story_ratings as PERMISSIVE for update to public using (((user_id = auth.uid()) AND can_rate_story(story_id))) with check (((user_id = auth.uid()) AND can_rate_story(story_id)));
 create policy "Story ratings read" on public.story_ratings as PERMISSIVE for select to public using ((user_id = auth.uid()));
+create policy "DM delete" on public.table_saved_maps as PERMISSIVE for delete to public using ((is_party_dm(party_id) OR is_admin()));
+create policy "DM insert" on public.table_saved_maps as PERMISSIVE for insert to public with check ((is_party_dm(party_id) OR is_admin()));
+create policy "Members read" on public.table_saved_maps as PERMISSIVE for select to public using ((is_party_member(party_id) OR is_admin()));
 create policy "Achievements read" on public.user_achievements as PERMISSIVE for select to public using ((auth.uid() IS NOT NULL));
