@@ -1,0 +1,1 @@
+[{"column_name":"id","column_default":"gen_random_uuid()"},{"column_name":"title","column_default":null},{"column_name":"description","column_default":null},{"column_name":"status","column_default":"'Active'::text"},{"column_name":"created_at","column_default":"now()"},{"column_name":"campaign_id","column_default":null}]
