@@ -1,0 +1,1 @@
+{"message":"Failed to run sql query: ERROR:  42501: permission denied for table achievement_events\nHINT:  Grant the required privileges to the current role with: GRANT SELECT ON public.achievement_events TO anon;\n"}
