@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=227">
+<link rel="stylesheet" href="styles.css?v=228">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1723,6 +1723,19 @@
   <img id="lightbox-img" src="" alt="">
 </div>
 
+<!-- Story Creator enlarged map: tapping a location's map preview
+     opens this full-screen view instead of the plain image
+     lightbox, with the regions live (v371) - tap a zone to pick
+     it for the location being edited. Filled by
+     renderStoryMapEnlarged() in app.js. -->
+<div id="story-map-lightbox" class="lightbox story-map-lightbox hidden">
+  <button type="button" id="story-map-lightbox-close" class="lightbox-close" aria-label="Close">✕</button>
+  <div class="story-map-enlarged">
+    <div class="story-map-preview" id="story-map-enlarged-preview"></div>
+    <p class="hint story-map-enlarged-hint">Tap a region on the map to pick it for this location. Tap ✕ or outside the map when you are done.</p>
+  </div>
+</div>
+
 <!-- Campaign detail modal: opened from a carousel card. Shows the
      full description, level range, source, and estimated sessions.
      The Start button is a placeholder for now: it explains that
@@ -1909,6 +1922,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=370"></script>
+<script src="app.js?v=371"></script>
 </body>
 </html>
