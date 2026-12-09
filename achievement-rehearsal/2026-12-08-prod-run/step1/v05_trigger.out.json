@@ -1,0 +1,1 @@
+[{"tgname":"validate_achievement_definition","tgenabled":"O","def":"CREATE TRIGGER validate_achievement_definition BEFORE INSERT OR UPDATE ON public.achievement_definitions FOR EACH ROW EXECUTE FUNCTION trg_validate_achievement_definition()"}]
