@@ -1,0 +1,46 @@
+--- deployed-set_campaign_complete (body)
++++ proposed-chunk1-set_campaign_complete (body)
+@@ -1,3 +1,6 @@
++declare
++  v_party uuid;
++  v_locked_party uuid;
+ begin
+   if auth.uid() is null then
+     raise exception 'set_campaign_complete requires a signed-in user.';
+@@ -10,9 +13,35 @@
+      ) then
+     raise exception 'Only the campaign owner can change this.';
+   end if;
++  -- CHANGE (tenth hold review, 2026-12-07) — PARTY-FIRST lock
++  -- order before the completed_at UPDATE: the deployed body
++  -- updated the campaign row with no party lock at all, so the
++  -- campaign_completed trigger (which calls
++  -- achievement_pre_lock_campaign_chain() AFTER the update)
++  -- asked for the party row while already holding the campaign
++  -- row — the reverse of the switch RPCs, which take party
++  -- first, then campaign. Lock the party FOR UPDATE here, then
++  -- re-read the campaign's party under the lock (a move between
++  -- the plain read and the lock fails closed); the UPDATE below
++  -- then runs on an already party-locked campaign, and the
++  -- trigger's chain-helper call is a re-entrant no-op. A
++  -- campaign with no party (v_party null) has no party row to
++  -- lock and updates as before. The post-UPDATE 'Campaign not
++  -- found' check from the deployed body is kept.
++  select party_id into v_party from public.campaigns where id = p_campaign_id;
++  if not found then
++    raise exception 'Campaign not found.';
++  end if;
++  if v_party is not null then
++    perform 1 from public.parties where id = v_party for update;
++    select party_id into v_locked_party from public.campaigns where id = p_campaign_id;
++    if v_locked_party is distinct from v_party then
++      raise exception 'That campaign just moved. Try again.';
++    end if;
++  end if;
+   perform set_config('app.campaign_state_change', '1', true);
+   update public.campaigns
+-  set completed_at = case when p_complete then now() else null end
++  set completed_at = case when p_complete then coalesce(completed_at, now()) else null end
+   where id = p_campaign_id;
+   if not found then
+     raise exception 'Campaign not found.';
