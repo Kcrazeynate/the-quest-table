@@ -4330,8 +4330,26 @@ async function loadProfileRecord() {
     { key: "last_one_standing", name: "Last One Standing", image: "last-one-standing", how: "Be the only party member still conscious at the end of a fight." }
   ];
 
+  // Roman numerals for tier display (Nathan, 2026-12-09: "For the
+  // ones that rank up, can we do Roman numerals so it looks nicer").
+  // Display only — tier values in the database are unchanged. The
+  // additive M loop covers the full tier ranges in the definitions
+  // (counts up to 100, Treasure Hunter gold tiers up to 10,000).
+  function toRoman(n) {
+    n = Number(n);
+    if (!isFinite(n) || n <= 0 || Math.floor(n) !== n) return String(n);
+    var table = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"],
+      [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"],
+      [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+    var out = "";
+    table.forEach(function (pair) {
+      while (n >= pair[0]) { out += pair[1]; n -= pair[0]; }
+    });
+    return out;
+  }
+
   function achievementTierLabel(def, tier) {
-    if (def.key === "seasoned_adventurer") return "Level " + tier;
+    if (def.key === "seasoned_adventurer") return "Level " + toRoman(tier);
     if (tier === 1) {
       if (def.key === "campaign_created") return "First campaign created";
       if (def.key === "campaign_completed") return "First campaign completed";
@@ -4341,7 +4359,7 @@ async function loadProfileRecord() {
       if (def.key === "questing") return "First quest completed";
       return def.name;
     }
-    return tier + " " + (def.unit || "");
+    return toRoman(tier) + " " + (def.unit || "");
   }
 
   function renderScorecardAchievements() {
