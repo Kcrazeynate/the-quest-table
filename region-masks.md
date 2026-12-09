@@ -39,7 +39,47 @@ x37.9–73.4, y10.7–34.3, between The Pale Hills, The Dragon's Spine,
 Mirror Lake and The Ember Wastes — no Kharadune region centre falls
 inside it, so it was left out rather than guessed into a region.
 Ask Nathan which region it belongs to, or whether it needs a new
-name. The other six worlds still have no masks and fall back to the
+name.
+
+**Aethoria is PARTLY done (v364, 2026-12-09).** Nathan sent one
+picture of Aethoria with all zones coloured in
+(`workspace/user/media_library/image/Aethoria.jpg`). Unlike
+Valenor and Kharadune, this painting does not line up one shape
+to one region centre, so only the **8 regions with exactly one
+centre in exactly one shape** were loaded into
+`WORLD_MAP_REGION_MASKS` — 321 points total. Colour mapping:
+bright blue (0,48,255) = the three island regions with a centre
+in them, one polygon each (Frost Isle, Cinder Isle, The West
+Isles); red = The Frostpeaks; yellow = The Westwood; magenta =
+The Amethyst Grove; dark green = The Verdant Wilds; olive-green
+(south-east mainland) = Mirror Lake. Zoning file (source of
+truth): `region-masks-aethoria.json`. NOT loaded, all listed
+under `"unmapped"` in that file with their traced points kept,
+for Nathan to name, assign, or split:
+
+- The **purple** shape (centre-south) holds TWO centres:
+  Stillwater Lake and The Dragon's Spine. One shape was not
+  loaded as two regions, and it was not split — splitting would
+  invent a border Nathan did not draw.
+- The **orange** shape (east) holds TWO centres: The Ember
+  Wastes and The East Isle. Same treatment, same reason.
+- Seven shapes hold **no** centre: the pure-blue (0,0,254)
+  north-centre mainland shape (with a second lobe at the
+  north-east joined by a thin neck), the cyan shape on the west
+  coast (the floating sky-isles area), the bright-green shape at
+  the centre (the great tree area), the flat grey shape
+  (centre-east), an olive-green shape (north-east, the same
+  situation as Kharadune's olive shape), the bright-blue
+  crescent island in the eastern sea, and the bright-blue island
+  in the southern sea.
+- Two regions have **no painted shape at their centre at all**:
+  The Shattered Bay (18,68 — shoreline at the north-west tip of
+  the Verdant Wilds landmass, open water) and The South Isle
+  (70,90 — open sea just south of the Mirror Lake mainland).
+  Neither was assumed to be one of the unassigned blue island
+  shapes.
+
+The other five worlds still have no masks and fall back to the
 ring until Nathan traces them the same way.
 
 For the other worlds, any ONE of these per region is enough. Send
@@ -110,6 +150,8 @@ layer per zone) and the points will be pulled out of it here.
 one entry per world, one polygon per region id. `storyRegionHighlightSvg()`
 draws the mask as a filled gold polygon when one exists, else the
 large ring. The picked region's name chip sits at the mask's
-centroid. No mask data is invented — Valenor's 14 are traced from
-Nathan's 2026-12-08 image (see above); the other worlds' tables are
-still all empty `{}` until he traces them.
+centroid. No mask data is invented — Valenor's 14 and
+Kharadune's 14 are traced from Nathan's 2026-12-08 images and
+Aethoria's 8 from his 2026-12-09 image (see above); the other
+five worlds' tables are still all empty `{}` until he traces
+them.
