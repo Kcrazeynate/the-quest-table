@@ -79,7 +79,7 @@ for Nathan to name, assign, or split:
   Neither was assumed to be one of the unassigned blue island
   shapes.
 
-**Isilmere is DONE (v365, completed v367, 2026-12-09).**
+**Isilmere is DONE (v365, completed v369, 2026-12-09).**
 Nathan sent one picture of Isilmere with all zones coloured in
 (`workspace/user/media_library/image/Isilmere.jpg`). Like
 Aethoria, this painting does not line up one shape to one region
@@ -94,7 +94,7 @@ slate-blue = Stillwater Lake; orange = The Ember Wastes; blue =
 The Shattered Bay. Zoning file (source of truth):
 `region-masks-isilmere.json`.
 
-The six remaining shapes were completed in **v367** under
+The six remaining shapes were completed in **v369** under
 Nathan's ruling of 2026-12-09: "Give them new names if you have
 to", named by comparing each shape to the land it covers on the
 clean map art (Nathan also confirmed the olive shape was
