@@ -73,6 +73,7 @@ AS $function$
 declare
   v_char record;
   v_campaign uuid;
+  v_party uuid;
   v_member boolean;
   v_dm boolean;
   v_owner boolean;
@@ -134,7 +135,25 @@ begin
     end if;
   end loop;
 
-  select id, campaign_id, user_id, hp, temp_hp, xp, gold, level, inventory, revision
+  -- Party-first lock order (one protocol): unlocked seat read to
+  -- learn the party, party lock, then character lock and seat
+  -- recheck. Seated logging must not lock character before party:
+  -- story deletion locks campaign/party then waits on characters,
+  -- and a story-linked log insert needs the campaign FK lock.
+  select party_id into v_party
+    from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_party is null then
+    raise exception 'character is not at a table';
+  end if;
+  select active_campaign_id into v_campaign
+    from public.parties where id = v_party for update;
+  if not found then
+    raise exception 'character is not at a table';
+  end if;
+  select id, party_id, user_id, hp, temp_hp, xp, gold, level, inventory, revision
     into v_char
     from public.characters
     where id = p_character_id
@@ -142,16 +161,15 @@ begin
   if not found then
     raise exception 'character not found';
   end if;
-  v_campaign := v_char.campaign_id;
-  if v_campaign is null then
-    raise exception 'character is not on a campaign';
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
   end if;
 
   -- Fail closed: a NULL anywhere is not TRUE, so the request is denied.
   -- The caller must still be a campaign member, and stats are DM-only
   -- (the phase-1 rule); inventory is owner-editable.
-  v_member := public.is_campaign_member(v_campaign);
-  v_dm := public.is_campaign_dm(v_campaign) or public.is_admin();
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
   v_owner := (v_char.user_id = auth.uid());
   if p_kind = 'item' then
     v_ok := auth.uid() is not null
@@ -212,10 +230,98 @@ begin
   v_meta := v_meta || jsonb_build_object('revision', v_new_rev);
 
   insert into public.character_changes
-    (campaign_id, character_id, kind, detail, amount, source, meta)
-    values (v_campaign, p_character_id, p_kind, p_detail, p_amount, p_source, v_meta)
+    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
+    values (v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, p_kind, p_detail, p_amount, p_source, v_meta)
     returning id into v_change_id;
   return jsonb_build_object('change_id', v_change_id, 'revision', v_new_rev);
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.auto_log_campaign_message()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_body text;
+  v_text text;
+  v_title text;
+  v_first text;
+  v_second text;
+begin
+  if new.campaign_id is null or new.body is null then
+    return new;
+  end if;
+
+  -- Hidden mood tag (v312): strip a leading "[mood:<mood>] " before
+  -- the prefix chain, so "[mood:town] [Decision] ..." still logs as a
+  -- decision instead of falling through to the no-log branch.
+  v_body := regexp_replace(new.body, '^\[mood:(opening|travel|combat|dungeon|town|rest)\]\s*', '');
+
+  -- Decide whether this message is DM narration or a decision.
+  if v_body like '[AI chat] %' then
+    if new.author is distinct from 'Rick' then
+      return new; -- a player speaking in AI chat, not DM narration
+    end if;
+    v_text := substr(v_body, length('[AI chat] ') + 1);
+  elsif v_body like '[Decision] %' then
+    v_text := substr(v_body, length('[Decision] ') + 1);
+  elsif v_body like '[start of scene] %' then
+    v_text := substr(v_body, length('[start of scene] ') + 1);
+  elsif v_body like '[end of scene] %' then
+    v_text := substr(v_body, length('[end of scene] ') + 1);
+  elsif v_body not like '[%' and new.author = 'Rick' then
+    v_text := v_body; -- plain DM board narration / answer
+  else
+    return new; -- [Question] and every other player post: no log row
+  end if;
+
+  -- The mood tag can also sit after the "[AI chat] " prefix
+  -- ("[AI chat] [mood:town] ..."): strip it from the log text too.
+  v_text := regexp_replace(v_text, '^\[mood:(opening|travel|combat|dungeon|town|rest)\]\s*', '');
+
+  v_text := btrim(v_text);
+  if v_text = '' then
+    return new;
+  end if;
+
+  -- Title: first non-empty line, capped at 120 characters.
+  v_first := split_part(v_text, chr(10), 1);
+  if btrim(v_first) = '' then
+    v_second := split_part(v_text, chr(10), 2);
+    v_first := v_second;
+  end if;
+  v_title := left(btrim(v_first), 120);
+  if v_title = '' then
+    v_title := 'Campaign log';
+  end if;
+
+  begin
+    -- Skip a near-duplicate: same body logged for this campaign in
+    -- the last 10 minutes (narration posted twice in quick succession).
+    if exists (
+      select 1 from public.log_entries
+      where campaign_id = new.campaign_id
+        and body = v_text
+        and created_at > now() - interval '10 minutes'
+    ) then
+      return new;
+    end if;
+
+    insert into public.log_entries
+      (campaign_id, title, body, is_mechanics, source_message_id)
+    values
+      (new.campaign_id, v_title, v_text, false, new.id)
+    on conflict (source_message_id)
+      where source_message_id is not null
+      do nothing;
+  exception when others then
+    -- Never block posting a message because the log write failed.
+    return new;
+  end;
+
+  return new;
 end;
 $function$
 ;
@@ -265,17 +371,18 @@ begin
   if auth.uid() is null then
     return NEW;
   end if;
-  if public.is_campaign_dm(OLD.campaign_id) or public.is_admin() then
+  if public.is_party_dm(OLD.party_id) or public.is_admin() then
     return NEW;
   end if;
   -- Sanctioned character move: move_character() sets the
   -- app.character_move flag for this transaction. Only campaign_id,
   -- join_mode, status, and updated_at may change.
   if current_setting('app.character_move', true) = '1'
-     and NEW.campaign_id is distinct from OLD.campaign_id then
-    if (to_jsonb(NEW) - array['campaign_id','join_mode','status','updated_at','revision'])
+     and (NEW.party_id is distinct from OLD.party_id
+          or NEW.campaign_id is distinct from OLD.campaign_id) then
+    if (to_jsonb(NEW) - array['party_id','campaign_id','player','join_mode','status','updated_at','revision'])
        is distinct from
-       (to_jsonb(OLD) - array['campaign_id','join_mode','status','updated_at','revision']) then
+       (to_jsonb(OLD) - array['party_id','campaign_id','player','join_mode','status','updated_at','revision']) then
       raise exception 'Only the DM can change stats, XP, gold, or approval status.';
     end if;
     return NEW;
@@ -394,7 +501,27 @@ begin
 end;
 $function$
 ;
-CREATE OR REPLACE FUNCTION public.bring_vault_character(p_character_id uuid, p_target_campaign_id uuid)
+CREATE OR REPLACE FUNCTION public.block_party_move()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null then
+    return NEW;
+  end if;
+  if NEW.party_id is distinct from OLD.party_id then
+    if TG_TABLE_SCHEMA = 'public' and TG_TABLE_NAME = 'characters'
+       and current_setting('app.character_move', true) = '1' then
+      return NEW;
+    end if;
+    raise exception 'party_id cannot be changed directly; use the table move/leave functions.';
+  end if;
+  return NEW;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.bring_vault_character(p_character_id uuid, p_target_party_id uuid)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -402,7 +529,8 @@ CREATE OR REPLACE FUNCTION public.bring_vault_character(p_character_id uuid, p_t
 AS $function$
 declare
   v_owner uuid;
-  v_old_campaign uuid;
+  v_old_party uuid;
+  v_active uuid;
   v_slot text;
   v_base text;
   v_n integer := 1;
@@ -411,7 +539,16 @@ begin
   if auth.uid() is null then
     raise exception 'Not authenticated.';
   end if;
-  select user_id, campaign_id into v_owner, v_old_campaign
+  -- One lock order everywhere: party row(s) first (ID order when
+  -- several), then the character row. Story start/switch lock the
+  -- party then update its characters; bring/move must not invert
+  -- that or a move can deadlock against a story switch.
+  select active_campaign_id into v_active
+  from public.parties where id = p_target_party_id for update;
+  if not found then
+    raise exception 'That table does not exist.';
+  end if;
+  select user_id, party_id into v_owner, v_old_party
   from public.characters where id = p_character_id
   for update;
   if not found then
@@ -420,13 +557,21 @@ begin
   if v_owner is distinct from auth.uid() then
     raise exception 'You can only bring in your own character.';
   end if;
-  if v_old_campaign is not null then
-    raise exception 'That character is already in a campaign. Use the character move instead.';
+  if v_old_party is not null then
+    raise exception 'That character is already at a table. Use the character move instead.';
   end if;
-  if not public.is_campaign_member(p_target_campaign_id) then
-    raise exception 'You are not a member of that campaign.';
+  if not public.is_party_member(p_target_party_id) then
+    raise exception 'You are not a member of that table.';
   end if;
-  perform 1 from public.campaigns where id = p_target_campaign_id for update;
+  -- Under the target-party lock: the unique (party_id, player) index
+  -- does not enforce one character per user_id, so this check must
+  -- serialize against a concurrent bring for the same owner.
+  if exists (select 1 from public.characters
+             where user_id = auth.uid() and party_id = p_target_party_id
+               and coalesce(dismissed, false) = false
+               and id <> p_character_id) then
+    raise exception 'You already have a character at that table.';
+  end if;
   select lower(regexp_replace(coalesce(display_name, ''), '[^a-z0-9]+', '-', 'g'))
   into v_base from public.profiles where user_id = auth.uid();
   v_base := btrim(v_base, '-');
@@ -437,15 +582,16 @@ begin
   loop
     exit when not exists (
       select 1 from public.characters
-      where campaign_id = p_target_campaign_id and player = v_slot
+      where party_id = p_target_party_id and player = v_slot
     );
     v_n := v_n + 1;
     v_slot := v_base || '-' || v_n;
   end loop;
-  v_is_dm := public.is_campaign_dm(p_target_campaign_id);
+  v_is_dm := public.is_party_dm(p_target_party_id);
   perform set_config('app.character_move', '1', true);
   update public.characters
-  set campaign_id = p_target_campaign_id,
+  set party_id = p_target_party_id,
+      campaign_id = v_active,
       player = v_slot,
       join_mode = case when v_is_dm then null else 'pending' end,
       status = case when v_is_dm then 'approved' else 'pending' end,
@@ -766,6 +912,60 @@ begin
 end;
 $function$
 ;
+CREATE OR REPLACE FUNCTION public.check_client_version()
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_method text := current_setting('request.method', true);
+  v_headers jsonb;
+  v_claims jsonb;
+  v_role text;
+  v_sub text;
+  v_state text;
+begin
+  if v_method is null or v_method in ('GET', 'HEAD', 'OPTIONS') then
+    return;
+  end if;
+  begin
+    v_claims := current_setting('request.jwt.claims', true)::jsonb;
+    v_role := v_claims ->> 'role';
+    v_sub := v_claims ->> 'sub';
+  exception when others then
+    v_role := null;
+    v_sub := null;
+  end;
+  if v_role = 'service_role' then
+    return;
+  end if;
+  begin
+    v_headers := current_setting('request.headers', true)::jsonb;
+  exception when others then
+    v_headers := null;
+  end;
+  if coalesce(v_headers ->> 'x-quest-client-contract', '') <> 'table-model-1' then
+    raise exception 'This version of The Quest Table is out of date. Refresh the app to keep playing.'
+      using errcode = '42501', detail = 'quest_gate:stale_client';
+  end if;
+  -- Explicit gate state; missing row fails closed. 'closed' denies
+  -- every ordinary write; 'smoke' admits only allowlisted test
+  -- identities (empty list admits nobody, anon included, POST read
+  -- RPCs included); 'open' admits the current contract.
+  select state into v_state from public.cutover_gate_state where id;
+  if coalesce(v_state, 'closed') = 'closed' then
+    raise exception 'The Quest Table is in a maintenance window. Try again shortly.'
+      using errcode = '42501', detail = 'quest_gate:maintenance';
+  elsif v_state = 'smoke'
+     and not exists (select 1 from public.cutover_smoke_identities
+                      where user_id::text = v_sub) then
+    raise exception 'The Quest Table is in a maintenance window. Try again shortly.'
+      using errcode = '42501', detail = 'quest_gate:maintenance';
+  end if;
+end;
+$function$
+;
 CREATE OR REPLACE FUNCTION public.copy_shared_story(p_shared_story_id uuid, p_campaign_id uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -803,6 +1003,82 @@ begin
     raise exception 'This story is no longer shared on the Mission Board.';
   end if;
   return v_new_id;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.create_character_at_table(p_party_id uuid, p_row jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_active uuid;
+  v_player text := nullif(btrim(coalesce(p_row->>'player', '')), '');
+  v_is_companion boolean := v_player like 'npc\_%';
+  v_is_dm boolean;
+  v_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Not authenticated.';
+  end if;
+  if v_player is null then
+    raise exception 'A player slot is required.';
+  end if;
+  select active_campaign_id into v_active
+  from public.parties where id = p_party_id for update;
+  if not found then
+    raise exception 'That table does not exist.';
+  end if;
+  v_is_dm := public.is_party_dm(p_party_id) or public.is_admin();
+  if v_is_companion then
+    if not v_is_dm then
+      raise exception 'Only the table DM can recruit a companion.';
+    end if;
+  else
+    if not public.is_party_member(p_party_id) and not v_is_dm then
+      raise exception 'You are not a member of that table.';
+    end if;
+    if exists (select 1 from public.characters
+               where party_id = p_party_id and user_id = auth.uid()
+                 and coalesce(dismissed, false) = false) then
+      raise exception 'You already have a character at that table.';
+    end if;
+  end if;
+  insert into public.characters (
+    party_id, campaign_id, user_id, player, name, image_url, race,
+    class, background, level, hp, max_hp, temp_hp, ac, str, dex,
+    con, int, wis, cha, skills, gold, hit_dice_used,
+    death_save_successes, death_save_failures, inventory, notes,
+    attacks, spells, spellbook, features, personality_traits,
+    ideals, bonds, flaws, xp, alignment, join_mode, status,
+    dismissed, updated_at)
+  values (
+    p_party_id, v_active,
+    case when v_is_companion then null else auth.uid() end,
+    v_player,
+    p_row->>'name', p_row->>'image_url', p_row->>'race',
+    p_row->>'class', p_row->>'background',
+    (p_row->>'level')::integer, (p_row->>'hp')::integer,
+    (p_row->>'max_hp')::integer, (p_row->>'temp_hp')::integer,
+    (p_row->>'ac')::integer, (p_row->>'str')::integer,
+    (p_row->>'dex')::integer, (p_row->>'con')::integer,
+    (p_row->>'int')::integer, (p_row->>'wis')::integer,
+    (p_row->>'cha')::integer, p_row->>'skills',
+    (p_row->>'gold')::integer, (p_row->>'hit_dice_used')::integer,
+    (p_row->>'death_save_successes')::integer,
+    (p_row->>'death_save_failures')::integer,
+    p_row->>'inventory', p_row->>'notes', p_row->>'attacks',
+    p_row->>'spells', p_row->>'spellbook', p_row->>'features',
+    p_row->>'personality_traits', p_row->>'ideals', p_row->>'bonds',
+    p_row->>'flaws', (p_row->>'xp')::integer, p_row->>'alignment',
+    case when v_is_companion then nullif(p_row->>'join_mode', '')
+         when v_is_dm then null else 'pending' end,
+    case when v_is_companion or v_is_dm then 'approved'
+         else 'pending' end,
+    false, now())
+  returning id into v_id;
+  return v_id;
 end;
 $function$
 ;
@@ -860,6 +1136,10 @@ begin
   if not found then
     raise exception 'Party not found.';
   end if;
+  -- Recheck DM after the lock: a handover may have run while waiting.
+  if not public.is_party_dm(p_party_id) then
+    raise exception 'Only the party DM can switch the party''s active campaign.';
+  end if;
   -- Authorization after the lock, fail closed: a NULL result cannot
   -- pass, and the check sees the locked state, not a pre-lock one.
   if public.is_party_dm(p_party_id) is not true then
@@ -870,12 +1150,18 @@ begin
   -- p_expected_active_id is the nil UUID
   -- '00000000-0000-0000-0000-000000000000', which can never be a
   -- real campaign id (ids are gen_random_uuid) and means "not
-  -- provided" (old clients that omit it get no protection during
-  -- the transition). An explicit NULL means "expected no active
+  -- provided". For p_old_action='end' omission now raises (same
+  -- mandatory-confirmation rule as set_party_active_campaign; Phase
+  -- B blocks old writers at cutover, so no exception). An explicit
+  -- NULL means "expected no active
   -- room", and the check runs for it: a stale request that
   -- expected no room but finds one is rejected, instead of
   -- silently replacing the newer active room. The app passes
   -- p_expected_active_id explicitly at all four start call sites.
+  if p_old_action = 'end'
+     and p_expected_active_id = '00000000-0000-0000-0000-000000000000'::uuid then
+    raise exception 'Ending the current story requires naming the story you confirmed.';
+  end if;
   if p_expected_active_id is distinct from '00000000-0000-0000-0000-000000000000'::uuid and v_old_campaign is distinct from p_expected_active_id then
     raise exception 'The party''s campaign changed since you confirmed. Start again.';
   end if;
@@ -910,36 +1196,57 @@ begin
     case when role = 'dm' then 'owner' else 'player' end
   from public.party_members where party_id = p_party_id
   on conflict (campaign_id, user_id) do nothing;
-  -- Q4 companion carry (see the header of this function): copy the
-  -- old room's active companions into the new room. Player
-  -- characters are NOT copied here; each player brings their own
-  -- character in through the app's carry-or-new prompt, as before.
-  if v_old_campaign is not null then
-    insert into public.characters (
-      campaign_id, player, name, race, class, background, skills,
-      level, hp, max_hp, ac, str, dex, con, int, wis, cha,
-      gold, inventory, notes, image_url, attacks, spells, features,
-      personality_traits, ideals, bonds, flaws, xp, alignment,
-      temp_hp, hit_dice_used, death_save_successes, death_save_failures,
-      dismissed, join_mode, user_id, status, slots_used, revision, spellbook,
-      updated_at
-    )
-    select
-      v_new_id, player, name, race, class, background, skills,
-      level, hp, max_hp, ac, str, dex, con, int, wis, cha,
-      gold, inventory, notes, image_url, attacks, spells, features,
-      personality_traits, ideals, bonds, flaws, xp, alignment,
-      temp_hp, hit_dice_used, death_save_successes, death_save_failures,
-      false, join_mode, user_id, status, slots_used, revision, spellbook,
-      now()
-    from public.characters
-    where campaign_id = v_old_campaign
-      and left(player, 4) = 'npc_'
-      and coalesce(dismissed, false) = false;
-  end if;
+  -- Companions sit at the table (approved Q6): no copy. Seated
+  -- characters are already there; only the campaign_id mirror moves
+  -- to the new story.
+  perform set_config('app.character_move', '1', true);
+  update public.characters
+  set campaign_id = v_new_id, updated_at = now()
+  where party_id = p_party_id;
+  perform set_config('app.character_move', '', true);
   update public.parties set active_campaign_id = v_new_id where id = p_party_id;
   perform set_config('app.campaign_state_change', '', true);
   return v_new_id;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.create_quest(p_campaign_id uuid, p_title text, p_description text DEFAULT NULL::text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_party uuid;
+  v_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'create_quest requires a signed-in user.';
+  end if;
+  if p_title is null or btrim(p_title) = '' then
+    raise exception 'Give the quest a title.';
+  end if;
+  select party_id into v_party from public.campaigns where id = p_campaign_id;
+  if not found then
+    raise exception 'Campaign not found.';
+  end if;
+  if v_party is not null then
+    perform 1 from public.parties where id = v_party for update;
+  end if;
+  perform 1 from public.campaigns where id = p_campaign_id for update;
+  if not found then
+    raise exception 'Campaign not found.';
+  end if;
+  if public.is_campaign_dm(p_campaign_id) is not true
+     and public.is_admin() is not true then
+    raise exception 'Only the DM can add quests.';
+  end if;
+  perform set_config('app.quest_write', '1', true);
+  insert into public.quests (campaign_id, title, description, status)
+  values (p_campaign_id, btrim(p_title), p_description, 'Active')
+  returning id into v_id;
+  perform set_config('app.quest_write', '', true);
+  return v_id;
 end;
 $function$
 ;
@@ -952,6 +1259,7 @@ AS $function$
 declare
   v_char record;
   v_campaign uuid;
+  v_party uuid;
   v_member boolean;
   v_dm boolean;
   v_owner boolean;
@@ -980,7 +1288,25 @@ begin
     raise exception 'expected revision is required';
   end if;
 
-  select id, campaign_id, user_id, spells, spellbook, revision
+  -- Party-first lock order (one protocol): unlocked seat read to
+  -- learn the party, party lock, then character lock and seat
+  -- recheck. Seated logging must not lock character before party:
+  -- story deletion locks campaign/party then waits on characters,
+  -- and a story-linked log insert needs the campaign FK lock.
+  select party_id into v_party
+    from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_party is null then
+    raise exception 'character is not at a table';
+  end if;
+  select active_campaign_id into v_campaign
+    from public.parties where id = v_party for update;
+  if not found then
+    raise exception 'character is not at a table';
+  end if;
+  select id, party_id, user_id, spells, spellbook, revision
     into v_char
     from public.characters
     where id = p_character_id
@@ -988,15 +1314,16 @@ begin
   if not found then
     raise exception 'character not found';
   end if;
-  v_campaign := v_char.campaign_id;
-  if v_campaign is null then
-    raise exception 'character is not on a campaign';
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
   end if;
 
-  -- Owner-or-DM, like item Use. Fail closed: a NULL anywhere is
+  -- Owner-or-DM, like item Use, and the seated owner branch requires
+  -- current table membership (v_member), matching character RLS.
+  -- Fail closed: a NULL anywhere is
   -- not TRUE, so the request is denied.
-  v_member := public.is_campaign_member(v_campaign);
-  v_dm := public.is_campaign_dm(v_campaign) or public.is_admin();
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
   v_owner := (v_char.user_id = auth.uid());
   v_ok := auth.uid() is not null
     and (public.is_admin() or (v_member and (v_dm or v_owner)));
@@ -1086,9 +1413,9 @@ begin
 
   v_detail := case when p_equip then 'Equipped ' || p_spell else 'Unequipped ' || p_spell end;
   insert into public.character_changes
-    (campaign_id, character_id, kind, detail, amount, source, meta)
+    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
     values (
-      v_campaign, p_character_id, 'spell', v_detail, null, 'app',
+      v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, 'spell', v_detail, null, 'app',
       jsonb_build_object('spell', p_spell, 'spells_from', v_char.spells, 'spells_to', v_new_spells, 'revision', v_new_rev)
     )
     returning id into v_change_id;
@@ -1122,7 +1449,7 @@ begin
     if not exists (
       select 1 from public.characters
       where id = p_target_character_id
-        and campaign_id = p_campaign_id
+        and party_id = (select party_id from public.campaigns where id = p_campaign_id)
     ) then
       raise exception 'target character not found in this campaign';
     end if;
@@ -1145,10 +1472,10 @@ begin
   if auth.uid() is null then
     return NEW;
   end if;
-  if NEW.campaign_id is null then
+  if NEW.party_id is null then
     return NEW;
   end if;
-  if public.is_campaign_dm(NEW.campaign_id) or public.is_admin() then
+  if public.is_party_dm(NEW.party_id) or public.is_admin() then
     return NEW;
   end if;
   NEW.status := 'pending';
@@ -1174,38 +1501,131 @@ begin
   end if;
   v_is_owner := (p_user_id = auth.uid());
   select jsonb_build_object(
-    'user_id', p.user_id,
-    'display_name', p.display_name,
-    'bio', p.bio,
-    'looking_for', p.looking_for,
+    'user_id', pr.user_id,
+    'display_name', pr.display_name,
+    'bio', pr.bio,
+    'looking_for', pr.looking_for,
     'completed_campaigns', coalesce((
-      select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'completed_at', c.completed_at) order by c.completed_at desc)
-      from public.campaigns c
-      where c.completed_at is not null
-        and (v_is_owner or c.is_public is true)
-        and (exists (select 1 from public.campaign_members cm where cm.campaign_id = c.id and cm.user_id = p_user_id)
-          or exists (select 1 from public.campaign_players cp where cp.campaign_id = c.id and cp.user_id = p_user_id))
+      select jsonb_agg(jsonb_build_object('id', ca.id, 'name', ca.name, 'completed_at', ca.completed_at) order by ca.completed_at desc)
+      from public.campaigns ca
+      where ca.completed_at is not null
+        and (v_is_owner or ca.is_public is true)
+        and (exists (select 1 from public.campaign_members cm where cm.campaign_id = ca.id and cm.user_id = p_user_id)
+          or exists (select 1 from public.campaign_players cp where cp.campaign_id = ca.id and cp.user_id = p_user_id))
     ), '[]'::jsonb),
     'characters', coalesce((
-      select jsonb_agg(jsonb_build_object('id', ch.id, 'name', ch.name, 'race', ch.race, 'class', ch.class, 'level', ch.level, 'campaign_id', ch.campaign_id, 'campaign_name', c.name) order by ch.level desc nulls last, ch.name)
+      select jsonb_agg(jsonb_build_object(
+               'id', ch.id, 'name', ch.name, 'race', ch.race,
+               'class', ch.class, 'level', ch.level,
+               'image_url', ch.image_url,
+               'seated', ch.party_id is not null,
+               'party_id', case when v_is_owner or ca.is_public is true
+                    or exists (select 1 from public.party_members pm
+                               where pm.party_id = ch.party_id
+                                 and pm.user_id = auth.uid())
+                  then ch.party_id end,
+               'campaign_id', case when v_is_owner or ca.is_public is true then ca.id end,
+               'campaign_name', case when v_is_owner or ca.is_public is true then ca.name end)
+             order by ch.level desc nulls last, ch.name)
       from public.characters ch
-      left join public.campaigns c on c.id = ch.campaign_id
+      left join public.campaigns ca on ca.id = ch.campaign_id
       where ch.user_id = p_user_id
-        and (v_is_owner or ch.status = 'approved')
-        and (v_is_owner or (ch.campaign_id is not null and c.is_public is true))
+        and (v_is_owner or (
+              ch.status = 'approved'
+              and coalesce(ch.dismissed, false) = false
+              and left(ch.player, 4) is distinct from 'npc_'))
     ), '[]'::jsonb),
-    'highest_level', case when v_is_owner then
-      (select max(level) from public.characters where user_id = p_user_id and status = 'approved' and (campaign_id is not null or coalesce(xp, 0) > 0))
-    else
-      (select max(ch.level) from public.characters ch join public.campaigns c on c.id = ch.campaign_id where ch.user_id = p_user_id and c.is_public is true and ch.status = 'approved' and coalesce(ch.xp, 0) > 0 and (select count(*) from public.campaign_members cm where cm.campaign_id = c.id) >= 2)
-    end,
+    'highest_level', (
+      select max(ch.level)
+      from public.characters ch
+      where ch.user_id = p_user_id
+        and ch.status = 'approved'
+        and coalesce(ch.dismissed, false) = false
+        and left(ch.player, 4) is distinct from 'npc_'
+    ),
     'achievements', coalesce((
       select jsonb_agg(jsonb_build_object('key', a.key, 'tier', a.tier, 'earned_at', a.earned_at) order by a.earned_at)
       from public.user_achievements a where a.user_id = p_user_id
     ), '[]'::jsonb)
   ) into v_out
-  from public.profiles p where p.user_id = p_user_id;
+  from public.profiles pr where pr.user_id = p_user_id;
   return v_out;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.guard_campaign_delete()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  perform set_config('app.character_move', '1', true);
+  update public.characters
+     set campaign_id = null, updated_at = now()
+   where id in (select id from public.characters
+                 where campaign_id = old.id order by id for update);
+  perform set_config('app.character_move', '', true);
+  return old;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.guard_cutover_gate_state()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'cutover_gate_state row must not be deleted; it is the release record.';
+  end if;
+  if old.first_opened_at is not null then
+    new.first_opened_at := old.first_opened_at;  -- cannot reset
+  elsif new.state = 'open' then
+    new.first_opened_at := now();  -- first open only; later opens keep it
+  else
+    new.first_opened_at := null;
+  end if;
+  return new;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.guard_party_delete()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  perform set_config('app.character_move', '1', true);
+  update public.characters
+     set party_id = null, campaign_id = null,
+         status = 'approved', join_mode = null, updated_at = now()
+   where id in (select id from public.characters
+                 where party_id = old.id order by id for update);
+  perform set_config('app.character_move', '', true);
+  return old;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.guard_quest_activation()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+  if coalesce(current_setting('app.quest_write', true), '') <> '1'
+     and (tg_op = 'INSERT'
+          or old.status is distinct from new.status
+          or old.campaign_id is distinct from new.campaign_id) then
+    raise exception 'Quests are created, changed, and moved through create_quest/set_quest_status/reassign_quest.';
+  end if;
+  return new;
 end;
 $function$
 ;
@@ -1469,9 +1889,10 @@ CREATE OR REPLACE FUNCTION public.kick_character(p_character_id uuid)
 AS $function$
 declare
   v_campaign uuid;
-  v_is_owner boolean;
+  v_party uuid;
   v_char_name text;
   v_char_player text;
+  v_char_owner uuid;
   v_char_norm text;
   v_char_first text;
   v_cur_cb uuid;
@@ -1481,28 +1902,36 @@ declare
   v_next_cb uuid;
   v_cb_ids uuid[];
   v_cb record;
+  v_locked_party uuid;
 begin
   if auth.uid() is null then
     raise exception 'kick_character requires a signed-in user.';
   end if;
-  select campaign_id, name, player into v_campaign, v_char_name, v_char_player
+  -- Party-first lock order (see bring/move): unlocked seat read,
+  -- party lock, then character lock + recheck seat and authority.
+  select party_id into v_party
+  from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'Character not found.';
+  end if;
+  if v_party is null then
+    raise exception 'That character is already in the vault.';
+  end if;
+  select active_campaign_id into v_campaign
+  from public.parties where id = v_party for update;
+  select party_id, name, player, user_id into v_locked_party, v_char_name, v_char_player, v_char_owner
   from public.characters where id = p_character_id for update;
   if not found then
     raise exception 'Character not found.';
   end if;
-  if v_campaign is null then
-    raise exception 'That character is already in the vault.';
+  if v_locked_party is distinct from v_party then
+    raise exception 'That character just moved. Try again.';
   end if;
-  -- Only the campaign owner can kick a character out.
-  select exists (
-    select 1 from public.campaign_members
-    where campaign_id = v_campaign and user_id = auth.uid() and role = 'owner'
-  ) or exists (
-    select 1 from public.campaigns
-    where id = v_campaign and owner_id = auth.uid()
-  ) into v_is_owner;
-  if not v_is_owner then
-    raise exception 'Only the campaign owner can kick a character out.';
+  if not (public.is_party_dm(v_party) or public.is_admin()) then
+    raise exception 'Only the table DM can kick a character out.';
+  end if;
+  if v_char_owner is null then
+    raise exception 'Companions are dismissed, not kicked. Kicking would orphan the companion in an ownerless vault.';
   end if;
   -- Normalize the character's name the way the app does
   -- (normCombatName: lowercase, trim, strip a trailing number),
@@ -1545,7 +1974,7 @@ begin
           )
           and not exists (
             select 1 from public.characters o
-            where o.campaign_id = v_campaign
+            where o.party_id = v_party
               and o.id <> p_character_id
               and trim(coalesce(o.name, '')) <> ''
               and (
@@ -1629,7 +2058,7 @@ begin
   -- The character goes back to its owner's vault, not deleted.
   perform set_config('app.character_move', '1', true);
   update public.characters
-  set campaign_id = null, status = 'approved', join_mode = null, updated_at = now()
+  set party_id = null, campaign_id = null, status = 'approved', join_mode = null, updated_at = now()
   where id = p_character_id;
   perform set_config('app.character_move', '', true);
   return true;
@@ -1762,28 +2191,29 @@ begin
     from public.campaign_members
     where campaign_id = p_campaign_id;
     if v_member_count <= 1 then
-      -- Sole member and owner: vault EVERY character in the
-      -- campaign, then delete it. Characters are moved first
-      -- because their foreign key cascades on campaign delete,
-      -- which would delete them instead of vaulting them. The
-      -- campaign-state-change flag lets the delete pass
-      -- block_last_owner_leave (no campaign remains to orphan).
-      -- The party's active_campaign_id nulls itself through its
-      -- foreign key (on delete set null) when the room goes.
-      -- Combat cleanup first, for every character in the room:
-      -- write back each one's combat HP and clear its combatant
-      -- rows, the same as kick_character does for one character.
-      -- The room is about to be deleted (its combatant rows
-      -- cascade away), but the HP write-back still matters: the
-      -- characters keep their combat HP in the vault.
+      -- Sole member and owner: delete the story. Characters live
+      -- at the table and are NOT vaulted or deleted (approved Q2).
+      -- Combat HP write-back still matters. The campaign_id mirror
+      -- must null first: its FK cascades, so deleting the story
+      -- with the mirror set would delete seated characters.
       for v_char_id in
         select id from public.characters where campaign_id = p_campaign_id
+        order by id for update
       loop
         perform public.vault_character_combat(v_char_id, p_campaign_id);
       end loop;
       perform set_config('app.character_move', '1', true);
+      if v_party is not null and v_party_active = p_campaign_id then
+        -- Leaving the current story leaves the table (blocker 4):
+        -- vault the leaver's own table characters. Other seated
+        -- characters stay at the table (Q2); only the mirror nulls.
+        update public.characters
+        set party_id = null, campaign_id = null,
+            status = 'approved', join_mode = null, updated_at = now()
+        where user_id = auth.uid() and party_id = v_party;
+      end if;
       update public.characters
-      set campaign_id = null, status = 'approved', join_mode = null, updated_at = now()
+      set campaign_id = null, updated_at = now()
       where campaign_id = p_campaign_id;
       perform set_config('app.character_move', '', true);
       perform set_config('app.campaign_state_change', '1', true);
@@ -1824,24 +2254,26 @@ begin
     end if;
   end if;
   if not v_room_deleted then
-    -- Regular leave (and the owner-after-handoff path): the
-    -- character goes to the vault as a clean vault character.
-    -- Scoped to THIS campaign only; no other room is touched.
-    -- Combat cleanup first, for each of the leaver's characters
-    -- in this room: HP write-back and combatant removal, the same
-    -- as kick_character, so no stale combatant remains in a room
-    -- that stays and no tracker HP is lost.
-    for v_char_id in
-      select id from public.characters
-      where user_id = auth.uid() and campaign_id = p_campaign_id
-    loop
-      perform public.vault_character_combat(v_char_id, p_campaign_id);
-    end loop;
-    perform set_config('app.character_move', '1', true);
-    update public.characters
-    set campaign_id = null, status = 'approved', join_mode = null, updated_at = now()
-    where user_id = auth.uid() and campaign_id = p_campaign_id;
-    perform set_config('app.character_move', '', true);
+    if v_party is not null and v_party_active = p_campaign_id then
+      -- Leaving the table's current story is leaving the table:
+      -- vault all of the leaver's characters at that table.
+      for v_char_id in
+        select id from public.characters
+        where user_id = auth.uid() and party_id = v_party
+        order by id for update
+      loop
+        perform public.vault_character_combat(v_char_id, p_campaign_id);
+      end loop;
+      perform set_config('app.character_move', '1', true);
+      update public.characters
+      set party_id = null, campaign_id = null,
+          status = 'approved', join_mode = null, updated_at = now()
+      where user_id = auth.uid() and party_id = v_party;
+      perform set_config('app.character_move', '', true);
+    end if;
+    -- Saved/finished story: membership only. The character stays
+    -- seated at the table; party membership is untouched (the Q7
+    -- roster cleanup below runs only for the current story).
     delete from public.campaign_members
     where campaign_id = p_campaign_id and user_id = auth.uid();
     update public.campaign_players set left_at = now()
@@ -1866,6 +2298,12 @@ begin
     select count(*) into v_party_count
     from public.party_members where party_id = v_party;
     if v_party_count = 0 then
+      perform set_config('app.character_move', '1', true);
+      update public.characters
+      set party_id = null, campaign_id = null,
+          status = 'approved', join_mode = null, updated_at = now()
+      where party_id = v_party;
+      perform set_config('app.character_move', '', true);
       perform set_config('app.campaign_state_change', '1', true);
       delete from public.parties where id = v_party;
       perform set_config('app.campaign_state_change', '', true);
@@ -1947,6 +2385,20 @@ begin
     end if;
   end if;
   if v_role = 'dm' and v_member_count = 1 then
+    for v_char_id in
+      select id from public.characters where party_id = p_party_id
+      order by id for update
+    loop
+      if v_current is not null then
+        perform public.vault_character_combat(v_char_id, v_current);
+      end if;
+    end loop;
+    perform set_config('app.character_move', '1', true);
+    update public.characters
+    set party_id = null, campaign_id = null,
+        status = 'approved', join_mode = null, updated_at = now()
+    where party_id = p_party_id;
+    perform set_config('app.character_move', '', true);
     delete from public.party_members
     where party_id = p_party_id and user_id = auth.uid();
     -- Deleting the party nulls campaigns.party_id through the
@@ -1976,18 +2428,22 @@ begin
   -- room that stays and no tracker HP is lost.
   for v_char_id in
     select id from public.characters
-    where user_id = auth.uid() and campaign_id = v_current
+    where user_id = auth.uid() and party_id = p_party_id
+    order by id for update
   loop
-    perform public.vault_character_combat(v_char_id, v_current);
+    if v_current is not null then
+      perform public.vault_character_combat(v_char_id, v_current);
+    end if;
   end loop;
   perform set_config('app.character_move', '1', true);
   update public.characters
-  set campaign_id = null,
+  set party_id = null,
+      campaign_id = null,
       status = 'approved',
       join_mode = null,
       updated_at = now()
   where user_id = auth.uid()
-    and campaign_id = v_current;
+    and party_id = p_party_id;
   perform set_config('app.character_move', '', true);
   delete from public.campaign_members
   where user_id = auth.uid()
@@ -2002,6 +2458,57 @@ begin
     and (target_user_id = auth.uid() or voter_user_id = auth.uid());
   delete from public.party_members
   where party_id = p_party_id and user_id = auth.uid();
+  return true;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.leave_table_character(p_character_id uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_owner uuid;
+  v_party uuid;
+  v_locked_party uuid;
+  v_active uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'leave_table_character requires a signed-in user.';
+  end if;
+  -- Party-first lock order (see bring/move): unlocked seat read to
+  -- learn the party, party lock, then character lock + recheck.
+  select party_id into v_party
+  from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'Character not found.';
+  end if;
+  if v_party is null then
+    raise exception 'That character is already in the vault.';
+  end if;
+  select active_campaign_id into v_active
+  from public.parties where id = v_party for update;
+  select user_id, party_id into v_owner, v_locked_party
+  from public.characters where id = p_character_id for update;
+  if not found then
+    raise exception 'Character not found.';
+  end if;
+  if v_owner is distinct from auth.uid() then
+    raise exception 'You can only take your own character off the table.';
+  end if;
+  if v_locked_party is distinct from v_party then
+    raise exception 'That character just moved. Try again.';
+  end if;
+  if v_active is not null then
+    perform public.vault_character_combat(p_character_id, v_active);
+  end if;
+  perform set_config('app.character_move', '1', true);
+  update public.characters
+  set party_id = null, campaign_id = null,
+      status = 'approved', join_mode = null, updated_at = now()
+  where id = p_character_id;
+  perform set_config('app.character_move', '', true);
   return true;
 end;
 $function$
@@ -2087,6 +2594,7 @@ AS $function$
 declare
   v_char record;
   v_campaign uuid;
+  v_party uuid;
   v_member boolean;
   v_dm boolean;
   v_owner boolean;
@@ -2097,7 +2605,25 @@ begin
     raise exception 'spell is required';
   end if;
 
-  select id, campaign_id, user_id, revision
+  -- Party-first lock order (one protocol): unlocked seat read to
+  -- learn the party, party lock, then character lock and seat
+  -- recheck. Seated logging must not lock character before party:
+  -- story deletion locks campaign/party then waits on characters,
+  -- and a story-linked log insert needs the campaign FK lock.
+  select party_id into v_party
+    from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_party is null then
+    raise exception 'character is not at a table';
+  end if;
+  select active_campaign_id into v_campaign
+    from public.parties where id = v_party for update;
+  if not found then
+    raise exception 'character is not at a table';
+  end if;
+  select id, party_id, user_id, revision
     into v_char
     from public.characters
     where id = p_character_id
@@ -2105,13 +2631,12 @@ begin
   if not found then
     raise exception 'character not found';
   end if;
-  v_campaign := v_char.campaign_id;
-  if v_campaign is null then
-    raise exception 'character is not on a campaign';
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
   end if;
 
-  v_member := public.is_campaign_member(v_campaign);
-  v_dm := public.is_campaign_dm(v_campaign) or public.is_admin();
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
   v_owner := (v_char.user_id = auth.uid());
   v_ok := auth.uid() is not null
     and (public.is_admin() or (v_member and (v_dm or v_owner)));
@@ -2120,9 +2645,9 @@ begin
   end if;
 
   insert into public.character_changes
-    (campaign_id, character_id, kind, detail, amount, source, meta)
+    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
     values (
-      v_campaign, p_character_id, 'cantrip',
+      v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, 'cantrip',
       'Cast ' || p_spell || ' (cantrip)',
       0, 'cast',
       jsonb_build_object('spell', p_spell, 'revision', v_char.revision)
@@ -2141,6 +2666,7 @@ AS $function$
 declare
   v_char record;
   v_campaign uuid;
+  v_party uuid;
   v_member boolean;
   v_dm boolean;
   v_owner boolean;
@@ -2151,7 +2677,25 @@ begin
     raise exception 'spell is required';
   end if;
 
-  select id, campaign_id, user_id, revision
+  -- Party-first lock order (one protocol): unlocked seat read to
+  -- learn the party, party lock, then character lock and seat
+  -- recheck. Seated logging must not lock character before party:
+  -- story deletion locks campaign/party then waits on characters,
+  -- and a story-linked log insert needs the campaign FK lock.
+  select party_id into v_party
+    from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_party is null then
+    raise exception 'character is not at a table';
+  end if;
+  select active_campaign_id into v_campaign
+    from public.parties where id = v_party for update;
+  if not found then
+    raise exception 'character is not at a table';
+  end if;
+  select id, party_id, user_id, revision
     into v_char
     from public.characters
     where id = p_character_id
@@ -2159,13 +2703,12 @@ begin
   if not found then
     raise exception 'character not found';
   end if;
-  v_campaign := v_char.campaign_id;
-  if v_campaign is null then
-    raise exception 'character is not on a campaign';
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
   end if;
 
-  v_member := public.is_campaign_member(v_campaign);
-  v_dm := public.is_campaign_dm(v_campaign) or public.is_admin();
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
   v_owner := (v_char.user_id = auth.uid());
   v_ok := auth.uid() is not null
     and (public.is_admin() or (v_member and (v_dm or v_owner)));
@@ -2174,9 +2717,9 @@ begin
   end if;
 
   insert into public.character_changes
-    (campaign_id, character_id, kind, detail, amount, source, meta)
+    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
     values (
-      v_campaign, p_character_id, 'ritual',
+      v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, 'ritual',
       'Cast ' || p_spell || ' as a ritual',
       0, 'cast',
       jsonb_build_object('spell', p_spell, 'revision', v_char.revision)
@@ -2235,7 +2778,7 @@ begin
 end;
 $function$
 ;
-CREATE OR REPLACE FUNCTION public.move_character(p_character_id uuid, p_target_campaign_id uuid)
+CREATE OR REPLACE FUNCTION public.move_character(p_character_id uuid, p_target_party_id uuid)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -2243,13 +2786,36 @@ CREATE OR REPLACE FUNCTION public.move_character(p_character_id uuid, p_target_c
 AS $function$
 declare
   v_owner uuid;
-  v_old_campaign uuid;
-  v_target_completed timestamptz;
+  v_old_party uuid;
+  v_locked_party uuid;
+  v_old_active uuid;
+  v_target_active uuid;
+  v_is_dm boolean;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated.';
   end if;
-  select user_id, campaign_id into v_owner, v_old_campaign
+  -- One lock order everywhere: party row(s) first in ID order, then
+  -- the character row (story start/switch lock party, then update
+  -- characters). Read the current seat unlocked only to learn which
+  -- parties to lock, then recheck seat and ownership under the
+  -- character lock; if the seat changed meanwhile, fail and retry
+  -- rather than locking a third party out of order.
+  select party_id into v_old_party
+  from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'Character not found.';
+  end if;
+  if v_old_party is null then
+    raise exception 'That character is in the vault. Bring it in instead of moving it.';
+  end if;
+  if v_old_party = p_target_party_id then
+    raise exception 'Your character is already at that table.';
+  end if;
+  perform 1 from public.parties
+   where id in (v_old_party, p_target_party_id)
+   order by id for update;
+  select user_id, party_id into v_owner, v_locked_party
   from public.characters where id = p_character_id
   for update;
   if not found then
@@ -2258,55 +2824,53 @@ begin
   if v_owner is distinct from auth.uid() then
     raise exception 'You can only move your own character.';
   end if;
-  if v_old_campaign = p_target_campaign_id then
-    raise exception 'Your character is already in that campaign.';
+  if v_locked_party is distinct from v_old_party then
+    raise exception 'That character just moved. Try again.';
   end if;
-  select completed_at into v_target_completed
-  from public.campaigns where id = p_target_campaign_id;
+  -- Source-table membership required: leave_table_character is the
+  -- sole owner-without-membership escape hatch. A pending owner
+  -- with no source roster row leaves to the vault first, then
+  -- brings in; move is not a second exception.
+  if public.is_party_member(v_old_party) is not true then
+    raise exception 'You are not a member of that character''s current table. Leave the table first.';
+  end if;
+  select active_campaign_id into v_target_active
+  from public.parties where id = p_target_party_id;
   if not found then
-    raise exception 'That campaign does not exist.';
+    raise exception 'That table does not exist.';
   end if;
-  if v_target_completed is not null then
-    raise exception 'That campaign is finished.';
+  if not public.is_party_member(p_target_party_id) then
+    raise exception 'You are not a member of that table.';
   end if;
-  if public.is_campaign_owner(v_old_campaign) then
-    raise exception 'You own this campaign, so you cannot abandon it. Transfer ownership or delete the campaign first.';
+  if exists (select 1 from public.characters
+             where user_id = auth.uid() and party_id = p_target_party_id
+               and coalesce(dismissed, false) = false
+               and id <> p_character_id) then
+    raise exception 'You already have a character at that table.';
   end if;
-  if not public.is_campaign_member(p_target_campaign_id) then
-    raise exception 'You are not a member of that campaign.';
+  select active_campaign_id into v_old_active
+  from public.parties where id = v_old_party;
+  if v_target_active is not null and exists (
+    select 1 from public.quests where campaign_id = v_target_active and status = 'Active') then
+    raise exception 'That table is in the middle of a mission. You can move once they are between missions.';
   end if;
-  if exists (select 1 from public.quests where campaign_id = p_target_campaign_id and status = 'Active') then
-    raise exception 'That campaign is in the middle of a mission. You can move once they are between missions.';
+  if v_old_active is not null and exists (
+    select 1 from public.quests where campaign_id = v_old_active and status = 'Active') then
+    raise exception 'Your current table is in the middle of a mission. You can move once they are between missions.';
   end if;
-  if exists (select 1 from public.quests where campaign_id = v_old_campaign and status = 'Active') then
-    raise exception 'Your current campaign is in the middle of a mission. You can move once they are between missions.';
-  end if;
+  -- Decided (Nathan, 2026-12-05): the table DM's own character is
+  -- exempt from pending on move, consistent with bring-in.
+  v_is_dm := public.is_party_dm(p_target_party_id);
   perform set_config('app.character_move', '1', true);
   update public.characters
-  set campaign_id = p_target_campaign_id,
-      join_mode = 'pending',
-      status = 'pending',
+  set party_id = p_target_party_id,
+      campaign_id = v_target_active,
+      join_mode = case when v_is_dm then null else 'pending' end,
+      status = case when v_is_dm then 'approved' else 'pending' end,
       updated_at = now()
   where id = p_character_id;
   perform set_config('app.character_move', '', true);
-  if not exists (
-    select 1 from public.characters
-    where user_id = auth.uid()
-      and campaign_id = v_old_campaign
-      and id <> p_character_id
-  ) then
-    if not exists (
-      select 1 from public.campaigns c
-      where c.id = v_old_campaign
-        and c.party_id is not null
-        and public.is_party_member(c.party_id)
-    ) then
-      delete from public.campaign_members
-      where campaign_id = v_old_campaign and user_id = auth.uid();
-      update public.campaign_players set left_at = now()
-      where campaign_id = v_old_campaign and user_id = auth.uid();
-    end if;
-  end if;
+  -- Moving a character does not change party membership.
 end;
 $function$
 ;
@@ -2376,6 +2940,55 @@ begin
   values (p_story_id, auth.uid(), p_rating)
   on conflict (story_id, user_id)
   do update set rating = excluded.rating, updated_at = now();
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.reassign_quest(p_quest_id uuid, p_campaign_id uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_old_campaign uuid;
+  v_old_party uuid;
+  v_new_party uuid;
+  v_locked_campaign uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'reassign_quest requires a signed-in user.';
+  end if;
+  select campaign_id into v_old_campaign from public.quests where id = p_quest_id;
+  if not found then
+    raise exception 'Quest not found.';
+  end if;
+  select party_id into v_old_party from public.campaigns where id = v_old_campaign;
+  select party_id into v_new_party from public.campaigns where id = p_campaign_id;
+  if not found then
+    raise exception 'Campaign not found.';
+  end if;
+  -- Parties in ID order, then campaigns in ID order, then quest.
+  perform 1 from public.parties
+   where id in (v_old_party, v_new_party) order by id for update;
+  perform 1 from public.campaigns
+   where id in (v_old_campaign, p_campaign_id) order by id for update;
+  select campaign_id into v_locked_campaign
+    from public.quests where id = p_quest_id for update;
+  if not found then
+    raise exception 'Quest not found.';
+  end if;
+  if v_locked_campaign is distinct from v_old_campaign then
+    raise exception 'That quest just moved. Try again.';
+  end if;
+  if public.is_admin() is not true
+     and (public.is_campaign_dm(v_old_campaign) is not true
+          or public.is_campaign_dm(p_campaign_id) is not true) then
+    raise exception 'Only the DM of both stories can move a quest.';
+  end if;
+  perform set_config('app.quest_write', '1', true);
+  update public.quests set campaign_id = p_campaign_id where id = p_quest_id;
+  perform set_config('app.quest_write', '', true);
+  return true;
 end;
 $function$
 ;
@@ -2489,15 +3102,18 @@ begin
   -- room that stays and no tracker HP is lost.
   for v_char_id in
     select id from public.characters
-    where user_id = p_user_id and campaign_id = v_current
+    where user_id = p_user_id and party_id = p_party_id
+    order by id for update
   loop
-    perform public.vault_character_combat(v_char_id, v_current);
+    if v_current is not null then
+      perform public.vault_character_combat(v_char_id, v_current);
+    end if;
   end loop;
   perform set_config('app.character_move', '1', true);
   update public.characters
-  set campaign_id = null, status = 'approved', join_mode = null, updated_at = now()
+  set party_id = null, campaign_id = null, status = 'approved', join_mode = null, updated_at = now()
   where user_id = p_user_id
-    and campaign_id = v_current;
+    and party_id = p_party_id;
   perform set_config('app.character_move', '', true);
   delete from public.campaign_members
   where user_id = p_user_id
@@ -2892,7 +3508,7 @@ begin
 end;
 $function$
 ;
-CREATE OR REPLACE FUNCTION public.set_party_active_campaign(p_party_id uuid, p_campaign_id uuid, p_old_action text)
+CREATE OR REPLACE FUNCTION public.set_party_active_campaign(p_party_id uuid, p_campaign_id uuid, p_old_action text, p_expected_active_id uuid DEFAULT '00000000-0000-0000-0000-000000000000'::uuid)
  RETURNS boolean
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -2907,7 +3523,16 @@ begin
   if auth.uid() is null then
     raise exception 'set_party_active_campaign requires a signed-in user.';
   end if;
-  if not public.is_party_dm(p_party_id) then
+  -- Party lock first (the one lock order), then every authority and
+  -- destination check under the lock: a DM handoff or story change
+  -- while waiting must not let a stale switch through. Earlier draft
+  -- checked DM only before the lock; that fix had not landed.
+  select active_campaign_id into v_old_campaign
+  from public.parties where id = p_party_id for update;
+  if not found then
+    raise exception 'Party not found.';
+  end if;
+  if public.is_party_dm(p_party_id) is not true then
     raise exception 'Only the party DM can switch the party''s active campaign.';
   end if;
   select party_id, completed_at into v_new_party, v_new_completed
@@ -2921,10 +3546,19 @@ begin
   if v_new_completed is not null then
     raise exception 'That campaign is finished.';
   end if;
-  select active_campaign_id into v_old_campaign
-  from public.parties where id = p_party_id for update;
-  if not found then
-    raise exception 'Party not found.';
+  -- An 'end' confirmation must name the story it expected to end,
+  -- same stale-check shape as create_party_campaign, so an old
+  -- confirmation cannot end a newer story. The argument is required
+  -- for 'end': omitting it (nil UUID default) is an error, not a
+  -- skip; explicit NULL means the confirmation expected no active
+  -- story. Phase B already blocks old writers, so no exception.
+  if p_old_action = 'end'
+     and p_expected_active_id = '00000000-0000-0000-0000-000000000000'::uuid then
+    raise exception 'Ending the current story requires naming the story you confirmed.';
+  end if;
+  if p_old_action = 'end'
+     and v_old_campaign is distinct from p_expected_active_id then
+    raise exception 'The party''s campaign changed since you confirmed. Start again.';
   end if;
   perform set_config('app.campaign_state_change', '1', true);
   if v_old_campaign is not null and v_old_campaign is distinct from p_campaign_id then
@@ -2948,7 +3582,57 @@ begin
     case when role = 'dm' then 'owner' else 'player' end
   from public.party_members where party_id = p_party_id
   on conflict (campaign_id, user_id) do nothing;
+  perform set_config('app.character_move', '1', true);
+  update public.characters
+  set campaign_id = p_campaign_id, updated_at = now()
+  where party_id = p_party_id;
+  perform set_config('app.character_move', '', true);
   perform set_config('app.campaign_state_change', '', true);
+  return true;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.set_quest_status(p_quest_id uuid, p_status text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_campaign uuid;
+  v_party uuid;
+  v_locked_campaign uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'set_quest_status requires a signed-in user.';
+  end if;
+  if p_status not in ('Active', 'Done') then
+    raise exception 'Quest status must be Active or Done.';
+  end if;
+  select campaign_id into v_campaign from public.quests where id = p_quest_id;
+  if not found then
+    raise exception 'Quest not found.';
+  end if;
+  select party_id into v_party from public.campaigns where id = v_campaign;
+  if v_party is not null then
+    perform 1 from public.parties where id = v_party for update;
+  end if;
+  perform 1 from public.campaigns where id = v_campaign for update;
+  select campaign_id into v_locked_campaign
+    from public.quests where id = p_quest_id for update;
+  if not found then
+    raise exception 'Quest not found.';
+  end if;
+  if v_locked_campaign is distinct from v_campaign then
+    raise exception 'That quest just moved. Try again.';
+  end if;
+  if public.is_campaign_dm(v_campaign) is not true
+     and public.is_admin() is not true then
+    raise exception 'Only the DM can change quests.';
+  end if;
+  perform set_config('app.quest_write', '1', true);
+  update public.quests set status = p_status where id = p_quest_id;
+  perform set_config('app.quest_write', '', true);
   return true;
 end;
 $function$
@@ -3159,6 +3843,7 @@ AS $function$
 declare
   v_char record;
   v_campaign uuid;
+  v_party uuid;
   v_member boolean;
   v_dm boolean;
   v_owner boolean;
@@ -3185,7 +3870,25 @@ begin
     raise exception 'spell is required';
   end if;
 
-  select id, campaign_id, user_id, slots_used, class, level
+  -- Party-first lock order (one protocol): unlocked seat read to
+  -- learn the party, party lock, then character lock and seat
+  -- recheck. Seated logging must not lock character before party:
+  -- story deletion locks campaign/party then waits on characters,
+  -- and a story-linked log insert needs the campaign FK lock.
+  select party_id into v_party
+    from public.characters where id = p_character_id;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  if v_party is null then
+    raise exception 'character is not at a table';
+  end if;
+  select active_campaign_id into v_campaign
+    from public.parties where id = v_party for update;
+  if not found then
+    raise exception 'character is not at a table';
+  end if;
+  select id, party_id, user_id, slots_used, class, level
     into v_char
     from public.characters
     where id = p_character_id
@@ -3193,13 +3896,12 @@ begin
   if not found then
     raise exception 'character not found';
   end if;
-  v_campaign := v_char.campaign_id;
-  if v_campaign is null then
-    raise exception 'character is not on a campaign';
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
   end if;
 
-  v_member := public.is_campaign_member(v_campaign);
-  v_dm := public.is_campaign_dm(v_campaign) or public.is_admin();
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
   v_owner := (v_char.user_id = auth.uid());
   v_ok := auth.uid() is not null
     and (public.is_admin() or (v_member and (v_dm or v_owner)));
@@ -3254,9 +3956,9 @@ begin
 
   v_ord := case p_level when 1 then 'st' when 2 then 'nd' when 3 then 'rd' else 'th' end;
   insert into public.character_changes
-    (campaign_id, character_id, kind, detail, amount, source, meta)
+    (campaign_id, party_id, character_id, kind, detail, amount, source, meta)
     values (
-      v_campaign, p_character_id, 'slot',
+      v_campaign, case when v_campaign is null then v_char.party_id end, p_character_id, 'slot',
       'Cast ' || p_spell || ' (' || p_level::text || v_ord || '-level slot)',
       p_level, 'cast',
       jsonb_build_object('level', p_level, 'spell', p_spell, 'from', v_used, 'to', v_stored_used, 'revision', v_new_rev)
@@ -3374,6 +4076,7 @@ CREATE OR REPLACE FUNCTION public.undo_character_change(p_change_id uuid)
 AS $function$
 declare
   v_character_id uuid;
+  v_party uuid;
   v_ch record;
   v_char record;
   v_member boolean;
@@ -3385,18 +4088,35 @@ declare
   v_new_rev integer;
   v_flag text;
 begin
-  -- Learn the character without locking the log, lock the character,
-  -- then lock and re-read the log before checking anything about it.
+  -- Party-first lock order: learn character/seat unlocked, lock the
+  -- party, then the character (seat recheck), then the log row.
   select character_id into v_character_id
     from public.character_changes where id = p_change_id;
   if not found then
     raise exception 'change not found';
   end if;
-
+  select party_id into v_party
+    from public.characters where id = v_character_id;
+  if not found then
+    raise exception 'character not found';
+  end if;
+  -- Reject a vaulted character immediately, before any lock: undo
+  -- is a seated-only path, and a null seat must never fall through
+  -- to a character-first lock.
+  if v_party is null then
+    raise exception 'character is in the vault; this entry can no longer be undone';
+  end if;
+  perform 1 from public.parties where id = v_party for update;
+  if not found then
+    raise exception 'character''s table not found';
+  end if;
   select * into v_char
     from public.characters where id = v_character_id for update;
   if not found then
     raise exception 'character not found';
+  end if;
+  if v_char.party_id is distinct from v_party then
+    raise exception 'character just moved; reload and try again';
   end if;
 
   select * into v_ch
@@ -3409,11 +4129,26 @@ begin
   end if;
 
   if v_char.campaign_id is distinct from v_ch.campaign_id then
-    raise exception 'character has moved campaign; this entry can no longer be undone';
+    raise exception 'character has moved table or story; this entry can no longer be undone';
+  end if;
+  -- Original log audience: revision checks are not authorization.
+  -- Between-story entries belong to their originating table;
+  -- story-linked entries require access to that story. A null
+  -- campaign on both sides does not identify the same table.
+  if v_ch.campaign_id is null then
+    if v_ch.party_id is null
+       or v_ch.party_id is distinct from v_char.party_id
+       or (not public.is_admin()
+           and public.is_party_member(v_ch.party_id) is not true) then
+      raise exception 'not allowed';
+    end if;
+  elsif not public.is_admin()
+        and public.is_campaign_member(v_ch.campaign_id) is not true then
+    raise exception 'not allowed';
   end if;
 
-  v_member := public.is_campaign_member(v_ch.campaign_id);
-  v_dm := public.is_campaign_dm(v_ch.campaign_id) or public.is_admin();
+  v_member := public.is_party_member(v_char.party_id);
+  v_dm := public.is_party_dm(v_char.party_id) or public.is_admin();
   v_owner := (v_char.user_id = auth.uid());
   if v_ch.kind in ('hp', 'temp_hp', 'xp', 'gold', 'level') then
     v_ok := auth.uid() is not null
@@ -3623,7 +4358,7 @@ begin
     if not exists (
       select 1 from public.characters
       where id = new.character_id
-        and campaign_id = new.campaign_id
+        and party_id = (select party_id from public.campaigns where id = new.campaign_id)
     ) then
       raise exception 'combatant character must be in the same campaign';
     end if;
