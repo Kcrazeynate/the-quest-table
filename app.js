@@ -12083,10 +12083,23 @@
   // exactly one character, in another campaign and none in the vault,
   // and even then beside "Make a new character". DMs do not get the
   // card.
+  //
+  // The bring-in / move card must render exactly once, even when
+  // renderCharacters runs twice in quick succession (tab switch plus
+  // a Realtime characters change — e.g. Borg's bring-in landing while
+  // the tab was open). renderMoveCharacterButton awaits a DB query,
+  // so two overlapping calls both pass the entry guard before either
+  // inserts. The guard is therefore re-checked synchronously right
+  // before every insert: check-and-insert is atomic in JS, so the
+  // second call sees the first call's card and skips.
+  function cardAlreadyThere() {
+    var list = $("characters-list");
+    return !!list && !!(list.querySelector("[data-move-character]") || list.querySelector("[data-bring-vault-character]") || list.querySelector("[data-make-new-character]"));
+  }
   async function renderMoveCharacterButton() {
     var list = $("characters-list");
     if (!list || isActingDm() || !currentUser) return;
-    if (list.querySelector("[data-move-character]") || list.querySelector("[data-bring-vault-character]") || list.querySelector("[data-make-new-character]")) return;
+    if (cardAlreadyThere()) return;
     var mine = myPlayerKey();
     if (mine && charByPlayer[mine]) return;
     var all = null;
@@ -12110,6 +12123,7 @@
       card.innerHTML = '<p class="title">Bring in a character from your vault</p>' +
         '<p>You have no character at this table yet. Bring in one of your vault characters, or make a new one for this campaign. A character can only be at one table at a time, so characters in other campaigns stay where they are.</p>' +
         '<div class="actions">' + buttons + '<button type="button" data-make-new-character="1">Make a new character</button></div>';
+      if (cardAlreadyThere()) return;
       list.insertBefore(card, list.firstChild);
       card.querySelectorAll("[data-bring-vault-character]").forEach(function (btn) {
         btn.addEventListener("click", async function () {
@@ -12137,6 +12151,7 @@
       card.innerHTML = '<p class="title">Your character is in ' + escapeHtml(oldName) + '</p>' +
         '<p>' + escapeHtml(label) + ' lives with you. Move it here to play in this campaign. This leaves your party in ' + escapeHtml(oldName) + '.</p>' +
         '<div class="actions"><button type="button" data-make-new-character="1">Make a new character</button><button type="button" data-move-character="' + char.id + '">Move ' + escapeHtml(char.name || "my character") + ' here</button></div>';
+      if (cardAlreadyThere()) return;
       list.insertBefore(card, list.firstChild);
       var mvBtn = card.querySelector("[data-move-character]");
       if (mvBtn) mvBtn.addEventListener("click", function () { offerCharacterMove(char); });
@@ -12153,6 +12168,7 @@
       card.innerHTML = '<p class="title">You have no character at this table yet</p>' +
         '<p>A character can only be at one table at a time, so your characters in other campaigns stay where they are. Make a new character for this campaign.</p>' +
         '<div class="actions"><button type="button" data-make-new-character="1">Make a new character</button></div>';
+      if (cardAlreadyThere()) return;
       list.insertBefore(card, list.firstChild);
       newBtn = card.querySelector("[data-make-new-character]");
       if (newBtn) newBtn.addEventListener("click", function () {
