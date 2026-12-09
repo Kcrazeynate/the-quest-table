@@ -11380,6 +11380,43 @@ function noteAchievements() {
     return who + " " + fx.kind;
   }
 
+  // v360: the Campaign Log composer's optional sections (character
+  // changes, party location, area map) live behind ONE toggle so the
+  // sticky bottom composer stays small on a phone and the log entries
+  // above it stay readable. Collapsed is the default: a section
+  // becoming ready reveals only the toggle, never the fields. The
+  // toggle text names all three sections it holds.
+  var logOptionalWired = false;
+  function revealLogOptional(box) {
+    if (box) box.classList.remove("hidden");
+    var t = $("log-optional-toggle");
+    if (!t) return;
+    t.classList.remove("hidden");
+    if (!logOptionalWired) {
+      logOptionalWired = true;
+      t.addEventListener("click", toggleLogOptional);
+    }
+  }
+
+  function toggleLogOptional() {
+    var wrap = $("log-optional");
+    var t = $("log-optional-toggle");
+    if (!wrap || !t) return;
+    var open = wrap.classList.toggle("hidden") === false;
+    t.setAttribute("aria-expanded", open ? "true" : "false");
+    t.textContent = "Location, map & changes (optional) " + (open ? "▾" : "▸");
+  }
+
+  function collapseLogOptional() {
+    var wrap = $("log-optional");
+    var t = $("log-optional-toggle");
+    if (wrap) wrap.classList.add("hidden");
+    if (t) {
+      t.setAttribute("aria-expanded", "false");
+      t.textContent = "Location, map & changes (optional) ▸";
+    }
+  }
+
   async function setupLogEffects() {
     var box = $("log-effects");
     if (!box) return;
@@ -11387,7 +11424,7 @@ function noteAchievements() {
     var res = await db.from("log_effects").select("id").eq("campaign_id", campaignId()).limit(1);
     if (res.error) return; // table not there yet (SQL not run): leave the section hidden
     logEffectsReady = true;
-    box.classList.remove("hidden");
+    revealLogOptional(box);
     $("log-effect-add").addEventListener("click", addLogEffectRow);
   }
 
@@ -11555,6 +11592,7 @@ function noteAchievements() {
     if ($("log-area-map")) $("log-area-map").value = "";
     clearLogEffectRows();
     clearLogLocationRows();
+    collapseLogOptional(); // v360: optional sections fold away again once the entry is in
     loadLogEntries();
     loadCharacters();
     loadPartyLocations();
@@ -11570,7 +11608,7 @@ function noteAchievements() {
     if (res.error) return; // table not there yet (SQL not run): leave the section hidden
     partyLocationsReady = true;
     var box = $("log-locations");
-    if (box) box.classList.remove("hidden");
+    if (box) revealLogOptional(box);
     var addBtn = $("log-location-add");
     if (addBtn) addBtn.addEventListener("click", addLogLocationRow);
     addLogLocationRow();
@@ -11626,7 +11664,7 @@ function noteAchievements() {
     if (res.error) return; // column not there yet (SQL not run): leave the section hidden
     logAreaMapReady = true;
     var box = $("log-area-map-wrap");
-    if (box) box.classList.remove("hidden");
+    if (box) revealLogOptional(box);
   }
 
   // Current area: the map for where the party is, from the latest log entry
