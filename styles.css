@@ -3936,6 +3936,7 @@ body.hand-left .dm-float-btn {
 
 /* NPC companions */
 .npc-summary { display: flex; gap: 12px; align-items: center; }
+.vault-card-summary { cursor: pointer; }
 .npc-pic { width: 64px; height: 96px; object-fit: cover; background: #342f27; border: 1px solid #4a4033; border-radius: 6px; flex: none; }
 
 /* Story image uploads (fix-batch #19 and #29): the cover photo,
