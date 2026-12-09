@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=224">
+<link rel="stylesheet" href="styles.css?v=225">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -454,22 +454,25 @@
         <input type="text" id="log-title" placeholder="Session title">
         <label for="log-body">Entry</label>
         <textarea id="log-body" rows="4" placeholder="What happened"></textarea>
-        <div id="log-effects" class="hidden">
-          <p class="title">Character changes from this entry (optional)</p>
-          <p class="hint">Each change applies to the sheet when the entry is saved. Pick the full party or one character.</p>
-          <div id="log-effect-rows"></div>
-          <button type="button" id="log-effect-add">Add a change</button>
-        </div>
-        <div id="log-locations" class="hidden">
-          <p class="title">Where is the party? (optional)</p>
-          <p class="hint">The party marker on the map follows the latest entry that has a location. Add a row per group if the party splits up.</p>
-          <div id="log-location-rows"></div>
-          <button type="button" id="log-location-add">Add another group</button>
-        </div>
-        <div id="log-area-map-wrap" class="hidden">
-          <label for="log-area-map">Area map for this scene (optional)</label>
-          <select id="log-area-map"></select>
-          <p class="hint">Pick the map for where this entry happens. The Maps tab shows the latest entry's map as the current area.</p>
+        <button type="button" id="log-optional-toggle" class="hidden" aria-expanded="false">Location, map &amp; changes (optional) &#9656;</button>
+        <div id="log-optional" class="hidden">
+          <div id="log-effects" class="hidden">
+            <p class="title">Character changes from this entry (optional)</p>
+            <p class="hint">Each change applies to the sheet when the entry is saved. Pick the full party or one character.</p>
+            <div id="log-effect-rows"></div>
+            <button type="button" id="log-effect-add">Add a change</button>
+          </div>
+          <div id="log-locations" class="hidden">
+            <p class="title">Where is the party? (optional)</p>
+            <p class="hint">The map marker follows the latest entry with a location. One row per group if the party splits.</p>
+            <div id="log-location-rows"></div>
+            <button type="button" id="log-location-add">Add another group</button>
+          </div>
+          <div id="log-area-map-wrap" class="hidden">
+            <label for="log-area-map">Area map for this scene (optional)</label>
+            <select id="log-area-map"></select>
+            <p class="hint">The Maps tab shows the latest entry's map as the current area.</p>
+          </div>
         </div>
         <button type="submit">Add entry</button>
       </form>
@@ -1905,6 +1908,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=359"></script>
+<script src="app.js?v=360"></script>
 </body>
 </html>
