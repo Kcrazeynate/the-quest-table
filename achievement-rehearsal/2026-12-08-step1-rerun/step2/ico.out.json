@@ -1,0 +1,1 @@
+[{"def":"CREATE OR REPLACE FUNCTION public.is_campaign_owner(p_campaign uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  select exists (\n    select 1 from public.campaign_members\n    where campaign_id = p_campaign\n      and user_id = auth.uid()\n      and role = 'owner'\n  );\n$function$\n"}]
