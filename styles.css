@@ -4044,7 +4044,10 @@ body.light .npc-toggle.active { background: #d9a441; border-color: #d9a441; colo
    the live map. A big pulsing gold ring around a gold star token,
    with a bold label naming the place, so the party's spot stands
    out from every other explored place at a glance. The ring is
-   centred on the token (top: 11px = half the 22px token). */
+   centred on the token (top: 11px = half the 22px token).
+   v353: the label is hidden by default and only shows while its
+   banner has .label-on (tapped party marker); ring + token stay
+   always visible. */
 .party-here-token {
   width: 22px;
   height: 22px;
@@ -4084,6 +4087,12 @@ body.light .npc-toggle.active { background: #d9a441; border-color: #d9a441; colo
   border: 1.5px solid #d9a441;
   box-shadow: 0 0 10px 2px rgba(217, 164, 65, 0.55);
   margin-top: 2px;
+  /* v353: hidden until the party marker is tapped. */
+  display: none;
+}
+
+.party-marker.label-on .party-here-label {
+  display: block;
 }
 
 .location-row {
