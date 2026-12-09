@@ -17579,14 +17579,16 @@
       mapsList.forEach(function (m) { if (!valenorMap && storyWorldMapId(m) === "valenor") valenorMap = m; });
       currentMapId = valenorMap ? valenorMap.id : mapsList[0].id;
     }
-    tabs.innerHTML = mapsList.map(function (m) {
-      return '<button type="button" class="map-tab' + (m.id === currentMapId ? " active" : "") + '" data-map="' + m.id + '">' + escapeHtml(m.name) + '</button>';
-    }).join("");
-    document.querySelectorAll(".map-tab").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        currentMapId = btn.dataset.map;
-        loadMaps();
-      });
+    // World maps are one dropdown, not a wall of buttons (v350):
+    // the current map is the selected option, the rest are options.
+    tabs.innerHTML = '<select id="map-tab-select" aria-label="Switch map">' +
+      mapsList.map(function (m) {
+        return '<option value="' + m.id + '"' + (m.id === currentMapId ? ' selected' : '') + '>' + escapeHtml(m.name) + '</option>';
+      }).join("") + '</select>';
+    var tabSel = $("map-tab-select");
+    if (tabSel) tabSel.addEventListener("change", function () {
+      currentMapId = tabSel.value;
+      loadMaps();
     });
     // With only one map there is nothing to switch between, so hide the
     // map tabs and the switch hint. They come back when a second map
