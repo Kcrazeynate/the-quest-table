@@ -4359,7 +4359,11 @@ async function loadProfileRecord() {
       if (def.key === "questing") return "First quest completed";
       return def.name;
     }
-    return toRoman(tier) + " " + (def.unit || "");
+    // A tier with no unit word would render as a bare numeral
+    // ("III") — Nathan (2026-12-09) wants the "Level #" format
+    // there instead, matching Seasoned Adventurer's "Level V".
+    if (!def.unit) return "Level " + toRoman(tier);
+    return toRoman(tier) + " " + def.unit;
   }
 
   function renderScorecardAchievements() {
@@ -4592,7 +4596,7 @@ async function loadProfileRecord() {
     loadVaultList();
   }
 
-  async function bringVaultCharacter(charId, targetPartyId) {
+  async function bringVaultCharacter(charId, targetPartyId, quiet) {
     if (!configured) { setupNeeded(); return false; }
     if (!targetPartyId) return false;
     var res;
@@ -4602,23 +4606,59 @@ async function loadProfileRecord() {
       res = { error: e };
     }
     if (res.error) {
-      var msg = String((res.error && res.error.message) || "");
-      if (/could not find the function/i.test(msg)) {
-        appAlert("Could not bring the character in. " + PROFILE_UNAVAILABLE);
-      } else {
-        appAlert("Could not bring the character in. " + msg);
+      if (!quiet) {
+        var msg = String((res.error && res.error.message) || "");
+        if (/could not find the function/i.test(msg)) {
+          appAlert("Could not bring the character in. " + PROFILE_UNAVAILABLE);
+        } else {
+          appAlert("Could not bring the character in. " + msg);
+        }
       }
       return false;
     }
     // A DM bringing their own vault character into their own campaign is
     // auto-approved by the database; anyone else goes pending for the DM.
-    if (isPartyDm(targetPartyId)) {
-      appAlert("Character is at the table.");
-    } else {
-      appAlert("Character submitted. The DM needs to approve it before it can play.");
+    // Quiet callers (a character swap, a story start) report the
+    // outcome themselves, so the swap does not stack alerts.
+    if (!quiet) {
+      if (isPartyDm(targetPartyId)) {
+        appAlert("Character is at the table.");
+      } else {
+        appAlert("Character submitted. The DM needs to approve it before it can play.");
+      }
+      loadVaultList();
     }
-    loadVaultList();
     return true;
+  }
+
+  // The signed-in player's own playable character seated at one
+  // table, if any. Pending characters are still waiting for the DM,
+  // so they do not count as the seat yet; NPC companions never do.
+  async function mySeatedCharacterAt(partyId) {
+    if (!partyId || !currentUser) return null;
+    var res;
+    try {
+      res = await db.from("characters").select("id, name, player, party_id, join_mode, dismissed").eq("user_id", currentUser.id).eq("party_id", partyId);
+    } catch (e) { return null; }
+    if (res.error || !res.data) return null;
+    var seated = null;
+    res.data.forEach(function (c) {
+      if (!seated && !c.dismissed && c.join_mode !== "pending" && !isNpcPlayer(c.player)) seated = c;
+    });
+    return seated;
+  }
+
+  // Send the signed-in player's own seated character back to the
+  // vault through leave_table_character. Returns an error string,
+  // or "" on success. Used before a replacement is brought in, so
+  // the player never has two characters at one table at once.
+  async function sendMyCharacterToVault(charId) {
+    var res;
+    try {
+      res = await db.rpc("leave_table_character", { p_character_id: charId });
+    } catch (e) { res = { error: e }; }
+    if (res.error) return (res.error && res.error.message) || "try again.";
+    return "";
   }
 
   // The state shown on a profile campaign card. A player sees only
@@ -8365,6 +8405,125 @@ function noteAchievements() {
     storyLeavePending = null;
   }
 
+  // ---------- Start-flow character choice (v357) ----------
+  //
+  // Nathan (2026-12-09, with screenshots of the Mission Board start
+  // and the switch dialog): starting a story on a table never asked
+  // which of his characters should sit at that table — it silently
+  // kept whoever was already seated (Milo). Under the table model a
+  // player has one character per table, but they choose which one.
+  // Every start review (own story, shared story, starter) now shows
+  // a "Your character for this story" dropdown for the starting
+  // player's own seat only:
+  //   Keep <seated character> (default when one is seated),
+  //   Bring in <vault character> — the seated character, if any,
+  //     goes back to the vault first (leave_table_character), then
+  //     the vault character is brought in (bring_vault_character),
+  //     so no character is ever in two places at once,
+  //   Make a new character — the seated character, if any, goes
+  //     back to the vault as part of the start, and the character
+  //     builder opens when the start's Done button is tapped.
+  // The swap runs right after create_party_campaign succeeds (the
+  // party's active campaign is already the new story then, so the
+  // brought-in character's story mirror is the new campaign), never
+  // before the End it / Save its place choice, and never on a
+  // cancelled start — so Milo is not moved unless the player
+  // actually picks a different character and starts. Nobody else's
+  // character is ever touched: the queries are by user_id and the
+  // RPCs only move the caller's own characters.
+  var startFlowCharacterRows = [];
+  var startFlowCharacterNote = "";
+  var startFlowNewCharacterPending = false;
+
+  async function loadStartFlowCharacters() {
+    startFlowCharacterRows = [];
+    if (!currentUser) return;
+    var res;
+    try {
+      res = await db.from("characters").select("id, name, player, party_id, join_mode, dismissed").eq("user_id", currentUser.id).order("name", { ascending: true });
+    } catch (e) { res = { error: e }; }
+    if (!res.error && res.data) startFlowCharacterRows = res.data;
+  }
+
+  function startFlowSeatedAt(partyId) {
+    var seated = null;
+    (startFlowCharacterRows || []).forEach(function (c) {
+      if (!seated && partyId && c.party_id === partyId && !c.dismissed && c.join_mode !== "pending" && !isNpcPlayer(c.player)) seated = c;
+    });
+    return seated;
+  }
+
+  function startCharacterChoiceHtml(selectId, partyId) {
+    var seated = startFlowSeatedAt(partyId);
+    var vault = (startFlowCharacterRows || []).filter(function (c) { return !c.party_id && !c.dismissed; });
+    var options = "";
+    if (seated) {
+      options += '<option value="keep" selected>Keep playing ' + escapeHtml(seated.name || "my character") + ", my character at this table</option>";
+    }
+    vault.forEach(function (c, i) {
+      options += '<option value="vault:' + escapeHtml(c.id) + '"' + (!seated && i === 0 ? " selected" : "") + ">Bring in " + escapeHtml(c.name || "my character") + " from my vault" + (seated ? " — " + escapeHtml(seated.name || "my character") + " goes back to the vault" : "") + "</option>";
+    });
+    options += '<option value="new"' + (!seated && !vault.length ? " selected" : "") + ">Make a new character" + (seated ? " — " + escapeHtml(seated.name || "my character") + " goes back to the vault" : "") + "</option>";
+    return '<p><label>Your character for this story <select id="' + selectId + '">' + options + "</select></label></p>" +
+      '<p class="hint">This changes only your character. The other players keep theirs.</p>';
+  }
+
+  function startCharacterChoiceValue(selectId) {
+    var el = $(selectId);
+    return el ? el.value : "keep";
+  }
+
+  // Run the picked character choice for a story that has just been
+  // created on partyId. Notes land in startFlowCharacterNote for the
+  // start's Done screen; picking "new" sets
+  // startFlowNewCharacterPending, and the Done button opens the
+  // character builder. A failed swap never un-starts the campaign:
+  // the note says plainly what did and did not happen.
+  async function applyStartFlowCharacterChoice(partyId, choice) {
+    startFlowCharacterNote = "";
+    startFlowNewCharacterPending = false;
+    if (!partyId || !currentUser || !choice || choice === "keep") return;
+    var seated = await mySeatedCharacterAt(partyId);
+    if (choice === "new") {
+      if (seated) {
+        var newLeaveErr = await sendMyCharacterToVault(seated.id);
+        if (newLeaveErr) {
+          startFlowCharacterNote = "Your new character was not started: " + (seated.name || "your character") + " could not be moved back to your vault (" + newLeaveErr + "), so they stayed at this table.";
+          return;
+        }
+        startFlowCharacterNote = (seated.name || "Your character") + " went back to your vault.";
+      }
+      startFlowNewCharacterPending = true;
+      return;
+    }
+    if (choice.indexOf("vault:") !== 0) return;
+    var targetId = choice.slice("vault:".length);
+    var target = null;
+    (startFlowCharacterRows || []).forEach(function (c) { if (c.id === targetId && !c.party_id) target = c; });
+    if (!target) {
+      startFlowCharacterNote = "That character is no longer in your vault, so your character at this table did not change.";
+      return;
+    }
+    if (seated && seated.id !== targetId) {
+      var leaveErr = await sendMyCharacterToVault(seated.id);
+      if (leaveErr) {
+        startFlowCharacterNote = (target.name || "That character") + " was not brought in: " + (seated.name || "your character") + " could not be moved back to your vault (" + leaveErr + "), so they stayed at this table.";
+        return;
+      }
+    }
+    var brought = await bringVaultCharacter(targetId, partyId, true);
+    if (!brought) {
+      startFlowCharacterNote = "The story started, but " + (target.name || "that character") + " could not be brought in." + (seated ? " " + (seated.name || "Your character") + " is in your vault." : "") + " You can bring a character in from the Characters tab.";
+      return;
+    }
+    startFlowCharacterNote = (target.name || "Your character") + " is your character at this table for this story" + (isPartyDm(partyId) ? "." : ", waiting for the DM to approve them.") + (seated ? " " + (seated.name || "Your character") + " went back to your vault." : "");
+  }
+
+  async function openCharacterCreatorForCurrentTable() {
+    var key = firstCharacterKey();
+    if (key) await openCharModal(key, null);
+  }
+
   // ---------- Story Creator start (Stages 3 and 4) ----------
   //
   // Stage 3: at Start, the six-element adventure check warns about
@@ -8545,6 +8704,8 @@ function noteAchievements() {
     storyStartIsDone = false;
     storyStartSnapshot = null;
     sharedStoryStart = null;
+    startFlowCharacterNote = "";
+    startFlowNewCharacterPending = false;
     // Cancelling a start cancels the next-campaign pick too, so a
     // later start is not locked to the old party.
     nextCampaignPartyId = null;
@@ -9034,6 +9195,8 @@ function noteAchievements() {
     if (title) title.textContent = "Start this starter";
     starterStartIsDone = false;
     starterStartStarter = null;
+    startFlowCharacterNote = "";
+    startFlowNewCharacterPending = false;
     // Cancelling a start cancels the next-campaign pick too, so a
     // later start is not locked to the old party.
     nextCampaignPartyId = null;
@@ -12418,40 +12581,93 @@ function noteAchievements() {
     renderMoveCharacterButton();
   }
 
-  // If a player has no character here yet, the Characters tab offers
-  // them one — following the same v180 rule as promptFirstCharacter:
-  // vault characters are offered to bring in first, and making a new
+  // The Characters tab always shows the signed-in player what they
+  // can do about their own seat. With no character here yet, it
+  // follows the same v180 rule as promptFirstCharacter: vault
+  // characters are offered to bring in first, and making a new
   // character is always an option. A move out of another campaign is
   // never the only option: it is offered only when the player has
   // exactly one character, in another campaign and none in the vault,
   // and even then beside "Make a new character". DMs do not get the
-  // card.
+  // no-character card.
   //
-  // The bring-in / move card must render exactly once, even when
-  // renderCharacters runs twice in quick succession (tab switch plus
-  // a Realtime characters change — e.g. Borg's bring-in landing while
-  // the tab was open). renderMoveCharacterButton awaits a DB query,
-  // so two overlapping calls both pass the entry guard before either
-  // inserts. The guard is therefore re-checked synchronously right
-  // before every insert: check-and-insert is atomic in JS, so the
-  // second call sees the first call's card and skips.
+  // With a character already seated, the tab instead shows a plainly
+  // labelled "Change your character" card (v357, Nathan 2026-12-09:
+  // he could not find any option anywhere to bring in a different
+  // character or make a new one once Milo was seated — the only
+  // trace was a "Leave the table" button buried in the full sheet).
+  // The change card offers each vault character and "Make a new
+  // character"; either way the seated character goes back to the
+  // vault first, through leave_table_character, so the player never
+  // has two characters at the table at once. It touches only the
+  // signed-in player's own seat, never anyone else's character.
+  //
+  // The bring-in / move / change card must render exactly once, even
+  // when renderCharacters runs twice in quick succession (tab switch
+  // plus a Realtime characters change — e.g. Borg's bring-in landing
+  // while the tab was open). renderMoveCharacterButton awaits a DB
+  // query, so two overlapping calls both pass the entry guard before
+  // either inserts. The guard is therefore re-checked synchronously
+  // right before every insert: check-and-insert is atomic in JS, so
+  // the second call sees the first call's card and skips.
   function cardAlreadyThere() {
     var list = $("characters-list");
-    return !!list && !!(list.querySelector("[data-move-character]") || list.querySelector("[data-bring-vault-character]") || list.querySelector("[data-make-new-character]"));
+    return !!list && !!(list.querySelector("[data-move-character]") || list.querySelector("[data-bring-vault-character]") || list.querySelector("[data-make-new-character]") || list.querySelector("[data-swap-vault-character]"));
   }
   async function renderMoveCharacterButton() {
     var list = $("characters-list");
-    if (!list || isActingDm() || !currentUser) return;
+    if (!list || !currentUser) return;
     if (cardAlreadyThere()) return;
-    var mine = myPlayerKey();
-    if (mine && charByPlayer[mine]) return;
     var all = null;
     try {
-      var res = await db.from("characters").select("id, name, player, campaign_id, party_id").eq("user_id", currentUser.id);
+      var res = await db.from("characters").select("id, name, player, campaign_id, party_id, join_mode, dismissed").eq("user_id", currentUser.id);
       if (res.error || !res.data) return;
       all = res.data;
     } catch (e) { return; }
-    var vault = (all || []).filter(function (c) { return !c.party_id; });
+    var vault = (all || []).filter(function (c) { return !c.party_id && !c.dismissed; });
+    var seated = null;
+    (all || []).forEach(function (c) {
+      if (!seated && c.party_id && c.party_id === tableId() && !c.dismissed && c.join_mode !== "pending" && !isNpcPlayer(c.player)) seated = c;
+    });
+    if (seated) {
+      var seatedName = seated.name || "Your character";
+      var changeCard = document.createElement("div");
+      changeCard.className = "card";
+      var swapButtons = vault.map(function (c) {
+        return '<button type="button" data-swap-vault-character="' + c.id + '" data-swap-target-name="' + escapeHtml(c.name || "my character") + '">Bring in ' + escapeHtml(c.name || "my character") + ' instead</button>';
+      }).join("");
+      changeCard.innerHTML = '<p class="title">Change your character</p>' +
+        '<p><strong>' + escapeHtml(seatedName) + '</strong> is your character at this table. To play someone else in this story, bring in a different character or make a new one. ' + escapeHtml(seatedName) + ' goes back to your vault, and no one else\'s character changes.</p>' +
+        '<div class="actions">' + swapButtons + '<button type="button" data-make-new-character="swap">Make a new character</button></div>';
+      if (cardAlreadyThere()) return;
+      list.insertBefore(changeCard, list.firstChild);
+      changeCard.querySelectorAll("[data-swap-vault-character]").forEach(function (btn) {
+        btn.addEventListener("click", async function () {
+          var targetName = btn.dataset.swapTargetName || "that character";
+          if (!(await appConfirm("Bring in " + targetName + " instead? " + seatedName + " goes back to your vault." + (isPartyDm(tableId()) ? "" : " " + targetName + " will need the DM's approval before they can play.")))) return;
+          var leaveErr = await sendMyCharacterToVault(seated.id);
+          if (leaveErr) { appAlert("Could not move " + seatedName + " back to your vault: " + leaveErr); return; }
+          if (await bringVaultCharacter(btn.dataset.swapVaultCharacter, tableId(), true)) {
+            await appAlert(targetName + " is at this table now" + (isPartyDm(tableId()) ? "." : ", waiting for the DM to approve them.") + " " + seatedName + " is back in your vault.");
+            location.reload();
+          } else {
+            await appAlert(seatedName + " is back in your vault, but " + targetName + " could not be brought in. Try again from the card on this tab.");
+            location.reload();
+          }
+        });
+      });
+      var swapNewBtn = changeCard.querySelector("[data-make-new-character]");
+      if (swapNewBtn) swapNewBtn.addEventListener("click", async function () {
+        if (!(await appConfirm("Make a new character for this table? " + seatedName + " goes back to your vault, then the character builder opens."))) return;
+        var leaveErr = await sendMyCharacterToVault(seated.id);
+        if (leaveErr) { appAlert("Could not move " + seatedName + " back to your vault: " + leaveErr); return; }
+        var key = firstCharacterKey();
+        if (key) await openCharModal(key, null);
+        loadCharacters();
+      });
+      return;
+    }
+    if (isActingDm()) return;
     var elsewhere = (all || []).filter(function (c) { return c.party_id && c.party_id !== tableId(); });
     var card = document.createElement("div");
     card.className = "card";
