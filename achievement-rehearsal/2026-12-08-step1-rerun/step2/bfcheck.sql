@@ -1,0 +1,1 @@
+select proname from pg_proc where pronamespace='public'::regnamespace and proname in ('begin_backfill_run','run_backfill_section','finish_backfill_run','audit_live_events_strict','verify_backfill_acceptance','achievement_backfill_candidates_hash','achievement_backfill_section_hash') order by 1;
