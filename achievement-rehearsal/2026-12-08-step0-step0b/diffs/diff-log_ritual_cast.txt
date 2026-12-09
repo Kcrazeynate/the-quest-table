@@ -1,0 +1,30 @@
+--- deployed-log_ritual_cast (body)
++++ proposed-chunk1-log_ritual_cast (body)
+@@ -29,6 +29,27 @@
+     from public.parties where id = v_party for update;
+   if not found then
+     raise exception 'character is not at a table';
++  end if;
++  -- CHANGE (tenth hold review, 2026-12-07) — lock the campaign
++  -- row BEFORE the character row: the spell trigger (§5 above)
++  -- calls achievement_pre_lock_campaign_chain() while processing
++  -- the character_changes INSERT, but by then this RPC already
++  -- holds the character row. A story switch holding party +
++  -- campaign FOR UPDATE and waiting on that character while
++  -- this RPC's trigger waits on the campaign is a deadlock the
++  -- trigger-local lock cannot fix — the lock has to be taken
++  -- here, before the character lock, in the same party-first
++  -- order the switch takes: party FOR UPDATE (above), then
++  -- campaign FOR UPDATE, then character FOR UPDATE. FOR UPDATE
++  -- (not FOR NO KEY UPDATE) matches set_quest_status and the
++  -- switch RPCs; the trigger's chain-helper call is a
++  -- re-entrant no-op on these paths and a backstop for any
++  -- other character_changes writer. Skipped when the table has
++  -- no active campaign (v_campaign null): the log insert then
++  -- carries campaign_id null and the trigger returns before
++  -- locking anything.
++  if v_campaign is not null then
++    perform 1 from public.campaigns where id = v_campaign for update;
+   end if;
+   select id, party_id, user_id, revision
+     into v_char
