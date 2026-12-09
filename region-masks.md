@@ -79,7 +79,40 @@ for Nathan to name, assign, or split:
   Neither was assumed to be one of the unassigned blue island
   shapes.
 
-The other five worlds still have no masks and fall back to the
+**Isilmere is PARTLY done (v365, 2026-12-09).** Nathan sent one
+picture of Isilmere with all zones coloured in
+(`workspace/user/media_library/image/Isilmere.jpg`). Like
+Aethoria, this painting does not line up one shape to one region
+centre everywhere, so only the **12 regions with exactly one
+centre in exactly one shape** were loaded into
+`WORLD_MAP_REGION_MASKS` — 509 points total. Colour mapping:
+red = five island/coastal regions, one polygon each (The
+Frostpeaks, The West Isles, Cinder Isle, The East Isle, The
+South Isle); bright green = The Westwood and The Verdant Wilds;
+grey = The Amethyst Grove; purple = The Dragon's Spine;
+slate-blue = Stillwater Lake; orange = The Ember Wastes; blue =
+The Shattered Bay. Zoning file (source of truth):
+`region-masks-isilmere.json`. NOT loaded, all listed under
+`"unmapped"` in that file with their traced points kept, for
+Nathan to name, assign, or split:
+
+- The **dark-green** shape (north-east) holds TWO centres:
+  Frost Isle and Mirror Lake. One shape was not loaded as two
+  regions, and it was not split — splitting would invent a
+  border Nathan did not draw.
+- Five shapes hold **no** centre: a purple enclave entirely
+  inside the grey Amethyst Grove shape (The Amethyst Grove
+  centre itself falls in the grey, roughly 1–2% north-west of
+  the enclave's edge — Nathan to say whether the enclave is the
+  grove itself, part of it, or a separate region), the
+  pale-yellow shape at the centre (directly south of Stillwater
+  Lake), the cyan east-west belt (centre-south), the olive-green
+  southern mainland (the same situation as the unmapped olive
+  shapes on Kharadune and Aethoria), and a red island in the
+  south-western sea (the other five red shapes each held exactly
+  one region centre and were loaded).
+
+The other four worlds still have no masks and fall back to the
 ring until Nathan traces them the same way.
 
 For the other worlds, any ONE of these per region is enough. Send
@@ -151,7 +184,7 @@ one entry per world, one polygon per region id. `storyRegionHighlightSvg()`
 draws the mask as a filled gold polygon when one exists, else the
 large ring. The picked region's name chip sits at the mask's
 centroid. No mask data is invented — Valenor's 14 and
-Kharadune's 14 are traced from Nathan's 2026-12-08 images and
-Aethoria's 8 from his 2026-12-09 image (see above); the other
-five worlds' tables are still all empty `{}` until he traces
-them.
+Kharadune's 14 are traced from Nathan's 2026-12-08 images,
+Aethoria's 8 and Isilmere's 12 from his 2026-12-09 images (see
+above); the other four worlds' tables are still all empty `{}`
+until he traces them.
