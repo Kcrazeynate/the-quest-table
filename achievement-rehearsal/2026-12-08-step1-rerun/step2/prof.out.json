@@ -1,0 +1,1 @@
+{"message":"Failed to run sql query: ERROR:  42703: column \"created_at\" does not exist\nLINE 1: select user_id, display_name from public.profiles order by created_at;\n                                                                   ^\nHINT:  Perhaps you meant to reference the column \"profiles.updated_at\".\n"}
