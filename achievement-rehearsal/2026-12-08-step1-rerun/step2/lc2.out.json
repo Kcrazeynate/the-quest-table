@@ -1,0 +1,1 @@
+[{"proname":"block_last_owner_leave","args":""},{"proname":"leave_campaign","args":"p_campaign_id uuid"},{"proname":"leave_party","args":"p_party_id uuid"},{"proname":"leave_table_character","args":"p_character_id uuid"}]
