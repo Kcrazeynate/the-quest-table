@@ -2116,6 +2116,12 @@ body.light .push-card {
   color: #211910;
 }
 
+/* The map switcher is one dropdown (v350), so it fills the row. */
+.map-tabs select {
+  flex: 1;
+  min-width: 0;
+}
+
 .map-modes {
   margin: 0.75rem 0 0.25rem;
 }
