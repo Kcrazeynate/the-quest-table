@@ -21188,6 +21188,39 @@ function noteAchievements() {
       backToTop.setAttribute("aria-hidden", visible ? "false" : "true");
       backToTop.tabIndex = visible ? 0 : -1;
       scrollUpdatePending = false;
+      syncBackToTopClearance();
+    }
+    // v363: on the three log tabs (Turn Log #message-form, Campaign
+    // Log #log-form, Quest Logs #quest-form) the composer is sticky
+    // at the bottom of the screen, exactly where this fixed button
+    // lives, so the button sat on top of the composer's submit
+    // button (Nathan, 2026-12-09 12:43 PT: "The back to the top
+    // button on the phone overlaps" — it covered the left half of
+    // the Campaign Log's gold Add entry button). Measure the one
+    // visible .chat-composer and lift the button above it; views
+    // without a sticky composer keep the button's normal spot. A
+    // ResizeObserver follows the composer as the Campaign Log's
+    // "Location, map & changes" section expands and collapses, and
+    // as a hidden tab's composer appears/disappears on tab switches.
+    var chatComposers = document.querySelectorAll(".chat-composer");
+    function syncBackToTopClearance() {
+      var lift = "";
+      var vh = window.innerHeight || document.documentElement.clientHeight;
+      for (var ci = 0; ci < chatComposers.length; ci++) {
+        var crect = chatComposers[ci].getBoundingClientRect();
+        if (!crect.height) continue; // a hidden tab panel's composer
+        // Lift only when the composer's bottom edge reaches the
+        // strip at the bottom of the screen where the button sits.
+        if (crect.bottom > vh - 80 && crect.top < vh) {
+          lift = (Math.max(0, Math.round(vh - crect.top)) + 10) + "px";
+        }
+        break; // only one tab panel is on screen at a time
+      }
+      backToTop.style.bottom = lift;
+    }
+    if (window.ResizeObserver && chatComposers.length) {
+      var composerObserver = new ResizeObserver(function () { syncBackToTopClearance(); });
+      for (var oi = 0; oi < chatComposers.length; oi++) composerObserver.observe(chatComposers[oi]);
     }
     window.addEventListener("scroll", function () {
       if (!scrollUpdatePending) { scrollUpdatePending = true; window.requestAnimationFrame(updateBackToTop); }
