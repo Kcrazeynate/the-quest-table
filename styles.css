@@ -3779,6 +3779,12 @@ body.light .dm-anim-inner {
   width: min(340px, calc(100vw - 28px));
   max-height: min(70vh, 560px);
   overflow-y: auto;
+  /* DM panel scrolls up and down only (Nathan, 2026-12-09): a flex row
+     inside (.dm-anim-row) can force the panel wider than the screen via
+     flex min-content sizing, which made the whole panel scroll sideways
+     on his phone. overflow-x hidden plus the min-width: 0 chain below
+     keeps every child inside the panel width. */
+  overflow-x: hidden;
   background: rgba(52, 47, 39, 0.8);
   border: 1px solid #7a6238;
   border-radius: 12px;
@@ -3801,6 +3807,7 @@ body.light .dm-anim-inner {
 .dm-panel-top h2 {
   margin: 0;
   font-size: 1.1rem;
+  min-width: 0;
 }
 
 .dm-panel h3 {
@@ -3821,6 +3828,8 @@ body.light .dm-anim-inner {
 .dm-panel .field input,
 .dm-panel .field select {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   box-sizing: border-box;
 }
 
@@ -3829,10 +3838,13 @@ body.light .dm-anim-inner {
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 0.4rem;
+  min-width: 0;
 }
 
 .dm-anim-row .dm-anim-fire {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: left;
 }
 
