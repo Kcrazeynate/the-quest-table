@@ -1,0 +1,27 @@
+[
+  {
+    "id": "anon",
+    "type": "legacy",
+    "prefix": "YluJx",
+    "name": "anon"
+  },
+  {
+    "id": "service_role",
+    "type": "legacy",
+    "prefix": "EBzP9",
+    "name": "service_role"
+  },
+  {
+    "id": "ff5a374e-a65e-405e-ae73-9d4efbb0f0c6",
+    "type": "publishable",
+    "prefix": "sb_publishable_lb5jL",
+    "name": "default"
+  },
+  {
+    "id": "50df9f93-8ccd-47d9-9cd8-34bb9c0e5412",
+    "type": "secret",
+    "prefix": "sb_secret_k06D8",
+    "name": "default"
+  }
+]
+NOTE: full key values redacted; live keys held in /tmp/clone_keys.json (0600, ephemeral) for this rehearsal only.
