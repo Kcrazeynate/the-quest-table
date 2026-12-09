@@ -1,0 +1,1 @@
+select tablename from pg_tables where schemaname='public' and tablename like 'achievement_backfill%' or tablename like 'achievement_live_audit%' or tablename like 'achievement_writer_pause%' order by 1;
