@@ -1,0 +1,1 @@
+{"message":"Failed to run sql query: ERROR:  P0001: recheck_achievements requires a signed-in user.\nCONTEXT:  PL/pgSQL function public.recheck_achievements(integer) line 9 at RAISE\n"}
