@@ -7039,7 +7039,7 @@ function noteAchievements() {
   // assign, or split. Isilmere masks loaded v365 from Nathan's
   // traced image (Isilmere.jpg, 2026-12-09): 12 of 14 regions
   // at first; the other six painted shapes were completed in
-  // v367 under Nathan's ruling of 2026-12-09 ("Give them new
+  // v369 under Nathan's ruling of 2026-12-09 ("Give them new
   // names if you have to", named from the land each shape
   // covers on the clean art): the dark-green north-east shape
   // is ONE new region, The Frostwood, and Frost Isle and
