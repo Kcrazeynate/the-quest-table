@@ -6373,7 +6373,8 @@ function noteAchievements() {
       { key: "readaloud", label: "Read-aloud text", type: "textarea", hint: "2-4 sentences, read when the party arrives." },
       { key: "trigger", label: "Read-aloud trigger", type: "text", hint: "When to read it, for example when the party enters." },
       { key: "map_id", label: "Map", type: "map" },
-      { key: "map_section", label: "Section on the map", type: "section" }
+      { key: "map_section", label: "Section on the map", type: "section" },
+      { key: "inside", label: "Inside another place", type: "inside", hint: "If this place sits inside a bigger place in this story (a tavern inside a city, a chamber inside a ruin), pick the bigger place. On the map it tucks inside that place's marker instead of stacking beside it." }
     ]},
     npcs: { title: "NPCs", singular: "NPC", fields: [
       { key: "name", label: "Name", type: "text" },
@@ -6806,6 +6807,7 @@ function noteAchievements() {
     "locations.trigger": "When to read the read-aloud text. For example, when the party enters the room or opens the door.",
     "locations.map_id": "Importing a story does not choose a map or section for you. Pick a map yourself, or upload one, then pick the section below.",
     "locations.map_section": "Which part of the linked map this location is. Importing does not pick this either: choose a named marker or a region on the world map yourself.",
+    "locations.inside": "Pick the bigger place this one sits inside, if any: a tavern inside a city, a chamber inside a ruin. On the map the smaller place tucks inside the bigger place's marker, and tapping the marker fans the places inside it out around it.",
     "npcs.name": "The name of this character.",
     "npcs.role": "What this character does in the adventure. A shopkeeper, a quest giver, a suspect, a rival, and so on.",
     "npcs.description": "What they look like and how they act. Enough to play them at the table.",
@@ -7847,10 +7849,20 @@ function noteAchievements() {
         var mkRes = await db.from("map_markers").select("*").eq("campaign_id", cid).eq("map_id", campMaps[mi].id);
         markersByMap[campMaps[mi].id] = (!mkRes.error && mkRes.data) ? mkRes.data.slice() : [];
       }
+      // Chains first (v371): a location that declares it sits
+      // inside another location is placed next to its parent and
+      // stored as the parent's child, so parents are placed in
+      // the main pass and children in a second pass below.
+      var isChildLoc = function (l) {
+        var inside = ((l && l.inside) || "").trim();
+        if (!inside) return false;
+        return locs.some(function (o) { return o !== l && ((o && o.name) || "").trim() === inside; });
+      };
       for (var li = 0; li < locs.length; li++) {
         var loc = locs[li];
         var name = ((loc && loc.name) || "").trim();
         if (!name) continue;
+        if (isChildLoc(loc)) continue; // placed in the child pass
         var target = null, worldId = null;
         if (typeof loc.map_id === "string" && loc.map_id.indexOf("world:") === 0) worldId = loc.map_id.slice(6);
         if (loc.map_id && !worldId) {
@@ -7868,9 +7880,9 @@ function noteAchievements() {
         var kind = apGuessKind(name);
         var spot = apPickSpot(target, name, kind, regionId, existing);
         if (!spot) { out.unplaced.push(name); continue; }
-        var ins = await db.from("map_markers").insert({ campaign_id: cid, map_id: target.id, x: spot.x, y: spot.y, label: name, kind: kind });
-        if (ins.error) { out.unplaced.push(name); continue; }
-        existing.push({ x: spot.x, y: spot.y, label: name });
+        var ins = await db.from("map_markers").insert({ campaign_id: cid, map_id: target.id, x: spot.x, y: spot.y, label: name, kind: kind }).select("id");
+        if (ins.error || !ins.data || !ins.data.length) { out.unplaced.push(name); continue; }
+        existing.push({ id: ins.data[0].id, x: spot.x, y: spot.y, label: name });
         out.placed.push(name);
         // Uncover the ground around the new pin, the same patch a
         // hand seed gets, so the place is not standing in fog.
@@ -7878,6 +7890,74 @@ function noteAchievements() {
           for (var cx = Math.floor(spot.x) - 1; cx <= Math.floor(spot.x) + 1; cx++) {
             if (cx < 0 || cy < 0 || cx >= AP_COLS || cy >= AP_ROWS) continue;
             await db.from("map_cells").upsert({ campaign_id: cid, map_id: target.id, x: cx, y: cy, revealed: true }, { onConflict: "map_id,x,y" });
+          }
+        }
+      }
+      // Child pass (v371): each location that sits inside
+      // another gets a spot on the ring around its parent's
+      // marker, on land, clear of the other markers, and is
+      // stored with parent_id set so the map draws it inside
+      // the parent's fan instead of as its own stacked pin.
+      // A child whose parent never placed, or with no clear
+      // spot around the parent, stays unplaced for the DM's
+      // tap-to-place, which keeps the parent link too.
+      for (var ci = 0; ci < locs.length; ci++) {
+        var cloc = locs[ci];
+        if (!isChildLoc(cloc)) continue;
+        var cname = ((cloc && cloc.name) || "").trim();
+        var insideName = ((cloc && cloc.inside) || "").trim();
+        if (!cname) continue;
+        var ctarget = null;
+        if (typeof cloc.map_id === "string" && cloc.map_id.indexOf("world:") === 0) {
+          var cw = cloc.map_id.slice(6);
+          campMaps.forEach(function (m) { if (!ctarget && storyWorldMapId(m) === cw) ctarget = m; });
+        }
+        if (!ctarget && cloc.map_id) campMaps.forEach(function (m) { if (String(m.id) === String(cloc.map_id)) ctarget = m; });
+        if (!ctarget) {
+          var cwant = (typeof cloc.map_id === "string" && cloc.map_id.indexOf("world:") === 0) ? cloc.map_id.slice(6) : (storyObj.fields.world_map || "valenor");
+          campMaps.forEach(function (m) { if (!ctarget && storyWorldMapId(m) === cwant) ctarget = m; });
+        }
+        if (!ctarget) continue;
+        var cexisting = markersByMap[ctarget.id];
+        if (cexisting.some(function (m) { return normName(m.label) === normName(cname); })) continue;
+        var parentMk = null;
+        cexisting.forEach(function (m) { if (normName(m.label) === normName(insideName)) parentMk = m; });
+        if (!parentMk || !parentMk.id) { out.unplaced.push(cname); continue; }
+        var cworld = storyWorldMapId(ctarget);
+        var cspot = null;
+        var ringDists = [1.05, 1.45, 0.8];
+        for (var rd = 0; rd < ringDists.length && !cspot; rd++) {
+          for (var ai = 0; ai < 8 && !cspot; ai++) {
+            var ang = ai * Math.PI / 4 + rd * 0.4;
+            var candX = Math.round((fineCoord(parentMk.x) + ringDists[rd] * Math.cos(ang)) * 100) / 100;
+            var candY = Math.round((fineCoord(parentMk.y) + ringDists[rd] * Math.sin(ang)) * 100) / 100;
+            if (Number.isInteger(candX)) candX += 0.01;
+            if (Number.isInteger(candY)) candY += 0.01;
+            if (candX < 0.2 || candY < 0.2 || candX > AP_COLS - 0.2 || candY > AP_ROWS - 0.2) continue;
+            var cellCh = null;
+            var cgrid = apTerrainGrid(cworld);
+            if (cgrid) {
+              var cgx = Math.floor(candX), cgy = Math.floor(candY);
+              if (cgrid[cgy]) cellCh = cgrid[cgy].charAt(cgx);
+              if (cellCh && apIsWater(cellCh)) continue;
+            }
+            var clear = true;
+            for (var ei = 0; ei < cexisting.length; ei++) {
+              var edx = cexisting[ei].x - candX, edy = cexisting[ei].y - candY;
+              if (edx * edx + edy * edy < 0.2) { clear = false; break; }
+            }
+            if (clear) cspot = { x: candX, y: candY };
+          }
+        }
+        if (!cspot) { out.unplaced.push(cname); continue; }
+        var cins = await db.from("map_markers").insert({ campaign_id: cid, map_id: ctarget.id, x: cspot.x, y: cspot.y, label: cname, kind: apGuessKind(cname), parent_id: parentMk.id }).select("id");
+        if (cins.error || !cins.data || !cins.data.length) { out.unplaced.push(cname); continue; }
+        cexisting.push({ id: cins.data[0].id, x: cspot.x, y: cspot.y, label: cname });
+        out.placed.push(cname);
+        for (var ccy = Math.floor(cspot.y) - 1; ccy <= Math.floor(cspot.y) + 1; ccy++) {
+          for (var ccx = Math.floor(cspot.x) - 1; ccx <= Math.floor(cspot.x) + 1; ccx++) {
+            if (ccx < 0 || ccy < 0 || ccx >= AP_COLS || ccy >= AP_ROWS) continue;
+            await db.from("map_cells").upsert({ campaign_id: cid, map_id: ctarget.id, x: ccx, y: ccy, revealed: true }, { onConflict: "map_id,x,y" });
           }
         }
       }
@@ -7951,14 +8031,27 @@ function noteAchievements() {
       var tgtRes = await db.from("map_markers").select("label").eq("map_id", newMapId);
       var have = {};
       if (!tgtRes.error && tgtRes.data) tgtRes.data.forEach(function (m) { have[normName(m.label)] = true; });
-      var mkRes = await db.from("map_markers").select("x,y,label,kind,visited,area_map_url").eq("map_id", best.id).order("created_at", { ascending: true });
+      var mkRes = await db.from("map_markers").select("id,x,y,label,kind,visited,area_map_url,parent_id,priority").eq("map_id", best.id).order("created_at", { ascending: true });
       var copiedMarkers = 0;
       if (!mkRes.error && mkRes.data) {
+        // Two passes so chains survive the copy (v371): places
+        // first, then each copied place that sat inside another
+        // is pointed at the copy of its parent.
+        var newIdByOld = {};
         for (var k = 0; k < mkRes.data.length; k++) {
           var mk = mkRes.data[k];
           if (have[normName(mk.label)]) continue;
-          var mIns = await db.from("map_markers").insert({ campaign_id: newCampaignId, map_id: newMapId, x: mk.x, y: mk.y, label: mk.label, kind: mk.kind, visited: !!mk.visited, area_map_url: mk.area_map_url || null });
-          if (!mIns.error) copiedMarkers++;
+          var mIns = await db.from("map_markers").insert({ campaign_id: newCampaignId, map_id: newMapId, x: mk.x, y: mk.y, label: mk.label, kind: mk.kind, visited: !!mk.visited, area_map_url: mk.area_map_url || null, priority: mk.priority || 0 }).select("id");
+          if (!mIns.error && mIns.data && mIns.data.length) {
+            copiedMarkers++;
+            newIdByOld[mk.id] = mIns.data[0].id;
+          }
+        }
+        for (var k2 = 0; k2 < mkRes.data.length; k2++) {
+          var mk2 = mkRes.data[k2];
+          if (mk2.parent_id && newIdByOld[mk2.id] && newIdByOld[mk2.parent_id]) {
+            await db.from("map_markers").update({ parent_id: newIdByOld[mk2.parent_id] }).eq("id", newIdByOld[mk2.id]);
+          }
         }
       }
       return bestCount > 0 || copiedMarkers > 0;
@@ -8082,6 +8175,22 @@ function noteAchievements() {
     } else if (f.type === "section") {
       html += '<select data-f="map_section" data-story-section>' + storySectionOptionsHtml(row.map_id, value) + '</select>';
       html += '<div class="story-map-preview"></div>';
+    } else if (f.type === "inside") {
+      // The bigger places this location could sit inside: the
+      // other locations in the same story, by name. Chains are
+      // by name here because a story's locations have no markers
+      // yet; auto-placement turns the name into a real parent
+      // marker when the story starts.
+      var insideOpts = '<option value="">Not inside another place</option>';
+      var allLocs = (currentStory.fields && currentStory.fields.locations) || [];
+      allLocs.forEach(function (other, oi) {
+        if (oi === idx || !other || !other.name) return;
+        insideOpts += '<option value="' + escapeHtml(other.name) + '"' + (String(value) === String(other.name) ? " selected" : "") + '>' + escapeHtml(other.name) + '</option>';
+      });
+      if (value && !allLocs.some(function (o, oi) { return oi !== idx && o && o.name === value; })) {
+        insideOpts += '<option value="' + escapeHtml(value) + '" selected>' + escapeHtml(value) + '</option>';
+      }
+      html += '<select data-f="inside">' + insideOpts + '</select>';
     } else if (f.type === "image") {
       // The URL lives in a hidden input so the form collector
       // reads it back like any other field; the file input only
@@ -12447,6 +12556,64 @@ function noteAchievements() {
     { label: "Forest road", url: HUB_BASE + "area-forest-road.jpg", grid: 44, rows: 44, wx: 5, wy: 3 }
   ];
 
+  // Settlement placeholder layouts (v371, Nathan 2026-12-09):
+  // every city, town or village gets an area map. Until each
+  // settlement has its own generated art (a later pass), it uses
+  // the closest blueprint layout for its size, reused across
+  // settlements — coverage beats uniqueness, repeats are fine.
+  // Village = the village crossroads layout image, Town = the
+  // Riverton blueprint build, City = the walled city layout.
+  var SETTLEMENT_AREA_MAPS = [
+    { tier: "Village", url: HUB_BASE + "area-blueprint-village.jpg", grid: 48, rows: 48 },
+    { tier: "Town", url: HUB_BASE + "area-blueprint-town.jpg", grid: 64, rows: 64 },
+    { tier: "City", url: HUB_BASE + "area-blueprint-city.jpg", grid: 80, rows: 60 }
+  ];
+  SETTLEMENT_AREA_MAPS.forEach(function (s) {
+    AREA_MAP_OPTIONS.push({ label: s.tier + " layout (placeholder)", url: s.url, grid: s.grid, rows: s.rows });
+  });
+  function settlementTierFor(kind) {
+    var k = normMapKind(kind);
+    return (k === "City" || k === "Town" || k === "Village") ? k : null;
+  }
+  function settlementTierOfUrl(url) {
+    var s = SETTLEMENT_AREA_MAPS.find(function (x) { return x.url === url; });
+    return s ? s.tier : null;
+  }
+  // The placeholder layout for a settlement kind, or null when the
+  // kind is not a settlement. Unknown settlement-ish kinds never
+  // reach here (normMapKind gates them); a place the DM marked as
+  // a settlement always lands on one of the three tiers.
+  function settlementAreaUrl(kind) {
+    var t = settlementTierFor(kind);
+    if (!t) return null;
+    var s = SETTLEMENT_AREA_MAPS.find(function (x) { return x.tier === t; });
+    return s ? s.url : null;
+  }
+  // Flavour buildings shown as label chips over a placeholder
+  // layout, per tier. Positions are percentages of the image.
+  var SETTLEMENT_BUILDING_LABELS = {
+    Village: [
+      { label: "Inn", x: 30, y: 34 }, { label: "Tavern", x: 60, y: 28 },
+      { label: "Blacksmith", x: 70, y: 56 }, { label: "Stables", x: 22, y: 62 },
+      { label: "Shrine", x: 47, y: 15 }, { label: "Market stalls", x: 52, y: 47 },
+      { label: "Village green", x: 44, y: 58 }
+    ],
+    Town: [
+      { label: "Inn", x: 34, y: 30 }, { label: "Tavern", x: 58, y: 26 },
+      { label: "Armory", x: 72, y: 40 }, { label: "Blacksmith", x: 66, y: 58 },
+      { label: "Temple", x: 26, y: 52 }, { label: "Market", x: 48, y: 44 },
+      { label: "Stables", x: 18, y: 70 }, { label: "Mill", x: 82, y: 68 },
+      { label: "Town hall", x: 46, y: 62 }
+    ],
+    City: [
+      { label: "Citadel", x: 48, y: 14 }, { label: "Temple", x: 24, y: 30 },
+      { label: "Market", x: 50, y: 46 }, { label: "Armory", x: 70, y: 32 },
+      { label: "Inn", x: 34, y: 58 }, { label: "Tavern", x: 60, y: 62 },
+      { label: "Blacksmith", x: 76, y: 54 }, { label: "Stables", x: 16, y: 66 },
+      { label: "Guildhall", x: 40, y: 76 }, { label: "City gate", x: 50, y: 92 }
+    ]
+  };
+
   function worldMilesPerSquare() {
     var v = parseFloat(localStorage.getItem("hub-map-scale"));
     return (isFinite(v) && v > 0) ? v : 12;
@@ -13366,8 +13533,20 @@ function noteAchievements() {
   // from scratch.
   function applyPartyHighlight() {
     document.querySelectorAll(".map-marker.party-here").forEach(function (m) { m.classList.remove("party-here"); });
+    var chains = null;
     partyLocations.forEach(function (loc) {
       var el = document.querySelector('.map-marker[data-marker-id="' + loc.marker_id + '"]');
+      if (!el) {
+        // The party's place may be tucked inside a chain (v371):
+        // light up the chain's top marker, which is the one the
+        // map actually draws, so the party's spot still reads.
+        if (!chains) chains = computeChains();
+        var mk0 = chains.byId[loc.marker_id];
+        if (mk0) {
+          var top = chains.topOf(mk0);
+          if (top && top.id !== loc.marker_id) el = document.querySelector('.map-marker[data-marker-id="' + top.id + '"]');
+        }
+      }
       if (el) el.classList.add("party-here");
     });
   }
@@ -19137,6 +19316,7 @@ function noteAchievements() {
   // A place the DM armed from that list: the next marker-mode tap
   // on the map puts this label down instead of prompting (v362).
   var pendingPlaceLabel = null;
+  var pendingPlaceInside = null; // story parent name for an armed place (v371)
   var mapZoom = 1;
   // Full-screen table display: when locked, the map cannot be
   // panned or pinch/wheel zoomed by accident; the menu zoom buttons
@@ -19276,6 +19456,7 @@ function noteAchievements() {
     closeMapTooltip();
     measureA = null;
     measureB = null;
+    await ensureSettlementAreaMaps();
     renderMapGrid();
     renderMapMarkers();
     loadPartyLocations();
@@ -19688,6 +19869,24 @@ function noteAchievements() {
     renderMapMarkers();
   }
 
+  // Fill any settlement marker that still has no area map with
+  // its size tier's placeholder layout, and save it on the row so
+  // the same layout sticks with the place — and copies with the
+  // world state to later stories on this world (v317). Only fills
+  // EMPTY slots: a real, hand-set area map is never overwritten.
+  async function ensureSettlementAreaMaps() {
+    for (var i = 0; i < mapMarkers.length; i++) {
+      var mk = mapMarkers[i];
+      if (mk.area_map_url) continue;
+      var url = settlementAreaUrl(mk.kind);
+      if (!url) continue;
+      mk.area_map_url = url;
+      try {
+        await db.from("map_markers").update({ area_map_url: url }).eq("campaign_id", campaignId()).eq("id", mk.id);
+      } catch (e) { /* the fill still shows for this session */ }
+    }
+  }
+
   // Active quests above the Places list (v304). Empty when
   // nothing is Active, so the Maps tab stays clean.
   function renderMapActiveQuests() {
@@ -19699,15 +19898,199 @@ function noteAchievements() {
     }).join("") + '</div>';
   }
 
+
+  // Marker seniority chains (v371, Nathan 2026-12-09 ~15:35 PT):
+  // places nest biggest-to-smallest so markers never stack on top
+  // of each other. A place can sit inside a bigger place (a tavern
+  // inside a city, the spot where a character died inside a ruin);
+  // the map draws only the top marker of a chain, and tapping it
+  // fans the places inside it out around it as smaller buttons.
+  // Chains are AUTOMATIC by default, three ways: a story location
+  // can declare it is inside another location (locations.inside,
+  // honoured by auto-placement below), a marker can carry a stored
+  // parent (map_markers.parent_id, set by auto-placement or the
+  // DM), and any top-level places that land within about a square
+  // of each other group under the biggest of them on their own.
+  // The DM's controls in the Places list (Edit list) are the
+  // override, never a required step: set or change what a place
+  // sits inside, pull a place out of its chain, make a place the
+  // main place of its group, or nudge seniority up and down
+  // (map_markers.priority beats the automatic kind ranking).
+  var CHAIN_PROX_DIST = 1.15; // fine-coord distance, about a square
+  var CHAIN_KIND_RANK = { city: 100, castle: 90, town: 80, fort: 78, port: 76, village: 70, watchtower: 65, temple: 60, ruins: 58, dungeon: 56, mine: 55, cave: 54, tomb: 52, camp: 50, inn: 48, tavern: 46, mill: 45, farm: 44, warehouse: 43, brewery: 42, shop: 41, bridge: 40, shrine: 38, lighthouse: 36, graveyard: 34, house: 30 };
+  function chainKindRank(mk) {
+    var k = (mk.kind || "").toString().toLowerCase().trim();
+    if (CHAIN_KIND_RANK[k] != null) return CHAIN_KIND_RANK[k];
+    var nk = normMapKind(mk.kind).toLowerCase();
+    if (CHAIN_KIND_RANK[nk] != null) return CHAIN_KIND_RANK[nk];
+    return 20;
+  }
+  // Seniority order: the DM's stored priority first, then the
+  // kind ranking (a city outranks a town outranks a house), then
+  // the earliest-marked place, then the name, so the order is
+  // always stable.
+  function chainSeniorityCmp(a, b) {
+    var pa = a.priority || 0, pb = b.priority || 0;
+    if (pa !== pb) return pb - pa;
+    var ka = chainKindRank(a), kb = chainKindRank(b);
+    if (ka !== kb) return kb - ka;
+    var ta = new Date(a.created_at || 0).getTime(), tb = new Date(b.created_at || 0).getTime();
+    if (ta !== tb) return ta - tb;
+    return String(a.label).localeCompare(String(b.label));
+  }
+  // Which parents' fans are open right now (marker id -> true).
+  // Kept across re-renders so a refresh does not fold a fan the
+  // user is reading; tapping bare map folds them all.
+  var fanExpanded = {};
+  function collapseFan(chains, id) {
+    delete fanExpanded[id];
+    (chains.children[id] || []).forEach(function (kid) { collapseFan(chains, kid.id); });
+  }
+  function computeChains() {
+    var byId = {};
+    mapMarkers.forEach(function (m) { byId[m.id] = m; });
+    var explicitParent = {};
+    mapMarkers.forEach(function (mk) {
+      explicitParent[mk.id] = (mk.parent_id && byId[mk.parent_id] && mk.parent_id !== mk.id) ? mk.parent_id : null;
+    });
+    // A parent loop (only reachable through a bad write) must not
+    // hang the map: break each loop at its most senior member.
+    var guardPass = 0;
+    var brokeOne = true;
+    while (brokeOne && guardPass++ < 10) {
+      brokeOne = false;
+      for (var mi = 0; mi < mapMarkers.length && !brokeOne; mi++) {
+        var path = [], pos = {}, cur = mapMarkers[mi];
+        while (cur && explicitParent[cur.id]) {
+          if (pos[cur.id] != null) {
+            var cyc = path.slice(pos[cur.id]).sort(chainSeniorityCmp);
+            explicitParent[cyc[0].id] = null;
+            brokeOne = true;
+            break;
+          }
+          pos[cur.id] = path.length;
+          path.push(cur);
+          cur = byId[explicitParent[cur.id]];
+        }
+      }
+    }
+    var roots = mapMarkers.filter(function (m) { return !explicitParent[m.id]; });
+    // Proximity grouping among top-level places only: places
+    // within about a square of each other (through a neighbour
+    // counts, so a row of close places forms one group) share a
+    // group, and the most senior of the group carries the marker.
+    var uf = {};
+    roots.forEach(function (r) { uf[r.id] = r.id; });
+    function ufind(a) { while (uf[a] !== a) { uf[a] = uf[uf[a]]; a = uf[a]; } return a; }
+    for (var i = 0; i < roots.length; i++) {
+      for (var j = i + 1; j < roots.length; j++) {
+        var dx = fineCoord(roots[i].x) - fineCoord(roots[j].x);
+        var dy = fineCoord(roots[i].y) - fineCoord(roots[j].y);
+        if (Math.sqrt(dx * dx + dy * dy) <= CHAIN_PROX_DIST) {
+          var ra = ufind(roots[i].id), rb = ufind(roots[j].id);
+          if (ra !== rb) uf[ra] = rb;
+        }
+      }
+    }
+    var groups = {};
+    roots.forEach(function (r) {
+      var g = ufind(r.id);
+      (groups[g] = groups[g] || []).push(r);
+    });
+    var proxParent = {}, groupMembers = {};
+    Object.keys(groups).forEach(function (g) {
+      var members = groups[g];
+      if (members.length < 2) return;
+      var sorted = members.slice().sort(chainSeniorityCmp);
+      sorted.forEach(function (m) { groupMembers[m.id] = sorted; });
+      sorted.slice(1).forEach(function (m) { proxParent[m.id] = sorted[0].id; });
+    });
+    var effParent = {};
+    mapMarkers.forEach(function (m) { effParent[m.id] = explicitParent[m.id] || proxParent[m.id] || null; });
+    var children = {};
+    mapMarkers.forEach(function (m) {
+      var p = effParent[m.id];
+      if (p) (children[p] = children[p] || []).push(m);
+    });
+    Object.keys(children).forEach(function (k) { children[k].sort(chainSeniorityCmp); });
+    function topOf(mk) {
+      var seen = {}, cur = mk;
+      while (cur && effParent[cur.id] && !seen[cur.id]) { seen[cur.id] = true; cur = byId[effParent[cur.id]]; }
+      return cur;
+    }
+    function depthOf(mk) {
+      var d = 0, seen = {}, cur = mk;
+      while (cur && effParent[cur.id] && !seen[cur.id]) { seen[cur.id] = true; d++; cur = byId[effParent[cur.id]]; }
+      return d;
+    }
+    function descendantsOf(id) {
+      var out = [];
+      (children[id] || []).forEach(function (kid) {
+        out.push(kid);
+        out = out.concat(descendantsOf(kid.id));
+      });
+      return out;
+    }
+    return { byId: byId, explicitParent: explicitParent, effParent: effParent, children: children, groupMembers: groupMembers, topOf: topOf, depthOf: depthOf, descendantsOf: descendantsOf };
+  }
+  // Where a fanned-out child button sits: on a ring around its
+  // parent, spread evenly, the first one at the top. Positions
+  // are in cell units, clamped just inside the map edges.
+  function fanPosition(chains, parent, idx, count) {
+    var r = 1.6;
+    var ang = (-90 + idx * (360 / Math.max(1, count))) * Math.PI / 180;
+    var fx = fineCoord(parent.x) + r * Math.cos(ang);
+    var fy = fineCoord(parent.y) + r * Math.sin(ang);
+    fx = Math.max(0.6, Math.min(MAP_COLS - 0.6, fx));
+    fy = Math.max(0.6, Math.min(MAP_ROWS - 0.6, fy));
+    return { left: (fx / MAP_COLS * 100), top: (fy / MAP_ROWS * 100) };
+  }
+
   function renderMapMarkers() {
     var layer = $("map-markers");
-    layer.innerHTML = mapMarkers.map(function (mk) {
-      var left = (fineCoord(mk.x) / MAP_COLS * 100).toFixed(2);
-      var top = (fineCoord(mk.y) / MAP_ROWS * 100).toFixed(2);
+    // Seniority chains (v371): only a chain's top marker is
+    // drawn at rest. A place inside another appears when its
+    // parent's fan is open, on a ring around the parent, one
+    // size step smaller per level down the chain.
+    var chains = computeChains();
+    var visible = [];
+    mapMarkers.forEach(function (mk) {
+      var p = chains.effParent[mk.id];
+      if (!p) { visible.push({ mk: mk, depth: 0, fan: false, parentId: null }); return; }
+      var anc = chains.byId[p], ok = true, guard = 0;
+      while (anc && guard++ < 60) {
+        if (!fanExpanded[anc.id]) { ok = false; break; }
+        var np = chains.effParent[anc.id];
+        if (!np) break;
+        anc = chains.byId[np];
+      }
+      if (ok) visible.push({ mk: mk, depth: chains.depthOf(mk), fan: true, parentId: p });
+    });
+    layer.innerHTML = visible.map(function (v) {
+      var mk = v.mk;
+      var left, top;
+      if (v.fan) {
+        var par = chains.byId[v.parentId];
+        var sibs = chains.children[v.parentId] || [];
+        var pos = fanPosition(chains, par, Math.max(0, sibs.indexOf(mk)), sibs.length);
+        left = pos.left;
+        top = pos.top;
+      } else {
+        left = (fineCoord(mk.x) / MAP_COLS * 100);
+        top = (fineCoord(mk.y) / MAP_ROWS * 100);
+      }
       var icon = mapIconFor(mk.kind);
       var inner = icon ? '<span class="map-icon">' + icon + '</span>' : '<span class="pin"></span>';
+      var kids = chains.children[mk.id] || [];
+      if (kids.length) inner += '<span class="chain-count" aria-hidden="true">' + kids.length + '</span>';
       var isQuestDest = activeQuestTitles.some(function (t) { return normName(t) === normName(mk.label); });
-      return '<div class="map-marker' + (isQuestDest ? " quest-dest" : "") + '" data-marker-id="' + mk.id + '" style="left:' + left + '%;top:' + top + '%">' + inner + '</div>';
+      if (!isQuestDest && kids.length) {
+        isQuestDest = chains.descendantsOf(mk.id).some(function (d) {
+          return activeQuestTitles.some(function (t) { return normName(t) === normName(d.label); });
+        });
+      }
+      var cls = "map-marker" + (isQuestDest ? " quest-dest" : "") + (kids.length ? " chain-top" : "") + (v.fan ? " chain-fan" : "") + (v.depth === 1 ? " chain-d1" : (v.depth >= 2 ? " chain-d2" : ""));
+      return '<div class="' + cls + '" data-marker-id="' + mk.id + '" style="left:' + left.toFixed(2) + '%;top:' + top.toFixed(2) + '%">' + inner + '</div>';
     }).join("");
     layer.querySelectorAll(".map-marker").forEach(function (el) {
       el.addEventListener("click", function (e) {
@@ -19716,6 +20099,27 @@ function noteAchievements() {
         if (mapMode === "measure") {
           var mk = mapMarkers.find(function (m) { return m.id === el.dataset.markerId; });
           if (mk) onMapCellClick(mk.x, mk.y);
+          return;
+        }
+        var mk2 = mapMarkers.find(function (m) { return m.id === el.dataset.markerId; });
+        var kids2 = mk2 ? (computeChains().children[mk2.id] || []) : [];
+        if (mk2 && kids2.length) {
+          // A chain top (or a fanned child with its own places
+          // inside): first tap fans it out, second tap shows its
+          // info, third tap folds the fan away again.
+          if (!fanExpanded[mk2.id]) {
+            fanExpanded[mk2.id] = true;
+            closeMapTooltip();
+            renderMapMarkers();
+            return;
+          }
+          if (openTooltipMarker !== mk2.id) {
+            toggleMapTooltip(mk2.id);
+            return;
+          }
+          collapseFan(computeChains(), mk2.id);
+          closeMapTooltip();
+          renderMapMarkers();
           return;
         }
         toggleMapTooltip(el.dataset.markerId);
@@ -19735,10 +20139,43 @@ function noteAchievements() {
       var cardIcon = mapIconFor(mk.kind);
       var iconHtml = cardIcon ? '<span class="place-icon">' + cardIcon + '</span>' : '';
       var questBadge = activeQuestTitles.some(function (t) { return normName(t) === normName(mk.label); }) ? ' <span class="badge">Active quest</span>' : '';
+      var parentMk = chains.effParent[mk.id] ? chains.byId[chains.effParent[mk.id]] : null;
+      var kidCount = (chains.children[mk.id] || []).length;
+      var metaBits = escapeHtml(mk.kind || "Place");
+      if (parentMk) metaBits += ' · Inside ' + escapeHtml(parentMk.label);
+      if (kidCount) metaBits += ' · ' + kidCount + (kidCount === 1 ? ' place' : ' places') + ' inside it';
+      var chainCtl = "";
+      if (placesEdit) {
+        // The DM's chain override (v371): chains are automatic,
+        // these controls only adjust them. Inside-picker (any
+        // other place on this map except this place's own
+        // children, so no loops), pull out of a stored parent,
+        // make this the main place of its group, and seniority
+        // up/down within its group.
+        var descIds = {};
+        chains.descendantsOf(mk.id).forEach(function (d) { descIds[d.id] = true; });
+        var opts = '<option value="">Top level (not inside anything)</option>';
+        mapMarkers.filter(function (o) { return o.id !== mk.id && !descIds[o.id]; })
+          .slice().sort(function (a, b) { return String(a.label).localeCompare(String(b.label)); })
+          .forEach(function (o) {
+            opts += '<option value="' + o.id + '"' + (mk.parent_id === o.id ? " selected" : "") + '>' + escapeHtml(o.label) + '</option>';
+          });
+        chainCtl = '<label class="chain-inside-label">Inside <select data-chain-parent="' + mk.id + '">' + opts + '</select></label>';
+        if (mk.parent_id && parentMk) chainCtl += '<div class="actions"><button type="button" data-chain-pullout="' + mk.id + '">Pull out of ' + escapeHtml(parentMk.label) + '</button></div>';
+        if (chains.effParent[mk.id]) chainCtl += '<div class="actions"><button type="button" data-chain-main="' + mk.id + '">Make main place here</button></div>';
+        var sibSet = chains.effParent[mk.id] ? (chains.children[chains.effParent[mk.id]] || []) : (chains.groupMembers[mk.id] || []);
+        if (sibSet.length > 1) {
+          var sibIdx = sibSet.indexOf(mk);
+          chainCtl += '<div class="actions">' +
+            (sibIdx > 0 ? '<button type="button" data-chain-move="up" data-chain-move-id="' + mk.id + '">More senior</button>' : "") +
+            (sibIdx >= 0 && sibIdx < sibSet.length - 1 ? '<button type="button" data-chain-move="down" data-chain-move-id="' + mk.id + '">Less senior</button>' : "") +
+            '</div>';
+        }
+      }
       return '<div class="card place-card" data-marker-id="' + mk.id + '">' + img +
         '<p class="title">' + iconHtml + escapeHtml(mk.label) + questBadge + '</p>' +
-        '<p class="meta">' + escapeHtml(mk.kind || "Place") + '</p>' +
-        areaBtn +
+        '<p class="meta">' + metaBits + '</p>' +
+        areaBtn + chainCtl +
         '<div class="actions"><button type="button" class="small-danger" data-mode="dm" data-marker-delete="' + mk.id + '">Delete</button></div></div>';
     }).join("");
     list.querySelectorAll(".place-card").forEach(function (card) {
@@ -19760,6 +20197,77 @@ function noteAchievements() {
         loadMapView();
       });
     });
+    // Chain override controls (v371), rendered only in Edit
+    // list mode. Every change writes the one row (or the one
+    // group, for a seniority swap) and reloads the map view, so
+    // what the DM sees is what is stored.
+    list.querySelectorAll("[data-chain-parent]").forEach(function (sel) {
+      sel.addEventListener("click", function (e) { e.stopPropagation(); });
+      sel.addEventListener("change", async function () {
+        var id = sel.dataset.chainParent;
+        var res = await db.from("map_markers").update({ parent_id: sel.value || null }).eq("campaign_id", campaignId()).eq("id", id);
+        if (res.error) { appAlert("Could not change where that place sits. Check the connection and try again."); return; }
+        var mk3 = mapMarkers.find(function (m) { return m.id === id; });
+        if (mk3) mk3.parent_id = sel.value || null;
+        fanExpanded = {};
+        renderMapMarkers();
+      });
+    });
+    list.querySelectorAll("[data-chain-pullout]").forEach(function (btn) {
+      btn.addEventListener("click", async function (e) {
+        e.stopPropagation();
+        var res = await db.from("map_markers").update({ parent_id: null }).eq("campaign_id", campaignId()).eq("id", btn.dataset.chainPullout);
+        if (res.error) { appAlert("Could not pull that place out. Check the connection and try again."); return; }
+        loadMapView();
+      });
+    });
+    list.querySelectorAll("[data-chain-main]").forEach(function (btn) {
+      btn.addEventListener("click", async function (e) {
+        e.stopPropagation();
+        var id = btn.dataset.chainMain;
+        var ch = computeChains();
+        var mk4 = ch.byId[id];
+        if (!mk4) return;
+        var group = [];
+        if (ch.effParent[id]) {
+          group = (ch.children[ch.effParent[id]] || []).concat([ch.byId[ch.effParent[id]]]);
+        } else if (ch.groupMembers[id]) {
+          group = ch.groupMembers[id].slice();
+        }
+        var maxP = 0;
+        group.forEach(function (g) { if ((g.priority || 0) > maxP) maxP = g.priority || 0; });
+        var res = await db.from("map_markers").update({ parent_id: null, priority: maxP + 10 }).eq("campaign_id", campaignId()).eq("id", id);
+        if (res.error) { appAlert("Could not make that the main place. Check the connection and try again."); return; }
+        fanExpanded = {};
+        loadMapView();
+      });
+    });
+    list.querySelectorAll("[data-chain-move]").forEach(function (btn) {
+      btn.addEventListener("click", async function (e) {
+        e.stopPropagation();
+        var id = btn.dataset.chainMoveId;
+        var ch2 = computeChains();
+        var mk5 = ch2.byId[id];
+        if (!mk5) return;
+        var sibs = ch2.effParent[id] ? (ch2.children[ch2.effParent[id]] || []) : (ch2.groupMembers[id] || []);
+        var idx = sibs.indexOf(mk5);
+        var swapWith = btn.dataset.chainMove === "up" ? idx - 1 : idx + 1;
+        if (idx < 0 || swapWith < 0 || swapWith >= sibs.length) return;
+        var order = sibs.slice();
+        var tmp = order[idx]; order[idx] = order[swapWith]; order[swapWith] = tmp;
+        // Rewrite the whole group's priorities from its new
+        // order, so the swap is stored, not just shown.
+        for (var oi = 0; oi < order.length; oi++) {
+          var want = (order.length - oi) * 10;
+          if ((order[oi].priority || 0) !== want) {
+            var r2 = await db.from("map_markers").update({ priority: want }).eq("campaign_id", campaignId()).eq("id", order[oi].id);
+            if (r2.error) { appAlert("Could not reorder those places. Check the connection and try again."); return; }
+            order[oi].priority = want;
+          }
+        }
+        renderMapMarkers();
+      });
+    });
   }
 
   var highlightTimer = null;
@@ -19768,6 +20276,24 @@ function noteAchievements() {
     var mk = mapMarkers.find(function (m) { return m.id === markerId; });
     if (!mk) return;
     var el = document.querySelector('.map-marker[data-marker-id="' + markerId + '"]');
+    if (!el) {
+      // A place tucked inside a chain (v371) has no marker on
+      // screen until its fan is open: open the fan path to it,
+      // then look again.
+      var ch3 = computeChains();
+      var anc2 = ch3.effParent[markerId] ? ch3.byId[ch3.effParent[markerId]] : null;
+      var guard2 = 0, opened = false;
+      while (anc2 && guard2++ < 60) {
+        if (!fanExpanded[anc2.id]) { fanExpanded[anc2.id] = true; opened = true; }
+        var np2 = ch3.effParent[anc2.id];
+        if (!np2) break;
+        anc2 = ch3.byId[np2];
+      }
+      if (opened) {
+        renderMapMarkers();
+        el = document.querySelector('.map-marker[data-marker-id="' + markerId + '"]');
+      }
+    }
     if (el) {
       el.scrollIntoView({ block: "center", inline: "center" });
       document.querySelectorAll(".map-marker.highlight").forEach(function (m) { m.classList.remove("highlight"); });
@@ -19815,7 +20341,7 @@ function noteAchievements() {
       return '<div class="card place-card">' +
         '<p class="title">' + escapeHtml(l.name) + '</p>' +
         '<p class="meta">From your story, not on the map yet.</p>' +
-        (isActingDm() ? '<div class="actions"><button type="button" data-place-arm="' + escapeHtml(l.name) + '">Place on the map</button></div>' : "") +
+        (isActingDm() ? '<div class="actions"><button type="button" data-place-arm="' + escapeHtml(l.name) + '"' + (l.inside ? ' data-place-inside="' + escapeHtml(l.inside) + '"' : "") + '>Place on the map</button></div>' : "") +
         '</div>';
     }).join("") + rows.map(function (n) {
       var img = n.image_url ? '<img class="place-thumb" src="' + escapeHtml(n.image_url) + '" alt="">' : "";
@@ -19841,7 +20367,7 @@ function noteAchievements() {
     });
     list.querySelectorAll("[data-place-arm]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        armPlaceOnMap(btn.dataset.placeArm);
+        armPlaceOnMap(btn.dataset.placeArm, btn.dataset.placeInside || null);
       });
     });
   }
@@ -19851,9 +20377,10 @@ function noteAchievements() {
   // next marker-mode tap puts this label down (see onMapCellClick)
   // and uncovers the squares around it, so a hand-placed pin gets
   // the same fog patch an auto-placed one does.
-  function armPlaceOnMap(label) {
+  function armPlaceOnMap(label, insideName) {
     if (!isActingDm()) return;
     pendingPlaceLabel = label;
+    pendingPlaceInside = insideName || null;
     if (!mapEdit) {
       var toggle = $("map-edit-toggle");
       if (toggle) toggle.click();
@@ -19918,6 +20445,7 @@ function noteAchievements() {
     if (!configured) return setupNeeded();
     var key = x + "," + y;
     closeMapTooltip();
+    if (Object.keys(fanExpanded).length) { fanExpanded = {}; renderMapMarkers(); }
     if (suppressMapClick) return;
     if ((mapMode === "reveal" || mapMode === "hide" || mapMode === "marker") && !mapEdit) return;
     if (mapMode === "measure") {
@@ -19940,10 +20468,20 @@ function noteAchievements() {
         // no prompts, no reveal-first rule — the tap IS the
         // placement, and the squares around it get uncovered.
         var armedLabel = pendingPlaceLabel;
+        var armedInside = pendingPlaceInside;
         pendingPlaceLabel = null;
+        pendingPlaceInside = null;
         var armedX = (typeof fx === "number") ? fx : x + 0.5;
         var armedY = (typeof fy === "number") ? fy : y + 0.5;
-        var armedRes = await db.from("map_markers").insert({ campaign_id: campaignId(), map_id: currentMapId, x: armedX, y: armedY, label: armedLabel, kind: apGuessKind(armedLabel) });
+        // A story place that sits inside another keeps its
+        // parent when the DM hand-places it (v371): the parent
+        // is the marker with the declared name on this map.
+        var armedParentId = null;
+        if (armedInside) {
+          var armedParent = mapMarkers.find(function (m) { return normName(m.label) === normName(armedInside); });
+          if (armedParent) armedParentId = armedParent.id;
+        }
+        var armedRes = await db.from("map_markers").insert({ campaign_id: campaignId(), map_id: currentMapId, x: armedX, y: armedY, label: armedLabel, kind: apGuessKind(armedLabel), parent_id: armedParentId });
         if (armedRes.error) {
           appAlert("Could not add the place. Check the connection and try again.");
           return;
