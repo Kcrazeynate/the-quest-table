@@ -3121,6 +3121,96 @@ header {
   padding: 16px;
   box-sizing: border-box;
 }
+
+/* Settlement area map popup (v372): the layout big, building
+   labels over it, child places as pins and rows. */
+.area-popup {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 101;
+  padding: 12px;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+.area-popup.hidden {
+  display: none;
+}
+.area-popup-card {
+  background: var(--hatch-widget-surface, #f7efdc);
+  color: #2b2118;
+  border-radius: 10px;
+  padding: 12px;
+  max-width: 920px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.area-popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.area-popup-title {
+  font-weight: bold;
+  font-size: 1.1em;
+  margin: 4px 0 8px;
+}
+.area-popup-stage {
+  position: relative;
+  line-height: 0;
+}
+.area-popup-stage img {
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.area-bldg-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: rgba(247, 239, 220, 0.92);
+  border: 1px solid #8a6d3b;
+  border-radius: 8px;
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.area-child-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #b8860b;
+  color: #fff;
+  border: 2px solid #fff;
+  font-weight: bold;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.area-popup-kids-title {
+  font-weight: bold;
+  margin: 10px 0 4px;
+}
+.area-child-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 4px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.area-popup-card .lightbox-close {
+  position: static;
+  flex: none;
+}
 .lightbox.hidden {
   display: none;
 }
@@ -4006,6 +4096,107 @@ body.hand-left .dm-float-btn {
     width: 44px;
     height: 44px;
   }
+}
+
+/* Jump-to-current button for the log views (v372, Nathan
+   2026-12-09 ~15:56 PT): on Turn Log, Campaign Log and Quest Logs
+   the back-to-top button is gone — the logs run chat-order with
+   the newest entry at the bottom, so a jump-to-top makes no sense
+   there and the button floated over the entry text. This round
+   down-arrow button replaces it on those views only, mirroring
+   the AI Chat jump button (.aichat-new-btn): it shows while the
+   reader is scrolled up away from the bottom, sits lifted above
+   the sticky composer (app.js sets its bottom from the same
+   measurement as the v363 back-to-top clearance), and tapping it
+   jumps to the newest entry. Hidden everywhere else. */
+.log-jump-btn {
+  position: fixed;
+  left: var(--float-left);
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 20;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: 0;
+  border: 1px solid #4a4033;
+  border-radius: 50%;
+  background: #211910;
+  color: #d9a441;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
+}
+
+.log-jump-btn.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  transition-delay: 0s;
+}
+
+.log-jump-btn:hover {
+  background: #d9a441;
+  color: #211910;
+}
+
+.log-jump-btn:focus-visible {
+  outline: 3px solid #d9a441;
+  outline-offset: 3px;
+}
+
+.log-jump-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+@media (max-width: 760px) {
+  .log-jump-btn {
+    left: max(14px, env(safe-area-inset-left));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Same mirrors as the back-to-top button: left-handed mode moves
+   it to the bottom right, and it stays out of the full-screen map
+   and the open AI Chat panel. */
+body.hand-left .log-jump-btn {
+  left: auto;
+  right: var(--float-right);
+}
+
+@media (max-width: 760px) {
+  body.hand-left .log-jump-btn {
+    right: max(14px, env(safe-area-inset-right));
+  }
+}
+
+body.aichat-open .log-jump-btn,
+body.map-fullscreen-on .log-jump-btn {
+  display: none;
+}
+
+body.light .log-jump-btn {
+  background: #fffdf6;
+  color: #2b2113;
+  border-color: #cbb98e;
+}
+
+body.light .log-jump-btn:hover {
+  background: #f7f0dd;
 }
 
 /* NPC companions */
