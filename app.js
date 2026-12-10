@@ -6343,50 +6343,147 @@ function noteAchievements() {
     if (loader) loader();
   }
 
-  // ---------- Panel dock (v394) ----------
+  // ---------- Panel dock (v411) ----------
   // Nathan, 2026-12-09 ~18:39-18:46 PT: panels should "break off
-  // and be pinned" on a wide screen — not a new window, a dock on
-  // the side, several together as "your own control screen", so a
-  // DM can run a whole campaign from one screen. Dockable: the
-  // pop-out panels (Music, AI Chat, DM controls) plus the Turn Log
-  // and Campaign Log as live side panels. The logs keep their full
-  // tab views in the centre at the same time (same data, both
-  // painted by the same loaders); opening the full view never
-  // undocks the panel. The big full views (Maps, Dice roller,
-  // Battle tracker, Mission Board, Story Creator, Dice designer)
-  // stay pin-only: a floating button that opens the full view.
-  // The docked set is per device (localStorage hub-docked-panels),
-  // restored on load. The dock is a column only at >=1180px (the
-  // #panel-dock CSS); below that a docked pop-out is just its
-  // normal floating panel and the log shells stay hidden, so phone
-  // behaviour is untouched — dockIsLive() gates every exemption
-  // below on the dock actually being on screen.
-  var DOCK_STORAGE_KEY = "hub-docked-panels";
+  // and be pinned" on a wide screen — not a new window, a personal
+  // control screen, so a DM can run a whole campaign from one
+  // screen. v394 built that as ONE right-hand column. Nathan's PC
+  // test (2026-12-10 ~10:04 PT) replaced the model: "we need some
+  // kind of grid system off to the sides — both sides, not just one
+  // side... when you say dock it should just break off free,
+  // connected to your mouse, and you could snap it to somewhere on
+  // the grids on the side and resize it to whatever size you want."
+  // Refined the same morning: model it on Windows snap layouts —
+  // each side is its own dock area, max 4 panels a side: one big
+  // one (whole side), two mediums (split tall OR split wide — the
+  // drop position decides), or four smalls; a dedicated three-line
+  // grip tab in each panel's header is THE drag handle; and closing
+  // a docked panel undocks it too, so it never resurrects on
+  // reload. Two more of his catches are designed in: an empty side
+  // is invisible (no reserved strip, no dark band — the v394 column
+  // stayed painted after a close because the close path hid the
+  // panel but never undocked it, leaving the empty column and the
+  // body padding behind), and the grid paints only during a drag.
+  //
+  // The grid: each side is 2 columns x 2 rows of cells; a docked
+  // panel occupies a rectangle of cells (side/col/row/cols/rows),
+  // remembered per device in localStorage hub-dock-grid (the v394
+  // hub-docked-panels set is migrated once, below). Dockable: the
+  // pop-outs (Music, AI Chat, DM controls) plus the Turn Log and
+  // Campaign Log as live side shells — same data as their tab
+  // views, painted by the same loaders; opening a full view never
+  // undocks, and the docked logs stay view-only (posting lives in
+  // the centre views, whose composers are single-id forms). The
+  // big full views (Maps, Dice roller, Battle tracker, Quest logs,
+  // Mission Board, Story Creator, Dice designer) stay pin-only.
+  // The grid is live only at >=1400px (the .dock-zone CSS); below
+  // that a remembered dock renders as the panel's normal floating
+  // self and phone behaviour is untouched — dockIsLive() gates
+  // every exemption on the grid actually being on screen.
+  var DOCK_LAYOUT_KEY = "hub-dock-grid";
+  var DOCK_LEGACY_KEY = "hub-docked-panels";
   var DOCK_ELEMENTS = { music: "music-panel", aichat: "aichat-panel", dm: "dm-panel", board: "dock-board", log: "dock-log" };
-  var DOCK_ORDER = ["dm", "aichat", "board", "log", "music"];
-  function readDockedPanels() {
-    var saved = null;
-    try { saved = localStorage.getItem(DOCK_STORAGE_KEY); } catch (e) {}
-    if (!saved) return [];
+  var DOCK_IDS = ["dm", "aichat", "board", "log", "music"];
+  var DOCK_SIDES = ["left", "right"];
+  var DOCK_MAX_PER_SIDE = 4;
+  // Where migrated v394 panels land: wide halves, right side first.
+  var DOCK_MIGRATION_SLOTS = [
+    { side: "right", col: 0, row: 0, cols: 2, rows: 1 },
+    { side: "right", col: 0, row: 1, cols: 2, rows: 1 },
+    { side: "left", col: 0, row: 0, cols: 2, rows: 1 },
+    { side: "left", col: 0, row: 1, cols: 2, rows: 1 }
+  ];
+  function dockIsLog(id) { return id === "board" || id === "log"; }
+  function dockZoneEl(side) { return document.getElementById(side === "left" ? "dock-zone-left" : "dock-zone-right"); }
+  function dockValidRect(r) {
+    return !!r && DOCK_SIDES.indexOf(r.side) !== -1 &&
+      [r.col, r.row, r.cols, r.rows].every(function (n) { return typeof n === "number" && isFinite(n) && Math.floor(n) === n; }) &&
+      r.col >= 0 && r.row >= 0 && r.cols >= 1 && r.rows >= 1 && r.col + r.cols <= 2 && r.row + r.rows <= 2;
+  }
+  function dockTakenGrid(layout, side, ignoreId) {
+    // [row][col] -> occupying panel id (or false). ignoreId's own
+    // cells count as free (re-dragging a panel over its own slot).
+    var grid = [[false, false], [false, false]];
+    DOCK_IDS.forEach(function (id) {
+      if (id === ignoreId) return;
+      var r = layout[id];
+      if (!r || r.side !== side) return;
+      for (var y = r.row; y < r.row + r.rows; y++)
+        for (var x = r.col; x < r.col + r.cols; x++)
+          if (y >= 0 && y < 2 && x >= 0 && x < 2) grid[y][x] = id;
+    });
+    return grid;
+  }
+  function dockRectFree(grid, rect) {
+    for (var y = rect.row; y < rect.row + rect.rows; y++)
+      for (var x = rect.col; x < rect.col + rect.cols; x++)
+        if (grid[y][x]) return false;
+    return true;
+  }
+  function dockSideCount(layout, side, ignoreId) {
+    var n = 0;
+    DOCK_IDS.forEach(function (id) { if (id !== ignoreId && layout[id] && layout[id].side === side) n++; });
+    return n;
+  }
+  function readDockLayout() {
+    var raw = null;
+    try { raw = localStorage.getItem(DOCK_LAYOUT_KEY); } catch (e) {}
+    if (raw) {
+      try {
+        var parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return {};
+        // Validate entry by entry: shape, no overlaps, max 4 a side.
+        var clean = {};
+        DOCK_IDS.forEach(function (id) {
+          var r = parsed[id];
+          if (!dockValidRect(r)) return;
+          if (dockSideCount(clean, r.side, null) >= DOCK_MAX_PER_SIDE) return;
+          if (!dockRectFree(dockTakenGrid(clean, r.side, null), r)) return;
+          clean[id] = { side: r.side, col: r.col, row: r.row, cols: r.cols, rows: r.rows };
+        });
+        return clean;
+      } catch (e) { return {}; }
+    }
+    // One-time migration from the v394 docked set: each remembered
+    // panel gets a wide half slot, right side first. A fifth panel
+    // (all five docked under v394) does not fit the 4-a-side grid
+    // in halves and simply starts undocked.
+    var legacy = null;
+    try { legacy = localStorage.getItem(DOCK_LEGACY_KEY); } catch (e) {}
+    if (legacy) {
+      var migrated = {};
+      try {
+        var list = JSON.parse(legacy);
+        if (Array.isArray(list)) {
+          var slot = 0;
+          DOCK_IDS.forEach(function (id) {
+            if (list.indexOf(id) === -1 || slot >= DOCK_MIGRATION_SLOTS.length) return;
+            migrated[id] = DOCK_MIGRATION_SLOTS[slot++];
+          });
+        }
+      } catch (e) {}
+      saveDockLayout(migrated);
+      try { localStorage.removeItem(DOCK_LEGACY_KEY); } catch (e) {}
+      return migrated;
+    }
+    return {};
+  }
+  function saveDockLayout(layout) {
     try {
-      var list = JSON.parse(saved);
-      if (!Array.isArray(list)) return [];
-      return list.filter(function (id) { return !!DOCK_ELEMENTS[id]; });
-    } catch (e) { return []; }
+      if (layout && Object.keys(layout).length) localStorage.setItem(DOCK_LAYOUT_KEY, JSON.stringify(layout));
+      else localStorage.removeItem(DOCK_LAYOUT_KEY);
+    } catch (e) {}
   }
-  function saveDockedPanels(list) {
-    try { localStorage.setItem(DOCK_STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
-  }
-  function isDocked(id) { return readDockedPanels().indexOf(id) !== -1; }
+  function isDocked(id) { return !!readDockLayout()[id]; }
   function dockIsLive() {
-    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(min-width: 1180px)").matches;
+    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(min-width: 1400px)").matches;
   }
   function panelDockedLive(id) { return isDocked(id) && dockIsLive(); }
   function syncDockBodyClasses() {
-    var list = readDockedPanels();
-    document.body.classList.toggle("dock-on", list.length > 0);
-    DOCK_ORDER.forEach(function (id) {
-      document.body.classList.toggle("dock-" + id, list.indexOf(id) !== -1);
+    var layout = readDockLayout();
+    document.body.classList.toggle("dock-on", Object.keys(layout).length > 0);
+    DOCK_IDS.forEach(function (id) {
+      document.body.classList.toggle("has-dock-" + id, !!layout[id]);
     });
   }
   function syncDockButtons() {
@@ -6395,39 +6492,50 @@ function noteAchievements() {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
     });
   }
-  function orderDockChildren() {
-    var dock = document.getElementById("panel-dock");
-    if (!dock) return;
-    DOCK_ORDER.forEach(function (id) {
-      var el = document.getElementById(DOCK_ELEMENTS[id]);
-      if (el && el.parentNode === dock) dock.appendChild(el);
-    });
+  function dockZoneRect(side) {
+    var z = dockZoneEl(side);
+    return z ? z.getBoundingClientRect() : null;
   }
-  function dockPanel(id) {
-    var el = document.getElementById(DOCK_ELEMENTS[id]);
-    var dock = document.getElementById("panel-dock");
-    if (!el || !dock) return;
-    // DM controls only exist for a DM: never dock (or restore) the
-    // panel while its floating button is hidden for this user.
-    if (id === "dm") {
-      var dmBtnEl = document.getElementById("dm-btn");
-      if (dmBtnEl && dmBtnEl.classList.contains("hidden")) return;
+  function dockCellRectPx(side, rect) {
+    var zr = dockZoneRect(side);
+    if (!zr || !zr.width) return null;
+    var cw = zr.width / 2, ch = zr.height / 2, gap = 5;
+    return {
+      left: rect.col * cw + gap,
+      top: rect.row * ch + gap,
+      width: rect.cols * cw - gap * 2,
+      height: rect.rows * ch - gap * 2
+    };
+  }
+  function clearDockInline(el) {
+    el.style.left = ""; el.style.top = ""; el.style.width = ""; el.style.height = "";
+  }
+  function dockOpenSideEffects(id) {
+    // The loaders a pop-out runs when it is opened, so a panel
+    // restored or placed straight from closed is fully live.
+    if (id === "dm") { loadDmAnimations(); collapseDmAnimOptional(); }
+    if (id === "music") { musicUpdateUI(); musicLoadSkipVotes(); }
+    if (id === "aichat") { loadAiChat(); }
+  }
+  function placeDockPanel(id, el, rect) {
+    var zone = dockZoneEl(rect.side);
+    if (!zone) return;
+    if (!dockIsLog(id) && !el.__dockHome) el.__dockHome = { parent: el.parentNode, next: el.nextSibling };
+    var wasHidden = el.classList.contains("hidden");
+    if (el.parentNode !== zone) zone.appendChild(el);
+    el.classList.add("docked");
+    el.classList.remove("hidden");
+    var px = dockCellRectPx(rect.side, rect);
+    if (px) {
+      el.style.left = px.left + "px";
+      el.style.top = px.top + "px";
+      el.style.width = px.width + "px";
+      el.style.height = px.height + "px";
     }
-    var list = readDockedPanels();
-    if (list.indexOf(id) === -1) { list.push(id); saveDockedPanels(list); }
-    if (id === "board" || id === "log") {
-      el.classList.remove("hidden");
+    el.dataset.dockSide = rect.side;
+    if (dockIsLog(id)) {
       renderDockLogs();
     } else {
-      if (!el.__dockHome) el.__dockHome = { parent: el.parentNode, next: el.nextSibling };
-      if (el.classList.contains("hidden")) {
-        el.classList.remove("hidden");
-        if (id === "dm") { loadDmAnimations(); collapseDmAnimOptional(); }
-        if (id === "music") { musicUpdateUI(); musicLoadSkipVotes(); }
-        if (id === "aichat") { loadAiChat(); }
-      }
-      dock.appendChild(el);
-      el.classList.add("docked");
       // A docked panel is not a popup: no backdrop behind it, and
       // the chat must not carry aichat-open (it would hide the
       // floating chrome and lock the page scroll behind the dock).
@@ -6436,19 +6544,18 @@ function noteAchievements() {
       if (id === "aichat") document.body.classList.remove("aichat-open");
       var floatBtn = document.getElementById(id === "dm" ? "dm-btn" : id === "music" ? "music-btn" : "");
       if (floatBtn) floatBtn.setAttribute("aria-expanded", "true");
+      if (wasHidden) dockOpenSideEffects(id);
     }
-    orderDockChildren();
-    syncDockBodyClasses();
-    syncDockButtons();
   }
-  function undockPanel(id) {
-    var el = document.getElementById(DOCK_ELEMENTS[id]);
-    if (!el) return;
-    saveDockedPanels(readDockedPanels().filter(function (x) { return x !== id; }));
-    if (id === "board" || id === "log") {
+  function parkDockPanelHome(id, el) {
+    el.classList.remove("docked");
+    clearDockInline(el);
+    delete el.dataset.dockSide;
+    if (dockIsLog(id)) {
+      var home = document.getElementById("dock-shell-home");
+      if (home && el.parentNode !== home) home.appendChild(el);
       el.classList.add("hidden");
     } else if (el.__dockHome) {
-      el.classList.remove("docked");
       // The recorded next sibling may itself have moved (another
       // panel docked after this one); only anchor to it if it is
       // still at home, otherwise the panel goes back at the end of
@@ -6460,18 +6567,484 @@ function noteAchievements() {
       // again while it is open.
       if (id === "aichat" && !el.classList.contains("hidden")) document.body.classList.add("aichat-open");
     }
+  }
+  function applyDockLayout() {
+    var layout = readDockLayout();
+    var live = dockIsLive();
+    DOCK_IDS.forEach(function (id) {
+      var el = document.getElementById(DOCK_ELEMENTS[id]);
+      if (!el) return;
+      var rect = layout[id];
+      if (rect && live) {
+        // DM controls only exist for a DM: never place (or restore)
+        // the panel while its floating button is hidden.
+        if (id === "dm") {
+          var dmBtnEl = document.getElementById("dm-btn");
+          if (dmBtnEl && dmBtnEl.classList.contains("hidden")) {
+            if (el.classList.contains("docked")) parkDockPanelHome(id, el);
+            return;
+          }
+        }
+        placeDockPanel(id, el, rect);
+      } else if (el.classList.contains("docked")) {
+        // Remembered but the grid is not on screen (narrow window):
+        // the panel goes home and renders as its floating self.
+        parkDockPanelHome(id, el);
+      }
+    });
+    DOCK_SIDES.forEach(function (side) {
+      var zone = dockZoneEl(side);
+      if (zone) zone.classList.toggle("has-panels", DOCK_IDS.some(function (id) { return layout[id] && layout[id].side === side; }));
+    });
+    positionDockHandles(layout);
     syncDockBodyClasses();
     syncDockButtons();
   }
-  function toggleDock(id) {
-    if (isDocked(id)) undockPanel(id);
-    else dockPanel(id);
+  function dockPanel(id) {
+    // Kept for the v394 call sites (restore, the DM-mode re-check):
+    // placing IS applying the saved layout now.
+    applyDockLayout();
+  }
+  function undockPanel(id) {
+    var layout = readDockLayout();
+    if (layout[id]) {
+      delete layout[id];
+      saveDockLayout(layout);
+    }
+    var el = document.getElementById(DOCK_ELEMENTS[id]);
+    if (el) parkDockPanelHome(id, el);
+    applyDockLayout();
+  }
+  function dockAutoPlace(id) {
+    // No grid on screen (narrow window): the toggle still works —
+    // the panel takes the first placement the snap rules offer,
+    // right side first, and the layout appears on a wide screen.
+    var layout = readDockLayout();
+    var sides = ["right", "left"];
+    for (var s = 0; s < sides.length; s++) {
+      for (var a = 0; a < 4; a++) {
+        var placement = dockFindPlacement(layout, sides[s], a % 2, Math.floor(a / 2), null, id, 0, 0);
+        if (placement) {
+          if (placement.splitId) layout[placement.splitId] = placement.splitRect;
+          layout[id] = placement.rect;
+          saveDockLayout(layout);
+          applyDockLayout();
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  function toggleDock(id, ev) {
+    if (isDocked(id)) { undockPanel(id); return; }
+    if (dockIsLive()) dockBeginDrag(id, ev, "place");
+    else dockAutoPlace(id);
   }
   function restoreDockedPanels() {
-    readDockedPanels().slice().forEach(function (id) { dockPanel(id); });
-    syncDockBodyClasses();
-    syncDockButtons();
+    applyDockLayout();
   }
+  // ---------- Snap placement ----------
+  // The Windows rule set on a 2x2 side: the anchor cell is the cell
+  // under the pointer. If it is free, the panel takes the largest
+  // free rectangle containing it (its remembered span shape breaks
+  // ties, so a panel re-docked tends to come back the shape it
+  // was). If the anchor is taken, the drop is refused — UNLESS the
+  // side's only panel fills the whole side, in which case the drop
+  // splits it: the pointer's lean decides tall halves (vertical
+  // split) or wide halves (horizontal split), and the dropped panel
+  // takes the half it was dropped on. A side already holding 4
+  // panels refuses everything.
+  function dockPlacementScore(rect, aCol, aRow, pref) {
+    var s = rect.cols * rect.rows * 100;
+    if (pref) {
+      var prefTall = pref.rows > pref.cols, prefWide = pref.cols > pref.rows;
+      var tall = rect.rows > rect.cols, wide = rect.cols > rect.rows;
+      if ((prefTall && tall) || (prefWide && wide)) s += 10;
+      if (pref.cols === rect.cols && pref.rows === rect.rows) s += 5;
+    }
+    if (rect.col === aCol && rect.row === aRow) s += 3;
+    s += rect.cols;
+    return s;
+  }
+  function dockFindPlacement(layout, side, aCol, aRow, pref, dragId, clientX, clientY) {
+    if (dockSideCount(layout, side, dragId) >= DOCK_MAX_PER_SIDE) return null;
+    var grid = dockTakenGrid(layout, side, dragId);
+    var takenBy = grid[aRow][aCol];
+    if (takenBy) {
+      var others = DOCK_IDS.filter(function (id) { return id !== dragId && layout[id] && layout[id].side === side; });
+      if (others.length === 1) {
+        var occ = layout[others[0]];
+        if (occ.cols === 2 && occ.rows === 2) {
+          var zr = dockZoneRect(side);
+          var dx = zr ? Math.abs(clientX - (zr.left + zr.width / 2)) / (zr.width / 2) : 1;
+          var dy = zr ? Math.abs(clientY - (zr.top + zr.height / 2)) / (zr.height / 2) : 0;
+          if (dx >= dy) {
+            return {
+              rect: { side: side, col: aCol, row: 0, cols: 1, rows: 2 },
+              splitId: others[0],
+              splitRect: { side: side, col: 1 - aCol, row: 0, cols: 1, rows: 2 }
+            };
+          }
+          return {
+            rect: { side: side, col: 0, row: aRow, cols: 2, rows: 1 },
+            splitId: others[0],
+            splitRect: { side: side, col: 0, row: 1 - aRow, cols: 2, rows: 1 }
+          };
+        }
+      }
+      return null;
+    }
+    var best = null;
+    for (var c0 = 0; c0 <= aCol; c0++) for (var c1 = aCol; c1 < 2; c1++)
+      for (var r0 = 0; r0 <= aRow; r0++) for (var r1 = aRow; r1 < 2; r1++) {
+        var rect = { side: side, col: c0, row: r0, cols: c1 - c0 + 1, rows: r1 - r0 + 1 };
+        if (!dockRectFree(grid, rect)) continue;
+        var score = dockPlacementScore(rect, aCol, aRow, pref);
+        if (!best || score > best.score) best = { rect: rect, score: score };
+      }
+    return best ? { rect: best.rect } : null;
+  }
+  function dockSideAtPoint(x, y) {
+    for (var i = 0; i < DOCK_SIDES.length; i++) {
+      var zr = dockZoneRect(DOCK_SIDES[i]);
+      if (zr && x >= zr.left - 12 && x <= zr.right + 12 && y >= zr.top - 12 && y <= zr.bottom + 12) return DOCK_SIDES[i];
+    }
+    return null;
+  }
+  function dockHintEl(side) {
+    var zone = dockZoneEl(side);
+    return zone ? zone.querySelector(".dock-drop-hint") : null;
+  }
+  function dockHideHints() {
+    DOCK_SIDES.forEach(function (side) {
+      var hint = dockHintEl(side);
+      if (hint) hint.style.display = "none";
+    });
+  }
+  function dockShowHint(side, rect, refused) {
+    var hint = dockHintEl(side);
+    var px = dockCellRectPx(side, rect);
+    if (!hint || !px) return;
+    hint.style.display = "block";
+    hint.classList.toggle("refused", !!refused);
+    hint.style.left = px.left + "px";
+    hint.style.top = px.top + "px";
+    hint.style.width = px.width + "px";
+    hint.style.height = px.height + "px";
+  }
+  function paintDockGridStates() {
+    var layout = readDockLayout();
+    var ignore = dockDragState ? dockDragState.id : (dockResizeState ? dockResizeState.id : null);
+    DOCK_SIDES.forEach(function (side) {
+      var grid = dockTakenGrid(layout, side, ignore);
+      var zone = dockZoneEl(side);
+      if (!zone) return;
+      zone.querySelectorAll(".dock-cell").forEach(function (cell) {
+        var c = parseInt(cell.dataset.col, 10), r = parseInt(cell.dataset.row, 10);
+        cell.classList.toggle("occupied", !!grid[r][c]);
+      });
+    });
+  }
+  // ---------- Dragging (grip hold-drag + toggle placement mode) ----------
+  // Nathan's flow: "say dock — it breaks off free, connected to
+  // your mouse — snap it somewhere on the grids." The dock toggle
+  // starts placement mode (the panel follows the pointer; the next
+  // press drops it, Escape cancels). The grip tab starts a classic
+  // hold-drag (release drops). Storage is never touched mid-drag:
+  // a cancelled or refused drag returns the panel to exactly where
+  // it was, docked or floating.
+  var dockDragState = null;
+  function dockBeginDrag(id, e, mode) {
+    if (dockDragState) dockFinishDrag(false);
+    if (dockResizeState) dockFinishResize(false);
+    var el = document.getElementById(DOCK_ELEMENTS[id]);
+    if (!el || !dockIsLive()) return false;
+    if (id === "dm") {
+      var dmBtnEl = document.getElementById("dm-btn");
+      if (dmBtnEl && dmBtnEl.classList.contains("hidden")) return false;
+    }
+    var layout = readDockLayout();
+    var wasDocked = !!layout[id];
+    if (el.classList.contains("hidden")) {
+      el.classList.remove("hidden");
+      if (dockIsLog(id)) {
+        // Paint the shell now (renderDockLogs only paints panels
+        // already in the saved layout, and this one is not — yet).
+        if (id === "board") paintDockList(document.getElementById("dock-messages-list"), messagesRowsHtml(true));
+        if (id === "log") paintDockList(document.getElementById("dock-log-list"), logEntriesRowsHtml(true));
+      } else {
+        dockOpenSideEffects(id);
+      }
+    }
+    if (!dockIsLog(id) && !el.__dockHome) el.__dockHome = { parent: el.parentNode, next: el.nextSibling };
+    var startRect = el.getBoundingClientRect();
+    var ghostW, ghostH, startLeft, startTop;
+    if (startRect.width > 10 && startRect.height > 10) {
+      ghostW = startRect.width; ghostH = startRect.height;
+      startLeft = startRect.left; startTop = startRect.top;
+    } else {
+      // The panel had no box (a log shell in its hidden home): the
+      // ghost is born at the pointer, one zone wide.
+      var zr = dockZoneRect("right");
+      ghostW = zr && zr.width ? zr.width : 360;
+      ghostH = 320;
+      startLeft = e ? e.clientX - ghostW / 2 : 100;
+      startTop = e ? e.clientY - 24 : 100;
+    }
+    document.body.appendChild(el);
+    el.classList.remove("docked");
+    el.classList.add("dock-drag-ghost");
+    el.style.left = startLeft + "px";
+    el.style.top = startTop + "px";
+    el.style.width = ghostW + "px";
+    el.style.height = ghostH + "px";
+    var backdrop = document.getElementById("menu-backdrop");
+    if (backdrop) backdrop.classList.add("hidden");
+    if (id === "aichat") document.body.classList.remove("aichat-open");
+    dockDragState = {
+      id: id, mode: mode, el: el,
+      offsetX: e ? Math.min(Math.max(e.clientX - startLeft, 0), ghostW) : ghostW / 2,
+      offsetY: e ? Math.min(Math.max(e.clientY - startTop, 0), ghostH) : 24,
+      wasDocked: wasDocked,
+      pref: wasDocked ? { cols: layout[id].cols, rows: layout[id].rows } : null,
+      target: null
+    };
+    document.body.classList.add("dock-dragging");
+    paintDockGridStates();
+    if (e) dockDragMove(e);
+    return true;
+  }
+  function dockDragMove(e) {
+    var st = dockDragState;
+    if (!st) return;
+    st.el.style.left = (e.clientX - st.offsetX) + "px";
+    st.el.style.top = (e.clientY - st.offsetY) + "px";
+    st.target = null;
+    dockHideHints();
+    var side = dockSideAtPoint(e.clientX, e.clientY);
+    if (!side) return;
+    var zr = dockZoneRect(side);
+    if (!zr) return;
+    var aCol = e.clientX < zr.left + zr.width / 2 ? 0 : 1;
+    var aRow = e.clientY < zr.top + zr.height / 2 ? 0 : 1;
+    var placement = dockFindPlacement(readDockLayout(), side, aCol, aRow, st.pref, st.id, e.clientX, e.clientY);
+    if (placement) {
+      st.target = { side: side, rect: placement.rect, splitId: placement.splitId || null, splitRect: placement.splitRect || null };
+      dockShowHint(side, placement.rect, false);
+    } else {
+      st.target = { side: side, rect: null };
+      dockShowHint(side, { side: side, col: aCol, row: aRow, cols: 1, rows: 1 }, true);
+    }
+  }
+  function dockSuppressClick() {
+    // Eat only the click that belongs to the drop gesture itself
+    // (it dispatches immediately after pointerup); the short fuse
+    // keeps a genuine follow-up click — even a fast one — safe.
+    var handler = function (ev) {
+      ev.stopPropagation();
+      ev.preventDefault();
+      document.removeEventListener("click", handler, true);
+    };
+    document.addEventListener("click", handler, true);
+    setTimeout(function () { document.removeEventListener("click", handler, true); }, 100);
+  }
+  function dockFinishDrag(commit) {
+    var st = dockDragState;
+    if (!st) return;
+    dockDragState = null;
+    document.body.classList.remove("dock-dragging");
+    dockHideHints();
+    var el = st.el;
+    el.classList.remove("dock-drag-ghost");
+    clearDockInline(el);
+    if (commit && st.target && st.target.rect) {
+      var layout = readDockLayout();
+      if (st.target.splitId && st.target.splitRect) layout[st.target.splitId] = st.target.splitRect;
+      layout[st.id] = st.target.rect;
+      saveDockLayout(layout);
+    }
+    if (!readDockLayout()[st.id]) {
+      // Not docked (a fresh panel whose drag was cancelled or
+      // refused, or one that started floating): back to its home
+      // spot as a normal floating panel, still open.
+      parkDockPanelHome(st.id, el);
+    }
+    applyDockLayout();
+  }
+  // ---------- Resizing (span by whole cells, Windows-style) ----------
+  // Either vertical edge changes the column span, the bottom edge
+  // the row span, the bottom corners both — always by whole cells,
+  // growing only into free cells, shrinking always allowed. The
+  // grid and hint paint during the gesture, like a drag.
+  var dockResizeState = null;
+  function positionDockHandles(layout) {
+    document.querySelectorAll(".dock-handle").forEach(function (h) { h.remove(); });
+    if (!dockIsLive()) return;
+    DOCK_IDS.forEach(function (id) {
+      var rect = layout[id];
+      if (!rect) return;
+      var zone = dockZoneEl(rect.side);
+      var px = dockCellRectPx(rect.side, rect);
+      if (!zone || !px) return;
+      ["x-left", "x-right", "y", "xy-left", "xy-right"].forEach(function (mode) {
+        var h = document.createElement("span");
+        h.className = "dock-handle dock-handle-" + (mode === "y" ? "y" : mode.indexOf("xy") === 0 ? "xy" : "x");
+        if (mode === "xy-left" || mode === "xy-right") h.dataset.edge = mode === "xy-left" ? "left" : "right";
+        h.dataset.dockHandle = mode;
+        h.dataset.dockFor = id;
+        if (mode === "x-left") {
+          h.style.left = (px.left - 4) + "px";
+          h.style.top = (px.top + 8) + "px";
+          h.style.width = "10px";
+          h.style.height = (px.height - 16) + "px";
+        } else if (mode === "x-right") {
+          h.style.left = (px.left + px.width - 6) + "px";
+          h.style.top = (px.top + 8) + "px";
+          h.style.width = "10px";
+          h.style.height = (px.height - 16) + "px";
+        } else if (mode === "y") {
+          h.style.left = (px.left + 8) + "px";
+          h.style.top = (px.top + px.height - 6) + "px";
+          h.style.width = (px.width - 16) + "px";
+          h.style.height = "10px";
+        } else if (mode === "xy-left") {
+          h.style.left = (px.left - 9) + "px";
+          h.style.top = (px.top + px.height - 11) + "px";
+          h.style.width = "20px";
+          h.style.height = "20px";
+        } else {
+          h.style.left = (px.left + px.width - 11) + "px";
+          h.style.top = (px.top + px.height - 11) + "px";
+          h.style.width = "20px";
+          h.style.height = "20px";
+        }
+        zone.appendChild(h);
+      });
+    });
+  }
+  function dockBeginResize(mode, id, e) {
+    if (!dockIsLive() || dockDragState) return false;
+    var layout = readDockLayout();
+    var rect = layout[id];
+    if (!rect) return false;
+    var zr = dockZoneRect(rect.side);
+    if (!zr) return false;
+    dockResizeState = {
+      id: id, mode: mode,
+      startX: e.clientX, startY: e.clientY,
+      orig: { side: rect.side, col: rect.col, row: rect.row, cols: rect.cols, rows: rect.rows },
+      cellW: zr.width / 2, cellH: zr.height / 2,
+      candidate: null
+    };
+    document.body.classList.add("dock-dragging");
+    paintDockGridStates();
+    dockShowHint(rect.side, rect, false);
+    return true;
+  }
+  function dockResizeMove(e) {
+    var st = dockResizeState;
+    if (!st) return;
+    var o = st.orig;
+    var cand = { side: o.side, col: o.col, row: o.row, cols: o.cols, rows: o.rows };
+    var dCols = Math.round((e.clientX - st.startX) / st.cellW);
+    if (st.mode === "x-left" || st.mode === "xy-left") {
+      var newCol = Math.max(0, Math.min(o.col + o.cols - 1, o.col + dCols));
+      cand.col = newCol;
+      cand.cols = (o.col + o.cols) - newCol;
+    }
+    if (st.mode === "x-right" || st.mode === "xy-right") {
+      var newRight = Math.max(o.col + 1, Math.min(2, o.col + o.cols + dCols));
+      cand.cols = newRight - o.col;
+    }
+    if (st.mode === "y" || st.mode === "xy-left" || st.mode === "xy-right") {
+      var dRows = Math.round((e.clientY - st.startY) / st.cellH);
+      var newBottom = Math.max(o.row + 1, Math.min(2, o.row + o.rows + dRows));
+      cand.rows = newBottom - o.row;
+    }
+    var grid = dockTakenGrid(readDockLayout(), o.side, st.id);
+    st.candidate = dockRectFree(grid, cand) ? cand : null;
+    dockShowHint(o.side, cand, !st.candidate);
+  }
+  function dockFinishResize(commit) {
+    var st = dockResizeState;
+    if (!st) return;
+    dockResizeState = null;
+    document.body.classList.remove("dock-dragging");
+    dockHideHints();
+    if (commit !== false && st.candidate) {
+      var layout = readDockLayout();
+      layout[st.id] = st.candidate;
+      saveDockLayout(layout);
+    }
+    applyDockLayout();
+  }
+  // ---------- Dock wiring ----------
+  // Grip pointerdown starts a hold-drag; the dock toggle (wired in
+  // initApp) starts placement mode when the grid is live. A press
+  // anywhere during placement mode is the drop. Closing a docked
+  // panel undocks it first (Nathan, 2026-12-10: "If you close a
+  // docked screen it should automatically undock it so it doesn't
+  // reload in that position") — the capture-phase listeners below
+  // run before the panels' own close handlers, so the close itself
+  // then proceeds on a normal floating panel, with the dock state
+  // already forgotten.
+  document.addEventListener("pointerdown", function (e) {
+    if (dockDragState && dockDragState.mode === "place") {
+      e.preventDefault();
+      e.stopPropagation();
+      dockFinishDrag(!!(dockDragState.target && dockDragState.target.rect));
+      dockSuppressClick();
+      return;
+    }
+    if (!e.target || !e.target.closest) return;
+    var grip = e.target.closest("[data-dock-grip]");
+    if (grip) {
+      if (dockBeginDrag(grip.dataset.dockGrip, e, "move")) e.preventDefault();
+      return;
+    }
+    var handle = e.target.closest("[data-dock-handle]");
+    if (handle) {
+      if (dockBeginResize(handle.dataset.dockHandle, handle.dataset.dockFor, e)) e.preventDefault();
+    }
+  }, true);
+  window.addEventListener("pointermove", function (e) {
+    if (dockDragState) dockDragMove(e);
+    else if (dockResizeState) dockResizeMove(e);
+  });
+  window.addEventListener("pointerup", function () {
+    if (dockDragState && dockDragState.mode === "move") {
+      dockFinishDrag(!!(dockDragState.target && dockDragState.target.rect));
+      dockSuppressClick();
+    } else if (dockResizeState) {
+      dockFinishResize(true);
+    }
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (dockDragState) dockFinishDrag(false);
+    else if (dockResizeState) dockFinishResize(false);
+  });
+  document.addEventListener("click", function (e) {
+    if (!e.target || !e.target.closest) return;
+    if (e.target.closest("#aichat-close-btn")) {
+      if (isDocked("aichat")) undockPanel("aichat");
+    } else if (e.target.closest("[data-dm-close]")) {
+      if (isDocked("dm")) undockPanel("dm");
+    } else if (e.target.closest("#music-btn")) {
+      // The music float button is the music panel's own close when
+      // the panel is open as a floating panel; if that panel is
+      // remembered as docked (grid not live here), closing forgets
+      // the dock too. While the grid IS live the button only points
+      // at the dock, so it is not a close and nothing is forgotten.
+      var mp = document.getElementById("music-panel");
+      if (mp && !mp.classList.contains("hidden") && isDocked("music") && !panelDockedLive("music")) undockPanel("music");
+    }
+  }, true);
+  var dockRelayoutTimer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(dockRelayoutTimer);
+    dockRelayoutTimer = setTimeout(applyDockLayout, 120);
+  });
   // The docked logs are a second painting of the same rows the tab
   // lists show (messagesRowsHtml / logEntriesRowsHtml, unfiltered),
   // refreshed by the same loaders the tabs use, so the dock and the
@@ -23128,15 +23701,18 @@ function noteAchievements() {
     }
     renderPinnedButtons();
 
-    // ---------- Panel dock wiring (v394) ----------
+    // ---------- Panel dock wiring (v394; v411) ----------
     // The dock buttons are static HTML (panel headers, the two log
     // tab header rows, and the dock log shells' Undock buttons);
-    // every one toggles its panel's dock state. The Full view
-    // buttons on the dock log shells switch the centre to that
-    // log's tab — the two forms coexist and stay in sync.
+    // every one toggles its panel's dock state. Since v411 the
+    // click also hands its event to toggleDock: on a wide screen an
+    // undocked panel starts placement mode from that click (the
+    // panel breaks off and follows the pointer to its snap). The
+    // Full view buttons on the dock log shells switch the centre
+    // to that log's tab — the two forms coexist and stay in sync.
     document.querySelectorAll("[data-dock-btn]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        toggleDock(btn.dataset.dockBtn);
+      btn.addEventListener("click", function (e) {
+        toggleDock(btn.dataset.dockBtn, e);
         btn.blur();
       });
     });
