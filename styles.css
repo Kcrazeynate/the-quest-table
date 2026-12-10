@@ -3122,7 +3122,7 @@ header {
   box-sizing: border-box;
 }
 
-/* Settlement area map popup (v372): the layout big, building
+/* Settlement area map popup (v373): the layout big, building
    labels over it, child places as pins and rows. */
 .area-popup {
   position: fixed;
@@ -6666,6 +6666,21 @@ button.story-save-saved, button.story-save-saved:hover {
   cursor: pointer;
 }
 
+/* The generic button:hover rule (specificity 0,1,1) outranks
+   .story-region-btn (0,1,0), so hovering or tapping a region
+   painted its invisible strip light gold (#e8b957) - a wide
+   yellow bar across the region's centre, sitting next to the
+   traced outline, which sticks after a tap on touch screens
+   (v374, Nathan: "some of them when you highlight a region,
+   pops up a random yellow bar of color with it"). Same trap as
+   the compass / zoom / group-toggle fixes: pin every state of
+   this button back to transparent (0,2,0 beats 0,1,1). */
+.story-region-btn:hover,
+.story-region-btn:active,
+.story-region-btn:focus {
+  background: transparent;
+}
+
 /* Story Creator adventure check (fix-batch #22): the checkbox and
    its label sit on the same line, like the looking-for checkboxes.
    The global input rule sets width 100%, which put the label under
@@ -7134,4 +7149,27 @@ body.light #tab-quests .chat-composer {
   display: block;
   width: 100%;
   height: auto;
+}
+/* Story Creator enlarged map (v374): the full-screen view a tap
+   on a location's map preview opens, with the regions live. The
+   map keeps its preview frame but grows to the screen, and the
+   generic .lightbox img rules (gold border, contain sizing for a
+   lone photo) must not squeeze it. */
+.story-map-enlarged {
+  width: min(1100px, 96vw);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.story-map-enlarged .story-map-zoom-viewport {
+  max-height: 82vh;
+}
+.story-map-enlarged .story-map-zoom-img {
+  max-width: 100%;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+}
+.story-map-enlarged-hint {
+  text-align: center;
+  margin: 10px 0 0;
 }
