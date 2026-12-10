@@ -508,12 +508,15 @@ header .subtitle {
   outline-offset: 3px;
 }
 
-/* Floating Home button: same size and style as the dice button,
-   sitting to the left of the menu button at the same height, with a
-   small gap between them. Visible in all modes. */
+/* Floating Home button: same size and style as the dice button.
+   Bottom-bar order (v390, Nathan 2026-12-09): reading left to right
+   it is Home, then the DM button, then the admin preview eye, then
+   the menu button — so Home takes the outermost slot of the three,
+   and the admin-only eye sits next to the menu where its absence
+   leaves no gap for everyone else. Visible in all modes. */
 .home-btn {
   position: fixed;
-  right: calc(var(--float-right) + 56px + 12px);
+  right: calc(var(--float-right) + 56px + 12px + 44px + 12px + 44px + 12px);
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 41;
   width: 44px;
@@ -543,15 +546,17 @@ header .subtitle {
   outline-offset: 3px;
 }
 
-/* Floating preview toggle: same size and style as the home button,
-   sitting to the left of the home button at the same height, with a
-   small gap between them. DM-only and only while signed in, so it
-   starts hidden and is shown by the app once the role is known.
+/* Floating preview toggle: same size and style as the home button.
+   Admin-only (Nathan's eye), so since v390 it takes the slot right
+   next to the menu button, last of the Home / DM / eye group: for
+   everyone who does not have it, Home and the DM button sit together
+   with no gap where the eye would be. It starts hidden and is shown
+   by the app once the role is known.
    When preview is on, the pressed state brightens the border and
    warms the background, so the toggle reads as active at a glance. */
 .preview-float-btn {
   position: fixed;
-  right: calc(var(--float-right) + 56px + 12px + 44px + 12px);
+  right: calc(var(--float-right) + 56px + 12px);
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 41;
   width: 44px;
@@ -1183,7 +1188,7 @@ body.mode-player [data-mode="dm"] {
   }
 
   .home-btn {
-    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px);
+    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px + 44px + 10px + 44px + 10px);
     bottom: max(12px, env(safe-area-inset-bottom));
     width: 40px;
     height: 40px;
@@ -1192,6 +1197,17 @@ body.mode-player [data-mode="dm"] {
   .home-btn svg {
     width: 22px;
     height: 22px;
+  }
+
+  /* Bottom-bar order on phones too (v390): the admin preview eye
+     takes the slot next to the menu, the DM button the next one out;
+     both keep their 44px size here, only the slot changes. */
+  .preview-float-btn {
+    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px);
+  }
+
+  .dm-float-btn {
+    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px + 44px + 10px);
   }
 
   .music-float-btn {
@@ -2267,6 +2283,31 @@ body.light .push-card {
   width: 100vw;
   margin: 0;
   border-radius: 0;
+  /* (v389) The viewport is a flex box so the wrap can centre in
+     it (see the wrap rule below), the same pattern the world
+     map's full screen uses. */
+  display: flex;
+}
+.area-map-holder.area-fullscreen .area-map-wrap {
+  /* (v389, Nathan 2026-12-09 ~18:19 PT, PC screenshot: a village
+     stand-in in full screen sat flush LEFT at its fixed grid
+     size, with the whole right of the screen left dark - "it's
+     not fitting to the screen. Is that just because we have a
+     stand-in map right now that's not the right size ratio?")
+     Partly ratio: a stand-in is squarer than a wide screen, so
+     showing the WHOLE map always leaves empty space somewhere.
+     But the space belongs split evenly around the map, not all
+     dumped on one side. flex:none keeps the viewport from
+     shrinking the wrap below its fixed grid size, and margin
+     auto centres it in whichever dimension has slack; when the
+     map is bigger than the screen the auto margins collapse to
+     zero and the viewport pans exactly as before. No cropping,
+     no stretching: the whole map, as large as its fixed scale
+     makes it, centred. The compass controls live on the holder
+     (the screen), not the wrap, so they stay in the screen
+     corner where they were. */
+  flex: none;
+  margin: auto;
 }
 
 /* A token with a portrait shows the face instead of the initial. The side
@@ -2398,12 +2439,12 @@ body.hand-left .menu-btn {
 }
 
 body.hand-left .home-btn {
-  left: calc(var(--float-left) + 56px + 12px);
+  left: calc(var(--float-left) + 56px + 12px + 44px + 12px + 44px + 12px);
   right: auto;
 }
 
 body.hand-left .preview-float-btn {
-  left: calc(var(--float-left) + 56px + 12px + 44px + 12px);
+  left: calc(var(--float-left) + 56px + 12px);
   right: auto;
 }
 
@@ -2438,7 +2479,17 @@ body.hand-left .back-to-top {
   }
 
   body.hand-left .home-btn {
+    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px + 44px + 10px + 44px + 10px);
+    right: auto;
+  }
+
+  body.hand-left .preview-float-btn {
     left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px);
+    right: auto;
+  }
+
+  body.hand-left .dm-float-btn {
+    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px + 44px + 10px);
     right: auto;
   }
 
@@ -3435,6 +3486,16 @@ header {
 .area-popup.area-popup-fs .map-fs-controls {
   position: fixed;
 }
+/* (v389) In full screen the stage picture may use more of the
+   screen than the card's 62dvh cap: the stage is already
+   centred (margin: 0 auto, hugging the picture), so a taller
+   cap just makes the map as large as the screen allows while
+   the whole picture stays visible; the head and the places
+   list flow below it and the card scrolls to them. */
+.area-popup.area-popup-fs .area-popup-stage img {
+  max-height: 76vh;
+  max-height: 76dvh;
+}
 .area-popup.area-popup-fs #area-popup-fs-btn {
   display: none;
 }
@@ -4112,11 +4173,12 @@ body.light .dm-anim-inner {
 }
 
 /* DM controls floating button and panel (v225). The button is DM-only
-   (hidden unless isDm) and sits left of the preview button; the panel
-   follows the music/AI Chat/spellbook panel shape. */
+   (hidden unless isDm) and sits between the home button and the admin
+   preview eye (bottom-bar order, v390); the panel follows the
+   music/AI Chat/spellbook panel shape. */
 .dm-float-btn {
   position: fixed;
-  right: calc(var(--float-right) + 56px + 12px + 44px + 12px + 44px + 12px);
+  right: calc(var(--float-right) + 56px + 12px + 44px + 12px);
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 41;
   width: 44px;
@@ -4221,6 +4283,22 @@ body.light .dm-anim-inner {
   min-width: 0;
 }
 
+/* Built-in preset chips (v391): a wrapping row of small buttons in
+   the DM panel's quick-fire area, so nine presets take two or three
+   short rows instead of nine full-width rows. min-width: 0 keeps the
+   panel's no-sideways-scroll rule (v370) intact. */
+.dm-preset-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 0.6rem;
+  min-width: 0;
+}
+
+.dm-preset-grid .dm-preset-btn {
+  min-width: 0;
+}
+
 .dm-anim-row .dm-anim-fire {
   flex: 1;
   min-width: 0;
@@ -4253,7 +4331,7 @@ body.hand-left .dm-panel {
 
 body.hand-left .dm-float-btn {
   right: auto;
-  left: calc(var(--float-left) + 56px + 12px + 44px + 12px + 44px + 12px);
+  left: calc(var(--float-left) + 56px + 12px + 44px + 12px);
 }
 
 @media (max-width: 760px) {
@@ -7305,6 +7383,28 @@ body.light .story-page {
 }
 
 body.light #dm-anim-toggle {
+  border-color: #cbb98e;
+  color: #7a5a1e;
+}
+
+/* Dice options toggle (v390): the same optional strip again, so the
+   dice roller opens compact like the other streamlined boxes: just
+   Rolling as, the d20, and Roll, with the count, other dice,
+   modifier and roll type behind the strip. */
+#dice-options-toggle {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  border: 1px dashed #57503f;
+  color: #e0c98f;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+body.light #dice-options-toggle {
   border-color: #cbb98e;
   color: #7a5a1e;
 }
