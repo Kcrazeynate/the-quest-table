@@ -15379,6 +15379,47 @@ function noteAchievements() {
     return true;
   }
 
+  // Built-in presets (v391, Nathan 2026-12-09): the basic moments the
+  // animation system already has looks for. They fire automatically
+  // from character_changes rows (damage, heal, downed, level up, XP,
+  // gold, item, spell slot) with a character's name attached; these
+  // presets let the DM fire the same moments by hand, with the same
+  // Send to targeting as a saved animation, without building one
+  // first. Only the key travels: the words and the effect live
+  // server-side in the fire_dm_preset RPC's whitelist, never taken
+  // from the caller, the same rule fire_dm_animation follows. The
+  // turn flash is not here on purpose: it has its own button above
+  // (reflashTurn).
+  var DM_PRESETS = [
+    { key: "levelup", label: "Level up!" },
+    { key: "victory", label: "Victory!" },
+    { key: "treasure", label: "Treasure found!" },
+    { key: "item", label: "Item found!" },
+    { key: "xp", label: "XP gained!" },
+    { key: "heal", label: "Healed!" },
+    { key: "damage", label: "Damage!" },
+    { key: "down", label: "Down!" },
+    { key: "slot", label: "Spell slot used!" }
+  ];
+
+  async function fireDmPreset(key) {
+    if (!key) return false;
+    if (!configured || !currentUser) return false;
+    if (!isActingDm()) return false;
+    var targetSel = $("dm-send-to");
+    var target = targetSel ? (targetSel.value || null) : null;
+    var res = await db.rpc("fire_dm_preset", {
+      p_campaign_id: campaignId(),
+      p_preset_key: key,
+      p_target_character_id: target
+    });
+    if (res.error) {
+      appAlert("Could not send that. " + (res.error.message || ""));
+      return false;
+    }
+    return true;
+  }
+
   async function reflashTurn() {
     if (!battleStateReady || !battleState.current_combatant_id) {
       appAlert("No turn to re-flash right now.");
@@ -15427,6 +15468,18 @@ function noteAchievements() {
       });
       sendTo.innerHTML = opts;
       if (prev) sendTo.value = prev;
+    }
+    // v391: the built-in presets, always available even when the DM
+    // has saved nothing. Compact chips in the quick-fire area; one
+    // tap fires with the Send to target picked above.
+    var presets = panel.querySelector("[data-dm-presets]");
+    if (presets) {
+      presets.innerHTML = DM_PRESETS.map(function (p) {
+        return '<button type="button" class="small dm-preset-btn" data-dm-preset="' + p.key + '">' + escapeHtml(p.label) + '</button>';
+      }).join("");
+      presets.querySelectorAll("[data-dm-preset]").forEach(function (btn) {
+        btn.addEventListener("click", function () { fireDmPreset(btn.dataset.dmPreset); });
+      });
     }
     // v387: the panel shows quick-fire rows only (one tap fires a saved
     // animation mid-game); the same animations render again inside the
@@ -17366,6 +17419,21 @@ function noteAchievements() {
     var c = charForRoller(roller, rows);
     var bonus = modSourceBonus(c, source);
     if (bonus !== null && bonus !== undefined) modInput.value = String(bonus);
+  }
+
+  // v390: the dice roller's extra controls (dice count, the other
+  // dice, modifier, roll type) live behind ONE toggle, the same
+  // pattern as the log composer's optional strip (v360) and the DM
+  // panel's animations toggle (v387): the panel opens as just
+  // Rolling as, the d20, and Roll, because a normal d20 roll is
+  // what almost every roll is. Collapsed is the default.
+  function toggleDiceOptions() {
+    var wrap = $("dice-options");
+    var t = $("dice-options-toggle");
+    if (!wrap || !t) return;
+    var open = wrap.classList.toggle("hidden") === false;
+    t.setAttribute("aria-expanded", open ? "true" : "false");
+    t.textContent = "More dice & options " + (open ? "▾" : "▸");
   }
 
   function updateDiceMode() {
@@ -22341,6 +22409,12 @@ function noteAchievements() {
     // test case; v308 made pinning general, so every log is
     // pinnable the same way (Turn log, Campaign Log, Quest logs).
     // v311 adds Maps the same way, with its own folded-map icon.
+    // v389 adds Battle tracker the same way, with crossed swords.
+    // Icon rule (Nathan, v310 + 2026-12-09): every pinned button
+    // carries its OWN glyph, distinct at small size — speech bubble
+    // (AI Chat), circular turn arrow (Turn log), open book
+    // (Campaign Log), clipboard (Quest logs), folded map (Maps),
+    // crossed swords (Battle tracker). No two may share a glyph.
     // Pinning is opt-in from Settings, Pinned buttons: a fresh
     // device still starts with only AI Chat pinned. DM buttons
     // (like DM effects) and a direct to Settings button can join
@@ -22361,7 +22435,8 @@ function noteAchievements() {
       { id: "board", label: "Turn log", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/><path d="M20 3.5v4.5h-4.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>', run: function () { openPinnedTab("board"); } },
       { id: "log", label: "Campaign Log", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5c3-1.2 6-1.2 8 1 2-2.2 5-2.2 8-1v13c-3-1.2-6-1.2-8 1-2-2.2-5-2.2-8-1V5z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6v13" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("log"); } },
       { id: "quests", label: "Quest logs", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="3" width="13" height="18" rx="2" fill="none" stroke="#f0c96a" stroke-width="1.8"/><path d="M10 8h5M10 12h5M10 16h3" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("quests"); } },
-      { id: "maps", label: "Maps", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("maps"); } }
+      { id: "maps", label: "Maps", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("maps"); } },
+      { id: "battle", label: "Battle tracker", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 4.5 12.5 12.5M10.5 14.5 14.5 10.5M13.5 13.5 16.5 16.5M19.5 4.5 11.5 12.5M13.5 14.5 9.5 10.5M10.5 13.5 7.5 16.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17.8" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/><circle cx="6.2" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/></svg>', run: function () { openPinnedTab("battle"); } }
     ];
     var PINNED_MAX = 4;
     function readPinnedButtons() {
@@ -22732,6 +22807,17 @@ function noteAchievements() {
         // instead of the plain lightbox. Every other image keeps
         // the plain lightbox.
         if (t.closest("#story-map-lightbox")) return;
+        // (v392) List cards that open a detail: a tap anywhere on
+        // the card, the cover picture included, opens the detail —
+        // the cover must not jump straight to the lightbox. The
+        // enlarge lives inside the detail instead (the campaign
+        // modal's cover still opens the lightbox). Covers the
+        // Mission Board cards (campaigns, shared stories,
+        // starters) and the home starter carousel cards, which
+        // follow the same list-opens-detail pattern.
+        if (t.closest("[data-board-campaign], [data-board-story], [data-board-starter]")) return;
+        var listCard = t.closest(".campaign-card");
+        if (listCard && listCard.closest && listCard.closest("#carousel-track")) return;
         e.stopPropagation();
         if (t.closest(".story-map-preview")) { openStoryMapEnlarged(t); return; }
         openLightbox(t.src);
@@ -23407,9 +23493,12 @@ function noteAchievements() {
       }
     });
 
-    document.querySelectorAll("#dice-buttons button").forEach(function (btn) {
+    var diceOptionsToggle = $("dice-options-toggle");
+    if (diceOptionsToggle) diceOptionsToggle.addEventListener("click", toggleDiceOptions);
+
+    document.querySelectorAll("#dice-buttons button, #dice-buttons-more button").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        document.querySelectorAll("#dice-buttons button").forEach(function (b) {
+        document.querySelectorAll("#dice-buttons button, #dice-buttons-more button").forEach(function (b) {
           b.classList.remove("selected");
         });
         btn.classList.add("selected");
@@ -23453,7 +23542,7 @@ function noteAchievements() {
       if (modeSel.value === "advantage" || modeSel.value === "disadvantage") {
         selectedDie = 20;
         selectedCount = 2;
-        document.querySelectorAll("#dice-buttons button").forEach(function (b) {
+        document.querySelectorAll("#dice-buttons button, #dice-buttons-more button").forEach(function (b) {
           b.classList.toggle("selected", parseInt(b.dataset.die, 10) === 20);
         });
         document.querySelectorAll("#dice-count-buttons button").forEach(function (b) {
