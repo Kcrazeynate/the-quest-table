@@ -839,6 +839,32 @@ header .subtitle {
   color: #211910;
 }
 
+/* Role test row layout (v410): the three-way choice is a segmented
+   control and must sit on ONE straight row. The v409 pill styling
+   gave all three buttons the bordered pill box at the shared
+   .card .actions padding (0.8rem a side at 0.9rem), so the three
+   natural widths plus gaps summed to ~340px against a ~290px card
+   interior at phone width — and .card .actions wraps, so
+   "Test as Player" dropped to a second row (Nathan, 2026-12-10
+   ~09:18 PT: one straight row "was better"). The row now never
+   wraps: buttons keep their content width, grow to share any
+   spare room, and may shrink instead of wrapping, with slimmer
+   horizontal padding and a slightly smaller font so the longest
+   label fits at 390px. Layout only — the v409 colour rules above
+   and in the light block still decide the fill. */
+.card .actions.role-test-actions {
+  flex-wrap: nowrap;
+}
+
+.card .actions.role-test-actions button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 0.3rem;
+  padding-right: 0.3rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
 .pinned-toggle:focus-visible {
   outline: 3px solid #d9a441;
   outline-offset: 3px;
