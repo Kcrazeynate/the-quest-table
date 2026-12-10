@@ -4620,6 +4620,17 @@ body.light .npc-toggle.active { background: #d9a441; border-color: #d9a441; colo
    v353: the label is hidden by default and only shows while its
    banner has .label-on (tapped party marker); ring + token stay
    always visible. */
+/* v393: the banner is display only. It sits exactly on the place
+   marker, and while it took taps the place underneath could not
+   be opened (its tooltip, View area map, chain pop-up) whenever
+   the party stood on it. Taps now pass straight through to the
+   marker; the "Party here" label is raised by the place tap
+   instead (toggleMapTooltip in app.js). */
+.party-here-banner {
+  pointer-events: none;
+  cursor: default;
+}
+
 .party-here-token {
   width: 22px;
   height: 22px;
