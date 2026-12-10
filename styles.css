@@ -740,7 +740,23 @@ header .subtitle {
   height: 20px;
 }
 
+/* The pinned buttons are the one member of the floating-button
+   family whose hover rule forgot to restate the dark background:
+   .dice-btn / .home-btn / .music-float-btn / .menu-btn all pin
+   background: #342f27 on :hover (specificity 0,2,0), but
+   .pinned-btn:hover only brightened the border, so the generic
+   button:hover rule (0,1,1) beat .pinned-btn's background
+   (0,1,0) and painted the button light gold (#e8b957) - and on
+   iOS the hover state sticks after a tap, so the button stayed
+   solid gold after it was pressed (v380, Nathan: "When you click
+   the pinned map button it stays highlighted"). v318 fixed the
+   focus half of this (blur on tap); this is the hover half it
+   missed. Same fix as every sibling: dark in every state, only
+   the border brightens. One rule covers all five pinned buttons
+   (AI Chat, Turn log, Campaign Log, Quest logs, Maps), since
+   they all share this class. */
 .pinned-btn:hover {
+  background: #342f27;
   border-color: #f0c96a;
 }
 
@@ -3308,6 +3324,14 @@ header {
   max-width: 920px;
   width: 100%;
   box-sizing: border-box;
+  /* (v380) margin auto, not the flex centring alone: a card
+     taller than the screen (a landscape phone, or many child
+     rows) used to centre its overflow ABOVE the popup's scroll
+     origin, so the title, the close button and the top of the
+     map could never be scrolled to. Auto margins centre the
+     card when it fits and put it at the top, fully scrollable,
+     when it does not. */
+  margin: auto;
 }
 .area-popup-head {
   display: flex;
@@ -3323,9 +3347,22 @@ header {
 .area-popup-stage {
   position: relative;
   line-height: 0;
+  /* (v380) The stage hugs the picture's real rendered size, so
+     the building labels and child pins (percent-positioned over
+     the stage) stay on the picture at every screen size. */
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
 }
 .area-popup-stage img {
-  width: 100%;
+  /* (v380) Width OR height can be the limit, whichever binds
+     first, ratio kept: in portrait the width binds as before;
+     in landscape the height cap keeps the whole picture on the
+     screen instead of a screen-and-a-half tall. */
+  width: auto;
+  max-width: 100%;
+  max-height: 62vh;
+  max-height: 62dvh;
   height: auto;
   border-radius: 6px;
 }
@@ -3378,6 +3415,7 @@ header {
 .lightbox img {
   max-width: 92vw;
   max-height: 88vh;
+  max-height: 88dvh;
   object-fit: contain;
   border: 2px solid #d9a441;
   border-radius: 8px;
@@ -7317,12 +7355,25 @@ body.light #tab-quests .chat-composer {
    generic .lightbox img rules (gold border, contain sizing for a
    lone photo) must not squeeze it. */
 .story-map-enlarged {
+  /* Refit rule (v380, Nathan 2026-12-09 ~17:19 PT): a full-screen
+     picture fits the screen it is on. The width is capped by the
+     height too - the map is 3:2, so it fits whole when its width
+     stays under 1.5x the height budget (82dvh x 1.5 = 123dvh).
+     Before this the width alone drove the size: on a landscape
+     phone the 3:2 image came out taller than its 82vh-clamped,
+     overflow-hidden viewport and the bottom of the map was cut
+     off with no way to scroll to it (the Story Creator map has
+     no pan, by design). dvh tracks the visible screen, so a
+     rotation re-fits automatically; vh lines stay as fallback. */
   width: min(1100px, 96vw);
+  width: min(1100px, 96vw, 123dvh);
   max-height: 92vh;
+  max-height: 92dvh;
   overflow-y: auto;
 }
 .story-map-enlarged .story-map-zoom-viewport {
   max-height: 82vh;
+  max-height: 82dvh;
 }
 .story-map-enlarged .story-map-zoom-img {
   max-width: 100%;
