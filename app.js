@@ -6525,6 +6525,7 @@ function noteAchievements() {
     if (el.parentNode !== zone) zone.appendChild(el);
     el.classList.add("docked");
     el.classList.remove("hidden");
+    ensureDockMenu(id, el);
     var px = dockCellRectPx(rect.side, rect);
     if (px) {
       el.style.left = px.left + "px";
@@ -6643,6 +6644,101 @@ function noteAchievements() {
   function restoreDockedPanels() {
     applyDockLayout();
   }
+  // ---------- Docked header menus (v412) ----------
+  // Nathan, 2026-12-10 ~11:20 PT, from his all-five-docked
+  // screenshot: in a narrow docked panel the header's action
+  // buttons sit ON TOP of the title — "AI Chat" covered by its
+  // who/dock/close cluster, "DM controls" by its dock/Close
+  // buttons, the log shells' titles by Full view / Undock. His
+  // call: ONE small round menu button in the corner of a DOCKED
+  // panel's header, holding the actions that header used to carry
+  // as separate buttons (the floating panels keep their full
+  // headers; CSS hides the originals only inside a dock zone).
+  // The menu items re-implement nothing: each one clicks the
+  // panel's own hidden button, so Undock, Full view and Close —
+  // close-means-undock included — behave exactly as the buttons
+  // did. The grip stays the only drag handle: drags begin only on
+  // [data-dock-grip], so the menu button can never start one.
+  var DOCK_MENU_HEADS = { aichat: ".aichat-panel-top", music: ".music-panel-top", dm: ".dm-panel-top", board: ".dock-panel-head", log: ".dock-panel-head" };
+  var DOCK_MENU_ITEMS = {
+    aichat: [
+      { label: "Sender & voice…", sel: "#aichat-who-btn" },
+      { label: "Undock", sel: "[data-dock-btn=\"aichat\"]" },
+      { label: "Close", sel: "#aichat-close-btn" }
+    ],
+    music: [
+      { label: "Undock", sel: "[data-dock-btn=\"music\"]" }
+    ],
+    dm: [
+      { label: "Undock", sel: "[data-dock-btn=\"dm\"]" },
+      { label: "Close", sel: "[data-dm-close]" }
+    ],
+    board: [
+      { label: "Full view", sel: "[data-dock-expand=\"board\"]" },
+      { label: "Undock", sel: "[data-dock-btn=\"board\"]" }
+    ],
+    log: [
+      { label: "Full view", sel: "[data-dock-expand=\"log\"]" },
+      { label: "Undock", sel: "[data-dock-btn=\"log\"]" }
+    ]
+  };
+  function closeDockMenus() {
+    document.querySelectorAll(".dock-head-menu.open").forEach(function (m) { m.classList.remove("open"); });
+    document.querySelectorAll("[data-dock-menu-btn]").forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
+  }
+  function ensureDockMenu(id, el) {
+    var head = el.querySelector(DOCK_MENU_HEADS[id]);
+    if (!head || head.querySelector("[data-dock-menu-btn]")) return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "panel-menu-btn";
+    btn.dataset.dockMenuBtn = id;
+    btn.setAttribute("aria-label", "Panel menu");
+    btn.setAttribute("aria-haspopup", "true");
+    btn.setAttribute("aria-expanded", "false");
+    btn.title = "Panel menu";
+    btn.innerHTML = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"5\" r=\"1.9\" fill=\"currentColor\"/><circle cx=\"12\" cy=\"12\" r=\"1.9\" fill=\"currentColor\"/><circle cx=\"12\" cy=\"19\" r=\"1.9\" fill=\"currentColor\"/></svg>";
+    var menu = document.createElement("div");
+    menu.className = "dock-head-menu";
+    menu.setAttribute("role", "menu");
+    DOCK_MENU_ITEMS[id].forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "dock-head-menu-item";
+      b.dataset.dockMenuItem = id;
+      b.dataset.dockMenuTarget = item.sel;
+      b.textContent = item.label;
+      menu.appendChild(b);
+    });
+    head.appendChild(btn);
+    head.appendChild(menu);
+  }
+  document.addEventListener("click", function (e) {
+    if (!e.target || !e.target.closest) return;
+    var menuBtn = e.target.closest("[data-dock-menu-btn]");
+    if (menuBtn) {
+      var menu = menuBtn.parentNode.querySelector(".dock-head-menu");
+      var willOpen = !!(menu && !menu.classList.contains("open"));
+      closeDockMenus();
+      if (menu && willOpen) {
+        menu.classList.add("open");
+        menuBtn.setAttribute("aria-expanded", "true");
+      }
+      return;
+    }
+    var item = e.target.closest("[data-dock-menu-item]");
+    if (item) {
+      var panel = document.getElementById(DOCK_ELEMENTS[item.dataset.dockMenuItem]);
+      var target = panel ? panel.querySelector(item.dataset.dockMenuTarget) : null;
+      closeDockMenus();
+      if (target) target.click();
+      return;
+    }
+    if (!e.target.closest(".dock-head-menu")) closeDockMenus();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeDockMenus();
+  });
   // ---------- Snap placement ----------
   // The Windows rule set on a 2x2 side: the anchor cell is the cell
   // under the pointer. If it is free, the panel takes the largest
