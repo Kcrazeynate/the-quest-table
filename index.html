@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=255">
+<link rel="stylesheet" href="styles.css?v=256">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -257,6 +257,19 @@
             <p id="profile-other-bio"></p>
             <div id="profile-other-invite"></div>
           </div>
+          <div id="profile-view" class="profile-view hidden">
+            <div class="profile-view-photo">
+              <img id="profile-view-avatar" class="profile-view-avatar hidden" alt="Your profile picture">
+              <div id="profile-view-avatar-fallback" class="profile-view-avatar-fallback hidden" aria-hidden="true"></div>
+            </div>
+            <p class="profile-view-name" id="profile-view-name"></p>
+            <p class="profile-view-bio" id="profile-view-bio"></p>
+            <p class="profile-view-label">What kind of quest are you looking to play?</p>
+            <div id="profile-view-looking-for" class="board-tags profile-view-tags"></div>
+            <div class="row profile-view-actions">
+              <button type="button" id="profile-edit-btn">Edit profile</button>
+            </div>
+          </div>
           <form id="profile-form" class="form" data-mode="interact">
             <label>Profile picture</label>
             <div class="row profile-avatar-row"><img id="profile-avatar-preview" class="profile-avatar-preview hidden" alt="Your profile picture"><input type="file" id="profile-avatar-input" accept="image/*"></div>
@@ -269,6 +282,7 @@
             <div class="row"><button type="button" id="profile-looking-for-btn">Choose what you are looking for</button></div>
             <div class="row">
               <button type="submit">Save profile</button>
+              <button type="button" id="profile-cancel-btn">Cancel</button>
             </div>
             <p class="hint" id="profile-save-status"></p>
           </form>
@@ -2060,6 +2074,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=413"></script>
+<script src="app.js?v=414"></script>
 </body>
 </html>
