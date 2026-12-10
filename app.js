@@ -8399,7 +8399,17 @@ function noteAchievements() {
   // visible label: clustered markers stack their labels on top of
   // each other so none of them can be read, and every dot still
   // carries its name as a title.
-  function storyMapPreviewHtml(map, markers, section) {
+  // The fourth argument says whether this render may PICK
+  // regions (interactive) or only DISPLAY the current state.
+  // (v388, Nathan, 17:19 PT) The small inline preview is
+  // display-only: a tap on it also landed on a region button
+  // and picked a region when all he wanted was the bigger map.
+  // So the inline render carries no region buttons and no
+  // hover picking at all - tapping the small picture only ever
+  // opens the enlarged view (renderStoryMapEnlarged passes
+  // true), and picking happens there. The section dropdown
+  // stays as the other way to pick.
+  function storyMapPreviewHtml(map, markers, section, interactive) {
     if (!map || !map.image_url) return "";
     var img = map.image_url;
     var dots = "";
@@ -8415,20 +8425,26 @@ function noteAchievements() {
       // art (the base Valenor art has no names baked in); the
       // name shows only as the pop-up chip on hover or when a
       // region is picked.
-      var regions = storyWorldRegions(map);
-      dots = regions.map(function (rg) {
-        var w = (rg.label.length * 1.3 + 2).toFixed(1);
-        var left = Math.min(Math.max(rg.x, w / 2), 100 - w / 2).toFixed(1);
-        return '<button type="button" class="story-region-btn" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;">' + '</button>';
-      }).join("");
-      // Hover ring (v290): outlines the region under the mouse
-      // without picking it. Tap still picks, which is the phone path.
-      dots += '<div class="story-region-highlight-wrap hidden"></div>';
-      // The hover name chip (v344): with no pre-placed names the
-      // overview needs the same pop-up label the plain map has,
-      // or hovering would show an outline with no name at all.
-      dots += '<div class="story-region-hover-label hidden"></div>';
-      note = '<p class="hint">Regions overview: hover a region to see its name and outline it, tap a region to pick it for this location.</p>';
+      if (interactive) {
+        var regions = storyWorldRegions(map);
+        dots = regions.map(function (rg) {
+          var w = (rg.label.length * 1.3 + 2).toFixed(1);
+          var left = Math.min(Math.max(rg.x, w / 2), 100 - w / 2).toFixed(1);
+          return '<button type="button" class="story-region-btn" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;">' + '</button>';
+        }).join("");
+        // Hover ring (v290): outlines the region under the mouse
+        // without picking it. Tap still picks, which is the phone path.
+        dots += '<div class="story-region-highlight-wrap hidden"></div>';
+        // The hover name chip (v344): with no pre-placed names the
+        // overview needs the same pop-up label the plain map has,
+        // or hovering would show an outline with no name at all.
+        dots += '<div class="story-region-hover-label hidden"></div>';
+        note = '<p class="hint">Regions overview: hover a region to see its name and outline it, tap a region to pick it for this location.</p>';
+      } else {
+        // (v388) Inline overview: no buttons, no hover layer -
+        // the map is a picture that opens the enlarged view.
+        note = '<p class="hint">Regions overview: tap the map to open it bigger, then tap a region there to pick it for this location.</p>';
+      }
     } else if (section && section.indexOf("region:") === 0) {
       // (v344) The region is ringed on the map's own art on
       // every world - the Valenor overlay with the names drawn
@@ -8483,16 +8499,22 @@ function noteAchievements() {
       // way to pick. The buttons are transparent here on every
       // world (v344: the regions overview is the same now - no
       // pre-placed name chips anywhere), so the markers stay the
-      // thing you see.
+      // thing you see. (v388: those buttons and the hover layer
+      // are ENLARGED-view only now - the inline render below
+      // just shows the markers and points at the bigger map.)
       if (storyIsWorldMap(map)) {
-        storyWorldRegions(map).forEach(function (rg) {
-          var w = (rg.label.length * 1.3 + 2).toFixed(1);
-          var left = Math.min(Math.max(rg.x, w / 2), 100 - w / 2).toFixed(1);
-          dots += '<button type="button" class="story-region-btn" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;">' + '</button>';
-        });
-        dots += '<div class="story-region-highlight-wrap hidden"></div>';
-        dots += '<div class="story-region-hover-label hidden"></div>';
-        note = '<p class="hint">Hover a region on the map to see its name, tap it to pick it for this location. Markers are the places your table has explored.</p>';
+        if (interactive) {
+          storyWorldRegions(map).forEach(function (rg) {
+            var w = (rg.label.length * 1.3 + 2).toFixed(1);
+            var left = Math.min(Math.max(rg.x, w / 2), 100 - w / 2).toFixed(1);
+            dots += '<button type="button" class="story-region-btn" data-story-region="' + rg.id + '" title="' + escapeHtml(rg.label) + '" aria-label="Pick region ' + escapeHtml(rg.label) + '" style="left:' + left + '%;top:' + rg.y.toFixed(1) + '%;width:' + w + '%;">' + '</button>';
+          });
+          dots += '<div class="story-region-highlight-wrap hidden"></div>';
+          dots += '<div class="story-region-hover-label hidden"></div>';
+          note = '<p class="hint">Hover a region on the map to see its name, tap it to pick it for this location. Markers are the places your table has explored.</p>';
+        } else {
+          note = '<p class="hint">Tap the map to open it bigger and pick a region there for this location. Markers are the places your table has explored.</p>';
+        }
       }
     }
     return '<div class="story-map-zoom-viewport"><div class="story-map-zoom-wrap">' +
@@ -8529,100 +8551,19 @@ function noteAchievements() {
     if (!preview.isConnected) return;
     var stillSel = rowEl.querySelector('[data-f="map_id"]');
     if (!stillSel || String(stillSel.value) !== String(mapId)) return;
-    preview.innerHTML = storyMapPreviewHtml({ image_url: imgUrl }, markers, section);
-    preview.querySelectorAll("[data-story-region]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var secSel = rowEl.querySelector('[data-f="map_section"]');
-        if (!secSel) return;
-        secSel.value = btn.getAttribute("data-story-region");
-        collectStoryForm();
-        storyMarkDirty();
-        renderStoryMapPreview(rowEl);
-      });
-      // Hover outlines the region without picking it (mouse only;
-      // on a phone the tap above is the pick, and the picked region
-      // is ringed in the single-region view). The hover also shows
-      // the region's name in the pop-up chip (v344: the only place
-      // a region name appears on the map - there are no pre-placed
-      // labels anywhere now, in the overview or on the plain map).
-      btn.addEventListener("mouseenter", function () {
-        var wrap = preview.querySelector(".story-region-highlight-wrap");
-        var rg = null;
-        storyWorldRegions(map).forEach(function (r) { if (r.id === btn.getAttribute("data-story-region")) rg = r; });
-        if (!wrap || !rg) return;
-        // (v339) Hover shows the same highlight as a pick: the
-        // traced mask filled, or the large ring when there is no
-        // mask yet. The old .story-region-ring circle is gone.
-        // The name chip is NOT shown here (v345): the geometry
-        // hover layer below (v344) already shows the name on
-        // mousemove anywhere over the zone, and showing this
-        // second chip at the button's centre point would put two
-        // identical name chips on the map at once. This handler
-        // only draws the outline; the geo layer owns the name.
-        wrap.innerHTML = storyRegionHighlightSvg(map, rg, 0.18);
-        wrap.classList.remove("hidden");
-      });
-      btn.addEventListener("mouseleave", function () {
-        var wrap = preview.querySelector(".story-region-highlight-wrap");
-        if (wrap) { wrap.innerHTML = ""; wrap.classList.add("hidden"); }
-      });
-    });
-    // Hover by geometry (v344, Nathan): the region buttons are
-    // only thin strips over the region names, and once a region
-    // is picked the preview renders no buttons at all - so
-    // mousing over the map itself showed nothing. Now the mouse
-    // position over the map is tested against the region shapes,
-    // so hovering anywhere on a zone outlines it and shows its
-    // name, in every preview state (regions overview, a region
-    // picked, or the plain map). Click/tap still goes through
-    // the buttons and the dropdown. There is no zoom or pan on
-    // this preview (v345). The hover layer is a separate wrap/label
-    // (data-geo-hover-*), so it never clobbers the picked
-    // region's own highlight and name chip.
-    if (storyIsWorldMap(map)) {
-      var vp = preview.querySelector(".story-map-zoom-viewport");
-      var wrapEl = preview.querySelector(".story-map-zoom-wrap");
-      var geoWrap = preview.querySelector("[data-geo-hover-wrap]");
-      var geoLabel = preview.querySelector("[data-geo-hover-label]");
-      if (vp && wrapEl) {
-        if (!geoWrap) {
-          geoWrap = document.createElement("div");
-          geoWrap.className = "story-region-highlight-wrap hidden";
-          geoWrap.setAttribute("data-geo-hover-wrap", "1");
-          wrapEl.appendChild(geoWrap);
-        }
-        if (!geoLabel) {
-          geoLabel = document.createElement("div");
-          geoLabel.className = "story-region-hover-label hidden";
-          geoLabel.setAttribute("data-geo-hover-label", "1");
-          wrapEl.appendChild(geoLabel);
-        }
-        var hoveredId = null;
-        var clearGeoHover = function () {
-          hoveredId = null;
-          if (geoWrap) { geoWrap.innerHTML = ""; geoWrap.classList.add("hidden"); }
-          if (geoLabel) geoLabel.classList.add("hidden");
-        };
-        vp.addEventListener("mousemove", function (e) {
-          var rect = wrapEl.getBoundingClientRect();
-          if (!rect.width || !rect.height) return;
-          var px = (e.clientX - rect.left) / rect.width * 100;
-          var py = (e.clientY - rect.top) / rect.height * 100;
-          var rg = storyRegionAtPoint(map, px, py);
-          if (!rg) { if (hoveredId) clearGeoHover(); return; }
-          if (hoveredId === rg.id) return;
-          hoveredId = rg.id;
-          geoWrap.innerHTML = storyRegionHighlightSvg(map, rg, 0.18);
-          geoWrap.classList.remove("hidden");
-          var lp = storyRegionLabelPoint(map, rg);
-          var lw = (String(rg.label).length * 2.0 + 3).toFixed(1);
-          geoLabel.textContent = rg.label;
-          geoLabel.style.left = Math.min(Math.max(lp.x, lw / 2), 100 - lw / 2).toFixed(1) + "%";
-          geoLabel.style.top = lp.y.toFixed(1) + "%";
-          geoLabel.classList.remove("hidden");
-        });
-        vp.addEventListener("mouseleave", clearGeoHover);
-      }
+    // (v388, Nathan, 17:19 PT) The inline preview is
+    // display-only - rendered with interactive=false, so it has
+    // no region buttons and no hover picking (the v324/v344
+    // inline wiring is gone). Its one job on tap/click is to
+    // open the enlarged map, where picking happens; the tap on
+    // the image itself already routes there through the global
+    // image-tap handler, and this click handler covers taps
+    // that land on the overlay/wrap instead of the img. Same
+    // behaviour for touch and mouse.
+    preview.innerHTML = storyMapPreviewHtml({ image_url: imgUrl }, markers, section, false);
+    var vpOpen = preview.querySelector(".story-map-zoom-viewport");
+    if (vpOpen) {
+      vpOpen.addEventListener("click", function () { openStoryMapEnlarged(preview); });
     }
   }
 
@@ -21500,14 +21441,16 @@ function noteAchievements() {
   // to click on the regions." So the tap opens this map view
   // instead: it renders the SAME preview as inline (same traced
   // masks, highlight and name chip, via storyMapPreviewHtml) at
-  // full-screen size and wires the same picking - a region
-  // button, or a tap anywhere on a zone (tested against the
-  // traced shapes, the phone path) - and the pick lands on the
-  // location row that opened it, exactly as an inline tap does:
-  // the row's section select is set, the form is collected, and
-  // both previews re-render. The plain lightbox is untouched and
-  // keeps working for every other image, the story cover
-  // included.
+  // full-screen size and wires the picking - a region button,
+  // or a tap anywhere on a zone (tested against the traced
+  // shapes, the phone path) - and the pick lands on the
+  // location row that opened it: the row's section select is
+  // set, the form is collected, and both previews re-render.
+  // (v388: this enlarged view is now the ONLY picking surface -
+  // the inline preview renders display-only, interactive=false,
+  // and tapping it does nothing but open this view.) The plain
+  // lightbox is untouched and keeps working for every other
+  // image, the story cover included.
   var storyMapEnlargedRow = null;
 
   function openStoryMapEnlarged(imgEl) {
@@ -21541,16 +21484,15 @@ function noteAchievements() {
     var markers = storyMapMarkersCache[map.id] || [];
     var imgUrl = await storyMapImageUrl(map);
     if (!holder.isConnected || storyMapEnlargedRow !== rowEl) return;
-    holder.innerHTML = storyMapPreviewHtml({ image_url: imgUrl }, markers, section);
+    holder.innerHTML = storyMapPreviewHtml({ image_url: imgUrl }, markers, section, true);
     wireStoryMapEnlarged(holder, map);
   }
 
   // A pick in the enlarged view applies to the location row that
-  // opened it, the same three steps as an inline region tap
-  // (renderStoryMapPreview's button handler): set the row's
-  // section select, collect the form so a later editor re-render
-  // keeps the pick, mark dirty - then re-render both previews so
-  // the enlarged view shows the picked highlight and the inline
+  // opened it in three steps: set the row's section select,
+  // collect the form so a later editor re-render keeps the pick,
+  // mark dirty - then re-render both previews so the enlarged
+  // view shows the picked highlight and the inline (display-only)
   // preview follows.
   function applyStoryMapEnlargedPick(regionId) {
     var rowEl = storyMapEnlargedRow;
