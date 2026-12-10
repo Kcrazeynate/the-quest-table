@@ -7747,6 +7747,41 @@ body.light #tab-quests .chat-composer {
   min-width: 0;
 }
 
+/* Sticky log header bar (v413, Nathan 2026-12-10 ~11:48 PT): the
+   Turn Log and Campaign Log dock toggles sat in the head row at the
+   very top of a long scrolling tab — scroll down to read the log
+   and the button was gone; you had to scroll all the way back to
+   the top to dock or undock. The head row is now a sticky header
+   bar (the frame of the view, using the same sticky trick the log
+   composers use at the bottom of these tabs): the title and the
+   dock toggle stay at the top of the screen however far the log
+   is scrolled. It is the SAME single button with the same pressed
+   state — it just lives in the frame now, not in the content.
+   Only the two log tabs have a head row; the floating panels
+   (AI Chat, Music, DM controls) already keep their dock toggles
+   in fixed panel headers, and Quest Logs has no in-view dock
+   control at all (pin-only, managed in Settings), so neither
+   needed this. */
+#tab-board .tab-head-row,
+#tab-log .tab-head-row {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 6;
+  background: #342f27;
+  border: 1px solid #57503f;
+  border-radius: 12px;
+  padding: 0.45rem 0.75rem;
+  margin-bottom: 0.75rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+body.light #tab-board .tab-head-row,
+body.light #tab-log .tab-head-row {
+  background: #fffdf6;
+  border-color: #cbb98e;
+  box-shadow: 0 8px 24px rgba(43, 33, 19, 0.18);
+}
+
 /* Dock zones (v411, Nathan 2026-12-10): the v394 single right
    column is replaced by a Windows-snap-style grid on EACH side of
    the screen. Each side is a 2x2 grid (2 columns x 2 rows, max 4
