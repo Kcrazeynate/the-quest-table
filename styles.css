@@ -806,16 +806,37 @@ header .subtitle {
   color: #f0c96a;
 }
 
-/* Role test override buttons in Settings (v334): the pressed one
-   reads as on, same dark button with a gold border as a pinned
-   toggle, clearly different from the gold fill a button shows
-   while it is being pressed. */
+/* Role test override buttons in Settings: a three-way choice, so
+   it follows the button rule like every other switch — the chosen
+   one is filled gold, the ones not chosen are the muted dark pill
+   (same base as .pinned-toggle). v334 had this backwards: it
+   darkened the pressed button while the unpressed ones kept the
+   generic gold button fill, so the selected mode read as the off
+   one (Nathan, 2026-12-09 ~20:15 PT: "These buttons are reversed
+   with their colors, the one that's selected should be yellow").
+   The light-theme half of this fix sits in the v407 block at the
+   end of this file. */
+#role-test-auto,
+#role-test-dm,
+#role-test-player {
+  background: #342f27;
+  color: #f0c96a;
+  border: 1px solid #7a6238;
+}
+
+#role-test-auto:hover,
+#role-test-dm:hover,
+#role-test-player:hover {
+  background: #342f27;
+  border-color: #d9a441;
+}
+
 #role-test-auto[aria-pressed="true"],
 #role-test-dm[aria-pressed="true"],
 #role-test-player[aria-pressed="true"] {
-  background: #342f27;
+  background: #d9a441;
   border-color: #d9a441;
-  color: #f0c96a;
+  color: #211910;
 }
 
 .pinned-toggle:focus-visible {
@@ -7932,3 +7953,120 @@ body.hand-left #bottom-bar {
     left: max(14px, env(safe-area-inset-left));
   }
 }
+
+/* Light-theme fix batch (v407, Nathan's phone checks 2026-12-10
+   ~08:00 PT, all in LIGHT mode; dark mode passed):
+   1. Selected segmented buttons lost their gold in light mode. The
+      light group rule further up (body.light .mode-btn, .map-tab,
+      .mood-btn, .music-track-toggle, .edit-toggle-btn, .tab-btn...)
+      paints those buttons parchment at specificity (0,2,1), which
+      beats their own selected-state rules (.mode-btn.selected,
+      .mood-btn.active, [aria-pressed="true"]...) at (0,2,0) — so the
+      selected World map button rendered the same white as Area map.
+      Same shape as the Dec 1 role-test inversion. The rules below
+      restate the selected states under body.light with one more
+      class of specificity, the pattern .bg-test-option.active and
+      .npc-toggle.active already use. Unselected buttons keep the
+      parchment chip; selected is the gold fill, both themes, per the
+      locked button rule (on = gold, off = muted). Inside the nav
+      menu the menu's own active tint rules are more specific still
+      and keep winning there, as designed.
+   2. The dock toggle (.panel-dock-btn) had NO light rules at all:
+      its dark-theme hover fill (#342f27) is the only fill it owns,
+      so in a light header any filled moment (the iOS sticky hover
+      after a tap) rendered as a solid dark block, and even at rest
+      its icon stayed the dark theme's pale gold on white. It now
+      takes the light surface like its header neighbours (the AI
+      Chat close button beside it), with the docked state gold in
+      both themes.
+   3. Role-test row in light mode: the unpressed buttons take the
+      parchment chip and the pressed one the gold fill (the dark
+      half of this fix replaces the v334 rule at the buttons' own
+      block above). */
+body.light .mode-btn.selected,
+body.light .map-tab.active,
+body.light .mood-btn.active,
+body.light .edit-toggle-btn.selected,
+body.light .music-track-toggle[aria-pressed="true"] {
+  background: #d9a441;
+  border-color: #d9a441;
+  color: #211910;
+}
+
+body.light .tab-btn.active {
+  background: #d9a441;
+  border-color: #d9a441;
+  color: #211910;
+}
+
+body.light .tab-btn.ai-tab.active {
+  background: #67946a;
+  border-color: #67946a;
+  color: #141a12;
+}
+
+body.light #role-test-auto,
+body.light #role-test-dm,
+body.light #role-test-player {
+  background: #fffdf6;
+  color: #2b2113;
+  border-color: #cbb98e;
+}
+
+body.light #role-test-auto:hover,
+body.light #role-test-dm:hover,
+body.light #role-test-player:hover {
+  background: #f7f0dd;
+  border-color: #d9a441;
+}
+
+body.light #role-test-auto[aria-pressed="true"],
+body.light #role-test-dm[aria-pressed="true"],
+body.light #role-test-player[aria-pressed="true"] {
+  background: #d9a441;
+  border-color: #d9a441;
+  color: #211910;
+}
+
+body.light .panel-dock-btn {
+  background: #fffdf6;
+  color: #7a5c1e;
+  border-color: #cbb98e;
+}
+
+body.light .panel-dock-btn:hover {
+  background: #f7f0dd;
+  border-color: #d9a441;
+}
+
+body.light .panel-dock-btn[aria-pressed="true"] {
+  background: #d9a441;
+  color: #241d10;
+  border-color: #d9a441;
+}
+
+/* Heading + board rhythm, EVEN split (v407): the v286 sweep block
+   staged at ~/workspace/heading-rhythm-v286.css never actually
+   reached the live styles.css (every version entry since has noted
+   it as still staged), so this lands it now — with Nathan's
+   2026-12-10 amendment: a section heading's gap above (from the
+   board above) EQUALS the gap below it (to its own board), instead
+   of the sweep's 1.5rem/0.5rem split. The split keeps the sweep's
+   total step (2rem of air around the heading, halved evenly to
+   1rem/1rem). The rule covers every settings-group heading, not
+   only :first-child ones — the old :first-child rule zeroed the
+   first heading's top margin (gap above 0, below 0.5em) while a
+   second heading in the same group (Sound effects, Background
+   test) kept the base h3 margin (1.5em above, 0.5em below), so no
+   two headings on a tab agreed. The rest of the sweep is as
+   staged: tab panels get 1rem of top padding so the first heading
+   never sits flush under the header rule, the Settings page takes
+   its top air from the first heading's margin instead of page
+   padding, AI Guide cards get the 0.75rem bottom gap, and DM panel
+   headings take the sweep's step. */
+.tab-panel { padding-top: 1rem; }
+.settings-page { padding-top: 0; }
+.settings-page .settings-group h3 { margin: 1rem 0; }
+.settings-page .settings-group h3:first-child { margin: 1rem 0; }
+#tab-aiguide .card { margin-bottom: 0.75rem; }
+.dm-panel h3 { margin: 1.5rem 0 0.4rem; }
