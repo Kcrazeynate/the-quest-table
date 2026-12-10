@@ -921,6 +921,17 @@ header .subtitle {
   pointer-events: none;
 }
 
+/* (v405) Card-style tap targets carry the tick label too (see
+   addHapticTapOverlay in app.js). The label covers its target, so
+   the real buttons inside a character bar — the DM's HP +/- —
+   are raised above the bar's label and keep taking their own
+   taps (with their own overlay inside the button, as before). */
+[data-card-toggle] button,
+[data-pending-toggle] button {
+  position: relative;
+  z-index: 2;
+}
+
 .menu-btn {
   position: fixed;
   right: var(--float-right);
@@ -3505,6 +3516,22 @@ header {
 }
 .area-popup.area-popup-fs #area-popup-fs-btn {
   display: none;
+}
+/* (v405, Nathan 2026-12-10 ~08:27 PT, Emberford full screen: the
+   close ✕ sat BEHIND the compass, half clipped by the disc.) The
+   full-screen compass controls are fixed at the screen's
+   top-right (top/right 0.75rem, the disc 2.75rem wide), which is
+   exactly where the head's ✕ lands, and the positioned compass
+   painted over the static ✕. Reserve the compass's width at the
+   head's right so the ✕ ends clear of the disc: the ✕'s right
+   edge sits 0.75rem (card padding) + 3.5rem (this padding) =
+   4.25rem from the screen's right edge, while the disc's left
+   edge sits 0.75 + 2.75 = 3.5rem from it — 0.75rem of clear
+   space between them. The compass does not move, and the
+   non-full-screen popup (whose head passed Nathan's check) is
+   untouched. */
+.area-popup.area-popup-fs .area-popup-head {
+  padding-right: 3.5rem;
 }
 .lightbox.hidden {
   display: none;
@@ -7840,4 +7867,65 @@ body.light #tab-quests .chat-composer {
 .qt-update-notice .qt-update-close:hover {
   background: none;
   color: #f2e9d5;
+}
+
+/* Bottom button bar as ONE row (v405, Nathan's second report
+   2026-12-10 ~08:00 PT: "DM button still seems to be in the wrong
+   place" — screenshot showed the wand half under the admin eye).
+   Root cause, measured in a headless browser at phone width with
+   this file: the four buttons were each position:fixed with their
+   own right-offset chain, and the DM button's base rule lives far
+   below the max-width:760px block that held its phone offset, so at
+   equal specificity the DESKTOP chain won on phones (computed
+   right: 142px instead of 126px). Rendered gaps on a 430px phone:
+   menu-Home 10px, Home-DM 26px, DM-eye -6px (overlap). The same
+   trap sat in the hand-left mirror. The offset chains have now
+   been wrong twice, so the group is a single flex row instead:
+   the gap is defined once, button widths are whatever they render
+   at, and a hidden button (no eye, no DM) leaves no hole. The old
+   per-button right/left offsets are overridden below and ignored.
+   DOM order in #bottom-bar is eye, DM, Home, menu: a right-anchored
+   row reads menu, Home, DM, eye from the right (Nathan's corrected
+   order, 2026-12-09 18:54 PT); hand-left anchors the row left and
+   reverses it, giving the same order from the left. */
+#bottom-bar {
+  position: fixed;
+  right: var(--float-right);
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 41;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+#bottom-bar > .menu-btn,
+#bottom-bar > .home-btn,
+#bottom-bar > .dm-float-btn,
+#bottom-bar > .preview-float-btn {
+  position: relative;
+  right: auto;
+  left: auto;
+  bottom: auto;
+  top: auto;
+  margin: 0;
+  flex: none;
+}
+
+body.hand-left #bottom-bar {
+  right: auto;
+  left: var(--float-left);
+  flex-direction: row-reverse;
+}
+
+@media (max-width: 760px) {
+  #bottom-bar {
+    right: max(14px, env(safe-area-inset-right));
+    gap: 10px;
+  }
+
+  body.hand-left #bottom-bar {
+    right: auto;
+    left: max(14px, env(safe-area-inset-left));
+  }
 }
