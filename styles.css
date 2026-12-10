@@ -7759,7 +7759,13 @@ body.light #tab-quests .chat-composer {
    card is all you see), and the cell grid paints ONLY while a drag
    is in progress (body.dock-dragging). The grid is live only at
    >=1400px; below that the zones generate no boxes and a remembered
-   dock simply renders as the panel's normal floating self. */
+   dock simply renders as the panel's normal floating self.
+   v412: a zone's width is ALL the space beside the centre column
+   (no fixed cap): on an ultrawide the v411 520px cap stranded the
+   panels at the far edges, small, with most of the screen unusable
+   (Nathan, 2026-12-10) — now the zones, cells and panels grow with
+   the window, and a layout stored as cell rectangles still maps at
+   any width. */
 .dock-zone {
   display: none;
 }
@@ -7814,6 +7820,18 @@ body.light #tab-quests .chat-composer {
   cursor: grabbing;
 }
 
+/* The docked-header menu button (v412) exists only on a docked
+   panel, inside a live dock zone; anywhere else it is hidden, so
+   a panel parked home by a narrow window never shows it. The
+   zone rules that reveal it live in the >=1400px dock block. */
+.panel-menu-btn {
+  display: none;
+}
+
+.dock-head-menu {
+  display: none;
+}
+
 body.light .panel-grip {
   color: #a5873f;
 }
@@ -7846,7 +7864,7 @@ body.dock-dragging {
     position: fixed;
     top: 76px;
     bottom: 88px;
-    width: min(520px, calc((100vw - 768px) / 2));
+    width: calc((100vw - 768px) / 2);
     z-index: 38;
     visibility: hidden;
     pointer-events: none;
@@ -7946,6 +7964,188 @@ body.dock-dragging {
 
   .dock-zone .aichat-panel {
     height: auto;
+  }
+
+  /* Docked AI Chat compact layout (v412): the floating panel's
+     composer was built for a 480px-wide, 720px-tall pop-out — in a
+     grid cell its form alone measured 221px of a 448px cell (the
+     two-line textarea plus the Send/Dictate/Refresh row wrapping
+     onto stacked lines under the global button margins), leaving
+     the message list ~128px: less than one bubble visible, "very
+     smushed, barely read the text one line at a time" (Nathan,
+     2026-12-10). Docked, the chat rearranges at every cell size:
+     the message list takes nearly all the panel's height and the
+     composer becomes one small box at the bottom — a one-line
+     textarea and a single compact button row. */
+  .dock-zone .aichat-panel {
+    padding: 0.6rem 0.7rem;
+  }
+
+  .dock-zone .aichat-panel-top {
+    padding-bottom: 0.35rem;
+  }
+
+  .dock-zone .aichat-panel .aichat-list {
+    margin: 0.5rem 0;
+    gap: 0.5rem;
+  }
+
+  .dock-zone .aichat-bubble {
+    padding: 0.55rem 0.7rem;
+  }
+
+  .dock-zone .aichat-new-btn {
+    width: 36px;
+    height: 36px;
+    margin-bottom: 0.4rem;
+  }
+
+  /* The .form class pads the composer 1rem top and bottom — in a
+     cell that is 32px the message list never sees. */
+  .dock-zone #aichat-form {
+    padding: 0;
+  }
+
+  .dock-zone #aichat-form textarea {
+    height: 2.4rem;
+    min-height: 2.4rem;
+    resize: none;
+    margin-bottom: 0.4rem;
+    padding: 0.45rem 0.6rem;
+  }
+
+  .dock-zone .aichat-composer-row {
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+  }
+
+  .dock-zone .aichat-composer-row button {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 0;
+    padding: 0.4rem 0.3rem;
+    font-size: 0.88rem;
+    white-space: nowrap;
+  }
+
+  /* The dictate-status line only takes room when it has something
+     to say. */
+  .dock-zone #aichat-form .hint {
+    font-size: 0.8rem;
+    margin-top: 0.3rem;
+  }
+
+  /* Docked header menus (v412): in a narrow docked panel the
+     header's action buttons sat ON TOP of the title (Nathan,
+     2026-12-10: "The buttons start to overlap the headers... a
+     single button for menu in the corner would actually be
+     better"). Docked, each panel's header keeps only the grip,
+     its title, and ONE small round menu button in the corner;
+     the original buttons are hidden (the menu items click them,
+     so every action behaves exactly as before). Floating panels
+     are untouched. Music's Vote to skip stays visible: it is a
+     table control, not header chrome. */
+  .dock-zone .aichat-panel .aichat-who-btn,
+  .dock-zone .aichat-panel .aichat-close-btn,
+  .dock-zone .aichat-panel .panel-dock-btn,
+  .dock-zone .music-panel .panel-dock-btn,
+  .dock-zone .dm-panel .panel-dock-btn,
+  .dock-zone .dm-panel [data-dm-close],
+  .dock-zone .dock-log [data-dock-expand],
+  .dock-zone .dock-log [data-dock-btn] {
+    display: none;
+  }
+
+  .dock-zone .aichat-panel-top,
+  .dock-zone .music-panel-top,
+  .dock-zone .dm-panel-top,
+  .dock-zone .dock-panel-head {
+    position: relative;
+  }
+
+  .panel-menu-btn {
+    display: none;
+  }
+
+  .dock-zone .panel-menu-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: #453d2e;
+    color: #f0c96a;
+    border: 1px solid #7a6238;
+    cursor: pointer;
+  }
+
+  .dock-zone .panel-menu-btn:hover {
+    background: #57492f;
+    border-color: #d9a441;
+  }
+
+  .panel-menu-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  body.light .panel-menu-btn {
+    background: #fffdf6;
+    color: #7a5c1e;
+    border-color: #d8c491;
+  }
+
+  .dock-head-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 80;
+    display: none;
+    min-width: 152px;
+    background: #2b251b;
+    border: 1px solid #7a6238;
+    border-radius: 10px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    padding: 4px;
+  }
+
+  .dock-head-menu.open {
+    display: block;
+  }
+
+  .dock-head-menu-item {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0.5rem 0.7rem;
+    background: transparent;
+    color: #f2e9d5;
+    border: none;
+    border-radius: 7px;
+    font-size: 0.92rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .dock-head-menu-item:hover {
+    background: rgba(217, 164, 65, 0.18);
+  }
+
+  body.light .dock-head-menu {
+    background: #fffdf6;
+    border-color: #d8c491;
+  }
+
+  body.light .dock-head-menu-item {
+    color: #2b2113;
+  }
+
+  .dock-zone #aichat-form .hint:empty {
+    display: none;
   }
 
   /* The docked logs: a live second rendering of the tab's data in a
