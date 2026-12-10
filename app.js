@@ -23260,6 +23260,12 @@ function noteAchievements() {
         // to the lightbox. The enlarge lives inside the opened
         // card instead (the Basics tab's big portrait).
         if (t.closest("[data-card-toggle], [data-pending-toggle]")) return;
+        // (v397) Party bars follow the same rule: the DM screen's
+        // Party status bars and Home's party rows are one tap target
+        // (a tap calls goToCharacter and opens that character's card
+        // expanded on the Characters tab), the portrait included -
+        // it must not jump to the lightbox and swallow the tap.
+        if (t.closest("[data-party-player]")) return;
         e.stopPropagation();
         if (t.closest(".story-map-preview")) { openStoryMapEnlarged(t); return; }
         openLightbox(t.src);
