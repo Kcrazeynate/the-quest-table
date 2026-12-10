@@ -8030,7 +8030,7 @@ function noteAchievements() {
         var kind = apGuessKind(name);
         var spot = apPickSpot(target, name, kind, regionId, existing);
         if (!spot) { out.unplaced.push(name); continue; }
-        var ins = await db.from("map_markers").insert({ campaign_id: cid, map_id: target.id, x: spot.x, y: spot.y, label: name, kind: kind, area_map_url: settlementAreaUrl(kind) }).select("id");
+        var ins = await db.from("map_markers").insert({ campaign_id: cid, map_id: target.id, x: spot.x, y: spot.y, label: name, kind: kind, area_map_url: settlementAreaUrl(kind, name) }).select("id");
         if (ins.error || !ins.data || !ins.data.length) { out.unplaced.push(name); continue; }
         existing.push({ id: ins.data[0].id, x: spot.x, y: spot.y, label: name });
         out.placed.push(name);
@@ -12706,38 +12706,74 @@ function noteAchievements() {
     { label: "Forest road", url: HUB_BASE + "area-forest-road.jpg", grid: 44, rows: 44, wx: 5, wy: 3 }
   ];
 
-  // Settlement placeholder layouts (v373, Nathan 2026-12-09):
-  // every city, town or village gets an area map. Until each
-  // settlement has its own generated art (a later pass), it uses
-  // the closest blueprint layout for its size, reused across
-  // settlements — coverage beats uniqueness, repeats are fine.
-  // Village = the village crossroads layout image, Town = the
-  // Riverton blueprint build, City = the walled city layout.
-  var SETTLEMENT_AREA_MAPS = [
-    { tier: "Village", url: HUB_BASE + "area-blueprint-village.jpg", grid: 48, rows: 48 },
-    { tier: "Town", url: HUB_BASE + "area-blueprint-town.jpg", grid: 64, rows: 64 },
-    { tier: "City", url: HUB_BASE + "area-blueprint-city.jpg", grid: 80, rows: 60 }
-  ];
-  SETTLEMENT_AREA_MAPS.forEach(function (s) {
-    AREA_MAP_OPTIONS.push({ label: s.tier + " layout (placeholder)", url: s.url, grid: s.grid, rows: s.rows });
+  // Settlement placeholder layouts (v373; stand-in gallery from
+  // v383, Nathan 2026-12-09 ~17:27 PT: "Why aren't you using the
+  // images from the stand in map gallery?"): every city, town or
+  // village gets an area map. Until each settlement has its own
+  // generated art (a later pass), it uses a stand-in battlemap
+  // from Nathan's Stand-in Maps Gallery (the "stand-in-maps-
+  // gallery" space), matched to its size — the gallery holds ten
+  // layouts per size (Village / Town / City, 1600x1156 each),
+  // copied into the hub assets as stand-in-<tier>-NN.jpg. A
+  // settlement's variant is picked by a stable hash of its
+  // marker id, so the same place always gets the same stand-in,
+  // and the fill is saved on the marker row so it sticks.
+  // (v373-v382 instead used three one-per-size blueprint images
+  // found in the hub assets — village crossroads / Riverton
+  // blueprint / walled city — because the gallery was never
+  // checked; those are retired from the tier system below, and
+  // rows still carrying one are upgraded by
+  // ensureSettlementAreaMaps.)
+  var SETTLEMENT_AREA_MAPS = [];
+  ["Village", "Town", "City"].forEach(function (tier) {
+    for (var i = 1; i <= 10; i++) {
+      var n = (i < 10 ? "0" : "") + i;
+      SETTLEMENT_AREA_MAPS.push({ tier: tier, url: HUB_BASE + "stand-in-" + tier.toLowerCase() + "-" + n + ".jpg", grid: 64, rows: 46 });
+    }
   });
+  SETTLEMENT_AREA_MAPS.forEach(function (s) {
+    AREA_MAP_OPTIONS.push({ label: s.tier + " layout (stand-in)", url: s.url, grid: s.grid, rows: s.rows });
+  });
+  // The three v375-v382 one-per-size blueprint placeholders, kept
+  // only so a marker row still carrying one reads as its tier
+  // (labels, DM swap) until it is upgraded to a gallery stand-in.
+  var LEGACY_SETTLEMENT_BLUEPRINT_TIERS = {};
+  LEGACY_SETTLEMENT_BLUEPRINT_TIERS[HUB_BASE + "area-blueprint-village.jpg"] = "Village";
+  LEGACY_SETTLEMENT_BLUEPRINT_TIERS[HUB_BASE + "area-blueprint-town.jpg"] = "Town";
+  LEGACY_SETTLEMENT_BLUEPRINT_TIERS[HUB_BASE + "area-blueprint-city.jpg"] = "City";
+  function isLegacySettlementBlueprint(url) {
+    return !!LEGACY_SETTLEMENT_BLUEPRINT_TIERS[url];
+  }
   function settlementTierFor(kind) {
     var k = normMapKind(kind);
     return (k === "City" || k === "Town" || k === "Village") ? k : null;
   }
   function settlementTierOfUrl(url) {
     var s = SETTLEMENT_AREA_MAPS.find(function (x) { return x.url === url; });
-    return s ? s.tier : null;
+    if (s) return s.tier;
+    return LEGACY_SETTLEMENT_BLUEPRINT_TIERS[url] || null;
   }
-  // The placeholder layout for a settlement kind, or null when the
-  // kind is not a settlement. Unknown settlement-ish kinds never
-  // reach here (normMapKind gates them); a place the DM marked as
-  // a settlement always lands on one of the three tiers.
-  function settlementAreaUrl(kind) {
+  // Stable pick of a tier's gallery stand-in: same seed, same
+  // variant, so a settlement keeps its layout between visits
+  // (the fill is also saved on the marker row).
+  function settlementVariantHash(s) {
+    var h = 0;
+    s = String(s || "");
+    for (var i = 0; i < s.length; i++) { h = ((h * 31) + s.charCodeAt(i)) >>> 0; }
+    return h;
+  }
+  // The placeholder layout for a settlement kind, or null when
+  // the kind is not a settlement. Unknown settlement-ish kinds
+  // never reach here (normMapKind gates them); a place the DM
+  // marked as a settlement always lands on one of the three
+  // tiers. The seed (marker id when there is one) picks which of
+  // the tier's ten gallery stand-ins the place gets.
+  function settlementAreaUrl(kind, seed) {
     var t = settlementTierFor(kind);
     if (!t) return null;
-    var s = SETTLEMENT_AREA_MAPS.find(function (x) { return x.tier === t; });
-    return s ? s.url : null;
+    var list = SETTLEMENT_AREA_MAPS.filter(function (x) { return x.tier === t; });
+    if (!list.length) return null;
+    return list[settlementVariantHash(seed || kind) % list.length].url;
   }
   // Flavour buildings shown as label chips over a placeholder
   // layout, per tier. Positions are percentages of the image.
@@ -13447,7 +13483,7 @@ function noteAchievements() {
   // scene's tokens to glide to instead - same menu, same shape.
   var MAP_FS_EXPAND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
   var MAP_FS_COLLAPSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
-  var MAP_FS_COMPASS_ICON = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="currentColor" stroke-width="1.25"/><text x="12" y="7.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#d9a441" stroke="none">N</text><polygon points="12,8 14.2,13 9.8,13" fill="#d9a441" stroke="none"/><polygon points="12,18.5 14.2,13 9.8,13" fill="rgba(242,233,213,0.6)" stroke="none"/><circle cx="12" cy="13" r="1" fill="currentColor" stroke="none"/></svg>';
+  var MAP_FS_COMPASS_ICON = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="11.4" stroke="currentColor" stroke-width="1.2"/><text x="12" y="7.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#d9a441" stroke="none">N</text><polygon points="12,8 14.2,13 9.8,13" fill="#d9a441" stroke="none"/><polygon points="12,18.5 14.2,13 9.8,13" fill="rgba(242,233,213,0.6)" stroke="none"/><circle cx="12" cy="13" r="1" fill="currentColor" stroke="none"/></svg>';
 
   var areaMapFsOn = false;
 
@@ -15451,19 +15487,41 @@ function noteAchievements() {
       sendTo.innerHTML = opts;
       if (prev) sendTo.value = prev;
     }
+    // v387: the panel shows quick-fire rows only (one tap fires a saved
+    // animation mid-game); the same animations render again inside the
+    // "Your animations & new animation" toggle with their Delete
+    // buttons, where the management and the builder live.
     var list = panel.querySelector("[data-dm-list]");
-    if (!list) return;
-    if (!dmAnimations.length) {
-      list.innerHTML = '<p class="meta">No saved animations yet. Build one below.</p>';
-      return;
+    if (list) {
+      if (!dmAnimations.length) {
+        list.innerHTML = '<p class="meta">No saved animations yet.</p>';
+      } else {
+        list.innerHTML = dmAnimations.map(function (a) {
+          return '<div class="dm-anim-row">' +
+            '<button type="button" class="dm-anim-fire" data-dm-fire="' + a.id + '">' + escapeHtml(a.name) + '</button>' +
+            '</div>';
+        }).join("");
+        wireDmAnimRows(list);
+      }
     }
-    list.innerHTML = dmAnimations.map(function (a) {
-      return '<div class="dm-anim-row">' +
-        '<button type="button" class="dm-anim-fire" data-dm-fire="' + a.id + '">' + escapeHtml(a.name) + '</button>' +
-        '<button type="button" class="small" data-dm-delete="' + a.id + '" aria-label="Delete ' + escapeHtml(a.name) + '">Delete</button>' +
-        '</div>';
-    }).join("");
-    list.querySelectorAll("[data-dm-fire]").forEach(function (btn) {
+    var manage = panel.querySelector("[data-dm-manage-list]");
+    if (manage) {
+      if (!dmAnimations.length) {
+        manage.innerHTML = '<p class="meta">No saved animations yet. Build one below.</p>';
+      } else {
+        manage.innerHTML = dmAnimations.map(function (a) {
+          return '<div class="dm-anim-row">' +
+            '<button type="button" class="dm-anim-fire" data-dm-fire="' + a.id + '">' + escapeHtml(a.name) + '</button>' +
+            '<button type="button" class="small" data-dm-delete="' + a.id + '" aria-label="Delete ' + escapeHtml(a.name) + '">Delete</button>' +
+            '</div>';
+        }).join("");
+        wireDmAnimRows(manage);
+      }
+    }
+  }
+
+  function wireDmAnimRows(box) {
+    box.querySelectorAll("[data-dm-fire]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var anim = null;
         for (var i = 0; i < dmAnimations.length; i++) {
@@ -15472,13 +15530,35 @@ function noteAchievements() {
         fireDmAnimation(anim);
       });
     });
-    list.querySelectorAll("[data-dm-delete]").forEach(function (btn) {
+    box.querySelectorAll("[data-dm-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         if (!(await appConfirm("Delete this animation?"))) return;
         await db.from("dm_animations").delete().eq("id", btn.dataset.dmDelete);
         loadDmAnimations();
       });
     });
+  }
+
+  // v387: the DM panel's animations toggle, the same pattern as the
+  // Campaign Log composer's optional strip (v360): collapsed by
+  // default, one tap opens the management list and the builder.
+  function toggleDmAnimOptional() {
+    var wrap = $("dm-anim-optional");
+    var t = $("dm-anim-toggle");
+    if (!wrap || !t) return;
+    var open = wrap.classList.toggle("hidden") === false;
+    t.setAttribute("aria-expanded", open ? "true" : "false");
+    t.textContent = "Your animations & new animation " + (open ? "▾" : "▸");
+  }
+
+  function collapseDmAnimOptional() {
+    var wrap = $("dm-anim-optional");
+    var t = $("dm-anim-toggle");
+    if (wrap) wrap.classList.add("hidden");
+    if (t) {
+      t.setAttribute("aria-expanded", "false");
+      t.textContent = "Your animations & new animation ▸";
+    }
   }
 
   async function saveDmAnimation() {
@@ -20147,8 +20227,22 @@ function noteAchievements() {
   async function ensureSettlementAreaMaps() {
     for (var i = 0; i < mapMarkers.length; i++) {
       var mk = mapMarkers[i];
-      if (mk.area_map_url) continue;
-      var url = settlementAreaUrl(mk.kind);
+      if (mk.area_map_url) {
+        // v383: a row still carrying a retired v375-v382 blueprint
+        // placeholder is upgraded to its tier's gallery stand-in.
+        // A real, hand-set area map is never touched.
+        if (isLegacySettlementBlueprint(mk.area_map_url)) {
+          var up = settlementAreaUrl(mk.kind, mk.id);
+          if (up && up !== mk.area_map_url) {
+            mk.area_map_url = up;
+            try {
+              await db.from("map_markers").update({ area_map_url: up }).eq("campaign_id", campaignId()).eq("id", mk.id);
+            } catch (e) { /* the upgrade still shows for this session */ }
+          }
+        }
+        continue;
+      }
+      var url = settlementAreaUrl(mk.kind, mk.id);
       if (!url) continue;
       mk.area_map_url = url;
       try {
@@ -20855,7 +20949,7 @@ function noteAchievements() {
       // a road). Falls back to the centre for calls without a point.
       var px = (typeof fx === "number") ? fx : x + 0.5;
       var py = (typeof fy === "number") ? fy : y + 0.5;
-      var resMark = await db.from("map_markers").insert({ campaign_id: campaignId(),  map_id: currentMapId, x: px, y: py, label: label.trim(), kind: kind, area_map_url: settlementAreaUrl(kind) });
+      var resMark = await db.from("map_markers").insert({ campaign_id: campaignId(),  map_id: currentMapId, x: px, y: py, label: label.trim(), kind: kind, area_map_url: settlementAreaUrl(kind, label.trim()) });
       if (resMark.error) {
         appAlert("Could not add the place. Check the connection and try again.");
         return;
@@ -21581,7 +21675,7 @@ function noteAchievements() {
     var mk = mapMarkers.find(function (m) { return m.id === markerId; });
     if (!mk) return;
     if (!mk.area_map_url) {
-      var fill = settlementAreaUrl(mk.kind);
+      var fill = settlementAreaUrl(mk.kind, mk.id);
       if (fill) mk.area_map_url = fill;
     }
     if (!mk.area_map_url) { openLightbox(""); return; }
@@ -21798,6 +21892,16 @@ function noteAchievements() {
     if (btn.id === "lightbox-close") return false;
     if (btn.closest("#image-lightbox")) return false;
     if (btn.closest("#story-map-lightbox")) return false;
+    // The settlement area-map popup too (v384, Nathan 2026-12-09
+    // ~17:50 PT: the Riverton popup's full-screen and ✕ buttons
+    // did nothing on his phone). Its close handler checks
+    // e.target.id, which the overlay defeats exactly as above,
+    // and on iOS the label's forwarded switch click is stopped at
+    // the input, so the head buttons' own listeners never see a
+    // tap either. Every button in the popup is excluded — the
+    // child pins/rows and the DM layout apply button carry the
+    // same latent failure.
+    if (btn.closest("#area-map-popup")) return false;
     if (btn.querySelector("img")) return false;
     // A working button beats a tick. The Android tick still fires
     // for submit buttons through the delegated capture-phase
@@ -22266,6 +22370,7 @@ function noteAchievements() {
       closeSpellbookPanel();
       closeNotificationsPanel();
       loadDmAnimations();
+      collapseDmAnimOptional(); // v387: panel opens streamlined, toggle shut
       dmPanel.classList.remove("hidden");
       if (dmBtn) dmBtn.setAttribute("aria-expanded", "true");
       if (menuBackdrop) menuBackdrop.classList.remove("hidden");
@@ -22283,6 +22388,8 @@ function noteAchievements() {
     if (dmReflashBtn) dmReflashBtn.addEventListener("click", function () { reflashTurn(); });
     var dmSaveBtn = $("dm-anim-save");
     if (dmSaveBtn) dmSaveBtn.addEventListener("click", function () { saveDmAnimation(); });
+    var dmAnimToggle = $("dm-anim-toggle");
+    if (dmAnimToggle) dmAnimToggle.addEventListener("click", toggleDmAnimOptional);
 
     // ---------- Pinned buttons ----------
     // A small registry of actions that can live as floating buttons
@@ -22729,8 +22836,14 @@ function noteAchievements() {
         var mk = mapMarkers.find(function (m) { return m.id === areaPopupMarkerId; });
         var sel = $("area-popup-tier");
         if (!mk || !sel) return;
-        var s = SETTLEMENT_AREA_MAPS.find(function (x) { return x.tier === sel.value; });
-        if (!s) return;
+        // v383: tiers have ten gallery stand-ins each. Picking the
+        // tier the place already shows keeps its current variant;
+        // switching tiers picks this place's variant of the new
+        // tier (same stable hash as the automatic fill).
+        var s = (settlementTierOfUrl(mk.area_map_url) === sel.value)
+          ? { url: mk.area_map_url }
+          : { url: settlementAreaUrl(sel.value, mk.id) };
+        if (!s.url) return;
         mk.area_map_url = s.url;
         try {
           await db.from("map_markers").update({ area_map_url: s.url }).eq("campaign_id", campaignId()).eq("id", mk.id);
