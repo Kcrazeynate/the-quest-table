@@ -96,23 +96,31 @@ as Aethoria region names. The orange shape is ONE new region,
 Wastes and The East Isle are retired as Aethoria region names.
 The pure-blue north-centre shape is **The Everpine Highlands**
 (pine forest and foothills under the northern peaks); the cyan
-west-coast shape is **The Skyborne Isles** (the floating
-sky-isles); the bright-green centre shape is **The Worldtree**
+west-coast shape is **The Crystal Shards** (CORRECTED in v374:
+the shape covers the blue crystal formation on the west side
+of the mainland, not the floating sky-isles — it was briefly
+named The Skyborne Isles in v373, retired unused); the
+bright-green centre shape is **The Worldtree**
 (the great tree and its grove); the flat grey centre-east shape
 is **The Deadlands** (the ash plain of dead trees); the
 olive-green north-east shape is **The Cinder Highlands** (dry
 hills below the volcano isle); the bright-blue crescent island
 in the eastern sea is **The Crescent Isle**; the bright-blue
 island in the southern sea is **The Emerald Islets** (the cluster
-of small tree-covered islets). The Shattered Bay and The South
-Isle keep their names with the ring fallback: no shape was
-painted for either — The Shattered Bay centre sits on the
-shoreline at the north-west tip of the Verdant Wilds landmass,
-and The South Isle centre sits on a tiny islet in the art south
-of the Mirror Lake mainland; the southern-sea island shape lies
-far west of that islet, so it was named from its own land instead
-of being forced into The South Isle. Aethoria now lists 19
-regions, 17 with traced masks (676 points total).
+of small tree-covered islets). The South Isle keeps its name
+with the ring fallback: no shape was painted for it — its
+centre sits on a tiny islet in the art south of the Mirror
+Lake mainland, and the southern-sea island shape lies far
+west of that islet, so it was named from its own land instead
+of being forced into The South Isle. The Shattered Bay was
+the other ring fallback in v373; CORRECTED in v374 (Nathan:
+it still drew the "weird random circle") — no shape was
+painted for it, so its mask was traced from the clean art
+over the cove at its centre, the sheltered water between the
+cliff promontory, the spire island and the mainland cliffs,
+scattered with rock spires, and its centre moved to (17,70),
+inside the mask. It no longer draws the ring. Aethoria now
+lists 19 regions, 18 with traced masks (687 points total).
 
 **Isilmere is DONE (v365, completed v369, 2026-12-09).**
 Nathan sent one picture of Isilmere with all zones coloured in
@@ -433,9 +441,10 @@ draws the mask as a filled gold polygon when one exists, else the
 large ring. The picked region's name chip sits at the mask's
 centroid. No mask data is invented — Valenor's 14 and
 Kharadune's 15 are traced from Nathan's 2026-12-08 images,
-Aethoria's 17, Isilmere's 18, Pyravane's 17, Caelumere's
+Aethoria's 18, Isilmere's 18, Pyravane's 17, Caelumere's
 17, Thalindor's 15 and Sylvaris's 17 from his 2026-12-09
-images (see above). Every world is complete; the only
-regions without a mask are the stated ring fallbacks
-(Aethoria's Shattered Bay and South Isle, and The Shattered
+images (see above; Aethoria's Shattered Bay mask was traced
+from the clean art in v374, see its section). Every world
+is complete; the only regions without a mask are the stated
+ring fallbacks (Aethoria's South Isle, and The Shattered
 Bay on Pyravane, Thalindor and Sylvaris).
