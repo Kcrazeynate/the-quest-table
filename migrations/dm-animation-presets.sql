@@ -14,9 +14,14 @@
 -- is a fixed whitelist HERE, server-side: the caller passes only a
 -- key, and the words and effect are copied from this function, never
 -- taken from the caller — the same rule fire_dm_animation follows
--- when it copies text/effect from the saved row. The turn flash is
--- deliberately NOT a preset: it already has its own button
--- (reflash_dm_turn).
+-- when it copies text/effect from the saved row.
+--
+-- v391 shipped without the turn flash (it has its own button,
+-- reflash_dm_turn). Nathan's follow-up 2026-12-09 ~19:02 PT: "It's
+-- missing the turn indicator." So 'turn' is a preset too: Re-flash
+-- turn stays as is, and the preset lets the DM flash "Your turn!" by
+-- hand at the whole table or at one chosen player, which the
+-- re-flash button (tied to the current combatant) doesn't do.
 --
 -- The inserted dm_events row is kind 'custom' with animation_id null,
 -- so the existing client playback (playDmEventRow, Realtime + poll)
@@ -24,6 +29,8 @@
 --
 -- Run on production 2026-12-09 via the Management API after Nathan
 -- directed the feature; verified by read-back of the function body.
+-- The 'turn' line was added and the function re-run on production the
+-- same evening (Nathan's follow-up), again verified by read-back.
 
 create or replace function public.fire_dm_preset(
   p_campaign_id uuid,
@@ -54,6 +61,7 @@ begin
     when 'down'    then v_text := 'Down!';            v_effect := 'down';
     when 'slot'    then v_text := 'Spell slot used!'; v_effect := 'slot';
     when 'victory' then v_text := 'Victory!';         v_effect := 'sparkle';
+    when 'turn'    then v_text := 'Your turn!';       v_effect := 'turn';
     else raise exception 'unknown preset';
   end case;
   if p_target_character_id is not null then
