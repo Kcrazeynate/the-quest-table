@@ -3688,7 +3688,7 @@
     list.innerHTML = html;
     if (myChar) bindCharCards(list);
     list.querySelectorAll("[data-party-player]").forEach(function (card) {
-      card.addEventListener("click", function () { switchTab("characters"); });
+      card.addEventListener("click", function () { goToCharacter(card.dataset.partyPlayer); });
     });
   }
 
@@ -14094,6 +14094,40 @@ function noteAchievements() {
   var charPlayers = [];
   var charByPlayer = {};
 
+  // Deep-link into the Characters tab (v396, Nathan 2026-12-09):
+  // tapping a party member anywhere a tap-through exists (a Home
+  // "Your party" row, a DM Party status card) should land on THAT
+  // character's card, expanded and in view — not at the generic top
+  // of the tab. goToCharacter records the player key and pre-opens
+  // their sheet in openCharSheets (the same expanded state charCard
+  // renders from, fix-batch #36), switches to the tab, and
+  // loadCharacters scrolls the card into view once it has rendered.
+  var focusCharPlayer = null;
+  function goToCharacter(playerKey) {
+    if (playerKey) {
+      openCharSheets[playerKey] = true;
+      focusCharPlayer = playerKey;
+    }
+    switchTab("characters");
+  }
+  function focusCharacterCard(list) {
+    if (!focusCharPlayer || !list) return;
+    var target = focusCharPlayer;
+    focusCharPlayer = null;
+    var card = null;
+    list.querySelectorAll("[data-npc-details]").forEach(function (d) {
+      if (!card && d.dataset.npcDetails === target) card = d.closest(".card");
+    });
+    if (!card) {
+      // An unbuilt slot has no sheet to expand; its empty card is
+      // still the thing that was tapped through to.
+      list.querySelectorAll("[data-build]").forEach(function (b) {
+        if (!card && b.dataset.build === target) card = b.closest(".card");
+      });
+    }
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: "start" });
+  }
+
   async function loadCharacters() {
     var list = $("characters-list");
     if (!configured) {
@@ -14402,11 +14436,22 @@ function noteAchievements() {
     wrap.querySelectorAll("[data-pending-reject]").forEach(function (btn) {
       btn.addEventListener("click", function () { rejectPendingCharacter(btn.dataset.pendingReject); });
     });
-    wrap.querySelectorAll("[data-pending-sheet]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var row = null;
-        visible.forEach(function (r) { if (r.id === btn.dataset.pendingSheet) row = r; });
-        if (row) openVaultSheet(row);
+    // The whole bar toggles the details in place (v396). Clicks on
+    // real buttons inside the bar (Approve/Reject sit outside the
+    // toggle zones, but be safe) never toggle.
+    wrap.querySelectorAll("[data-pending-toggle]").forEach(function (zone) {
+      zone.addEventListener("click", function (e) {
+        if (e.target.closest && e.target.closest("button, a, select, input, textarea, label")) return;
+        var card = zone.closest(".card");
+        if (!card) return;
+        var details = card.querySelector("[data-pending-details]");
+        if (!details) return;
+        var hidden = details.classList.toggle("hidden");
+        card.classList.toggle("card-open", !hidden);
+        var chev = card.querySelector(".card-chevron");
+        if (chev) chev.textContent = hidden ? "▾" : "▴";
+        if (hidden) delete openPendingSheets[zone.dataset.pendingToggle];
+        else openPendingSheets[zone.dataset.pendingToggle] = true;
       });
     });
   }
@@ -15622,8 +15667,10 @@ function noteAchievements() {
   // first. Only the key travels: the words and the effect live
   // server-side in the fire_dm_preset RPC's whitelist, never taken
   // from the caller, the same rule fire_dm_animation follows. The
-  // turn flash is not here on purpose: it has its own button above
-  // (reflashTurn).
+  // turn flash joined the set in v396 (Nathan: "It's missing the
+  // turn indicator."): Re-flash turn above stays, but it is tied to
+  // the current combatant, while the turn preset flashes "Your
+  // turn!" by hand at the whole table or one chosen player.
   var DM_PRESETS = [
     { key: "levelup", label: "Level up!" },
     { key: "victory", label: "Victory!" },
@@ -15633,7 +15680,8 @@ function noteAchievements() {
     { key: "heal", label: "Healed!" },
     { key: "damage", label: "Damage!" },
     { key: "down", label: "Down!" },
-    { key: "slot", label: "Spell slot used!" }
+    { key: "slot", label: "Spell slot used!" },
+    { key: "turn", label: "Your turn!" }
   ];
 
   async function fireDmPreset(key) {
