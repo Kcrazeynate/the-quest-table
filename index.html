@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=228">
+<link rel="stylesheet" href="styles.css?v=229">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1718,9 +1718,49 @@
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 11l7-7 7 7M12 4v16" /></svg>
 </button>
 
+<!-- Jump-to-current button for the log views (v372): the logs run
+     chat-order (newest at the bottom), so on Turn Log, Campaign Log
+     and Quest Logs the back-to-top button is gone and this round
+     down-arrow button takes its place — it shows while the reader
+     is scrolled up and jumps to the newest entry, mirroring the AI
+     Chat jump button. Wired in app.js (syncLogJumpBtn). -->
+<button class="log-jump-btn" id="log-jump-btn" type="button" aria-label="Jump to the newest entry" title="Jump to the newest entry" aria-hidden="true" tabindex="-1">
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16M5 13l7 7 7-7" /></svg>
+</button>
+
 <div id="image-lightbox" class="lightbox hidden">
   <button type="button" id="lightbox-close" class="lightbox-close" aria-label="Close">✕</button>
   <img id="lightbox-img" src="" alt="">
+</div>
+
+<!-- Settlement area map popup (v372): a city, town or village
+     marker opens its area map big, with the layout's buildings
+     labelled and the places inside it as tappable pins. Filled by
+     openAreaMapPopup() in app.js. -->
+<div id="area-map-popup" class="area-popup hidden">
+  <div class="area-popup-card">
+    <div class="area-popup-head">
+      <p id="area-popup-title" class="area-popup-title"></p>
+      <button type="button" id="area-popup-close" class="lightbox-close" aria-label="Close">✕</button>
+    </div>
+    <div class="area-popup-stage">
+      <img id="area-popup-img" src="" alt="Area map">
+      <div id="area-popup-labels"></div>
+      <div id="area-popup-pins"></div>
+    </div>
+    <p id="area-popup-note" class="hint"></p>
+    <div id="area-popup-children"></div>
+    <div id="area-popup-dm" class="hidden">
+      <label>Placeholder layout size
+        <select id="area-popup-tier">
+          <option value="Village">Village</option>
+          <option value="Town">Town</option>
+          <option value="City">City</option>
+        </select>
+      </label>
+      <button type="button" id="area-popup-tier-apply">Use this layout</button>
+    </div>
+  </div>
 </div>
 
 <!-- Story Creator enlarged map: tapping a location's map preview
@@ -1922,6 +1962,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=371"></script>
+<script src="app.js?v=373"></script>
 </body>
 </html>
