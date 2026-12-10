@@ -15263,7 +15263,7 @@ function noteAchievements() {
     down:    { count: 12, motion: "fall",    colors: ["#7a1f1f", "#c0392b"] },
     levelup: { count: 24, motion: "burst",   colors: ["#f0c96a", "#ffe9a8", "#ffffff"] },
     xp:      { count: 14, motion: "rise",    colors: ["#8ecdf5", "#bfe6ff"] },
-    gold:    { count: 12, motion: "coins",   colors: ["#f0c96a", "#ffe9a8", "#d9a441"] },
+    gold:    { count: 12, motion: "coins",   colors: ["#ffd700", "#ffc400", "#ffcf40"] },
     slot:    { count: 14, motion: "shimmer", colors: ["#8ecdf5", "#d6efff"] },
     item:    { count: 14, motion: "twinkle", colors: ["#b388eb", "#d9c2ff"] },
     sparkle: { count: 18, motion: "twinkle", colors: ["#f0c96a", "#ffffff", "#ffe9a8"] },
@@ -15303,9 +15303,16 @@ function noteAchievements() {
         // face with a darker rim, plus a per-coin sway and tumble so
         // the fall reads as money raining down, not sparkle (v396,
         // Nathan: gold's twinkle looked the same as Victory's).
-        s.style.background = "radial-gradient(circle at 35% 32%, #ffedb0 0%, " + color + " 55%, #a8741a 100%)";
-        s.style.border = "2px solid rgba(122, 82, 10, 0.65)";
-        s.style.boxShadow = "0 0 6px rgba(240, 201, 106, 0.55)";
+        // v408: MORE gold (Nathan, on the v400 coins: "More gold." —
+        // the pale ramp read champagne, not coin). A polished-gold
+        // ramp now: near-white gold specular, saturated gold face,
+        // deep amber edge; a solid deep-gold rim; a minted inner
+        // ring; and a warm halo. The halo is a soft disc glow, not a
+        // twinkle, so the coins still read as money raining down,
+        // not as Victory's sparkles.
+        s.style.background = "radial-gradient(circle at 35% 30%, #fff8c4 0%, #ffe45e 24%, " + color + " 52%, #e09c00 78%, #8a5a00 100%)";
+        s.style.border = "2px solid rgba(122, 82, 0, 0.9)";
+        s.style.boxShadow = "0 0 14px rgba(255, 180, 0, 0.6), inset 0 0 7px rgba(122, 82, 0, 0.65), inset 0 0 0 2px rgba(255, 240, 180, 0.4)";
         s.style.setProperty("--sway", (10 + Math.floor(Math.random() * 18)) + "px");
         s.style.setProperty("--spin", ((Math.random() < 0.5 ? -1 : 1) * (140 + Math.floor(Math.random() * 160))) + "deg");
         s.style.animationDelay = (Math.random() * 0.9).toFixed(2) + "s";
@@ -15334,7 +15341,7 @@ function noteAchievements() {
     var box = document.querySelector("[data-dm-anim-particles]");
     if (box) box.innerHTML = "";
     var edge = document.querySelector("[data-dm-anim-edge]");
-    if (edge) edge.className = "dm-anim-edge hidden";
+    if (edge) { edge.className = "dm-anim-edge hidden"; edge.style.animationDuration = ""; }
   }
 
   function showDmAnimation(opts) {
@@ -15351,8 +15358,16 @@ function noteAchievements() {
     var inner = overlay ? overlay.querySelector("[data-dm-anim-inner]") : null;
     if (!overlay || !inner) { dmAnimShowing = false; return; }
     dmAnimShowing = true;
+    // v408: ONE duration for the whole display. The banner keyframe,
+    // the turn vignette, the down edge vignette, and the hide timeout
+    // below all take this same value, so a persistent screen effect
+    // can never die before its banner again (the turn vignette ran
+    // its own 3.6s against a 6s banner, Nathan 2026-12-10: the edge
+    // highlight should stay as long as the banner).
+    var ms = (next.effect === "levelup" || next.effect === "down" || next.effect === "turn") ? 6000 : 5000;
     inner.textContent = next.text;
     inner.className = "dm-anim-inner dm-anim-" + (next.effect || "gold");
+    inner.style.animationDuration = ms + "ms";
     overlay.classList.remove("hidden");
     // v227: the visual is the event. Particles per effect, a red edge
     // hit for damage, a dark red vignette closing in for down, and the
@@ -15363,8 +15378,15 @@ function noteAchievements() {
     if (edge) {
       if (next.effect === "damage" || next.effect === "down") {
         edge.className = "dm-anim-edge dm-edge-" + next.effect;
+        // Down's edge is a sustained vignette (it closes in and
+        // holds), so it gets the banner's full duration, same as the
+        // turn vignette. Damage's edge stays at its CSS length: it is
+        // a momentary hit flash, one peak and a decay, by design
+        // (checked v408).
+        edge.style.animationDuration = next.effect === "down" ? ms + "ms" : "";
       } else {
         edge.className = "dm-anim-edge hidden";
+        edge.style.animationDuration = "";
       }
     }
     var vig = $("turn-vignette");
@@ -15374,21 +15396,23 @@ function noteAchievements() {
         // force a reflow, then add it back.
         vig.classList.remove("playing");
         void vig.offsetWidth;
+        vig.style.animationDuration = ms + "ms";
         vig.classList.remove("hidden");
         vig.classList.add("playing");
       } else {
         vig.classList.add("hidden");
         vig.classList.remove("playing");
+        vig.style.animationDuration = "";
       }
     }
     playDmSound(next.effect || "gold");
-    // The keyframe fades the banner out; hide the overlay just after.
-    var ms = (next.effect === "levelup" || next.effect === "down" || next.effect === "turn") ? 6000 : 5000;
+    // The keyframe fades the banner out; hide the overlay just after
+    // the shared duration set at the top of this run.
     if (dmAnimTimer) clearTimeout(dmAnimTimer);
     dmAnimTimer = setTimeout(function () {
       overlay.classList.add("hidden");
       clearDmParticles();
-      if (vig) { vig.classList.add("hidden"); vig.classList.remove("playing"); }
+      if (vig) { vig.classList.add("hidden"); vig.classList.remove("playing"); vig.style.animationDuration = ""; }
       dmAnimShowing = false;
       dmAnimTimer = null;
       runDmAnimationQueue();
