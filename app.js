@@ -6960,59 +6960,68 @@ function noteAchievements() {
     valenor: STORY_WORLD_REGIONS,
     aethoria: worldRegions([
       ["region:frost-isle", "Frost Isle", 18, 8], ["region:the-frostpeaks", "The Frostpeaks", 52, 11],
-      ["region:cinder-isle", "Cinder Isle", 92, 14], ["region:the-westwood", "The Westwood", 22, 42],
-      ["region:stillwater-lake", "Stillwater Lake", 56, 56], ["region:the-amethyst-grove", "The Amethyst Grove", 28, 30],
-      ["region:the-dragons-spine", "The Dragon's Spine", 38, 50], ["region:the-east-isle", "The East Isle", 90, 35],
-      ["region:the-west-isles", "The West Isles", 10, 78], ["region:the-ember-wastes", "The Ember Wastes", 72, 48],
-      ["region:the-shattered-bay", "The Shattered Bay", 18, 68], ["region:mirror-lake", "Mirror Lake", 66, 82],
-      ["region:the-verdant-wilds", "The Verdant Wilds", 55, 78], ["region:the-south-isle", "The South Isle", 70, 90]
+      ["region:cinder-isle", "Cinder Isle", 92, 14], ["region:the-everpine-highlands", "The Everpine Highlands", 44, 26],
+      ["region:the-westwood", "The Westwood", 22, 42], ["region:the-skyborne-isles", "The Skyborne Isles", 16, 23],
+      ["region:the-amethyst-grove", "The Amethyst Grove", 28, 30], ["region:the-worldtree", "The Worldtree", 40, 35],
+      ["region:the-cinder-highlands", "The Cinder Highlands", 75, 20], ["region:the-deadlands", "The Deadlands", 65, 30],
+      ["region:the-greypeaks", "The Greypeaks", 49, 50], ["region:the-west-isles", "The West Isles", 10, 78],
+      ["region:the-dune-sea", "The Dune Sea", 78, 43], ["region:the-shattered-bay", "The Shattered Bay", 18, 68],
+      ["region:mirror-lake", "Mirror Lake", 66, 82], ["region:the-verdant-wilds", "The Verdant Wilds", 55, 78],
+      ["region:the-crescent-isle", "The Crescent Isle", 93, 58], ["region:the-emerald-islets", "The Emerald Islets", 33, 87],
+      ["region:the-south-isle", "The South Isle", 70, 90]
     ]),
     thalindor: worldRegions([
       ["region:frost-isle", "Frost Isle", 11, 11], ["region:the-frostpeaks", "The Frostpeaks", 55, 12],
       ["region:cinder-isle", "Cinder Isle", 91, 13], ["region:the-westwood", "The Westwood", 28, 24],
-      ["region:stillwater-lake", "Stillwater Lake", 58, 58], ["region:the-amethyst-grove", "The Amethyst Grove", 50, 33],
-      ["region:the-dragons-spine", "The Dragon's Spine", 72, 47], ["region:the-east-isle", "The East Isle", 89, 55],
-      ["region:the-west-isles", "The West Isles", 12, 80], ["region:the-ember-wastes", "The Ember Wastes", 24, 52],
-      ["region:the-shattered-bay", "The Shattered Bay", 16, 68], ["region:mirror-lake", "Mirror Lake", 41, 71],
-      ["region:the-verdant-wilds", "The Verdant Wilds", 55, 78], ["region:the-south-isle", "The South Isle", 88, 82]
+      ["region:the-eldertree", "The Eldertree", 41, 32], ["region:the-amethyst-grove", "The Amethyst Grove", 50, 33],
+      ["region:the-crystal-shards", "The Crystal Shards", 65, 35], ["region:the-dragons-spine", "The Dragon's Spine", 72, 47],
+      ["region:the-east-isle", "The East Isle", 89, 55], ["region:the-ember-wastes", "The Ember Wastes", 24, 52],
+      ["region:the-shattered-bay", "The Shattered Bay", 16, 68], ["region:stillwater-lake", "Stillwater Lake", 58, 58],
+      ["region:the-greatwood", "The Greatwood", 53, 72], ["region:the-delta-mire", "The Delta Mire", 69, 74],
+      ["region:the-west-isles", "The West Isles", 12, 80], ["region:the-south-isle", "The South Isle", 88, 82]
     ]),
     pyravane: worldRegions([
       ["region:frost-isle", "Frost Isle", 7, 10], ["region:the-frostpeaks", "The Frostpeaks", 38, 12],
-      ["region:cinder-isle", "Cinder Isle", 92, 11], ["region:the-westwood", "The Westwood", 30, 22],
-      ["region:stillwater-lake", "Stillwater Lake", 38, 55], ["region:the-amethyst-grove", "The Amethyst Grove", 62, 33],
-      ["region:the-dragons-spine", "The Dragon's Spine", 55, 55], ["region:the-east-isle", "The East Isle", 90, 47],
-      ["region:the-west-isles", "The West Isles", 8, 83], ["region:the-ember-wastes", "The Ember Wastes", 12, 45],
+      ["region:cinder-isle", "Cinder Isle", 92, 11], ["region:the-embermount", "The Embermount", 81, 23],
+      ["region:the-westwood", "The Westwood", 30, 22], ["region:the-westwall", "The Westwall", 25, 41],
+      ["region:the-ember-wastes", "The Ember Wastes", 12, 45], ["region:the-stillwater-basin", "The Stillwater Basin", 45, 50],
+      ["region:the-amethyst-grove", "The Amethyst Grove", 62, 33], ["region:the-crystal-fields", "The Crystal Fields", 63, 57],
+      ["region:the-hollow-rift", "The Hollow Rift", 76, 40], ["region:the-broken-lands", "The Broken Lands", 79, 60],
+      ["region:the-east-isle", "The East Isle", 90, 47], ["region:the-west-isles", "The West Isles", 8, 83],
       ["region:the-shattered-bay", "The Shattered Bay", 6, 68], ["region:mirror-lake", "Mirror Lake", 70, 80],
-      ["region:the-verdant-wilds", "The Verdant Wilds", 30, 75], ["region:the-south-isle", "The South Isle", 89, 78],
-      ["region:the-hollow-rift", "The Hollow Rift", 76, 40]
+      ["region:the-verdant-wilds", "The Verdant Wilds", 30, 75], ["region:the-south-isle", "The South Isle", 91, 83]
     ]),
     sylvaris: worldRegions([
       ["region:frost-isle", "Frost Isle", 8, 10], ["region:the-frostpeaks", "The Frostpeaks", 45, 9],
       ["region:cinder-isle", "Cinder Isle", 92, 11], ["region:the-westwood", "The Westwood", 30, 17],
-      ["region:stillwater-lake", "Stillwater Lake", 44, 56], ["region:the-amethyst-grove", "The Amethyst Grove", 72, 28],
-      ["region:the-dragons-spine", "The Dragon's Spine", 55, 32], ["region:the-east-isle", "The East Isle", 90, 48],
-      ["region:the-west-isles", "The West Isles", 9, 80], ["region:the-ember-wastes", "The Ember Wastes", 62, 36],
-      ["region:the-shattered-bay", "The Shattered Bay", 45, 72], ["region:mirror-lake", "Mirror Lake", 27, 48],
-      ["region:the-verdant-wilds", "The Verdant Wilds", 62, 78], ["region:the-south-isle", "The South Isle", 88, 80]
+      ["region:the-stormpeaks", "The Stormpeaks", 13, 46], ["region:the-eldertree", "The Eldertree", 36, 31],
+      ["region:the-amethyst-grove", "The Amethyst Grove", 72, 28], ["region:the-dragons-spine", "The Dragon's Spine", 55, 32],
+      ["region:the-ember-wastes", "The Ember Wastes", 62, 36], ["region:the-blightwood", "The Blightwood", 82, 40],
+      ["region:the-east-isle", "The East Isle", 90, 48], ["region:mirror-lake", "Mirror Lake", 27, 48],
+      ["region:stillwater-lake", "Stillwater Lake", 44, 56], ["region:the-golden-savanna", "The Golden Savanna", 29, 75],
+      ["region:the-shattered-bay", "The Shattered Bay", 45, 72], ["region:the-west-isles", "The West Isles", 9, 80],
+      ["region:the-verdant-wilds", "The Verdant Wilds", 62, 78], ["region:the-south-isle", "The South Isle", 90, 81]
     ]),
     caelumere: worldRegions([
       ["region:frost-isle", "Frost Isle", 10, 10], ["region:the-frostpeaks", "The Frostpeaks", 52, 8],
-      ["region:cinder-isle", "Cinder Isle", 91, 11], ["region:the-westwood", "The Westwood", 38, 16],
-      ["region:stillwater-lake", "Stillwater Lake", 48, 50], ["region:the-amethyst-grove", "The Amethyst Grove", 66, 28],
-      ["region:the-dragons-spine", "The Dragon's Spine", 32, 42], ["region:the-east-isle", "The East Isle", 88, 38],
-      ["region:the-west-isles", "The West Isles", 8, 68], ["region:the-ember-wastes", "The Ember Wastes", 38, 36],
-      ["region:the-shattered-bay", "The Shattered Bay", 30, 72], ["region:mirror-lake", "Mirror Lake", 20, 28],
-      ["region:the-verdant-wilds", "The Verdant Wilds", 55, 68], ["region:the-south-isle", "The South Isle", 86, 72],
-      ["region:the-ashen-scar", "The Ashen Scar", 66, 42]
+      ["region:cinder-isle", "Cinder Isle", 91, 11], ["region:the-everpine-woods", "The Everpine Woods", 49, 27],
+      ["region:the-westwood", "The Westwood", 38, 16], ["region:mirror-lake", "Mirror Lake", 20, 28],
+      ["region:the-heartwood", "The Heartwood", 50, 49], ["region:the-red-mesas", "The Red Mesas", 40, 37],
+      ["region:the-amethyst-grove", "The Amethyst Grove", 72, 31], ["region:the-ashen-scar", "The Ashen Scar", 66, 42],
+      ["region:the-east-isle", "The East Isle", 88, 38], ["region:the-west-isles", "The West Isles", 8, 68],
+      ["region:the-southwood", "The Southwood", 48, 64], ["region:the-verdant-wilds", "The Verdant Wilds", 55, 68],
+      ["region:the-shattered-bay", "The Shattered Bay", 30, 72], ["region:the-winterpeak-isle", "The Winterpeak Isle", 49, 85],
+      ["region:the-south-isle", "The South Isle", 88, 76]
     ]),
     kharadune: worldRegions([
       ["region:frost-isle", "Frost Isle", 9, 10], ["region:the-pale-hills", "The Pale Hills", 55, 9],
-      ["region:cinder-isle", "Cinder Isle", 92, 11], ["region:the-westwood", "The Westwood", 12, 26],
-      ["region:stillwater-lake", "Stillwater Lake", 46, 84], ["region:the-amethyst-grove", "The Amethyst Grove", 12, 43],
-      ["region:the-dragons-spine", "The Dragon's Spine", 38, 38], ["region:the-east-isle", "The East Isle", 91, 43],
-      ["region:the-west-isles", "The West Isles", 9, 85], ["region:the-ember-wastes", "The Ember Wastes", 70, 45],
-      ["region:the-shattered-bay", "The Shattered Bay", 12, 72], ["region:mirror-lake", "Mirror Lake", 40, 52],
-      ["region:the-verdant-wilds", "The Verdant Wilds", 55, 75], ["region:the-south-isle", "The South Isle", 88, 80]
+      ["region:the-high-hills", "The High Hills", 54, 21], ["region:cinder-isle", "Cinder Isle", 92, 11],
+      ["region:the-westwood", "The Westwood", 12, 26], ["region:stillwater-lake", "Stillwater Lake", 46, 84],
+      ["region:the-amethyst-grove", "The Amethyst Grove", 12, 43], ["region:the-dragons-spine", "The Dragon's Spine", 38, 38],
+      ["region:the-east-isle", "The East Isle", 91, 43], ["region:the-west-isles", "The West Isles", 9, 85],
+      ["region:the-ember-wastes", "The Ember Wastes", 70, 45], ["region:the-shattered-bay", "The Shattered Bay", 12, 72],
+      ["region:mirror-lake", "Mirror Lake", 40, 52], ["region:the-verdant-wilds", "The Verdant Wilds", 55, 75],
+      ["region:the-south-isle", "The South Isle", 88, 80]
     ]),
     isilmere: worldRegions([
       ["region:the-frostwood", "The Frostwood", 76, 22], ["region:the-frostpeaks", "The Frostpeaks", 45, 10],
@@ -7053,7 +7062,13 @@ function noteAchievements() {
   // One extra painted shape was NOT loaded: an olive-green
   // north-central hill belt (x37.9-73.4, y10.7-34.3) with no
   // region centre inside it -- see region-masks-kharadune.json
-  // "unmapped". Aethoria masks loaded v364 from Nathan's traced
+  // "unmapped". That shape was loaded in v373 as a new region,
+  // The High Hills (the brown hill ranges of the north-central
+  // uplands), under Nathan's ruling of 2026-12-09 that the
+  // Isilmere naming rule applies to every map; its polygon was
+  // re-traced from the painted image by colour (32 points).
+  // Kharadune now lists 15 regions, every one with a traced
+  // mask. Aethoria masks loaded v364 from Nathan's traced
   // image (Aethoria.jpg, 2026-12-09): only 8 of 14 regions --
   // the purple shape holds BOTH the Stillwater Lake and The
   // Dragon's Spine centres and the orange shape holds BOTH
@@ -7062,7 +7077,22 @@ function noteAchievements() {
   // The Shattered Bay and The South Isle centres fall in no
   // painted shape at all. All of those are listed in
   // region-masks-aethoria.json "unmapped" for Nathan to name,
-  // assign, or split. Isilmere masks loaded v365 from Nathan's
+  // assign, or split. Those leftovers were completed in v373
+  // under the same ruling: the purple shape is ONE new region,
+  // The Greypeaks (Stillwater Lake and The Dragon's Spine
+  // retired as Aethoria names), the orange shape is ONE new
+  // region, The Dune Sea (The Ember Wastes and The East Isle
+  // retired), the pure-blue north-centre shape is The Everpine
+  // Highlands, the cyan west-coast shape is The Skyborne
+  // Isles, the bright-green centre shape is The Worldtree,
+  // the flat grey centre-east shape is The Deadlands, the
+  // olive-green north-east shape is The Cinder Highlands, the
+  // bright-blue crescent island is The Crescent Isle, and the
+  // bright-blue southern island is The Emerald Islets. The
+  // Shattered Bay and The South Isle keep their names with the
+  // ring fallback (no shape was painted for either). Aethoria
+  // now lists 19 regions, 17 with traced masks. Isilmere
+  // masks loaded v365 from Nathan's
   // traced image (Isilmere.jpg, 2026-12-09): 12 of 14 regions
   // at first; the other six painted shapes were completed in
   // v369 under Nathan's ruling of 2026-12-09 ("Give them new
@@ -7090,7 +7120,19 @@ function noteAchievements() {
   // south-eastern sea), and The Shattered Bay and The South
   // Isle centres fall in no painted shape at all. All of
   // those are listed in region-masks-pyravane.json "unmapped"
-  // for Nathan to name, assign, or split. Caelumere masks
+  // for Nathan to name, assign, or split. Those leftovers
+  // were completed in v373 under the same ruling: the blue
+  // centre shape is ONE new region, The Stillwater Basin
+  // (Stillwater Lake and The Dragon's Spine retired as
+  // Pyravane names), the yellow north-east shape is The
+  // Embermount, the yellow western strip is The Westwall, the
+  // small cyan centre-south shape is The Crystal Fields, the
+  // grey centre-east shape is The Broken Lands, and the red
+  // crescent island IS The South Isle (its centre sat in the
+  // crescent's bay, so the centre moved inside the island).
+  // The Shattered Bay keeps its name with the ring fallback.
+  // Pyravane now lists 18 regions, 17 with traced masks.
+  // Caelumere masks
   // loaded v367 from Nathan's traced image (Caelumere.jpg,
   // 2026-12-09): only 10 of 15 regions -- the dark-green
   // centre shape holds BOTH the Stillwater Lake and The
@@ -7104,7 +7146,20 @@ function noteAchievements() {
   // south-eastern sea), and The South Isle centre falls in
   // no painted shape at all. All of those are listed in
   // region-masks-caelumere.json "unmapped" for Nathan to
-  // name, assign, or split. Thalindor masks
+  // name, assign, or split. Those leftovers were completed
+  // in v373 under the same ruling: the dark-green centre
+  // shape is ONE new region, The Heartwood (Stillwater Lake
+  // retired as a Caelumere name), the orange centre-west
+  // shape is ONE new region, The Red Mesas (The Ember Wastes
+  // and The Dragon's Spine retired), the purple shape IS The
+  // Amethyst Grove (the old centre fell just outside it; the
+  // centre moved inside and the name was kept), the blue
+  // centre-north shape is The Everpine Woods, the blue
+  // southern-sea island is The Winterpeak Isle, the
+  // bright-green centre-south enclave is The Southwood, and
+  // the yellow crescent island IS The South Isle (centre
+  // moved inside). Caelumere now lists 17 regions, every one
+  // with a traced mask. Thalindor masks
   // loaded v368 from Nathan's traced image (Thalindor.jpg,
   // 2026-12-09): only 11 of 14 regions -- the bright green
   // southern mainland shape holds BOTH the Mirror Lake and
@@ -7114,8 +7169,38 @@ function noteAchievements() {
   // and the olive-green south-east mainland), and The
   // Shattered Bay centre falls in no painted shape at all.
   // All of those are listed in region-masks-thalindor.json
-  // "unmapped" for Nathan to name, assign, or split.
-  // Sylvaris still empty.
+  // "unmapped" for Nathan to name, assign, or split. Those
+  // leftovers were completed in v373 under the same ruling:
+  // the bright green southern mainland shape is ONE new
+  // region, The Greatwood (Mirror Lake and The Verdant Wilds
+  // retired as Thalindor names), the cyan round centre shape
+  // is The Eldertree, the blue centre-east shape is The
+  // Crystal Shards, and the olive-green south-east mainland
+  // is The Delta Mire. The Shattered Bay keeps its name with
+  // the ring fallback. Thalindor now lists 16 regions, 15
+  // with traced masks. Sylvaris masks loaded v372 from
+  // Nathan's traced
+  // image (Sylvaris.jpg, 2026-12-09): only 12 of 14
+  // regions -- no shape holds two centres, but five
+  // shapes hold no centre (the blue centre-north and
+  // south-west mainlands, the red feathered western
+  // shape, the grey centre-east shape, and the orange
+  // crescent island in the south-eastern sea), and The
+  // Shattered Bay and The South Isle centres fall in
+  // no painted shape at all. All of those are listed
+  // in region-masks-sylvaris.json "unmapped" for
+  // Nathan to name, assign, or split -- completed in v373
+  // under the same ruling: the blue centre-north mainland is
+  // The Eldertree, the blue south-west mainland is The
+  // Golden Savanna, the red feathered western shape is The
+  // Stormpeaks, the grey centre-east shape is The
+  // Blightwood, and the orange crescent island IS The South
+  // Isle (centre moved inside). The Shattered Bay keeps its
+  // name with the ring fallback. Sylvaris now lists 18
+  // regions, 17 with traced masks. With Sylvaris, all eight
+  // worlds now have traced masks, and every leftover shape
+  // on every world has been named from its land under
+  // Nathan's ruling.
   // When a region has a mask, the highlight FILLS the traced area;
   // without one it falls back to the large ring, exactly as before.
   var WORLD_MAP_REGION_MASKS = {
@@ -7143,7 +7228,16 @@ function noteAchievements() {
       "region:the-amethyst-grove": [[28.6,24.8],[33.1,27.5],[34,29.9],[33.8,32.4],[34.1,34.9],[31.4,38.2],[26.2,39.8],[24.2,37.9],[17.3,34.1],[11.8,33.4],[18.2,28.2],[23.8,27.5],[25.1,26.1]],
       "region:the-verdant-wilds": [[28.1,48.4],[33,51.1],[35.2,54.2],[38.9,56.3],[40.8,58.1],[41.3,59.5],[44.8,61.4],[49.9,59.7],[53.6,61.4],[58,60.1],[62,60.9],[65.7,59.2],[68.2,57.2],[69.1,57.1],[70,58],[70.6,59.7],[69,60.7],[68.9,62.4],[67.4,63.2],[67.2,64.1],[63.8,66],[64.4,67.5],[63,68.3],[62.1,69.8],[63.2,71.1],[63.1,71.7],[61.9,72.6],[57.8,72.1],[55.8,74.6],[56.3,76],[58.7,78.1],[61.5,79.4],[61.6,86.1],[63.4,88.9],[62.5,90.4],[61.1,91.2],[61.5,93],[59.4,92.3],[56.6,92.8],[53.1,92],[52.1,90.7],[52.8,90.4],[53.8,91],[54,89.1],[52.9,87.5],[51.5,86.9],[51.2,85],[50.1,84.7],[49.9,83.6],[48.7,83.6],[48.4,84.2],[49.1,86.2],[48.2,87.8],[45.2,83.6],[42.9,81.9],[43.8,80.3],[42.5,78.9],[41,78.2],[37.1,77.9],[36.1,76.6],[33.7,75.5],[32,73.4],[30.1,73.4],[29.3,72.6],[26.3,71.8],[24.4,68.8],[24.4,68.2],[26.1,66.9],[26.2,66],[25.5,66.6],[23.2,66.2],[22.3,64.3],[21.2,63.3],[20.8,63.8],[18.9,63.8],[16.3,61.5],[13.2,62.5],[11.5,61.5],[11.8,60.7],[17.1,58.6],[19.8,56.1],[22.1,52.7],[25.4,50.9]],
       "region:mirror-lake": [[70.4,58.6],[75.1,58.9],[78.5,61.1],[80.3,59.5],[81.6,59.2],[83.1,60.7],[84,64.6],[85.5,65.8],[87.1,66.4],[88.2,65.7],[88.2,64.7],[87.3,63.8],[87.4,63.4],[88.7,63.5],[90.5,65],[91.4,68.1],[89.4,69.9],[89.5,71.1],[86.8,73.2],[86.1,75.4],[86.9,76.9],[88.3,77.2],[89,76.7],[90.3,77.5],[91.3,76.5],[92,77.5],[93.8,78.4],[88.7,83.6],[88.7,85.1],[88.5,83.7],[88.3,84.4],[88.2,84],[86.6,85.4],[85.8,88.1],[87.7,90.9],[87.5,91.5],[86.7,91.9],[85.1,91],[84.1,88.9],[83.1,88.1],[81.5,90.1],[80.2,89.6],[80.1,88.6],[80.8,87.5],[81.7,88.5],[82.6,87.7],[82.9,86.1],[82.3,84.1],[84.2,82.3],[83.7,80.2],[82.6,79.9],[81,81.2],[81.3,81.6],[80.9,82.6],[80.7,81.4],[79.8,82],[77.4,85.2],[76.9,86],[76.5,91.4],[76,92],[74.2,91.5],[73.7,92.5],[73.8,93.8],[72.1,93.1],[71.3,91.6],[72.3,90.2],[73.4,89.7],[75.1,90.5],[76.1,90],[76.3,85.5],[75.5,84.2],[73.4,83.5],[69.9,84.5],[66.3,87.7],[63.9,88.7],[63.2,88.6],[61.8,86.9],[61.4,85.2],[61.4,79.1],[60.8,78.5],[58.8,78.1],[56.2,75.8],[56,74.9],[57.8,72.1],[60.4,73.1],[63.1,71.7],[63.4,70.7],[62.4,70.3],[62.3,69.4],[64.4,67.4],[63.8,66],[67.2,64.1],[68,62.8],[68.9,62.4],[69.2,60.5],[70.6,59.7]],
-      "region:the-west-isles": [[10,70.5],[11.1,70.6],[12.2,72],[14.6,73.6],[18.5,75.1],[20,77.2],[20.3,78.6],[20.4,80.6],[17.9,86],[12.4,91.5],[10.6,90.9],[9,89],[6.8,88.6],[4.6,86.9],[2.1,83.1],[1.6,81.5],[2.1,78],[3.1,77.3],[3.9,75.4]]
+      "region:the-west-isles": [[10,70.5],[11.1,70.6],[12.2,72],[14.6,73.6],[18.5,75.1],[20,77.2],[20.3,78.6],[20.4,80.6],[17.9,86],[12.4,91.5],[10.6,90.9],[9,89],[6.8,88.6],[4.6,86.9],[2.1,83.1],[1.6,81.5],[2.1,78],[3.1,77.3],[3.9,75.4]],
+      "region:the-greypeaks": [[46.9,37.8],[48.4,38.2],[51.4,41],[54.1,42.5],[56.4,42.4],[58.1,40.8],[58.9,41.1],[59.9,40.3],[60.7,40.8],[61.1,41.8],[61.9,41.5],[62.6,41.9],[63.1,43.9],[61.5,46.6],[62.3,47.5],[60.7,48.3],[59.7,49.8],[62.8,51.3],[64,53.2],[64.8,52.7],[66.9,55.5],[68.1,54.5],[69,56.1],[70.6,56.2],[71.8,58],[70.4,58.5],[69.5,57.4],[68.5,57],[65.6,59.2],[63.6,58.3],[62.8,59.6],[60.9,60.5],[59.3,59.7],[54,61.4],[50.1,59.6],[44.5,61.2],[41.3,59.5],[40.6,57.8],[37,54.7],[35.2,54.2],[33.3,51.3],[29,49.2],[28.3,48.1],[31,45.8],[31.5,45.8],[33.1,43.7],[33.9,44.1],[38.2,42.9],[40.8,41.1],[44.1,40.1]],
+      "region:the-dune-sea": [[86.1,23.4],[87.7,26.1],[95.5,27.1],[94.6,34.3],[95.3,37],[96.1,37.6],[95.7,40.2],[93.7,41.3],[91.3,43.4],[91.2,46.1],[90.6,47.9],[88.7,49.4],[84.4,54.2],[81.7,59.2],[80.2,59.5],[79,61],[75.1,58.9],[71.6,58.7],[71.7,57.5],[70.6,56.1],[68.9,56],[68,54.4],[66.9,55.4],[64.1,51.9],[60,50],[60.4,48.7],[62.3,47.5],[61.6,46.5],[62.9,44.8],[63.2,43.2],[62.3,41.7],[61.1,41.7],[60,40.2],[58.8,41.1],[58.1,40.7],[56.4,42.3],[54.9,42.6],[51.7,41],[56.8,37.6],[57.7,35.9],[59.2,36.9],[60.9,36.9],[63.3,39.2],[64.7,39.2],[68.5,37.1],[70.1,37],[72.4,35.1],[72.1,33.9],[74.1,33.8],[74.2,32.6],[75.5,33.2],[75.5,32.3],[76.3,32],[75.4,31.1],[76,30.4],[77.3,30.6],[77.7,30],[83.3,28.8],[85.1,26.8],[84.6,25.3]],
+      "region:the-everpine-highlands": [[29.9,13.7],[31.1,13.7],[35.5,15.7],[38.4,15],[40.5,17.6],[41.3,19.5],[44.1,23.7],[50.7,26.6],[52.4,26.3],[53.1,25.5],[54.9,26.1],[55.6,25.4],[55.5,24.5],[52.4,21.9],[52.7,20.6],[54.5,19.3],[56.6,18.9],[59.6,17.2],[60.8,17.3],[62,16.5],[65.1,16.5],[67.4,17.1],[67.7,17.9],[64.6,20.2],[64.5,21.4],[62.6,21.3],[61.1,22.3],[59.3,22.5],[56.9,25],[56.8,25.7],[55.8,26.2],[53.8,31.3],[55.4,33.5],[55.9,33.3],[57.1,34.3],[57.6,36.1],[56.8,37.6],[51.4,40.7],[47.2,37.7],[45.6,35.5],[41.8,34.8],[41.4,33.6],[41.6,32.7],[44.3,31.5],[45.5,29.7],[45.5,28.8],[43.4,26.7],[40.4,25.2],[36.4,27.2],[34.8,30.1],[36.4,32.3],[39.1,32.8],[39.2,33.9],[35.9,35.3],[34.4,35.3],[33.8,32.1],[34.1,30],[33.2,27.7],[28.3,24.4],[27,21.6],[24.3,20.6],[23.9,19],[25.7,16.6],[27.8,16.5]],
+      "region:the-skyborne-isles": [[7,16],[10.7,16.3],[12.8,19.6],[14.1,20.1],[19.6,18],[20.1,16.6],[20.6,16.5],[21.5,17.9],[22.7,17.7],[23.8,18.8],[24.2,20.6],[27,21.7],[28.5,24.8],[24.9,26.1],[23.6,27.5],[18.7,27.9],[14.4,30.7],[9.1,28.9],[7.6,27.8],[7.3,26.7],[9.6,26.6],[10.1,25],[8.9,23.8],[6.9,23.2],[5.2,21.4],[5.3,19.9],[6.4,20.8],[8,20.2],[8,18.4],[6.5,16.9]],
+      "region:the-worldtree": [[40.4,25.4],[43.2,26.8],[45.5,29],[45.5,29.7],[44.3,31.3],[41.7,32.6],[41.5,34.7],[45.5,35.5],[46.5,36.8],[46.6,38],[44.1,40],[40.6,41.1],[38.2,42.8],[37.2,42.9],[36.7,41.7],[34.6,41.4],[32.9,40.3],[32.6,37.2],[33.7,35.2],[35.6,35.5],[39.4,34.2],[38.9,32.3],[36.2,32.1],[34.9,30.2],[36.5,27.4]],
+      "region:the-deadlands": [[64.6,21.3],[67.7,22.7],[69,24.5],[70.1,25],[73.7,26.4],[76,26.2],[78.1,27.7],[78.5,28.5],[78.5,29.8],[75.3,30.8],[76.2,31.7],[75.4,32.3],[75.5,33.1],[74.3,32.5],[73.9,32.8],[74.2,33.7],[72.2,33.8],[72,34.3],[72.3,35.1],[71,35.7],[70.1,36.9],[68.6,37],[64.8,39.1],[62.6,38.8],[61.8,37.5],[60.6,36.7],[59.2,36.8],[57.5,35.7],[57.4,34.7],[55.9,33.2],[55.4,33.4],[55.1,32.6],[54.7,32.8],[54,31.8],[53.9,30.6],[55.6,27.4],[55.8,26.4],[56.8,25.8],[57,25],[59.2,22.6]],
+      "region:the-cinder-highlands": [[78.8,8.1],[79.5,8.3],[80.2,10.1],[81.3,11.4],[79.5,12.8],[80.4,14.4],[80.2,15.1],[78.5,15],[77.4,15.6],[77.3,16.8],[78,18.6],[78.6,18.5],[79,19.7],[80.5,20.8],[82.7,21.7],[84.4,21.3],[86,22.8],[86.1,23.6],[84.5,25.4],[85.1,26.8],[83.2,28.9],[78.6,29.7],[78.5,28.4],[78.1,27.6],[76,26.2],[73.8,26.4],[69.1,24.5],[68.1,23],[64.5,21],[64.7,20.2],[67.5,18.3],[67.5,17.1],[64.7,16.2],[62.1,16.3],[62.4,15.6],[65.5,13.9],[69.7,15.1],[70.8,14.9],[71.7,13.3],[73.2,13.4],[73.3,11.6],[73.9,11.1],[75.9,11.4],[79,10.3],[79.1,9.8],[78.6,9.2],[78.9,8.9]],
+      "region:the-crescent-isle": [[92.6,52],[95,52.3],[95.5,53.3],[95.5,54.8],[93.9,56.2],[93.6,57.3],[94.5,58.6],[96.3,57.9],[97,58.5],[96.9,60.6],[96,62.9],[92.4,63],[90.3,61.2],[89.5,59.8],[89.1,56.6],[90.8,53.7]],
+      "region:the-emerald-islets": [[28.8,78.5],[31,78.5],[35.2,80.5],[36.4,83.3],[38.3,84.3],[40.5,86.5],[41.5,90.3],[43.6,91.4],[45.6,93.3],[45.6,95.5],[43.9,95.8],[41.4,94.7],[31.6,94.1],[27,91.9],[24.5,91.8],[22.4,88],[22.3,85.4],[23.4,83.7],[23.7,81.2],[24.5,79.7],[25.3,79.2],[27.1,79.7],[27.9,78.7]],
     },
     thalindor: {
       "region:frost-isle": [[13.7,4.2],[16.3,4.7],[18.8,8.4],[18.9,10.7],[16.1,13.8],[9.7,18.1],[4.8,18],[3,16.3],[3.8,12.6],[6.4,8.2]],
@@ -7156,7 +7250,11 @@ function noteAchievements() {
       "region:the-east-isle": [[92.8,45.7],[93.7,48.5],[95.4,48],[96.7,50.7],[96,59.3],[97.3,62],[96.5,63.6],[96.3,67.3],[94.5,70.2],[91.9,71.7],[89.2,65.5],[87.3,63.3],[86.3,57.6],[88.7,51.1]],
       "region:the-west-isles": [[4.2,66.9],[11.5,70.3],[14.8,73.3],[16.2,75.8],[18.8,75.3],[23.8,78.2],[29.6,88.4],[32,90.5],[34.2,94.1],[34.3,96],[30.5,96.4],[26.4,95.4],[24.7,96.4],[17.8,93.9],[15.5,95.1],[9.7,92.3],[8.9,90.4],[5.9,87.9],[3.1,78.2],[3.1,73],[4,72],[3.5,68]],
       "region:the-ember-wastes": [[11.5,18.8],[12.4,19],[13.6,22.5],[17.3,26.7],[20.8,28.9],[20.8,29.9],[18.6,33.3],[14.3,37.1],[14.1,39.6],[15.4,41.3],[19.3,40.9],[21.9,41.8],[25.4,39.5],[30.2,41.5],[32.6,41.4],[34.6,46.5],[39.6,49.3],[41.7,49.4],[43.4,57.5],[41.9,59.3],[39.1,59.6],[36.1,63.5],[33.6,63.6],[29.8,67.1],[28.4,66.5],[27.4,63.8],[23.5,63.4],[21.5,67],[22.1,69.9],[21.5,72.5],[20.3,72.9],[19.4,72.6],[19.3,70.2],[17.5,66],[13.4,64.6],[11.3,61],[9,60.3],[8.2,58.4],[8.9,56.7],[8.3,54.3],[6.4,52],[5.8,49.1],[3.7,48.7],[2.6,46.7],[2.5,44.6],[3.8,42.3],[3.8,39.1],[5.3,35.2],[3.3,30.1],[5.2,26.2],[6.1,25.7],[8.3,25.7],[9.6,28.6],[11.8,27.7],[12.2,25.1],[11.4,22]],
-      "region:the-south-isle": [[89,74.9],[90.4,75.6],[90.9,77],[88.3,77.9],[87.8,79.7],[88.2,81.9],[90.7,83.2],[92.8,79.6],[92.4,84.1],[95.4,85],[95.7,86.1],[92.2,91.4],[87.9,91.4],[85.9,90.2],[84,88.2],[83.4,86.1],[83.4,82.6],[84.3,78.7],[85.9,76.3]]
+      "region:the-south-isle": [[89,74.9],[90.4,75.6],[90.9,77],[88.3,77.9],[87.8,79.7],[88.2,81.9],[90.7,83.2],[92.8,79.6],[92.4,84.1],[95.4,85],[95.7,86.1],[92.2,91.4],[87.9,91.4],[85.9,90.2],[84,88.2],[83.4,86.1],[83.4,82.6],[84.3,78.7],[85.9,76.3]],
+      "region:the-greatwood": [[84.4,46.8],[85.2,47.1],[85.5,48.6],[82.2,56.4],[82.1,60.4],[83.6,62.2],[84.4,64.8],[84.1,65.9],[82,66.4],[83.3,70.9],[81.6,70.8],[80.1,67.2],[78.4,65.1],[76,65.1],[73.6,67.2],[71.9,67.1],[69.2,63.7],[66.3,65.6],[60,65.6],[59.1,64.9],[56.2,65.5],[54.6,68.2],[55,70.4],[57.9,72],[58.7,74.6],[61.8,76.6],[61.8,79.8],[63,81.9],[64.9,83],[63.2,85.3],[60.7,85.7],[60.1,87.7],[63,89.7],[64.2,89.2],[64.3,88],[66.1,86.3],[68.4,92.5],[68.4,94.3],[64.7,93.8],[61.3,96.5],[58.9,94.4],[56.8,95],[54.8,93],[51,92.2],[50.2,94.3],[48.6,94.9],[45.5,92.4],[45.1,88.9],[42.4,84.8],[41.9,86.3],[41.9,88],[42.8,89.3],[42.4,91.3],[39.2,90.1],[39.1,86.2],[40.9,86.3],[41.7,84.3],[38.2,82.4],[37.7,83.5],[38,88.2],[35.2,88.2],[34.2,86.3],[33.8,83.6],[31.8,81.2],[31.8,79],[31,80.3],[27.4,79.1],[25.4,73.3],[22.1,70.1],[21.8,67.2],[24,63.3],[27.4,64],[28.2,66.3],[29.6,67.6],[33.1,64.2],[36.8,63.5],[39.2,59.6],[42.1,59.3],[43.4,57.7],[48.8,60.7],[54.1,60.8],[58.5,59.5],[61,54.6],[63.4,52.9],[69.2,55.9],[72.7,56.3],[74.2,54.8],[76.4,48.1]],
+      "region:the-eldertree": [[41.1,23.5],[45.8,27],[46.9,29.6],[46.9,33.9],[43.4,39],[39.5,40.2],[36.2,38],[34.2,33.9],[34.2,30.8],[35.9,26.2]],
+      "region:the-crystal-shards": [[65,24.9],[69.8,26.1],[72.3,29],[72,31.4],[68.6,33.4],[67,36.3],[66.7,38.9],[69.4,44.7],[68.2,46.7],[66.9,47.2],[65.5,45.8],[59,43.9],[59.4,42.3],[61.6,40.7],[61.7,39.1],[59.8,37.1],[59.6,34.1],[58.1,30.8],[57.9,29],[61.5,25.4]],
+      "region:the-delta-mire": [[68.6,64],[71.6,67.3],[73.9,67.4],[75.7,65.6],[78.3,65.4],[80,67.6],[81,70.3],[80.7,74.4],[78.5,75],[78.6,78.9],[77.7,79.7],[76.9,82.3],[75,82.6],[74.2,83.8],[73.4,86.9],[71.7,86.6],[71,85.4],[69,86.4],[67.6,85.4],[65.3,85.5],[65.1,82.7],[63.2,81.7],[61.9,79.3],[62.2,76.7],[58.7,74.2],[57.6,71.2],[55,69.8],[55.1,68.1],[56.2,65.8],[66.8,65.8]],
     },
     pyravane: {
       "region:frost-isle": [[10.5,4.9],[11.6,5.2],[12.6,6.5],[13.1,6.5],[13.5,5.4],[14,5.8],[14.7,7.1],[14.4,9.2],[14.6,9.7],[13.8,10.4],[13.1,12.1],[11.8,13.1],[10.6,15.1],[7.8,18.5],[6.2,19.1],[4.9,19.1],[3.5,18.7],[2.5,17.6],[2.1,17],[2.1,15.7],[2.5,13.9],[2.2,12.2],[2.3,10.4],[2.8,9.3],[4.7,6.5],[5.7,5.6],[7.5,5.1],[9,6.1],[9.7,6.1]],
@@ -7169,9 +7267,33 @@ function noteAchievements() {
       "region:the-ember-wastes": [[9.5,20.7],[10.3,20.8],[10.6,21.5],[10.4,21.9],[10.6,22.5],[10.6,24],[11.7,24.1],[11.9,25],[12.7,25.7],[13.4,27.1],[14,27.2],[14.5,27.9],[15.1,29.6],[15.1,30.4],[16.4,33],[16.7,33.1],[17.2,32.6],[18.3,33.2],[19.5,33.1],[20.8,34.1],[21.1,36.6],[21.8,37.8],[22.8,38.5],[23.9,40],[24.4,42.8],[25.7,44.1],[25.6,47.5],[26.5,48.6],[26.4,49.7],[25.7,50.7],[25.7,51.9],[24.8,53.9],[24.7,55],[23.1,55.3],[22.4,56.6],[22.4,58.5],[23.1,59.5],[24.9,60.7],[24.9,61.6],[23.7,62.3],[22,62.2],[21.3,62.8],[18.8,66.9],[18.8,68.1],[18.2,70],[16.8,71.3],[16.5,69.9],[15.5,67.1],[14.2,67.1],[13.1,66.1],[11,66.7],[10.2,67.5],[10.3,70.2],[9.9,71],[9.2,71.1],[7.6,69.4],[6.3,67.5],[6.5,65.9],[5,65.1],[4.3,63.5],[4.3,56.9],[3.6,56],[2.6,56.1],[2.1,55.6],[1.5,54.5],[1.3,53.4],[1.9,50],[1.7,49],[2.1,47.7],[2,45.1],[2.5,44.4],[1.7,42.7],[1.7,35.9],[2.4,34.6],[2.7,33.2],[4.3,31.6],[4.3,30.6],[5,29.7],[5.6,28.4],[7.4,29.2],[7.8,28.9],[8,27.8],[7.8,26.3],[7.3,25.6],[6.2,25.1],[7.5,22.5]],
       "region:mirror-lake": [[68.5,61.7],[68.9,61.8],[69.1,62.3],[69.1,63.9],[70.1,66],[70.7,68.4],[72.8,70.5],[74.5,70.8],[77.4,70.1],[77.1,70.4],[77.1,70.8],[77.6,70.2],[77.9,70.2],[78,70.6],[78.9,70.5],[79.4,71.5],[78.5,74],[77.6,75.1],[77.5,76],[76.3,77.6],[76.3,79.4],[76.9,80],[77.8,80],[78.2,80.6],[78.3,84.7],[78,85.1],[77,85.1],[76.3,86.4],[75,87.2],[74,85.9],[73.3,85.9],[70.5,88.2],[69.2,89.8],[68.4,93.5],[67.3,94.6],[66.5,94.6],[65.8,93.4],[62.1,93.3],[61.3,93.8],[58.8,94.1],[58.4,94.6],[56.1,94.9],[55,94.1],[51.9,92.9],[51.8,91.5],[52.2,90.2],[52.4,87.3],[52.6,87.4],[52.6,86.8],[52.4,86.5],[52.3,86.9],[52.3,86.3],[52.6,86.1],[52.3,85.7],[52.1,81.1],[52.8,75.5],[52.2,74.4],[51.3,73.9],[51.7,73.5],[51.9,73.7],[51.9,73.3],[51.1,73.1],[50.8,73.5],[50.8,72.9],[50.5,73.1],[49.1,71.7],[51.2,70.9],[52.8,69.9],[54,69.8],[54.1,69.3],[54.3,69.5],[54.7,68.9],[55.3,69.1],[55.4,68.7],[56.9,68.3],[57.8,67.6],[58.4,66.3],[59.5,65.2],[59.5,64.6],[60.3,64.9],[64.6,64],[66,64.2],[67.2,62.5],[67.7,62.5]],
       "region:the-verdant-wilds": [[25,61.2],[25.7,61.3],[26.1,62.8],[27,62.7],[28.5,63.3],[29.9,64.9],[31.6,65.6],[32.8,66.7],[34.3,70.1],[34.5,71.3],[36,75.3],[38.3,78.1],[39.5,78.9],[40.4,78.9],[42.7,77.2],[44.8,73.9],[47,72.4],[49.1,71.7],[50.5,73.2],[50.8,73],[50.8,73.6],[51.4,73.2],[51.3,73.9],[52.1,74.5],[52.7,75.5],[52,81.1],[52.3,88.3],[51.8,90.1],[52,90.5],[51.7,90.4],[51.7,92],[51.4,91.8],[51.4,91.3],[50.9,90.3],[50.4,90],[49.8,90.5],[48.4,90.8],[47.2,91.8],[46.9,92.2],[46.6,93.8],[44.9,94.6],[43.7,94.6],[42.6,92.9],[41.6,92.2],[41.3,91.1],[40.9,91],[39.3,92.6],[39,93.3],[39.5,93.1],[39,93.7],[38.4,92.6],[36.1,92.9],[34.9,93.9],[35,96],[32.6,96.6],[30.7,95.7],[29.1,92.7],[29,91.6],[29.4,90.2],[29.3,89.6],[27.2,91.7],[26.5,92.7],[26.3,94],[25.4,94.1],[25.2,88.9],[23.7,88],[23.2,87.2],[23.2,84.7],[22.9,84],[22.4,83.6],[21.8,83.7],[20.5,84.7],[19,81.4],[18.1,80.4],[17.2,82.1],[16.2,82],[15.3,81.1],[12.7,77.1],[13.5,74.3],[13.8,71.7],[12.9,70.6],[12.5,69.5],[12.4,69.9],[12,67],[11.8,67.1],[11.9,66.7],[12.9,66.2],[13.6,66.5],[14.2,67.2],[15.5,67.3],[16.4,70.1],[16.5,71.1],[16.8,71.4],[18.3,69.9],[18.8,68.3],[18.9,66.8],[20.3,64.6],[22.5,62.3],[23.8,62.4],[24.8,61.9]],
-      "region:the-hollow-rift": [[80.2,32.1],[82,32.7],[84.4,32.1],[85.1,34],[85,37.3],[85.3,37.7],[85.8,37.8],[85.6,38.3],[84.2,39.2],[83.9,39.7],[84,41],[82,43.5],[81.9,44.1],[82.4,45.1],[80,47.6],[76.7,47.5],[75.7,48.9],[74.6,51.3],[71.6,52.1],[70.1,53.2],[68.7,53.4],[68.1,54.8],[67.7,55.1],[68.3,52.5],[69,51.2],[69.8,50.6],[69.6,49.9],[68.8,49.2],[68.9,47.2],[68.6,46.3],[68.7,43.9],[72.6,40.3],[75,36.5],[76.6,34.9],[77.4,34.8],[78.9,32.8]]
+      "region:the-hollow-rift": [[80.2,32.1],[82,32.7],[84.4,32.1],[85.1,34],[85,37.3],[85.3,37.7],[85.8,37.8],[85.6,38.3],[84.2,39.2],[83.9,39.7],[84,41],[82,43.5],[81.9,44.1],[82.4,45.1],[80,47.6],[76.7,47.5],[75.7,48.9],[74.6,51.3],[71.6,52.1],[70.1,53.2],[68.7,53.4],[68.1,54.8],[67.7,55.1],[68.3,52.5],[69,51.2],[69.8,50.6],[69.6,49.9],[68.8,49.2],[68.9,47.2],[68.6,46.3],[68.7,43.9],[72.6,40.3],[75,36.5],[76.6,34.9],[77.4,34.8],[78.9,32.8]],
+      "region:the-stillwater-basin": [[50,23.1],[53.1,23.4],[53.6,23.9],[56.6,23.8],[59.3,24.6],[59.8,25.9],[59,27.7],[58.1,28.5],[55.8,28.7],[55.2,29.2],[55.3,29.6],[56.4,31.1],[57.7,31.2],[59.4,30.5],[60.3,29.5],[61.9,28.7],[62.5,31],[59.7,30.7],[58.8,31.1],[57.7,32.1],[57,34],[54.3,39.5],[55.1,40.8],[56,41.5],[56.9,41.7],[59.2,41.7],[59.7,42.1],[60.1,43.6],[60.2,45.6],[59.5,47.8],[59.4,48.8],[57.6,50],[56.6,53.9],[56.6,57.1],[57.1,59.7],[57.1,61.8],[58.7,65],[57.8,67.1],[57,68.1],[54.1,68.9],[51.1,70.8],[46.5,72.5],[44,74.3],[42.7,77.1],[40.3,78.8],[39.4,78.7],[36.8,76.4],[36,75.2],[34.5,71.2],[34,69.1],[34.3,68.8],[34.1,63.4],[31.7,60.9],[31.2,59.6],[30.7,57.6],[29.9,56.2],[29.9,53.3],[30.2,52.2],[32.3,50.1],[33.8,46.7],[33.8,44.8],[31.6,40.6],[31.1,37.8],[33.7,38.1],[36,37.4],[36.3,36.4],[36.9,35.7],[36.9,35.1],[36.6,34.3],[36,34.3],[35.8,33.9],[35.1,32.3],[36.1,30.4],[38.6,30.2],[40.1,29.6],[42.2,27.2],[46.6,26.7],[48.3,25.3]],
+      "region:the-embermount": [[75.9,7.5],[76.4,7.6],[76.8,8.3],[78.6,8.7],[80.6,10.2],[81.5,11.8],[82.2,12.4],[82.7,12.6],[83.5,12.5],[84.5,13],[86.3,15.5],[86.6,17.8],[87.5,17.2],[88.4,18.3],[88.4,21.5],[88.9,22.6],[89.8,22.9],[90.3,22.5],[92.2,22.5],[92.7,24.1],[92.7,25.3],[93.7,26.3],[94.7,29.3],[94.6,32.2],[93.6,33.8],[93.3,34.8],[91,36.9],[90,37],[89.5,36.3],[89.9,35.1],[89.9,34],[89.6,33.6],[88.4,33.6],[87.8,34.1],[87.7,35.1],[86.6,36.4],[86,37.6],[85.5,37.7],[85.1,37.1],[85.2,33.8],[84.4,31.9],[82.3,32.6],[81.1,32],[78.4,32.3],[78,32],[78,31.3],[76.4,28.5],[73.3,26.9],[72.9,25.8],[72,25],[69.1,23.5],[68.5,23.5],[67.6,24.6],[67.2,24.4],[66.7,23.4],[66.7,22.1],[67.6,18.1],[68.8,16.9],[70.7,17.1],[72.8,14.9],[74.3,12.3],[75.2,9.8],[75.1,8.3]],
+      "region:the-westwall": [[14.3,18],[15.1,18],[15.1,18.5],[17.2,21.8],[19.5,23.2],[20.9,25.4],[21.3,26.5],[23.8,29.6],[25.1,30.5],[27.8,33.6],[29.5,33.3],[30.9,35.2],[30.6,37.2],[31,37.7],[31.5,40.6],[33.6,44.6],[33.8,46.4],[32.1,49.9],[30.4,51.3],[29.9,53.1],[29.8,56.1],[30.6,57.7],[31.5,60.8],[33.6,63.3],[34,63.4],[34.2,67.6],[34.1,68.9],[33.4,68.2],[33.2,66.9],[31.9,65.7],[30.1,64.9],[28.4,63.1],[26.1,62.6],[25.8,61.2],[23.5,59.8],[22.5,58.5],[22.6,56.2],[23.1,55.4],[24.8,55],[24.8,53.9],[25.8,52.2],[25.7,50.7],[26.5,49.5],[26.5,48.2],[25.6,46.1],[25.8,44.2],[25,43.1],[24.8,42.2],[24.3,41.6],[23.9,40],[22.8,38.4],[21.8,37.7],[21.2,36.6],[21.1,34.6],[20.6,33.7],[19.5,33],[18.3,33.1],[17.2,32.5],[16.7,33],[16.4,32.9],[15.1,30.4],[15.1,29.6],[14.6,27.9],[14,27.1],[13.4,27],[12.7,25.6],[12,25],[11.7,24],[10.5,23.8],[10.7,22.9],[10.5,21.9],[12.2,19.9],[12.9,18.6]],
+      "region:the-crystal-fields": [[67.7,48.9],[69.2,49.6],[69.2,50],[67.8,52],[67.8,53.5],[67.3,56.2],[67.9,59.6],[68.5,60.1],[68.3,61.6],[67.6,62.5],[67.1,62.5],[66,64.1],[64.5,63.9],[59.9,64.7],[58.2,63.7],[57.2,62],[57.2,59.5],[56.7,56.9],[56.9,52.8],[57.6,50.1],[58.2,49.7],[59,50.3],[64,50.8],[65.1,50],[65.8,49]],
+      "region:the-broken-lands": [[86.5,37.1],[87,37.6],[87,38.8],[86.4,41.9],[86.9,42.7],[87,43.9],[86.3,47.9],[85.1,51.9],[85.1,53],[85.2,54.1],[85.7,54.7],[85.4,56],[85.6,57.1],[86.2,57.6],[86.9,56.9],[87.4,56.9],[88.3,58.4],[88.2,61.4],[87.7,63.4],[87.9,65],[85.7,69.9],[85.6,70.9],[85.6,70.2],[84.6,71.6],[83.6,71.8],[82.9,73.2],[83,74.1],[82.1,75.1],[81.9,76.3],[80.6,76.5],[79.9,78],[79.3,78.3],[78.7,78.1],[78.9,78.7],[78.6,78.9],[79,79.7],[79.5,79.4],[79.6,78.9],[80.6,80.3],[80.4,80.1],[79.9,81.1],[78.9,81.1],[79.4,81.7],[79.9,81.6],[79.5,83.3],[80.1,84],[79.6,84],[79,84.7],[79.1,83.3],[78.8,83.6],[78.6,82.6],[78.2,82.2],[78.3,80.2],[77.6,79.6],[77.2,79.9],[76.6,79.7],[76.4,79.4],[76.7,78.9],[76.3,78.3],[76.3,77.7],[77.6,76],[77.6,75.3],[78.2,74.4],[77.8,75.6],[78.8,74.2],[78.4,75.5],[78.5,75.8],[79.1,75.4],[78.7,75.8],[78.3,75.6],[78.3,75.9],[78.5,76.1],[79.5,75.4],[80.1,74.2],[80.6,71.6],[79.8,71.7],[79.3,71.4],[78.9,70.4],[77.4,70],[73.2,70.7],[71.1,68.8],[69.9,65.1],[69.2,63.9],[69,61.9],[68.8,61.6],[68.3,61.8],[68.6,60.1],[67.9,59.5],[67.4,56.3],[67.6,54.9],[67.9,55.2],[68.7,53.5],[70.1,53.3],[71.6,52.2],[74,51.8],[74.8,51.3],[76.6,47.7],[80,47.7],[81.7,46.1],[82.5,45.1],[82.1,44.3],[82.1,43.5],[84.1,41.1],[84,39.8],[84.6,39.5]],
+      "region:the-south-isle": [[89.4,72.1],[91.8,72.1],[93.8,72.8],[94.8,74.4],[95.4,74.7],[96.3,76.2],[96.2,78.4],[96.8,79.7],[96.6,83.3],[97,84.3],[97,85.3],[95.8,87.4],[94.9,87.7],[94.2,88.8],[94.2,91],[93.5,91.7],[90.3,91.5],[89,90.9],[86.9,90.6],[84.9,89.2],[84.5,87.8],[83.9,87.7],[82.9,85.1],[83.5,83.6],[84.9,83],[86.4,83.2],[86.6,84.2],[87.5,84.9],[90.7,82.2],[91.2,80.3],[91.2,77.6],[91,77.2],[89.7,76.2],[85.8,76.5],[87.1,73.9],[87.9,73]],
     },
-    sylvaris: {},
+    sylvaris: {
+      "region:frost-isle": [[10.5,4.7],[12.2,4.8],[12.7,5.8],[12.7,7.1],[11.5,11.1],[9.4,13.9],[8.5,14.2],[6.2,16.7],[4.4,16.9],[3.5,14.6],[2.6,13.6],[3.5,8.9],[5.6,6.5]],
+      "region:the-frostpeaks": [[29.9,0.3],[32.7,0.4],[34.3,2.3],[35.5,2.6],[38,2.1],[40,2.8],[41.1,4],[42.8,4.2],[44.2,5.2],[47.9,3.9],[50.5,4.1],[51.6,7],[56.2,3.9],[61.7,1.6],[64.8,1.9],[66.3,3.5],[70.3,4.8],[71,3.2],[74.4,1.5],[76.2,1.5],[77.3,2.1],[78.5,5.1],[78.6,5.8],[77.7,7.1],[77.9,8.3],[79.6,9.4],[81.3,7],[82.4,6.8],[83.4,8.4],[83.7,9.8],[83.2,12.6],[81.2,13.6],[80.9,12.6],[78.3,12.3],[74.1,7.4],[73.4,7.4],[70.2,9],[66.9,9.6],[65.7,10.5],[56.4,10.8],[53,13],[48.2,12.8],[47,14.1],[46.4,16.1],[45.1,16.4],[43.5,12.1],[42.3,13.6],[39.7,14.1],[37,12.7],[35.2,10.5],[33.8,10.9],[32.2,9.5],[31.8,8.2],[30.3,7.8],[27.8,10.6],[25,11.4],[23.1,11.1],[22.2,8.4],[21.2,8.3],[19.5,10.6],[17.6,10.9],[14.6,13.3],[13.6,10.6],[14.6,10],[15.3,8],[16.9,6],[19.8,5],[21.2,3.5],[23.1,2.9],[24.2,1.7]],
+      "region:cinder-isle": [[90.2,8.3],[93,10],[93.9,11.4],[95.8,11.6],[96.4,14.6],[94.1,17.3],[91.5,16.5],[88.9,16.7],[86.6,14.6],[85.9,14.6],[85.2,13.4],[85.5,12]],
+      "region:the-westwood": [[73.1,7.6],[74.3,8],[78.7,12.6],[80.9,12.7],[81.5,14.5],[81.6,16.6],[83.7,18],[83.6,20],[82.9,21.5],[81.8,21.8],[80.1,20.9],[77.2,20.9],[76.5,21.7],[76.5,24.2],[74.7,25],[71.1,24.1],[69.7,24.9],[66.4,24.2],[65.9,20.5],[63.6,19.6],[62.5,18],[58.4,24.2],[56.6,25.4],[56.1,25.1],[55.6,26],[55,23.4],[54,21.7],[53.3,21.1],[51.6,21.1],[48.3,23.3],[44.7,24.1],[42.1,24.2],[39,23.1],[33.9,23],[30.7,24.2],[27.3,23],[25.4,25.2],[22.7,26.4],[18.7,23.2],[18,21.1],[16.4,19.5],[15.6,19.2],[9.8,20.4],[7.6,18.4],[8.9,15.8],[11.9,13.1],[13.7,12.7],[14.7,13.4],[17.5,11],[19.8,10.5],[21.3,8.3],[22.1,8.4],[22.9,10.8],[23.5,11.4],[27.7,10.7],[29.3,9.6],[32.6,9.6],[33.9,11],[35.2,10.6],[36.8,12.7],[38.6,13.7],[43.6,14.1],[44.3,14.7],[44.9,16.3],[46,16.4],[46.9,15.3],[47.3,13.8],[48.6,12.8],[52.2,13.2],[59.7,10.7],[66.1,10.5],[67,9.6],[70.4,9]],
+      "region:stillwater-lake": [[46.9,52.8],[48.9,52.9],[53.1,55.3],[54.9,55],[55.8,56],[56.2,57.7],[54.9,62.8],[54.3,63.4],[53.5,66],[52.3,66.6],[51.6,63.3],[49.5,65],[48.7,63.6],[47.3,62.9],[45.9,64.4],[44.6,64.4],[44.3,63.6],[42.3,65],[41.8,66.2],[40,63.7],[39,60.9],[38.2,60.2],[38.7,59.1]],
+      "region:the-amethyst-grove": [[87.9,18.2],[89.6,19.6],[89.2,20.9],[89.5,23],[90.5,22.8],[91,21.4],[91.6,21.3],[92.8,22.1],[93.6,24.5],[94.6,25.3],[96.3,31.6],[96.5,35.2],[96.1,36.6],[95.1,36.2],[95,33.5],[93.9,31.4],[92.9,32.2],[93.4,33.4],[91.5,33.4],[91.4,34.9],[89.3,37.9],[88.5,38],[87.4,36.4],[87.6,32.8],[85.9,32.9],[85.2,32.2],[83.3,32.4],[82.2,31.8],[80.1,33.5],[78.6,33.7],[77.6,35.6],[76.3,36.3],[75.7,35.6],[75.3,33.5],[73.4,32.7],[71.7,29.1],[69.8,27.1],[69.8,24.8],[70.4,24.2],[74,25],[76,24.8],[76.6,24.1],[76.8,21.2],[79.9,20.9],[82.7,22.1],[85,20.8],[86.2,19.1]],
+      "region:the-dragons-spine": [[62.4,18.1],[63.6,19.7],[65.8,20.4],[66.3,24.7],[63.2,27.9],[57.7,31.4],[57.1,33.6],[57.4,34.6],[53.7,38.3],[52.6,40],[52.8,40.9],[51.7,42],[51.9,45.6],[51.3,46.7],[49.4,47.4],[47.6,46.6],[45.4,44.7],[45,43],[46,40.6],[44.9,38.8],[44.8,36.3],[52.7,30.3],[56.2,25.8],[58.1,24.7]],
+      "region:the-east-isle": [[93.6,41.7],[94.1,41.9],[94.7,44.5],[96.5,44.6],[97.8,49.3],[96.9,51.5],[96.6,54.9],[96,55.8],[93.8,57.2],[90.2,56.9],[89.3,55.2],[87.5,53.6],[87.7,50.3],[89.6,47.1],[90.6,43.7]],
+      "region:the-west-isles": [[8.2,74.3],[10,75.5],[11.2,77.3],[11.6,79.2],[12.9,79.9],[13.6,82.9],[16.5,86.5],[16.9,88.7],[14.6,89.6],[13.5,89.3],[11.1,86.2],[9.8,86.1],[9,84.7],[6.2,83.6],[4.1,81.5],[3.8,78.7],[4.8,75.8],[6.9,75.3]],
+      "region:the-ember-wastes": [[66.5,24.3],[69.7,24.9],[69.9,27.5],[71.5,28.9],[73.4,32.7],[75.4,33.8],[75.6,35.6],[76.3,36.5],[75.5,37],[73.6,40.4],[72.3,40.8],[70.1,42.8],[64.7,46.2],[57.9,44],[53.5,40.7],[53,39.7],[53.4,38.8],[57.6,34.4],[57.5,33],[57.9,31.5],[61.8,28.7],[65.2,27.2]],
+      "region:mirror-lake": [[23.8,36.7],[27.1,37.5],[31.4,40.5],[34.6,41.7],[36.1,41.8],[37.8,41.2],[39.3,42.2],[40.6,44.3],[43.6,42.9],[44.9,43.1],[45.4,44.8],[49.2,47.4],[50.7,47.3],[51.8,46.2],[51.7,42.4],[52.9,41.5],[54.6,41.9],[59.9,45.1],[64.8,46.2],[70.4,42.6],[72.2,40.9],[73,40.8],[76.8,44.6],[80.9,46.7],[84.6,50],[85,51.4],[83.5,51.6],[84.9,53.7],[85.1,54.8],[84.3,56.4],[81.1,55],[80.6,55.9],[80.6,57.8],[81.2,60.3],[79.4,60.8],[78.3,62.6],[76.3,63.3],[67.8,60.2],[66.6,60.2],[64.6,61.8],[62.2,61.4],[56.9,57.4],[54.8,54.9],[53.3,55.3],[49.1,52.9],[45.6,53],[40.8,57.6],[36.7,59.7],[32.1,59.6],[28.8,58.6],[23,55.7],[18.4,50.2],[17.2,48],[17.4,45.7],[18.7,43.1],[18.7,37.2],[19.3,37],[22,38.3]],
+      "region:the-verdant-wilds": [[56.5,57.4],[58.3,58.3],[61.8,61.4],[64.8,61.9],[66.3,60.4],[67.4,60.2],[75.5,63.3],[77.3,63.2],[78.3,62.7],[79.4,60.9],[81.7,60.3],[83.6,63.5],[84.7,64.1],[85.5,64],[86.6,62.4],[85.8,60],[86.2,58.1],[88.1,60.4],[87.9,65.3],[87.3,67.3],[85.8,68.5],[84,68.5],[83.3,66.7],[81,67.5],[81,69.2],[80,71.6],[79.8,76.2],[78.8,78.3],[77.1,79.8],[76.3,79.6],[76.3,77.3],[75.9,76.7],[75.4,76.9],[74.9,74.6],[73.4,74.6],[72.9,77.5],[73.6,79.1],[74.7,78.5],[75.4,79],[75,81.9],[73.9,84.9],[72.4,86.4],[71.5,89.5],[71.3,91.6],[70.2,94.7],[69.7,95],[68.4,94.2],[68.5,92.9],[67.5,90.5],[66.9,89.7],[65.6,89.6],[64.3,90.8],[64.3,92.8],[63.6,93.6],[61,95.3],[58.9,94.8],[57.2,97.2],[56.1,97.8],[55.5,97.3],[53.4,90.7],[53.2,89.5],[53.9,87.5],[53,87],[52.6,84],[53,82.1],[55.1,79.5],[55.2,77.3],[56.1,76.1],[56.8,70.9],[56.1,70.1],[52.6,70.9],[52.4,67.3],[52.7,66.4],[54.1,65.4]],
+      "region:the-eldertree": [[51.8,21.1],[53.3,21.2],[54.7,22.9],[55.2,25],[54.9,27.3],[52.6,30.3],[45,35.8],[44.3,37.5],[46,41],[44.8,43],[43.6,42.8],[40.8,44.3],[39.3,42.1],[37.8,41.1],[35.9,41.8],[34.8,41.7],[31.6,40.5],[27,37.4],[24.1,36.7],[21.7,38.3],[18.6,37],[17.6,34.8],[17.7,31.3],[17,29.5],[17,27.9],[19.1,25.9],[22.9,26.9],[25.5,25.2],[27.4,23],[30.6,24.3],[31.8,24.3],[34,23],[38.8,23.1],[41.9,24.2],[45.8,24],[48.2,23.4]],
+      "region:the-golden-savanna": [[19.8,51.8],[22.9,55.7],[27.7,58.4],[33,59.8],[36.6,59.8],[38,58.9],[38.1,60.2],[39,61],[39.9,63.6],[42.4,67.4],[41.8,69.6],[40.6,70.3],[39.6,72.3],[38.2,77.1],[38.5,80],[39.5,79.8],[41.4,77.1],[41.9,77.2],[42,79.6],[41.2,82.6],[39.8,85.5],[36.4,87.6],[35.4,88.9],[32.7,88.4],[30.9,91.9],[30.2,97.6],[29.6,98.7],[26.5,97.6],[23.7,94],[22.9,91.8],[21.5,90.7],[20.6,87.6],[20.6,85],[20.2,83.7],[17.5,79.7],[18.5,76.3],[22.1,72.6],[23.9,68.9],[23.9,68],[21.4,64.5],[17.1,62.5],[19.6,56.6]],
+      "region:the-stormpeaks": [[15.1,19.6],[17.3,20.6],[17.7,21.2],[17.5,22.6],[17.9,23.2],[19.7,23.8],[20.7,25],[20.4,25.8],[19,25.9],[16.7,28],[17.4,36.9],[18.7,39.5],[17.1,47.6],[18.1,49.9],[19.2,50.9],[19.9,53.6],[19.1,58.1],[16.8,62.6],[21.6,64.8],[23.5,67.7],[22.9,71.2],[20.1,74.6],[18.8,73.5],[18.7,72.2],[18.2,71.5],[16.9,72.2],[16.1,74.2],[15.1,73.8],[13.4,68.9],[11.8,67.3],[11.3,64.5],[10.7,65.4],[10.7,66.7],[11.4,68.2],[11.2,69.4],[10.5,69.8],[9.5,68.8],[8.7,62.9],[10.1,58.8],[12.3,55.8],[12,55],[10.9,54.2],[9.8,55.5],[8.1,56.4],[6.1,58.8],[5.1,60.8],[4.5,60.4],[4.5,57.4],[5.2,54.1],[8.5,46.3],[2.8,49.1],[3.5,45.3],[5.2,42.8],[7,40.8],[12.7,36.2],[12.4,34.6],[11.4,34.4],[8.5,34.7],[4.2,37.1],[4.1,35.3],[7,31.2],[6.2,30.9],[4.2,32.7],[4.1,31.4],[5,29.1],[6.1,27.5],[8.3,25.9],[9,24.6],[5.5,25.1],[3.8,28.6],[3.5,27.5],[4.1,25.5],[6.4,21.6],[8.2,20.2]],
+      "region:the-blightwood": [[81.8,31.9],[85.2,32.3],[87.3,34.7],[87.1,36.8],[88.4,38.8],[88.9,41.2],[87.6,46.1],[86.3,47.2],[85.1,47],[85,45],[83.6,44.9],[83,45.6],[82.6,47.4],[81,46.5],[79.1,44.3],[76.6,44.3],[73.6,41.1],[75.3,37.2],[77.5,35.8],[78.7,33.7],[80.1,33.5]],
+      "region:the-south-isle": [[89.3,71.5],[91.1,71.7],[93.7,74],[95.2,79.9],[95.4,82.7],[95.1,83.9],[92.3,88.1],[90.1,89.4],[87.2,89.5],[81.8,86.8],[81.5,84.8],[82,84],[86.8,83.9],[89.3,81.1],[89.9,78.4],[89.6,76.5],[88.5,75.6],[85.1,76.2],[84.3,75.5],[86,72.4]],
+    },
     caelumere: {
       "region:frost-isle": [[12.3,2.5],[14.4,2.6],[16.0,4.9],[18.3,5.8],[18.5,7.2],[18.2,9.1],[16.7,13.3],[15.8,14.4],[14.6,16.7],[12.1,19.5],[6.9,20.7],[5.2,18.5],[3.6,18.1],[3.2,16.7],[3.1,15.4],[3.5,14.7],[4.4,11.7],[5.6,9.5],[6.0,4.8],[6.8,3.8],[9.0,2.7],[9.7,3.1],[11.2,3.2]],
       "region:the-frostpeaks": [[37.3,1.7],[39.2,2.5],[44.9,2.1],[46.1,2.7],[47.2,3.8],[47.8,3.8],[48.8,2.9],[51.3,1.8],[54.7,2.2],[55.0,2.8],[56.1,3.4],[56.0,4.3],[56.3,4.7],[57.0,4.8],[57.9,4.0],[59.0,3.9],[59.5,5.1],[60.2,6.1],[61.1,6.0],[61.8,6.6],[62.7,6.2],[63.2,6.9],[64.0,7.0],[67.0,5.9],[67.2,6.5],[67.2,7.3],[67.7,8.2],[68.1,8.4],[68.9,7.9],[69.3,8.3],[69.5,9.5],[69.1,10.9],[68.2,12.5],[66.2,11.8],[65.5,13.1],[63.5,11.5],[62.5,11.7],[61.4,13.1],[59.9,13.0],[59.3,13.4],[58.8,13.4],[56.3,11.5],[56.0,11.5],[55.4,12.5],[52.2,12.3],[50.0,10.5],[48.1,9.5],[47.0,9.5],[44.8,11.4],[43.3,10.4],[42.4,10.4],[39.9,13.0],[38.2,13.3],[36.9,13.0],[36.0,11.4],[35.3,10.8],[34.3,10.8],[34.0,11.2],[33.8,13.4],[33.1,15.1],[32.1,14.6],[31.5,13.2],[30.5,14.9],[28.6,15.7],[28.2,15.6],[26.8,13.4],[24.9,14.6],[22.1,15.0],[21.8,14.3],[22.1,13.6],[23.2,12.3],[25.2,10.9],[27.6,8.1],[28.3,7.8],[30.2,8.3],[30.6,7.8],[30.7,6.7],[31.7,6.0],[32.5,3.9],[34.5,2.8],[35.1,3.2],[36.1,3.1],[36.6,2.1]],
@@ -7183,6 +7305,13 @@ function noteAchievements() {
       "region:mirror-lake": [[20.5,13.5],[21.1,13.6],[21.8,14.9],[21.9,16.2],[21.6,17.2],[22.4,18.6],[23.5,19.4],[24.1,20.3],[24.9,20.6],[25.6,21.5],[28.9,21.9],[30.0,23.1],[31.0,23.1],[30.6,23.5],[30.6,24.0],[31.1,24.8],[30.9,25.5],[28.9,27.7],[27.4,30.4],[26.3,31.2],[25.4,33.0],[25.3,33.9],[24.6,35.5],[24.6,36.7],[24.2,38.1],[23.7,41.6],[22.8,43.6],[21.7,44.9],[19.9,45.5],[18.7,47.6],[18.8,48.6],[20.8,49.5],[21.3,50.0],[22.0,55.1],[22.5,56.6],[23.6,58.4],[24.1,60.2],[24.0,62.3],[24.6,64.5],[27.1,67.0],[26.7,67.0],[25.8,66.1],[24.9,66.0],[24.9,67.1],[23.7,68.3],[22.8,67.9],[22.4,67.2],[22.0,65.6],[22.4,64.0],[21.8,62.6],[21.8,61.3],[19.8,57.0],[17.6,56.2],[16.5,54.2],[14.2,52.5],[12.1,52.8],[11.2,51.9],[10.5,49.3],[11.8,48.7],[12.1,48.2],[12.2,46.8],[12.6,45.8],[12.8,42.8],[11.2,41.5],[9.3,41.6],[8.2,38.2],[8.3,35.7],[9.7,31.8],[10.1,31.2],[11.4,30.7],[12.2,29.5],[12.2,26.6],[12.6,25.3],[14.6,22.6],[15.4,21.0],[17.9,19.0],[18.3,17.6],[19.6,16.0],[19.8,14.9]],
       "region:the-verdant-wilds": [[28.9,56.1],[30.9,57.4],[32.4,60.0],[34.3,61.0],[35.4,62.2],[36.4,62.2],[38.3,62.9],[39.3,63.8],[41.2,64.0],[41.0,64.5],[41.2,65.0],[43.7,66.3],[44.7,67.9],[47.0,68.4],[47.8,69.4],[49.6,69.2],[50.4,70.6],[50.7,70.4],[50.6,69.0],[51.1,68.0],[51.9,67.6],[53.0,66.6],[54.3,64.2],[56.3,63.1],[57.4,61.9],[60.2,60.2],[62.9,60.2],[64.6,59.5],[66.7,59.7],[68.1,58.9],[69.2,61.4],[69.6,63.2],[70.0,63.9],[70.9,63.4],[71.5,62.5],[71.9,62.9],[72.0,66.0],[71.5,67.1],[70.4,67.4],[69.8,66.7],[68.7,66.8],[68.4,67.4],[68.4,68.2],[69.4,70.3],[71.1,71.2],[71.6,73.6],[72.4,73.1],[72.7,74.1],[71.8,75.8],[69.6,77.7],[68.9,76.5],[68.3,76.5],[67.8,75.9],[67.4,77.3],[66.2,78.4],[65.1,80.3],[64.0,79.7],[63.8,79.2],[64.2,78.3],[63.2,77.3],[62.8,78.6],[62.3,79.2],[62.1,80.5],[60.3,82.8],[59.5,82.6],[58.4,80.9],[56.5,81.0],[56.0,80.4],[55.7,80.0],[55.5,77.5],[54.5,75.3],[53.8,74.7],[52.6,75.0],[50.0,73.6],[48.3,73.5],[45.1,75.9],[43.7,76.0],[42.6,77.1],[42.3,76.7],[41.9,77.2],[41.2,76.7],[40.7,75.2],[39.9,74.2],[38.4,72.9],[37.9,72.0],[36.8,71.8],[36.7,72.5],[35.8,73.3],[34.7,75.0],[34.3,71.9],[33.0,69.2],[33.0,67.9],[32.0,64.7],[29.9,61.0],[28.9,60.7],[28.4,57.6],[28.4,56.7]],
       "region:the-ashen-scar": [[63.2,32.7],[63.2,33.1],[64.3,34.3],[67.9,36.5],[68.7,37.5],[69.3,37.7],[73.3,37.6],[74.3,36.4],[75.0,36.5],[75.4,37.9],[75.8,38.6],[75.7,39.9],[75.9,40.4],[77.1,41.6],[76.9,42.9],[77.4,42.9],[77.1,44.0],[77.8,46.4],[78.2,46.5],[78.1,46.8],[80.4,50.5],[80.8,49.2],[81.0,49.6],[81.3,49.1],[81.6,49.5],[81.7,50.2],[81.3,51.0],[82.0,52.8],[81.8,53.5],[82.4,54.1],[81.7,54.5],[81.7,54.0],[81.5,54.0],[80.6,56.7],[80.0,57.2],[79.3,58.3],[78.8,58.1],[78.2,58.3],[78.0,58.7],[78.3,59.1],[77.5,59.7],[77.0,58.9],[77.4,58.6],[77.2,58.3],[77.8,57.1],[76.3,55.3],[76.1,55.6],[76.0,55.1],[75.2,54.1],[75.0,54.2],[74.1,52.4],[72.9,51.6],[72.0,51.7],[69.9,53.3],[69.0,54.3],[68.5,52.9],[67.2,51.9],[65.9,49.6],[59.7,41.7],[60.3,41.3],[60.4,40.9],[60.2,40.5],[59.7,40.7],[59.3,40.2],[58.7,40.2],[58.4,40.7],[57.7,39.8],[60.9,36.7],[60.9,36.2],[60.4,35.6],[60.8,34.6]],
+      "region:the-heartwood": [[58.8,24.8],[60.6,24.8],[61.8,25.4],[62.1,26.4],[63.6,26.4],[64.9,26.9],[66.1,28],[67.2,28.2],[67.2,28.9],[66.5,30],[64.5,32.2],[63.1,32.6],[60.8,34.4],[60.3,35.7],[60.5,36.4],[60.4,37.2],[57.6,39.9],[58.2,40.2],[58,40.6],[58.4,41.1],[58.9,41.1],[61,43.3],[63.8,47.2],[66.1,50],[67,51.8],[68.6,53.2],[69,54.9],[68.2,56],[68.5,56.7],[68.3,58.6],[66.6,59.6],[64.5,59.4],[62.8,60.1],[60.1,60.1],[57.5,61.7],[55.2,63.7],[53.7,64],[52.8,61.6],[52.1,61.1],[52,60.6],[51.8,60.9],[51.9,60.3],[51.4,60.7],[51.5,60.1],[51.9,60.3],[51.9,59.9],[52.1,59.7],[52.1,59.2],[51.8,59.4],[51.7,59.1],[52,59.1],[52.1,58.6],[51.9,58.4],[51.8,58.7],[51.6,57.7],[49.8,58.2],[48.8,57.9],[48.4,58.5],[47.7,58.5],[46.1,59.6],[45.1,58.7],[44.9,59.1],[45,60.5],[44.6,61.1],[44.6,60.8],[44,61.5],[42.8,61.9],[41.4,63.7],[39.4,63.7],[38.1,62.5],[35.4,62.1],[34.3,60.9],[32.8,60.2],[31.4,58.4],[31,57.3],[28.7,55.8],[28.3,54.9],[28.3,54.2],[27.6,53.3],[27.6,51.7],[28.4,49.4],[29.9,48.2],[29.9,47.9],[30.2,48],[30.4,47.6],[30.7,47.8],[31.9,46.6],[32.3,46.7],[34.6,44.8],[35.8,44.5],[37.2,44.8],[38.6,46.4],[39.2,46.5],[39.6,45.8],[42.9,43.7],[44,41.9],[45,41.6],[45.6,40.5],[47.1,39.3],[49.1,39.6],[52,38.6],[52.8,38.7],[56,36.2],[56.7,36.2],[57.5,35.6],[57.9,34.9],[58.5,31.8],[57.7,30.2],[57.2,30],[56.7,29.3],[56.5,27.7],[57.8,25.4]],
+      "region:the-red-mesas": [[36.8,29.4],[40.7,30.1],[41.6,30.1],[42.8,29.4],[44.7,29.8],[47.8,31.8],[50.2,32.4],[51,33.3],[52.2,33.6],[52.4,34.4],[50.6,36.9],[51,37.7],[50.8,38.6],[48.9,39.5],[46.4,39],[45.9,39.5],[45,41.5],[43.5,42.2],[43,43.5],[42.1,44.2],[40.3,44.7],[39.2,46.4],[38.7,46.3],[37.5,44.6],[36.2,44.2],[34.5,44.7],[33.4,45.8],[31.9,46.3],[31.5,46.9],[29,48],[29.2,47.6],[28.9,47.1],[29.3,45.5],[29.3,43.8],[31,40.6],[31.1,39.8],[30.6,39.2],[32.6,36.7],[32.5,36.1],[31.5,35],[31.5,34.6],[32.8,32.5],[33.5,32.2],[34.7,30.6]],
+      "region:the-amethyst-grove": [[74.5,22.1],[76.9,23.4],[78,25],[77.4,27.3],[77.7,28.2],[77.5,30.6],[78.4,31.7],[79.5,35.4],[79.5,36.7],[79.3,37.1],[78.4,37.6],[77.6,37.5],[77.1,36.6],[76.8,35.3],[74.8,33.1],[74.4,33.1],[72.9,35.2],[72.5,37.5],[70.5,37.7],[69.1,37.5],[67.8,36.3],[64.1,33.9],[64.2,32.9],[64.5,32.3],[66.6,30.1],[67.5,28.3],[68.7,27.6],[68.8,26.6],[69.6,24.9],[70.9,24.6],[72.2,23],[73.8,22.7]],
+      "region:the-everpine-woods": [[49.8,18.5],[52.2,19.4],[53.7,20.8],[55.2,21.6],[56,21.5],[56.5,19.9],[57.5,21.2],[58.2,23.1],[59.1,23.3],[59.6,22.9],[61.5,22.6],[62,23.6],[61.8,25],[60.7,24.7],[58.2,24.7],[57.5,25.2],[56.1,27.3],[56,27.9],[56.7,29.6],[57.8,30.4],[58.4,32],[57.8,35],[57.5,35.5],[56.6,36.1],[56,36.1],[52.6,38.6],[51.1,37.7],[50.7,37.2],[51.1,36.2],[52.4,34.6],[52.4,33.8],[50.9,33],[50.4,32.3],[47.9,31.7],[45.7,30],[43.7,29.3],[39.2,29.2],[38.1,28.8],[36.8,28.8],[35.9,29.3],[35.4,27.1],[36,25],[38.9,21.6],[40.3,21],[41.4,21.4],[42.7,20.6],[43.5,21.6],[44.4,21.7],[45.6,21],[46.2,20.2],[46.1,19.4],[46.3,19.1],[46.8,19.1],[47.5,19.7],[48.9,19.7]],
+      "region:the-winterpeak-isle": [[48.4,73.6],[50.1,73.8],[51.4,75],[53.9,75],[55.4,77.6],[55.6,79.9],[55.9,80.5],[56.4,81.1],[58,80.9],[58.7,81.5],[60.4,86.8],[59.7,87.9],[57.9,88.1],[56.8,90],[55.8,90.2],[54.5,91.3],[53,91.5],[52.5,92.7],[52.8,94.9],[50.9,97],[49.4,97.3],[49.3,96.7],[48.8,96.4],[48.1,97.7],[47.5,97.8],[45,96.7],[42.9,94.7],[42.5,92.7],[43,91.8],[42.5,91.2],[42.2,88],[41.5,86.2],[40.1,85.5],[39.6,84.8],[39.4,83.4],[39,82.5],[39,80.2],[39.5,79.2],[41.2,80.2],[41.8,80.2],[42.2,79.2],[42.2,77],[42.5,77.3],[43.7,76.2],[45.3,76]],
+      "region:the-southwood": [[50.9,57.8],[51.6,57.8],[51.7,58.8],[50.7,60.5],[52.8,61.7],[53.5,63.8],[53.6,64.7],[52.9,66.2],[50.9,67.4],[50.9,68.3],[50.5,68.9],[50.6,70.4],[50.3,70.4],[49.6,69.1],[47.8,69.3],[46.8,68.1],[44.8,67.8],[43.6,66.1],[42.2,65.6],[41.1,64.7],[41.4,63.9],[42.7,62.1],[44.8,61.2],[45.1,60.8],[45,59.1],[45.1,58.8],[46.1,59.7],[46.7,59.1],[48.4,58.6],[48.9,58],[49.8,58.3]],
+      "region:the-south-isle": [[86.5,64.5],[87.5,64.5],[90.5,65.7],[93.3,68.7],[94,70.1],[95.5,74.9],[95.6,77],[95.1,81.5],[94.2,83.2],[91.6,85.4],[87,86.4],[83,85.2],[80.6,83.2],[79,79.4],[78.9,78.2],[79.5,76.9],[81.9,77.6],[82.6,78.5],[84.4,78.5],[85.8,77.8],[87.7,75.2],[87.7,72.5],[85.9,69.2],[84,69.3],[81.9,71.3],[81.2,70.3],[81.3,69.3],[82.2,67.3],[84.1,65.5]],
     },
     kharadune: {
       "region:frost-isle": [[9.5,3.6],[12.0,5.2],[14.1,5.4],[17.5,8.1],[16.7,10.0],[14.2,11.4],[10.4,15.4],[7.4,15.4],[5.7,16.7],[2.7,12.4],[2.5,7.8],[9.4,3.6]],
@@ -7198,7 +7327,8 @@ function noteAchievements() {
       "region:the-shattered-bay": [[28.5,51.1],[30.7,51.1],[34.4,53.0],[41.0,54.7],[42.3,56.0],[42.6,59.2],[34.8,66.0],[30.9,74.0],[27.7,72.2],[20.7,71.9],[19.1,74.2],[16.4,82.1],[15.4,81.2],[14.6,75.7],[12.2,74.8],[10.6,73.1],[10.5,67.2],[8.9,67.6],[6.7,72.7],[5.5,71.7],[5.2,69.8],[7.9,65.6],[15.8,62.6],[23.3,53.6],[28.4,51.1]],
       "region:mirror-lake": [[38.3,9.5],[47.1,12.5],[47.3,15.6],[47.0,18.2],[45.6,21.5],[44.2,22.9],[44.1,24.5],[39.3,29.9],[37.0,35.2],[37.0,39.5],[37.9,41.8],[40.4,45.4],[46.4,49.1],[49.7,49.2],[51.6,48.3],[54.9,49.7],[57.4,52.8],[57.6,54.2],[56.8,60.3],[53.8,61.7],[49.0,65.8],[45.0,67.5],[39.3,72.3],[33.8,75.2],[31.1,74.1],[32.6,70.0],[34.2,66.9],[37.7,63.1],[42.9,59.3],[43.2,58.4],[42.6,56.2],[41.0,54.5],[28.6,50.7],[24.5,44.7],[23.0,41.0],[27.7,31.1],[32.6,27.9],[34.4,20.0],[38.5,17.8],[41.3,15.0],[40.7,14.0],[36.0,13.8],[34.0,12.2],[38.2,9.5]],
       "region:the-verdant-wilds": [[57.0,60.4],[66.3,63.7],[69.6,68.7],[73.0,68.4],[74.1,69.4],[74.2,70.7],[73.1,73.2],[73.3,76.6],[72.1,80.9],[70.1,82.6],[67.1,82.0],[65.8,84.0],[64.1,85.0],[63.9,86.8],[61.7,91.6],[55.4,95.2],[54.8,95.1],[56.4,93.2],[56.4,91.5],[58.7,88.6],[58.8,84.9],[56.6,81.6],[54.4,81.2],[52.3,78.1],[48.6,75.1],[46.3,74.9],[44.5,76.3],[42.8,78.1],[41.6,81.9],[36.3,84.7],[36.7,87.0],[33.9,91.2],[33.9,92.6],[32.6,94.5],[31.5,94.1],[30.4,91.8],[27.6,89.9],[26.6,86.5],[24.1,87.4],[23.0,83.6],[21.5,81.2],[19.7,81.3],[18.2,83.6],[17.1,82.5],[18.8,75.3],[20.8,72.0],[27.9,72.4],[32.2,75.2],[34.0,75.3],[39.6,72.3],[45.0,67.7],[49.0,66.0],[53.8,61.9],[56.8,60.4]],
-      "region:the-south-isle": [[89.9,73.0],[93.5,73.7],[95.1,76.4],[95.6,79.6],[95.2,83.9],[92.6,89.5],[88.2,90.0],[85.5,87.8],[83.9,88.1],[81.9,86.5],[85.0,80.2],[86.2,80.6],[85.9,82.2],[86.5,82.5],[88.0,80.7],[89.2,81.2],[90.6,80.1],[91.0,78.4],[90.3,76.9],[87.4,75.7],[88.5,73.6],[89.8,73.0]]
+      "region:the-south-isle": [[89.9,73.0],[93.5,73.7],[95.1,76.4],[95.6,79.6],[95.2,83.9],[92.6,89.5],[88.2,90.0],[85.5,87.8],[83.9,88.1],[81.9,86.5],[85.0,80.2],[86.2,80.6],[85.9,82.2],[86.5,82.5],[88.0,80.7],[89.2,81.2],[90.6,80.1],[91.0,78.4],[90.3,76.9],[87.4,75.7],[88.5,73.6],[89.8,73.0]],
+      "region:the-high-hills": [[57.8,10.9],[60.2,10.9],[64.6,12.5],[67.2,14.8],[69,14.8],[70.1,15.6],[73.2,15.2],[73.4,16],[72.7,17.2],[69.8,17.2],[66.9,19.9],[65.1,23],[63,23.8],[60.4,26.2],[54.9,28.1],[52.3,30.1],[51.6,32],[49,32.4],[47.4,34],[43.5,33.2],[39.6,33.2],[38,34],[39.3,30.5],[42.2,27.7],[42.7,26.2],[44.3,24.6],[44.3,23.4],[45.8,21.9],[47.4,18],[47.4,12.9],[47.9,12.1],[53.1,12.5]],
     },
     isilmere: {
       "region:the-frostpeaks": [[32.2,3.2],[40.7,7.2],[45.5,7.3],[47.2,6.2],[50.2,5.4],[52.2,7],[53.1,8.8],[54.6,8.5],[55.2,9.8],[57.2,9.7],[60.3,11.5],[63.7,10.4],[67.3,10.5],[68.5,11.9],[68.5,15.5],[67,18.8],[65.1,19.2],[62,22.1],[56.4,22.6],[52.5,20.6],[50.9,20.8],[49.6,19.6],[48,20],[47,18.6],[45.8,18.7],[45,17.6],[42.3,16.7],[38.7,17.1],[37.6,15.3],[32.1,15.5],[31,13.8],[29,12.6],[30.2,10.9],[29.9,9.7],[27.8,9.5],[27.6,9],[28.6,6.2],[29.7,6],[30.5,4.2]],
@@ -7880,7 +8010,7 @@ function noteAchievements() {
         var kind = apGuessKind(name);
         var spot = apPickSpot(target, name, kind, regionId, existing);
         if (!spot) { out.unplaced.push(name); continue; }
-        var ins = await db.from("map_markers").insert({ campaign_id: cid, map_id: target.id, x: spot.x, y: spot.y, label: name, kind: kind }).select("id");
+        var ins = await db.from("map_markers").insert({ campaign_id: cid, map_id: target.id, x: spot.x, y: spot.y, label: name, kind: kind, area_map_url: settlementAreaUrl(kind) }).select("id");
         if (ins.error || !ins.data || !ins.data.length) { out.unplaced.push(name); continue; }
         existing.push({ id: ins.data[0].id, x: spot.x, y: spot.y, label: name });
         out.placed.push(name);
@@ -19645,7 +19775,19 @@ function noteAchievements() {
     }
     var questHere = activeQuestTitles.filter(function (t) { return normName(t) === normName(mk.label); });
     if (questHere.length) html += '<p class="tip-notes">Active quest: ' + escapeHtml(questHere.join(", ")) + '</p>';
+    // A settlement always offers its area map from the marker
+    // itself (v372), visited or not: clicking a city should open
+    // the city. Other places keep the Places-list button rules.
+    if (mk.area_map_url || settlementTierFor(mk.kind)) {
+      html += '<button type="button" class="area-map-btn" data-tip-area="' + mk.id + '">View area map</button>';
+    }
     tip.innerHTML = html;
+    var tipAreaBtn = tip.querySelector("[data-tip-area]");
+    if (tipAreaBtn) tipAreaBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      closeMapTooltip();
+      openAreaMapPopup(tipAreaBtn.dataset.tipArea);
+    });
     var wrap = $("map-wrap");
     var px = fineCoord(mk.x) / MAP_COLS * wrap.clientWidth;
     var pinY = fineCoord(mk.y) / MAP_ROWS * wrap.clientHeight;
@@ -20135,7 +20277,8 @@ function noteAchievements() {
     list.innerHTML = mapMarkers.map(function (mk) {
       var entry = npcsByName[normName(mk.label)];
       var img = entry && entry.image_url ? '<img class="place-thumb" src="' + escapeHtml(entry.image_url) + '" alt="">' : "";
-      var areaBtn = (mk.area_map_url && (mk.visited || placesEdit)) ? '<button type="button" class="area-map-btn" data-area-map="' + escapeHtml(mk.area_map_url) + '">View area map</button>' : "";
+      var isSettle = !!settlementTierFor(mk.kind);
+      var areaBtn = (mk.area_map_url && (mk.visited || placesEdit || isSettle)) ? '<button type="button" class="area-map-btn" data-area-map="' + escapeHtml(mk.area_map_url) + '"' + (isSettle ? ' data-area-marker="' + mk.id + '"' : "") + '>View area map</button>' : "";
       var cardIcon = mapIconFor(mk.kind);
       var iconHtml = cardIcon ? '<span class="place-icon">' + cardIcon + '</span>' : '';
       var questBadge = activeQuestTitles.some(function (t) { return normName(t) === normName(mk.label); }) ? ' <span class="badge">Active quest</span>' : '';
@@ -20186,7 +20329,8 @@ function noteAchievements() {
     document.querySelectorAll("[data-area-map]").forEach(function (btn) {
       btn.addEventListener("click", function (e) {
         e.stopPropagation();
-        openLightbox(btn.dataset.areaMap);
+        if (btn.dataset.areaMarker) openAreaMapPopup(btn.dataset.areaMarker);
+        else openLightbox(btn.dataset.areaMap);
       });
     });
     document.querySelectorAll("[data-marker-delete]").forEach(function (btn) {
@@ -20510,7 +20654,7 @@ function noteAchievements() {
       // a road). Falls back to the centre for calls without a point.
       var px = (typeof fx === "number") ? fx : x + 0.5;
       var py = (typeof fy === "number") ? fy : y + 0.5;
-      var resMark = await db.from("map_markers").insert({ campaign_id: campaignId(),  map_id: currentMapId, x: px, y: py, label: label.trim(), kind: kind });
+      var resMark = await db.from("map_markers").insert({ campaign_id: campaignId(),  map_id: currentMapId, x: px, y: py, label: label.trim(), kind: kind, area_map_url: settlementAreaUrl(kind) });
       if (resMark.error) {
         appAlert("Could not add the place. Check the connection and try again.");
         return;
@@ -21048,6 +21192,102 @@ function noteAchievements() {
     if (box) box.classList.add("hidden");
     var img = $("lightbox-img");
     if (img) img.src = "";
+  }
+
+  // ---------- settlement area map popup ----------
+
+  var areaPopupMarkerId = null;
+
+  // Places that belong inside a settlement: the other markers on
+  // the same map within about two squares of it (the chain system's
+  // proximity grouping until explicit parents land). Returns
+  // [{mk, dx, dy}] in fine cell units relative to the settlement.
+  function settlementChildren(mk) {
+    var fx = fineCoord(mk.x), fy = fineCoord(mk.y);
+    var out = [];
+    mapMarkers.forEach(function (o) {
+      if (o.id === mk.id || o.map_id !== mk.map_id) return;
+      var dx = fineCoord(o.x) - fx, dy = fineCoord(o.y) - fy;
+      // Explicit chain children (parent_id) always belong, however
+      // far their pin sits; proximity catches the rest.
+      if (o.parent_id === mk.id || Math.sqrt(dx * dx + dy * dy) <= 2.2) out.push({ mk: o, dx: dx, dy: dy });
+    });
+    return out;
+  }
+
+  function openAreaMapPopup(markerId) {
+    var mk = mapMarkers.find(function (m) { return m.id === markerId; });
+    if (!mk) return;
+    if (!mk.area_map_url) {
+      var fill = settlementAreaUrl(mk.kind);
+      if (fill) mk.area_map_url = fill;
+    }
+    if (!mk.area_map_url) { openLightbox(""); return; }
+    areaPopupMarkerId = markerId;
+    var popup = $("area-map-popup");
+    if (!popup) { openLightbox(mk.area_map_url); return; }
+    var tier = settlementTierOfUrl(mk.area_map_url);
+    $("area-popup-title").textContent = mk.label + (tier ? " · " + tier + " layout" : " · area map");
+    $("area-popup-img").src = mk.area_map_url;
+    // Flavour building labels ride over placeholder layouts only;
+    // a real area map already has its own labels painted on.
+    var labels = $("area-popup-labels");
+    if (tier && SETTLEMENT_BUILDING_LABELS[tier]) {
+      labels.innerHTML = SETTLEMENT_BUILDING_LABELS[tier].map(function (b) {
+        return '<span class="area-bldg-label" style="left:' + b.x + '%;top:' + b.y + '%">' + escapeHtml(b.label) + "</span>";
+      }).join("");
+    } else {
+      labels.innerHTML = "";
+    }
+    // Child places: pins positioned by their real direction from
+    // the settlement on the world map, clamped inside the image,
+    // plus a tappable list under the map.
+    var kids = settlementChildren(mk);
+    var pins = $("area-popup-pins");
+    var list = $("area-popup-children");
+    if (kids.length) {
+      pins.innerHTML = kids.map(function (k) {
+        var px = Math.max(6, Math.min(94, 50 + k.dx * 16));
+        var py = Math.max(8, Math.min(92, 50 + k.dy * 16));
+        return '<button type="button" class="area-child-pin" data-child-id="' + k.mk.id + '" style="left:' + px.toFixed(1) + '%;top:' + py.toFixed(1) + '%" title="' + escapeHtml(k.mk.label) + '">' + escapeHtml(String(k.mk.label || "?").trim().charAt(0).toUpperCase()) + "</button>";
+      }).join("");
+      list.innerHTML = '<p class="area-popup-kids-title">Places in ' + escapeHtml(mk.label) + "</p>" + kids.map(function (k) {
+        return '<button type="button" class="area-child-row" data-child-id="' + k.mk.id + '">' + escapeHtml(k.mk.label) + ' <span class="meta">' + escapeHtml(k.mk.kind || "Place") + "</span></button>";
+      }).join("");
+    } else {
+      pins.innerHTML = "";
+      list.innerHTML = "";
+    }
+    popup.querySelectorAll("[data-child-id]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var child = mapMarkers.find(function (m) { return m.id === btn.dataset.childId; });
+        closeAreaMapPopup();
+        if (!child) return;
+        if (settlementTierFor(child.kind) || child.area_map_url) openAreaMapPopup(child.id);
+        else highlightMapMarker(child.id);
+      });
+    });
+    $("area-popup-note").textContent = tier
+      ? "Placeholder layout for now, shared with other " + tier.toLowerCase() + "s — every settlement gets its own map art later."
+      : "";
+    var dmBox = $("area-popup-dm");
+    if (dmBox) {
+      var showDm = isActingDm() && !!settlementTierFor(mk.kind);
+      dmBox.classList.toggle("hidden", !showDm);
+      if (showDm) {
+        var sel = $("area-popup-tier");
+        if (sel) sel.value = tier || settlementTierFor(mk.kind) || "Town";
+      }
+    }
+    popup.classList.remove("hidden");
+  }
+
+  function closeAreaMapPopup() {
+    var popup = $("area-map-popup");
+    if (popup) popup.classList.add("hidden");
+    var img = $("area-popup-img");
+    if (img) img.src = "";
+    areaPopupMarkerId = null;
   }
 
   // ---------- edit-list mode ----------
@@ -21893,13 +22133,70 @@ function noteAchievements() {
     var backToTop = document.querySelector(".back-to-top");
     var scrollUpdatePending = false;
     var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // v372: the three log views and their lists. The logs run
+    // chat-order — newest entry at the bottom, right above the
+    // sticky composer — so on these views the back-to-top button
+    // is gone entirely (Nathan, 2026-12-09 ~15:56 PT: it floated
+    // over the entry text just above the form, and a jump-to-top
+    // makes no sense where the live end is the bottom). The round
+    // jump-to-current button takes its place there, mirroring the
+    // AI Chat jump button: it shows while the reader is scrolled
+    // up away from the bottom and jumps to the newest entry.
+    var LOG_VIEW_PANELS = [
+      { panel: "tab-board", list: "messages-list" },
+      { panel: "tab-log", list: "log-list" },
+      { panel: "tab-quests", list: "quests-list" }
+    ];
+    var logJumpBtn = document.getElementById("log-jump-btn");
+    function activeLogView() {
+      for (var li = 0; li < LOG_VIEW_PANELS.length; li++) {
+        var lp = document.getElementById(LOG_VIEW_PANELS[li].panel);
+        if (lp && lp.classList.contains("active")) return LOG_VIEW_PANELS[li];
+      }
+      return null;
+    }
+    function pageNearBottom() {
+      // Same 80px "near the bottom" threshold as the AI Chat list.
+      var doc = document.documentElement;
+      return doc.scrollHeight - window.scrollY - window.innerHeight <= 80;
+    }
+    function syncLogJumpBtn() {
+      if (!logJumpBtn) return;
+      var show = !!activeLogView() && !pageNearBottom();
+      logJumpBtn.classList.toggle("is-visible", show);
+      logJumpBtn.setAttribute("aria-hidden", show ? "false" : "true");
+      logJumpBtn.tabIndex = show ? 0 : -1;
+      if (show) syncLogJumpClearance();
+    }
+    function jumpToCurrentLogEntry() {
+      var view = activeLogView();
+      if (!view) return;
+      var list = document.getElementById(view.list);
+      if (!list || !list.lastElementChild) return;
+      // Same landing as landListAtNewest (v370): scroll the newest
+      // ENTRY to the bottom of the screen, then on by the measured
+      // overlap with the sticky composer, so it parks right above
+      // the composer instead of hiding behind it.
+      var last = list.lastElementChild;
+      last.scrollIntoView({ block: "end" });
+      var panel = document.getElementById(view.panel);
+      var form = panel ? panel.querySelector("form.chat-composer") : null;
+      if (form) {
+        var overlap = last.getBoundingClientRect().bottom - form.getBoundingClientRect().top + 12;
+        if (overlap > 0) window.scrollBy(0, overlap);
+      }
+      syncLogJumpBtn();
+    }
     function updateBackToTop() {
-      var visible = window.scrollY >= Math.max(window.innerHeight, document.documentElement.clientHeight);
+      // v372: never on a log view (see above) — the button keeps
+      // its old behaviour on every other, top-down page.
+      var visible = !activeLogView() && window.scrollY >= Math.max(window.innerHeight, document.documentElement.clientHeight);
       backToTop.classList.toggle("is-visible", visible);
       backToTop.setAttribute("aria-hidden", visible ? "false" : "true");
       backToTop.tabIndex = visible ? 0 : -1;
       scrollUpdatePending = false;
       syncBackToTopClearance();
+      syncLogJumpBtn();
     }
     // v363: on the three log tabs (Turn Log #message-form, Campaign
     // Log #log-form, Quest Logs #quest-form) the composer is sticky
@@ -21914,8 +22211,13 @@ function noteAchievements() {
     // "Location, map & changes" section expands and collapses, and
     // as a hidden tab's composer appears/disappears on tab switches.
     var chatComposers = document.querySelectorAll(".chat-composer");
-    function syncBackToTopClearance() {
-      var lift = "";
+    // The lift the v363 measurement gives the one visible
+    // composer: how far above the screen's bottom edge a floating
+    // button must sit to clear the composer's top edge by 10px,
+    // or "" when no composer reaches the button's strip. Shared
+    // by the back-to-top button (other views) and the v372
+    // jump-to-current button (log views).
+    function visibleComposerLift() {
       var vh = window.innerHeight || document.documentElement.clientHeight;
       for (var ci = 0; ci < chatComposers.length; ci++) {
         var crect = chatComposers[ci].getBoundingClientRect();
@@ -21923,14 +22225,20 @@ function noteAchievements() {
         // Lift only when the composer's bottom edge reaches the
         // strip at the bottom of the screen where the button sits.
         if (crect.bottom > vh - 80 && crect.top < vh) {
-          lift = (Math.max(0, Math.round(vh - crect.top)) + 10) + "px";
+          return (Math.max(0, Math.round(vh - crect.top)) + 10) + "px";
         }
         break; // only one tab panel is on screen at a time
       }
-      backToTop.style.bottom = lift;
+      return "";
+    }
+    function syncBackToTopClearance() {
+      backToTop.style.bottom = visibleComposerLift();
+    }
+    function syncLogJumpClearance() {
+      if (logJumpBtn) logJumpBtn.style.bottom = visibleComposerLift();
     }
     if (window.ResizeObserver && chatComposers.length) {
-      var composerObserver = new ResizeObserver(function () { syncBackToTopClearance(); });
+      var composerObserver = new ResizeObserver(function () { syncBackToTopClearance(); syncLogJumpClearance(); });
       for (var oi = 0; oi < chatComposers.length; oi++) composerObserver.observe(chatComposers[oi]);
     }
     window.addEventListener("scroll", function () {
@@ -21938,11 +22246,22 @@ function noteAchievements() {
     }, { passive: true });
     window.addEventListener("resize", updateBackToTop);
     backToTop.addEventListener("click", function () { window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); });
+    if (logJumpBtn) logJumpBtn.addEventListener("click", jumpToCurrentLogEntry);
+    // Tab switches toggle .active on the panels without any
+    // scroll event, so watch the three log panels and re-sync
+    // both buttons when the active view changes.
+    if (window.MutationObserver) {
+      var logPanelObserver = new MutationObserver(function () { updateBackToTop(); });
+      LOG_VIEW_PANELS.forEach(function (v) {
+        var p = document.getElementById(v.panel);
+        if (p) logPanelObserver.observe(p, { attributes: true, attributeFilter: ["class"] });
+      });
+    }
     updateBackToTop();
 
     document.addEventListener("click", function (e) {
       var t = e.target;
-      if (t && t.tagName === "IMG" && !t.closest("#image-lightbox") && !t.closest(".key-item") && !t.closest("[data-vault-summary]")) {
+      if (t && t.tagName === "IMG" && !t.closest("#image-lightbox") && !t.closest("#area-map-popup") && !t.closest(".key-item") && !t.closest("[data-vault-summary]")) {
         e.stopPropagation();
         openLightbox(t.src);
       }
@@ -21950,6 +22269,26 @@ function noteAchievements() {
     $("image-lightbox").addEventListener("click", function (e) {
       if (e.target === this || e.target.id === "lightbox-close") closeLightbox();
     });
+    var areaPopupEl = $("area-map-popup");
+    if (areaPopupEl) {
+      areaPopupEl.addEventListener("click", function (e) {
+        if (e.target === this || e.target.id === "area-popup-close") closeAreaMapPopup();
+      });
+      var tierApply = $("area-popup-tier-apply");
+      if (tierApply) tierApply.addEventListener("click", async function () {
+        var mk = mapMarkers.find(function (m) { return m.id === areaPopupMarkerId; });
+        var sel = $("area-popup-tier");
+        if (!mk || !sel) return;
+        var s = SETTLEMENT_AREA_MAPS.find(function (x) { return x.tier === sel.value; });
+        if (!s) return;
+        mk.area_map_url = s.url;
+        try {
+          await db.from("map_markers").update({ area_map_url: s.url }).eq("campaign_id", campaignId()).eq("id", mk.id);
+        } catch (e) { /* the swap still shows for this session */ }
+        openAreaMapPopup(mk.id);
+        renderMapMarkers();
+      });
+    }
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") closeLightbox();
     });
