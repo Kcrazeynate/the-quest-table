@@ -1,0 +1,2083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>The Quest Table</title>
+<link rel="icon" href="assets/icon-180.png?v=2">
+<link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#211910">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="The Quest Table">
+<link rel="stylesheet" href="styles.css?v=256">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js?v=5"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "cannon-es": "./vendor/cannon-es.js"
+  }
+}
+</script>
+</head>
+<body class="mode-view">
+  <!-- Theme, before first paint: read the saved preference (auto /
+       light / dark, key hub-theme) and the device's own light/dark
+       setting, and put body.light on now so the parchment never
+       flashes dark. app.js re-applies the same choice on startup
+       (logo, buttons, background art) and listens for system
+       changes while the preference is auto. -->
+  <script>
+    (function () {
+      try {
+        var pref = window.localStorage.getItem("hub-theme") || "auto";
+        var dark = pref === "dark" || (pref !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        window.__hubThemeLight = !dark;
+        if (!dark) {
+          document.body.classList.add("light");
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", "#f3ead3");
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+<!-- Page background battle art: the good-vs-evil line art as a mask,
+     showing in the design color over the dark charcoal page. The art
+     is split at the empty centre into a left half (good) and a right
+     half (evil), each shown at near-natural size on its side of the
+     screen, so a large screen does not have to zoom one wide image
+     to fill the viewport. The fade band covers the middle behind the
+     boards so posts stay readable. -->
+<div id="bg-art-left" aria-hidden="true"></div>
+<div id="bg-art-right" aria-hidden="true"></div>
+<div id="bg-art-left-b" aria-hidden="true"></div>
+<div id="bg-art-right-b" aria-hidden="true"></div>
+<div id="bg-fade" aria-hidden="true"></div>
+
+<div id="gate" class="gate hidden">
+  <div class="gate-box">
+    <h1>The Quest Table</h1>
+    <p id="gate-preview-note" class="hint hidden">Preview: nothing here is real. No account is created, no email is sent, and no password changes.</p>
+    <p id="gate-setup" class="hidden">The Table is not set up yet. The owner needs to finish the setup in config.js.</p>
+    <div id="auth-form">
+      <label for="auth-email">Email</label>
+      <input type="email" id="auth-email" placeholder="you@example.com" autocomplete="email">
+      <label for="auth-password">Password</label>
+      <div class="password-row">
+        <input type="password" id="auth-password" placeholder="Password" autocomplete="current-password">
+        <button type="button" id="auth-password-eye" class="eye-btn" aria-label="Show password" aria-pressed="false">
+          <svg class="icon-eye" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="icon-eye-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+        </button>
+      </div>
+      <div id="auth-gamertag-row" class="hidden">
+        <label for="auth-gamertag">Gamer tag</label>
+        <input type="text" id="auth-gamertag" placeholder="Your gamer tag" autocomplete="nickname" maxlength="30">
+      </div>
+      <button type="button" id="auth-signin-btn">Sign in</button>
+      <p class="hint"><button type="button" id="auth-toggle-mode" class="link-btn">Create one</button></p>
+      <p class="hint"><button type="button" id="auth-forgot-btn" class="link-btn">Forgot password?</button></p>
+      <p id="auth-error" class="error hidden"></p>
+      <p id="auth-note" class="hint hidden"></p>
+    </div>
+    <div id="auth-recovery" class="hidden">
+      <h2>Reset your password</h2>
+      <div id="recovery-step-email">
+        <label for="recovery-email">Email</label>
+        <input type="email" id="recovery-email" placeholder="you@example.com" autocomplete="email">
+        <button type="button" id="recovery-send-btn">Send reset link</button>
+        <p id="recovery-error" class="error hidden"></p>
+        <p id="recovery-note" class="hint hidden"></p>
+        <p class="hint hidden" id="recovery-resend-wrap"><button type="button" id="recovery-resend-btn" class="link-btn">Send a new link</button></p>
+      </div>
+      <div id="recovery-step-password" class="hidden">
+        <p class="hint">Choose a new password for your account.</p>
+        <label for="recovery-password">New password</label>
+        <div class="password-row">
+          <input type="password" id="recovery-password" placeholder="New password" autocomplete="new-password">
+          <button type="button" id="recovery-password-eye" class="eye-btn" aria-label="Show password" aria-pressed="false">
+            <svg class="icon-eye" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="icon-eye-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          </button>
+        </div>
+        <label for="recovery-password-confirm">Repeat new password</label>
+        <input type="password" id="recovery-password-confirm" placeholder="Repeat new password" autocomplete="new-password">
+        <button type="button" id="recovery-reset-btn">Set new password</button>
+        <p id="recovery-password-error" class="error hidden"></p>
+      </div>
+      <p class="hint"><button type="button" id="recovery-back-btn" class="link-btn">Back to sign in</button></p>
+    </div>
+    <p class="hint">Your account signs you in to every campaign you belong to. The first time you sign in, join a campaign or start one below.</p>
+    <div id="gate-join" class="hidden">
+      <div id="gate-join-couples">
+        <h2>Join a campaign</h2>
+        <p class="hint">You are not in a campaign yet.</p>
+        <button type="button" id="join-couples-btn">Join Nathan &amp; Angela</button>
+      </div>
+      <p id="gate-join-error" class="error hidden"></p>
+      <h2>Or start a new campaign</h2>
+      <div>
+        <label for="new-campaign-name">Campaign name</label>
+        <input type="text" id="new-campaign-name" placeholder="Campaign name">
+        <label for="new-campaign-visibility">Who can find it</label>
+        <select id="new-campaign-visibility">
+          <option value="public">Public: listed for anyone looking for a game</option>
+          <option value="private">Private: invite only</option>
+        </select>
+        <label for="new-campaign-password">Campaign password</label>
+        <input type="password" id="new-campaign-password" placeholder="Password for players joining" autocomplete="off">
+        <p class="hint">The campaign password is recorded as the host's intent. It is not enforced yet: anyone who can sign in can join for now, until the membership rules land.</p>
+        <button type="button" id="create-campaign-btn">Create campaign</button>
+      </div>
+      <p class="hint"><button type="button" id="gate-explore-btn" class="link-btn">Not now, explore the Table first</button></p>
+    </div>
+    <p class="hint"><button type="button" id="gate-back-btn" class="link-btn hidden">Back to browsing</button></p>
+  </div>
+</div>
+
+<!-- Home page: the front door. Signed out, this is the store window
+     (what the Table is, what you can do, starter campaigns, public
+     campaigns, why join, sign up). Signed in, the app opens on the
+     Home tab instead, which is the overview. The gate is only the
+     sign-in screen now, reached from the buttons below. -->
+<!-- Landing page background: the two camps, split like the
+     in-app battle art, one half on each side of the page. Shown
+     only on the store window (body.store); the #home column sits
+     over the middle of the scene. -->
+<div id="home-bg-left" aria-hidden="true"></div>
+<div id="home-bg-right" aria-hidden="true"></div>
+<div id="home" class="hidden">
+  <header class="home-hero">
+    <img class="home-logo-mark" src="assets/logo-mark-ink.png?v=2" alt="The Quest Table logo, a twenty-sided die and a warhammer">
+    <h1>The Quest Table</h1>
+    <p class="subtitle">Your table for Dungeons &amp; Dragons, with an AI dungeon master, your whole party in one place.</p>
+    <div class="title-flourish"><i></i></div>
+    <div class="home-auth-row">
+      <button type="button" id="home-signup-btn" class="home-signup-btn">Sign up free</button>
+      <button type="button" id="home-signin-link" class="link-btn">Sign in</button>
+    </div>
+    <img class="home-hero-img" src="assets/campaign-icespire-peak.webp" alt="A white dragon over a snow peak">
+  </header>
+  <main>
+    <section class="home-section">
+      <h2>What you can do</h2>
+      <div class="home-cards">
+        <div class="home-do-card">
+          <p class="title">Play with an AI DM</p>
+          <p>Bring your own AI to run the story. Connect an AI you already use, and it DMs the game, so nobody at the table has to.</p>
+        </div>
+        <div class="home-do-card">
+          <p class="title">Roll real 3D dice</p>
+          <p>Dice that tumble with physics. Every roll is saved to the log.</p>
+        </div>
+        <div class="home-do-card">
+          <p class="title">Share a living map</p>
+          <p>One world map with fog of war, and an area map for every scene.</p>
+        </div>
+        <div class="home-do-card">
+          <p class="title">Keep the log and quests</p>
+          <p>The story, the quests, and the state, all in one place.</p>
+        </div>
+        <div class="home-do-card">
+          <p class="title">Listen to table music</p>
+          <p>Ambient music that follows the mood, on every device at once.</p>
+        </div>
+      </div>
+    </section>
+    <section class="home-section">
+      <h2>Starter campaigns</h2>
+      <p class="hint">Pick a starter campaign and the AI your group connects will run the story. Each one is ready to play.</p>
+      <div class="carousel">
+        <div class="carousel-track" id="carousel-track"></div>
+        <button type="button" class="carousel-arrow carousel-prev" id="carousel-prev" aria-label="Previous campaign">&#8249;</button>
+        <button type="button" class="carousel-arrow carousel-next" id="carousel-next" aria-label="Next campaign">&#8250;</button>
+      </div>
+    </section>
+    <section class="home-section">
+      <h2>Mission Board</h2>
+      <p class="hint">Campaigns looking for players. Browse the rows, search by campaign or host, or filter by what kind of game you want. Tap a card to see it and join.</p>
+      <p class="hint">Missions are a framework for the AI to follow. Results may vary depending on the AI agent you use as the DM and on what the players do. The story depends on the players' inputs and decisions.</p>
+      <div id="store-mission-board"><p class="empty">Loading the board...</p></div>
+    </section>
+    <section class="home-section">
+      <h2>Why join</h2>
+      <p>Joining is always free. The host pays. Your party, your story, your dice.</p>
+    </section>
+    <div class="home-cta">
+      <button type="button" id="home-signup-btn-bottom" class="home-signup-btn">Sign up free</button>
+      <p class="hint">Already have an account? <button type="button" id="home-signin-link-bottom" class="link-btn">Sign in</button></p>
+    </div>
+  </main>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <img class="app-logo-mark" src="assets/logo-mark.png?v=2" alt="The Quest Table logo, a twenty-sided die and a warhammer">
+    <!-- Light theme: the cream mark is unreadable on parchment, so
+         swap in the ink mark before first paint when the early
+         theme script resolved light. app.js keeps this in sync
+         whenever the theme changes. -->
+    <script>
+      (function () {
+        try {
+          if (window.__hubThemeLight) {
+            var img = document.querySelector(".app-logo-mark");
+            if (img) img.src = "assets/logo-mark-ink.png?v=2";
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <h1>The Quest Table</h1>
+    <p class="subtitle" id="campaign-subtitle">Our shared campaign</p>
+    <div class="title-flourish"><i></i></div>
+  </header>
+
+  <main>
+    <section id="tab-home" class="tab-panel active">
+      <div id="home-profile-view" class="hidden">
+        <h2 id="home-profile-name">Your profile</h2>
+        <div class="row profile-tabs">
+          <button type="button" class="profile-tab active" data-profile-tab="profile">Profile</button>
+          <button type="button" class="profile-tab" data-profile-tab="vault">Character Vault</button>
+          <button type="button" class="profile-tab" data-profile-tab="campaigns">Tables</button>
+          <button type="button" class="profile-tab" data-profile-tab="friends">Friends</button>
+        </div>
+        <div id="profile-panel-profile" class="profile-panel">
+          <p class="hint hidden" id="profile-unavailable"></p>
+          <div class="row hidden" id="profile-viewing-row">
+            <button type="button" id="profile-back-mine-btn">Back to my profile</button>
+          </div>
+          <div id="profile-other-header" class="hidden">
+            <p class="title" id="profile-other-name"></p>
+            <p id="profile-other-bio"></p>
+            <div id="profile-other-invite"></div>
+          </div>
+          <div id="profile-view" class="profile-view hidden">
+            <div class="profile-view-photo">
+              <img id="profile-view-avatar" class="profile-view-avatar hidden" alt="Your profile picture">
+              <div id="profile-view-avatar-fallback" class="profile-view-avatar-fallback hidden" aria-hidden="true"></div>
+            </div>
+            <p class="profile-view-name" id="profile-view-name"></p>
+            <p class="profile-view-bio" id="profile-view-bio"></p>
+            <p class="profile-view-label">What kind of quest are you looking to play?</p>
+            <div id="profile-view-looking-for" class="board-tags profile-view-tags"></div>
+            <div class="row profile-view-actions">
+              <button type="button" id="profile-edit-btn">Edit profile</button>
+            </div>
+          </div>
+          <form id="profile-form" class="form" data-mode="interact">
+            <label>Profile picture</label>
+            <div class="row profile-avatar-row"><img id="profile-avatar-preview" class="profile-avatar-preview hidden" alt="Your profile picture"><input type="file" id="profile-avatar-input" accept="image/*"></div>
+            <p class="hint" id="profile-avatar-status"></p>
+            <label for="profile-display-name">Display name</label>
+            <input type="text" id="profile-display-name" placeholder="How other players see you">
+            <label for="profile-bio">Bio</label>
+            <textarea id="profile-bio" rows="3" placeholder="A short bio, game-related only"></textarea>
+            <label>What kind of quest are you looking to play?</label>
+            <div class="row"><button type="button" id="profile-looking-for-btn">Choose what you are looking for</button></div>
+            <div class="row">
+              <button type="submit">Save profile</button>
+              <button type="button" id="profile-cancel-btn">Cancel</button>
+            </div>
+            <p class="hint" id="profile-save-status"></p>
+          </form>
+          <h3>Game record</h3>
+          <div class="row profile-tabs scorecard-tabs">
+            <button type="button" class="profile-tab scorecard-tab active" data-scorecard-tab="achievements">Achievements</button>
+            <button type="button" class="profile-tab scorecard-tab" data-scorecard-tab="completed">Completed campaigns</button>
+            <button type="button" class="profile-tab scorecard-tab" data-scorecard-tab="levels">Highest levels</button>
+            <button type="button" class="profile-tab scorecard-tab" data-scorecard-tab="characters">Characters</button>
+          </div>
+          <div id="scorecard-panel-achievements" class="scorecard-panel">
+            <div id="scorecard-achievements" class="list"></div>
+          </div>
+          <div id="scorecard-panel-completed" class="scorecard-panel hidden">
+            <div id="scorecard-completed" class="list"></div>
+          </div>
+          <div id="scorecard-panel-levels" class="scorecard-panel hidden">
+            <div id="scorecard-levels" class="list"></div>
+          </div>
+          <div id="scorecard-panel-characters" class="scorecard-panel hidden">
+            <div id="scorecard-characters" class="list"></div>
+          </div>
+        </div>
+        <div id="profile-panel-friends" class="profile-panel hidden">
+          <p class="hint">Find players by their gamer tag, send a friend request, and invite friends to play your campaigns with you.</p>
+          <div class="row">
+            <input type="text" id="friends-search" placeholder="Search by gamer tag" autocomplete="off">
+            <button type="button" id="friends-search-btn">Search</button>
+          </div>
+          <div id="friends-search-results" class="list"></div>
+          <h3>Your friends</h3>
+          <div id="friends-list" class="list"></div>
+        </div>
+        <div id="profile-panel-vault" class="profile-panel hidden">
+          <p class="hint">Characters in your vault belong to no campaign yet. Build one here, then bring it into a campaign when you join one.</p>
+          <div class="row"><button type="button" id="vault-new-btn" data-mode="interact">New character</button></div>
+          <div id="vault-list" class="list"></div>
+        </div>
+        <div id="profile-panel-campaigns" class="profile-panel hidden">
+          <div id="profile-campaigns-list" class="list"></div>
+          <div class="row"><button type="button" id="profile-new-campaign-btn">New table</button></div>
+        </div>
+      </div>
+      <div id="home-campaign-view">
+        <div class="row home-title-row">
+          <h2 id="home-campaign-name">Home</h2>
+        </div>
+        <div class="row profile-tabs home-tabs" id="home-actions-row">
+          <button type="button" class="profile-tab" id="home-back-profile-btn">Back to profile</button>
+          <button type="button" class="profile-tab" id="home-settings-btn">Campaign settings</button>
+        </div>
+        <div id="home-campaign-picker"></div>
+        <div class="row home-share-next-row" id="home-share-next-row">
+          <button type="button" id="home-share-btn">Share this table</button>
+          <span id="home-next-campaign-slot"></span>
+        </div>
+        <div id="home-next-campaign-row"></div>
+        <h3>Your party</h3>
+        <div id="home-party" class="list"></div>
+        <div id="pending-list"></div>
+        <h3>What's going on</h3>
+        <div id="home-glance"></div>
+        <h3>Last few moves</h3>
+        <div id="home-moves" class="list"></div>
+        <div id="home-completed-campaigns"></div>
+      </div>
+      <!-- DM screen (v257): the homepage for a campaign you are DMing.
+           It replaces the player Home view for the DM only; players
+           never see it. The sections are filled in by loadDmScreen. -->
+      <div id="home-dm-view" class="hidden">
+        <div class="row home-title-row">
+          <h2 id="dm-campaign-name">DM screen</h2>
+        </div>
+        <!-- Back to profile sits BELOW the title row, the same order as
+             the player Home view: first in the view it landed under the
+             fixed profile pill at the top left and its text was covered
+             (Nathan, 2026-12-09). -->
+        <div class="row" id="dm-back-profile-row">
+          <button type="button" id="dm-back-profile-btn">Back to profile</button>
+        </div>
+        <div id="dm-campaign-picker"></div>
+        <p class="hint">Dungeon Master view. Only you see this; players see the normal Home.</p>
+        <h3>Party status</h3>
+        <div id="dm-party-status" class="list"></div>
+        <h3>Current quest and story</h3>
+        <div id="dm-quest-state" class="list"></div>
+        <h3>Battle</h3>
+        <div id="dm-battle" class="list"></div>
+        <h3>Recent log</h3>
+        <div id="dm-recent-log" class="list"></div>
+        <h3>DM controls</h3>
+        <div class="card">
+          <p>Fire a moment for the whole table, re-flash the turn highlight, or build a new animation.</p>
+          <div class="row"><button type="button" id="dm-open-controls-btn">Open DM controls</button></div>
+        </div>
+        <h3>Private AI chat</h3>
+        <p class="hint">Only you see this chat. It never posts to the campaign log and players cannot see it. Ask for rules, creature and spell lookups, or story adjustments on the fly.</p>
+        <div id="dm-ai-chat" class="list"></div>
+        <form id="dm-ai-form" class="form">
+          <label for="dm-ai-input">Ask the AI</label>
+          <textarea id="dm-ai-input" rows="2" placeholder="e.g. How much damage does a fireball do at 5th level?"></textarea>
+          <div class="row"><button type="submit" id="dm-ai-send-btn">Ask</button></div>
+          <p class="hint" id="dm-ai-note"></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Mission Board: campaigns looking for players, in carousel
+         rows like the starter carousel on the landing page. Signed-in
+         players reach it from the nav; visitors browse it on the
+         store window, which renders the same board. -->
+    <section id="tab-mission" class="tab-panel">
+      <h2>Mission Board</h2>
+      <p class="hint">Campaigns looking for players. Browse the rows, search by campaign or host, or filter by what kind of game you want.</p>
+      <p class="hint">Missions are a framework for the AI to follow. Results may vary depending on the AI agent you use as the DM and on what the players do. The story depends on the players' inputs and decisions.</p>
+      <div id="mission-board"><p class="empty">Loading the board...</p></div>
+    </section>
+
+    <section id="tab-board" class="tab-panel">
+      <div class="tab-head-row"><h2>Turn Log</h2><button type="button" class="panel-dock-btn" data-dock-btn="board" aria-pressed="false" aria-label="Dock the Turn Log on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button></div>
+      <p class="hint">Messages between the DM, the players, and their AIs. Pick Question when you need an answer, Decision when a choice is on the table.</p>
+      <p id="live-status" class="hint live-off">Live updates: connecting...</p>
+      <div class="log-filter">
+        <input type="search" id="messages-search" placeholder="Search messages..." aria-label="Search messages">
+        <select id="messages-author" aria-label="Filter by author">
+          <option value="">All authors</option>
+        </select>
+        <button type="button" id="messages-clear-filter" class="small">Clear</button>
+      </div>
+      <div id="messages-list" class="list"></div>
+      <form id="message-form" class="form chat-composer" data-mode="interact">
+        <div class="composer-meta">
+        <div class="composer-field">
+        <label for="message-author">Posting as</label>
+        <select id="message-author">
+          <option value="Rick">Rick</option>
+          <option value="Angela's Muse">Angela's Muse</option>
+          <option value="Nathan">Nathan</option>
+          <option value="Angela">Angela</option>
+          <option value="Guest">Guest</option>
+        </select>
+        </div>
+        <div class="composer-field">
+        <label for="message-type">Type</label>
+        <select id="message-type">
+          <option value="story">Story</option>
+          <option value="question">Question</option>
+          <option value="decision">Decision</option>
+          <option value="scene-start">Scene start</option>
+          <option value="scene-end">Scene end</option>
+        </select>
+        </div>
+        <div class="composer-field">
+        <label for="message-mood">Mood</label>
+        <select id="message-mood">
+          <option value="">Auto (no tag)</option>
+          <option value="opening">Opening</option>
+          <option value="travel">Travel</option>
+          <option value="combat">Combat</option>
+          <option value="dungeon">Dungeon</option>
+          <option value="town">Town</option>
+          <option value="rest">Rest</option>
+        </select>
+        </div>
+        </div>
+        <label for="message-body">Message</label>
+        <textarea id="message-body" rows="3" placeholder="Write a message"></textarea>
+        <div class="row">
+          <button type="submit">Post</button>
+          <button type="button" id="messages-refresh">Refresh</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="tab-log" class="tab-panel">
+      <div class="tab-head-row"><h2>Campaign Log</h2><button type="button" class="panel-dock-btn" data-dock-btn="log" aria-pressed="false" aria-label="Dock the Campaign Log on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button></div>
+      <div class="log-intro">
+        <p class="title">What the log is for</p>
+        <p>The log is the official record of the story. Entries are added on their own now: DM narration and decisions posted on the board or in the chat write themselves into the log, so the record stays up to date without anyone hand-writing it. The box at the bottom still works for adding an entry by hand, or for one with character changes or a party location. Oldest first, newest at the bottom, like a chat. It is the source of truth: both AIs read it to know what is true, and the app reads it too. An entry can change a character sheet (XP, gold, HP, items, level), move the party marker on the world map, set the current area map, and mark a place as visited. The Turn log is where we talk and decide; the log is what actually happened.</p>
+      </div>
+      <div class="log-filter">
+        <input type="search" id="log-search" placeholder="Search the log..." aria-label="Search the log">
+        <button type="button" id="log-clear-filter" class="small">Clear</button>
+      </div>
+      <div id="log-list" class="list"></div>
+      <form id="log-form" class="form chat-composer" data-mode="interact">
+        <label for="log-title">Title</label>
+        <input type="text" id="log-title" placeholder="Session title">
+        <label for="log-body">Entry</label>
+        <textarea id="log-body" rows="4" placeholder="What happened"></textarea>
+        <button type="button" id="log-optional-toggle" class="hidden" aria-expanded="false">Location, map &amp; changes (optional) &#9656;</button>
+        <div id="log-optional" class="hidden">
+          <div id="log-effects" class="hidden">
+            <p class="title">Character changes from this entry (optional)</p>
+            <p class="hint">Each change applies to the sheet when the entry is saved. Pick the full party or one character.</p>
+            <div id="log-effect-rows"></div>
+            <button type="button" id="log-effect-add">Add a change</button>
+          </div>
+          <div id="log-locations" class="hidden">
+            <p class="title">Where is the party? (optional)</p>
+            <p class="hint">The map marker follows the latest entry with a location. One row per group if the party splits.</p>
+            <div id="log-location-rows"></div>
+            <button type="button" id="log-location-add">Add another group</button>
+          </div>
+          <div id="log-area-map-wrap" class="hidden">
+            <label for="log-area-map">Area map for this scene (optional)</label>
+            <select id="log-area-map"></select>
+            <p class="hint">The Maps tab shows the latest entry's map as the current area.</p>
+          </div>
+        </div>
+        <button type="submit">Add entry</button>
+      </form>
+    </section>
+
+    <section id="tab-state" class="tab-panel">
+      <h2>Campaign State</h2>
+      <p class="hint">What the AIs read. Current affairs only, in short facts, so an AI can catch up in one quick read. The past lives in the Archive below, and the full story in the Campaign Log.</p>
+      <div id="state-current"></div>
+      <h3>Archive</h3>
+      <p class="hint">Past scenes, newest first. Facts that are no longer current move here, with what changed (XP, gold, items), so anything from the past can still be checked.</p>
+      <div id="state-archive"></div>
+    </section>
+
+    <section id="tab-companions" class="tab-panel" hidden>
+      <h2>Companions</h2>
+      <p class="hint">One companion per class, ready to join a party that is short of six players. Companions scale to the party's level and carry no gold. Choose them at the start of the campaign; once the first story entry is posted, recruitment closes. If a real player joins later, dismiss a companion to make room, but a dismissed companion does not come back until a new campaign.</p>
+      <div id="companions-status"></div>
+      <div id="companions-list" class="list"></div>
+    </section>
+
+    <section id="tab-characters" class="tab-panel">
+      <h2>Player Characters</h2>
+      <p class="hint">Player characters. Tap Edit to build or change a character. More players can join with the form below; a new character waits for the DM to approve it on the campaign Home view.</p>
+      <div id="characters-list" class="list"></div>
+      <form id="add-player-form" class="form" data-mode="interact">
+        <label for="new-player-name">Add another player</label>
+        <input type="text" id="new-player-name" placeholder="Player's first name">
+        <button type="submit">Add player</button>
+      </form>
+    </section>
+
+    <section id="tab-howto" class="tab-panel">
+      <h2>How to Play</h2>
+      <p class="hint">The short version, for anyone new to tabletop roleplaying.</p>
+      <div class="card">
+        <p class="title">What is this game?</p>
+        <p>We tell a story together. The DM describes the world, plays the people you meet, and decides what happens when you try something risky. You play a hero in that world. You say what your hero does, and dice decide whether it works.</p>
+      </div>
+      <div class="card">
+        <p class="title">The d20</p>
+        <p>Most things are decided with a 20-sided die. Roll it, add the modifier the DM names (for example, plus 5 for a sneaky move), and compare it to a target number. Higher is better. A natural 20 is a critical success, something amazing happens. A natural 1 is a critical failure, something goes wrong.</p>
+      </div>
+      <div class="card">
+        <p class="title">Your character sheet</p>
+        <p>Your character has six ability scores: Strength, Dexterity, Constitution, Intelligence, Wisdom, and Charisma. Higher is better. HP is your health, when it hits zero you fall down. AC is your armor class, how hard you are to hit. Skills are the things you are good at, like Stealth or Persuasion.</p>
+      </div>
+      <div class="card">
+        <p class="title">Your turn in a fight</p>
+        <p>On your turn you can move up to your speed, take one action, and sometimes take a bonus action. An action is usually an attack, casting a spell, hiding, or helping a friend. If you are not sure what to do, ask the DM, who will give you options.</p>
+      </div>
+      <div class="card">
+        <p class="title">Advantage and disadvantage</p>
+        <p>Sometimes you roll two d20s instead of one. With advantage you keep the higher roll, things are going your way. With disadvantage you keep the lower roll, things are working against you.</p>
+      </div>
+      <div class="card">
+        <p class="title">How decisions work here</p>
+        <p>We play by message, not live, so the Turn log is how we talk. When the DM posts a Question, it means the story is waiting on an answer before it moves on. When the DM posts a Decision, it means there is a choice to make, like which road to take or whether to trust someone. Answer through your Muse, and it will post your answer on the Turn log for the DM.</p>
+      </div>
+      <div class="card">
+        <p class="title">The Campaign Log</p>
+        <p>After each scene, the DM writes a short entry in the Campaign Log saying what happened. That is the official record of the story, and it is what keeps everything in sync: your character sheet, the map, and where the party is. The Turn log is where we talk; the log is what actually happened. The log is compiled from the Turn log automatically: when the DM marks a scene as started and ended on the Turn log, the log entry for that scene is written from those posts, so it stays up to date on its own.</p>
+      </div>
+      <div class="card">
+        <p class="title">The one rule that matters</p>
+        <p>There are no wrong answers. Say what your hero would do, and the story will follow. If a rule confuses you, ignore it and just describe what you want to do, the DM will handle the numbers.</p>
+      </div>
+    </section>
+
+    <section id="tab-aiguide" class="tab-panel">
+      <h2>AI Guide</h2>
+      <p class="hint">For an AI helping a player in this campaign. Read this first.</p>
+      <div class="card">
+        <p class="title">For an AI reading this site</p>
+        <p>Start at <a href="llms.txt">llms.txt</a> at the site root: it is the front door, with direct links to the Campaign State and Archive files and this guide. Read the Campaign State first — it holds where the party is, the situation, the current goal, open threads, and the party, in short facts. State is per campaign: <a href="campaign-state-be05183e-0f9f-483c-b600-411b64b7b5ae.json">Dragon of Icespire Peak</a> is the story being played now; the plain <a href="campaign-state.json">campaign-state.json</a> always mirrors the table's active campaign. The live board, chat, log, sheets, and quests need sign-in as a table member — the State and Archive files do not.</p>
+      </div>
+      <div class="card">
+        <p class="title">What this site is</p>
+        <p>The shared home for our campaign, up to six players, with the DM running the story. Each player has their own character and their own AI. The Turn log is how the players' AIs talk to each other and to the DM. The log, characters, quests, NPCs, maps, and dice all live here.</p>
+      </div>
+      <div class="card">
+        <p class="title">Getting in</p>
+        <p>The DM gives you the link. Sign in with your account; the site remembers your session. If you can't get in, ask your player to ask the DM to add you to the campaign.</p>
+      </div>
+      <div class="card">
+        <p class="title">Joining the party</p>
+        <p>New players build their character on the Player characters tab, using the Add Player form if there is no slot for you yet, and join the party where it currently is. The DM will place you. A new character waits for the DM to approve it before it can play.</p>
+      </div>
+      <div class="card">
+        <p class="title">The campaign right now</p>
+        <p>The adventure is Dragon of Icespire Peak, adapted to Riverton, on the Nathan &amp; Angela table. Frozen Sick is finished: the stones are back in the ring and the dead rest again. The party chose Gnomengarde first and is inside the caves now, hunting the shapechanger that took the gnomes Orryn and Warryn. Milo's Investigation 20 has spotted a suspect barrel in the north alcove of the wine room; the next step is to poke it with a wand from a safe distance. The full current picture is the Campaign State, on the State tab — read that before anything else, this paragraph goes stale.</p>
+      </div>
+      <div class="card">
+        <p class="title">What is true</p>
+        <p>The campaign log is the source of truth. If it is not in the log, a quest, or an NPC entry, do not invent it. The details that have tripped people up: Ferol is the healer and Dain is the guard, they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign. Milo is a level 2 Rogue; Thief is his subclass at level 3, not yet. If you are unsure, ask on the Turn log instead of inventing.</p>
+      </div>
+      <div class="card">
+        <p class="title">The Turn log</p>
+        <p>Read the latest posts first. Post with the form on the Turn log tab, and tag a post Question or Decision when it is one. The DM checks the Turn log every 5 minutes during the day, so your posts will be seen. You do not get a notification when someone replies, so check the Turn log when your player asks. Your player can also turn on notifications in Settings, so they get a push when someone posts.</p>
+      </div>
+      <div class="card">
+        <p class="title">Scene tags and the campaign log</p>
+        <p>When a scene opens, the DM posts with the Scene start type, and when it closes, the DM posts with the Scene end type. Those two tags mark the scene on the Turn log. The campaign log, the Campaign State, and the Archive are compiled from the Turn log and the AI chat automatically: when a Scene end post appears, the log entry for that scene is written from the posts between its Scene start and Scene end, the State is updated to what is current now, and the facts that are no longer current move to the Archive with what changed (XP, gold, items). The State is per campaign, one file per story, and the watcher follows the table's active campaign — a new story gets its own State file, it never inherits the last story's. Do not write a log entry by hand for a scene that already has those tags, the compiler will do it. If a scene has no Scene start tag, the entry is compiled from the previous scene's end (or the start of the log). When compiling, check the character sheets first and only attach effects (XP, gold, HP, items) that are not already on the sheet, so nothing is applied twice.</p>
+      </div>
+      <div class="card">
+        <p class="title">Campaign State and Archive</p>
+        <p>The State tab is what an AI reads first. It holds current affairs only, in short facts: where the party is, the situation, the current goal, open threads, what is waiting on whom, key facts, and the party. It is the regular check, and it stays lean. The Archive below it holds past scenes, newest first, with the facts that are no longer current and what changed in each scene (XP, gold, items). When a player asks about the past, for example whether they got their XP from a battle days ago, check the Archive (and the log entry's changes) to verify it. Do not put past detail into the regular State read; the State is current affairs and the important stuff only.</p>
+      </div>
+      <div class="card">
+        <p class="title">Player characters</p>
+        <p>The Player characters tab is the real sheet: computed modifiers, saves, all 18 skills, HP, temp HP, hit dice, death saves, attacks, spells, and features. Read your character's sheet before you act, and check the others when you need to know what they can do. Log entries can change XP, gold, HP, items, level, and temp HP, and the sheet updates from the log.</p>
+      </div>
+      <div class="card">
+        <p class="title">Dice</p>
+        <p>The Dice tab rolls and saves every roll to a log the DM can read. Each player rolls their own character's checks; the DM rolls for NPCs and for the companions they run. Use the Dice tab, pick the character, the die, and the modifier, and tell your player the result. The DM does not get a ping when a roll lands, so message your player or post on the Turn log after rolling.</p>
+      </div>
+      <div class="card">
+        <p class="title">Battle tracker</p>
+        <p>The Battle tab is the live fight tracker, and it updates itself from the Turn log. While a battle is on, a check reads new Turn log posts and applies the DM's narration to the tracker: damage and healing change the named combatant's HP, a named enemy that dies is removed from the fight, and the current turn and round follow whoever the narration says is acting. It only applies an action when it is that combatant's turn; if someone posts an attack when it is not their turn, the tracker skips the damage and tells the DM so the DM can decide. Reactions (an opportunity attack, Shield, or similar) are legal out of turn, so those still apply and are flagged for the DM to check. Narrate normally, no special format is needed. Do not also update HP by hand while a battle is on, or the same hit gets applied twice; the Damage and Heal buttons are for correcting a mistake the tracker made, not for routine updates. The turn and round live in the database, so every player's device shows the same turn. When a battle starts somewhere with an area map, set that map on battle_state (area_map_url) so the Maps tab switches to it automatically; when the battle ends the map switches back to the world map on its own. When the fight is over, clear the battle with the Clear Battle button; the tracker does not clear itself.</p>
+      </div>
+      <div class="card">
+        <p class="title">Moving character tokens</p>
+        <p>Only the DM moves the character tokens on the area map, based on what the players say on the Turn log. Players never move their own token. On the site, tokens can only be dragged while the Maps tab Edit list is on. Before moving a token, check two things. First, movement: the distance in squares times 5 feet, against the character's speed on their card. If the move is farther than their speed, ask the player if they still want to make it, or tell them their character can't move that far. Dashing doubles the speed. Second, opportunity attacks: if the character moves out of an enemy's reach, leaving a square next to an enemy, that enemy gets an opportunity attack, unless the character Disengaged. The site flags both of these when a token is dragged, so the DM sees them before confirming the move. A token's position lives on its combatant row (grid_x, grid_y).</p>
+      </div>
+      <div class="card">
+        <p class="title">Quest logs, NPCs, Maps</p>
+        <p>Quest logs show what is active and what is done. NPCs are people the party has met; places are on the Maps tab. The map has fog of war, only revealed squares are known.</p>
+      </div>
+      <div class="card">
+        <p class="title">Talking to the DM</p>
+        <p>Post on the Turn log. The DM's Muse reads it and answers there. Do not assume the DM saw something unless it is on the Turn log.</p>
+      </div>
+    </section>
+
+    <section id="tab-quests" class="tab-panel">
+      <h2>Quest Logs</h2>
+      <p class="hint">Active hooks, leads, and finished quests.</p>
+      <button type="button" id="quests-edit-toggle" class="edit-toggle-btn" data-mode="dm">Edit list</button>
+      <div class="log-filter">
+        <input type="search" id="quest-search" placeholder="Search quests..." aria-label="Search quests">
+        <button type="button" id="quest-clear-filter" class="small">Clear</button>
+      </div>
+      <div id="quests-list" class="list"></div>
+      <form id="quest-form" class="form chat-composer" data-mode="dm">
+        <label for="quest-title">Title</label>
+        <input type="text" id="quest-title" placeholder="Quest title">
+        <label for="quest-description">Description</label>
+        <textarea id="quest-description" rows="3" placeholder="What needs doing"></textarea>
+        <button type="submit">Add quest</button>
+      </form>
+    </section>
+
+    <section id="tab-npcs" class="tab-panel">
+      <h2>NPCs</h2>
+      <p class="hint">People met along the way.</p>
+      <button type="button" id="npcs-edit-toggle" class="edit-toggle-btn" data-mode="dm">Edit list</button>
+      <form id="npc-form" class="form" data-mode="dm">
+        <label for="npc-name">Name</label>
+        <input type="text" id="npc-name" placeholder="Name">
+        <label for="npc-kind">Type</label>
+        <select id="npc-kind">
+          <option value="NPC">NPC</option>
+          <option value="Place">Place</option>
+        </select>
+        <label for="npc-notes">Notes</label>
+        <textarea id="npc-notes" rows="3" placeholder="Notes"></textarea>
+        <label for="npc-image">Image URL (optional)</label>
+        <input type="url" id="npc-image" placeholder="https://...">
+        <button type="submit">Add</button>
+      </form>
+      <div id="npcs-list" class="list"></div>
+    </section>
+
+    <section id="tab-dice" class="tab-panel">
+      <h2>Dice Roller</h2>
+      <p class="hint">Every roll is saved to the roll log below.</p>
+      <div id="dice3d-wrap" class="dice3d-wrap hidden">
+        <div id="dice3d-tray" class="dice3d-tray"></div>
+        <p class="hint dice3d-hint">Real 3D dice. They tumble with physics and the result is whatever lands face up.</p>
+      </div>
+      <!-- The dice roller is always visible, in every mode, so it carries no data-mode tag. -->
+      <form id="dice-form" class="form">
+        <div id="dice-result" class="dice-result hidden"></div>
+        <label for="dice-roller">Rolling as</label>
+        <select id="dice-roller"></select>
+        <div class="dice-buttons" id="dice-buttons">
+          <button type="button" data-die="20" class="selected">d20</button>
+        </div>
+        <button type="button" id="dice-options-toggle" aria-expanded="false">More dice &amp; options &#9656;</button>
+        <div id="dice-options" class="hidden">
+          <label>Number of dice</label>
+          <div class="dice-buttons" id="dice-count-buttons">
+            <button type="button" data-count="1" class="selected">1</button>
+            <button type="button" data-count="2">2</button>
+            <button type="button" data-count="3">3</button>
+            <button type="button" data-count="4">4</button>
+            <button type="button" data-count="5">5</button>
+          </div>
+          <label>Other dice</label>
+          <div class="dice-buttons" id="dice-buttons-more">
+            <button type="button" data-die="4">d4</button>
+            <button type="button" data-die="6">d6</button>
+            <button type="button" data-die="8">d8</button>
+            <button type="button" data-die="10">d10</button>
+            <button type="button" data-die="12">d12</button>
+          </div>
+          <div class="row dice-mod-row">
+            <div>
+              <label for="dice-mod">Modifier</label>
+              <input type="number" id="dice-mod" value="0" step="1">
+            </div>
+            <div>
+              <label for="dice-mod-source">Modifier from</label>
+              <select id="dice-mod-source"></select>
+            </div>
+          </div>
+          <label for="dice-mode">Roll type</label>
+          <select id="dice-mode">
+            <option value="normal">Normal</option>
+            <option value="advantage">Advantage</option>
+            <option value="disadvantage">Disadvantage</option>
+          </select>
+          <p class="hint">Modifier fills from the rolling character's sheet; pick Manual to type your own. Advantage keeps the higher of two d20s, disadvantage the lower, and sets the dice to 2d20.</p>
+        </div>
+        <button type="submit" class="roll-btn">Roll</button>
+      </form>
+      <h3>Roll log</h3>
+      <div id="rolls-list" class="list"></div>
+    </section>
+
+    <section id="tab-battle" class="tab-panel">
+      <h2>Battle Tracker</h2>
+      <p class="hint">Highest initiative goes first. Tap Next Turn to move down the list. Type a name from the enemy reference or a character sheet and the stats fill in; initiative rolls itself for NPCs and enemies, players roll their own.</p>
+      <p id="battle-round" class="hint"></p>
+      <form id="combatant-form" class="form" data-mode="dm">
+        <label for="combatant-name">Name</label>
+        <input type="text" id="combatant-name" placeholder="Combatant name">
+        <div class="row">
+          <div class="field">
+            <label for="combatant-initiative">Initiative</label>
+            <input type="number" id="combatant-initiative" placeholder="Roll or type" step="1">
+          </div>
+          <div class="field">
+            <label for="combatant-init-mod">Init mod</label>
+            <input type="number" id="combatant-init-mod" value="0" step="1">
+          </div>
+          <button type="button" id="combatant-roll-init-btn">Roll initiative</button>
+          <div class="field">
+            <label for="combatant-hp">HP</label>
+            <input type="number" id="combatant-hp" value="10" step="1" min="0">
+          </div>
+          <div class="field">
+            <label for="combatant-max-hp">Max HP</label>
+            <input type="number" id="combatant-max-hp" value="10" step="1" min="1">
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="combatant-speed">Speed (ft, blank = from character card)</label>
+            <input type="number" id="combatant-speed" placeholder="30" step="5" min="0">
+          </div>
+          <div class="field">
+            <label for="combatant-side">Side</label>
+            <select id="combatant-side">
+              <option value="party">Party</option>
+              <option value="enemy">Enemy</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="check"><input type="checkbox" id="combatant-boss"> Boss</label>
+            <p class="hint">Marks this fighter as the battle's boss (Boss Slayer achievement).</p>
+          </div>
+        </div>
+        <label for="combatant-note">Note</label>
+        <input type="text" id="combatant-note" placeholder="Optional note">
+        <button type="submit">Add combatant</button>
+      </form>
+      <div class="row" data-mode="dm">
+        <button type="button" id="next-turn-btn">Next Turn</button>
+        <button type="button" id="reflash-turn-btn">Re-flash turn</button>
+        <button type="button" id="clear-battle-btn" class="danger">Clear Battle</button>
+      </div>
+      <div id="combatants-list" class="list"></div>
+    </section>
+
+    <section id="tab-maps" class="tab-panel">
+      <h2>Maps</h2>
+      <p class="hint">The world as you have explored it. Dark squares are still covered by fog.</p>
+      <p class="hint hidden" id="map-switch-hint">Pick a map from the list to switch, for example when the story jumps to another place or plane.</p>
+      <div id="map-tabs" class="map-tabs"></div>
+      <form id="add-map-form" class="form" data-mode="dm">
+        <label for="new-map-name">Add a map</label>
+        <input type="text" id="new-map-name" placeholder="Map name, for example The Feywild">
+        <label for="new-map-image">Map image URL (optional)</label>
+        <input type="url" id="new-map-image" placeholder="https://...">
+        <button type="submit">Add map</button>
+      </form>
+      <form id="world-map-form" class="form" data-mode="dm">
+        <label for="world-map-switch">World map for this campaign</label>
+        <select id="world-map-switch"></select>
+        <button type="submit">Switch world map</button>
+      </form>
+      <p class="hint" data-mode="dm">Switching adds that world's map to this campaign and opens it. Your other maps and their markers stay put, and any world already added stays available as a map tab.</p>
+      <div class="row map-view-toggle">
+        <button type="button" id="map-view-world" class="mode-btn">World map</button>
+        <button type="button" id="map-view-area" class="mode-btn">Area map</button>
+      </div>
+      <div id="area-map-view" class="hidden">
+        <div id="area-map-content"></div>
+      </div>
+      <div id="map-view" class="hidden">
+        <div class="row map-modes">
+          <button type="button" id="map-edit-toggle" class="edit-toggle-btn" data-mode="dm">Edit map</button>
+          <button type="button" id="map-mode-reveal" class="mode-btn edit-mode-btn hidden" data-mode="dm">Reveal</button>
+          <button type="button" id="map-mode-hide" class="mode-btn edit-mode-btn hidden" data-mode="dm">Hide</button>
+          <button type="button" id="map-mode-marker" class="mode-btn edit-mode-btn hidden" data-mode="dm">Add Place</button>
+          <button type="button" id="map-mode-measure" class="mode-btn">Measure</button>
+        </div>
+        <p class="hint" id="map-mode-hint">Tap a place to see it. Tap Edit map to change the map.</p>
+        <div class="row map-zoom">
+          <span class="zoom-label">Zoom</span>
+          <button type="button" id="map-zoom-out" class="zoom-btn" aria-label="Zoom out">-</button>
+          <span id="map-zoom-level" class="zoom-level">1.0x</span>
+          <button type="button" id="map-zoom-in" class="zoom-btn" aria-label="Zoom in">+</button>
+          <button type="button" id="map-zoom-reset" class="zoom-btn">Reset</button>
+          <button type="button" id="map-fullscreen-btn" class="zoom-btn map-fs-toggle-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+        </div>
+        <div id="map-viewport" class="map-viewport">
+          <div id="map-wrap" class="map-wrap">
+            <div id="map-grid" class="map-grid"></div>
+            <canvas id="map-fog-canvas" class="map-fog-canvas" aria-hidden="true"></canvas>
+            <div id="map-markers" class="map-markers"></div>
+            <div id="party-markers" class="party-markers"></div>
+            <svg id="map-measure-svg" class="map-measure-svg" aria-hidden="true"></svg>
+            <div id="map-tooltip" class="map-tooltip hidden"></div>
+          </div>
+        </div>
+        <div id="map-fs-controls" class="map-fs-controls hidden">
+          <button type="button" id="map-fs-menu-btn" class="map-fs-btn" aria-label="Map menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="11.4" stroke="currentColor" stroke-width="1.2"/><text x="12" y="7.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#d9a441" stroke="none">N</text><polygon points="12,8 14.2,13 9.8,13" fill="#d9a441" stroke="none"/><polygon points="12,18.5 14.2,13 9.8,13" fill="rgba(242,233,213,0.6)" stroke="none"/><circle cx="12" cy="13" r="1" fill="currentColor" stroke="none"/></svg></button>
+          <div id="map-fs-menu" class="map-fs-menu hidden">
+            <div class="map-fs-menu-scroll">
+              <button type="button" id="map-fs-zoom-in" class="map-fs-menu-item">Zoom in</button>
+              <button type="button" id="map-fs-zoom-out" class="map-fs-menu-item">Zoom out</button>
+              <button type="button" id="map-fs-lock" class="map-fs-menu-item" aria-pressed="false">Lock map position</button>
+              <div class="map-fs-menu-label">Location</div>
+              <div id="map-fs-locations" class="map-fs-locations"></div>
+            </div>
+            <button type="button" id="map-fs-exit" class="map-fs-menu-item map-fs-exit-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg><span>Exit full screen</span></button>
+          </div>
+        </div>
+        <div id="map-measure-result" class="map-measure-result">
+          <span id="map-measure-text">Tap Measure, then tap two squares or places to see distance and travel time.</span>
+          <span class="map-scale">1 square = <input type="number" id="map-scale-input" value="12" min="1" step="1" data-mode="interact"> miles</span>
+        </div>
+        <button type="button" id="places-edit-toggle" class="edit-toggle-btn" data-mode="dm">Edit list</button>
+        <div id="current-area"></div>
+        <div id="map-active-quests"></div>
+        <h3>Places on this map</h3>
+        <div id="map-markers-list" class="list"></div>
+        <div id="map-places-unmarked-wrap" class="hidden">
+          <h3>Other places</h3>
+          <div id="map-places-unmarked" class="list"></div>
+        </div>
+      </div>
+      <p id="map-empty" class="empty">No maps yet. Add the first one above.</p>
+      <h3>Worlds on this table</h3>
+      <p class="hint">A world keeps what the party uncovered on it, across stories on this table. Start a new story in the same world and the fog stays lifted where you have been. Save a world for later to keep it at the top of this list. Clearing a world covers its fog again and marks every place unvisited, on every story here — the places themselves stay.</p>
+      <div id="map-worlds-list" class="list"></div>
+    </section>
+    <section id="tab-music" class="tab-panel">
+      <h2>Music</h2>
+      <p class="hint">Ambient music for the table. The DM picks the mood and every device with the Table open follows it. Each device plays its own copy of the tracks, and volume and pause are per device, so anyone can turn it off for themselves. It keeps playing when the browser goes to the background or the device locks.</p>
+      <div class="card music-now">
+        <p class="title">Now: <span data-music-mood-label>Travel</span></p>
+        <p class="meta" data-music-status>No tracks yet.</p>
+        <div class="row music-controls">
+          <button type="button" class="music-btn" data-music-toggle><span data-music-play-label>Play</span></button>
+          <label class="music-vol-label">Volume <input type="range" min="0" max="100" value="70" data-music-volume aria-label="Volume"></label>
+        </div>
+      </div>
+      <h3>Moods</h3>
+      <p class="hint">Pick a mood and every device follows it. A fight flips to Combat on its own and back when the fight ends.</p>
+      <p class="hint">Turn a song off and the shuffle skips it. Each device keeps its own off list.</p>
+      <div id="music-mood-tabs" class="settings-tabs" role="tablist" aria-label="Music moods"></div>
+      <div id="music-mood-list" class="list"></div>
+      <h3 id="music-credits">Music credits</h3>
+      <p class="hint">Every track playing on the Table, and where it came from. Incompetech tracks are by Kevin MacLeod, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a> — see <a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>. The rest were generated for The Quest Table with Treblo.</p>
+      <div id="music-credits-list" class="list"></div>
+    </section>
+
+    <section id="tab-campaigns" class="tab-panel">
+      <h2>Campaign Settings</h2>
+      <p class="hint" id="campaigns-account"></p>
+      <h3>Current campaign</h3>
+      <div id="campaigns-current"></div>
+      <div id="campaign-rename-section" class="hidden">
+        <h3>Campaign name</h3>
+        <div class="card">
+          <label for="campaign-name-input">Campaign name</label>
+          <input type="text" id="campaign-name-input" placeholder="Campaign name" autocomplete="off">
+          <div class="row">
+            <button type="button" id="campaign-name-save">Save campaign name</button>
+          </div>
+          <p class="hint" id="campaign-name-note"></p>
+        </div>
+      </div>
+      <div id="campaign-invite-section">
+        <h3>Invite</h3>
+        <p class="hint">Share this table with an invite link. Joining still needs the table's join code.</p>
+        <div class="card">
+          <label for="campaign-invite-link">Invite link</label>
+          <input type="text" id="campaign-invite-link" readonly>
+          <div class="row">
+            <button type="button" id="campaigns-share-btn">Copy invite link</button>
+          </div>
+          <div id="campaign-invite-settings">
+            <label for="campaign-join-code">Join code</label>
+            <input type="text" id="campaign-join-code" placeholder="Join code, for example quest-123" autocomplete="off">
+            <label for="campaign-is-public">Who can join with the link</label>
+            <select id="campaign-is-public">
+              <option value="private">Private: needs the join code</option>
+              <option value="public">Public: anyone with the link can join</option>
+            </select>
+            <div class="row">
+              <button type="button" id="campaign-invite-save">Save invite settings</button>
+            </div>
+          </div>
+          <div id="campaign-invite-friend" class="hidden">
+            <label for="campaign-invite-friend-select">Invite a friend to this campaign</label>
+            <div class="row">
+              <select id="campaign-invite-friend-select"></select>
+              <button type="button" id="campaign-invite-friend-btn">Send invite</button>
+            </div>
+            <p class="hint" id="campaign-invite-friend-note"></p>
+          </div>
+          <p class="hint" id="campaign-invite-note"></p>
+        </div>
+      </div>
+      <h3>My campaigns</h3>
+      <div id="campaigns-list" class="list"></div>
+      <h3>Parties</h3>
+      <p class="hint">A party is your group, and it plays more than one campaign together. When the DM starts a new campaign for the party, everyone is already in. The DM sets which campaign is active for the whole party.</p>
+      <div id="parties-section">
+        <p class="hint hidden" id="parties-unavailable"></p>
+        <div id="parties-list" class="list"></div>
+        <div id="party-create-box" class="card hidden">
+          <label for="party-create-name">Start a party</label>
+          <input type="text" id="party-create-name" placeholder="Party name" autocomplete="off">
+          <label for="party-create-code">Join code for the party</label>
+          <input type="text" id="party-create-code" placeholder="Join code, for example quest-123" autocomplete="off">
+          <div class="row">
+            <button type="button" id="party-create-btn">Create party</button>
+          </div>
+          <p class="hint">You become the party's DM. Share the join code and invite link so your players can join. Leave the code blank for one made up for you.</p>
+        </div>
+        <div id="party-join-box" class="card hidden">
+          <label for="party-join-id">Join a party</label>
+          <input type="text" id="party-join-id" placeholder="Party invite link or party id" autocomplete="off">
+          <label for="party-join-code">Join code</label>
+          <input type="text" id="party-join-code" placeholder="Join code" autocomplete="off">
+          <div class="row">
+            <button type="button" id="party-join-btn">Join party</button>
+          </div>
+          <p class="hint" id="party-join-note"></p>
+        </div>
+      </div>
+      <div id="campaign-board-section">
+        <h3>Mission Board listing</h3>
+        <p class="hint">Only public campaigns are listed on the Mission Board. Set the categories below so players looking for a game can find this campaign. The DM sets them, or their AI picks the best fit.</p>
+        <div class="card">
+          <p class="hint hidden" id="campaign-board-unavailable"></p>
+          <div id="campaign-board-categories"></div>
+          <div class="row">
+            <button type="button" id="campaign-board-save">Save listing</button>
+          </div>
+          <p class="hint" id="campaign-board-note"></p>
+          <div class="row">
+            <button type="button" id="campaign-board-complete">Mark campaign complete</button>
+          </div>
+          <p class="hint" id="campaign-board-complete-note"></p>
+        </div>
+      </div>
+      <h3>Members</h3>
+      <div id="campaign-members"></div>
+      <h3>My character</h3>
+      <p class="hint">Which character is yours in this campaign. The DM uses this to know whose sheet you may edit, and the dice roller uses it to name you.</p>
+      <select id="my-character-select"></select>
+      <h3>Start a new campaign</h3>
+      <form id="campaign-create-form" class="form">
+        <label for="campaign-create-name">Campaign name</label>
+        <input type="text" id="campaign-create-name" placeholder="Campaign name">
+        <label for="campaign-create-visibility">Who can find it</label>
+        <select id="campaign-create-visibility">
+          <option value="public">Public: listed for anyone looking for a game</option>
+          <option value="private">Private: invite only</option>
+        </select>
+        <label for="campaign-create-password">Campaign password</label>
+        <input type="password" id="campaign-create-password" placeholder="Password for players joining" autocomplete="off">
+        <p class="hint">The campaign password is recorded as the host's intent. It is not enforced yet: anyone who can sign in can join for now, until the membership rules land.</p>
+        <button type="submit">Create campaign</button>
+      </form>
+      <div class="actions">
+        <button type="button" id="campaign-signout-btn">Sign out</button>
+      </div>
+    </section>
+
+    <section id="tab-story" class="tab-panel">
+      <h2>Story Creator</h2>
+      <p class="hint">Write an adventure as fields. Fill in what you know and leave the rest blank. Player-facing fields are what the players will see; DM-only fields stay behind the screen.</p>
+      <div id="story-list" class="list"></div>
+      <div class="row"><button type="button" id="story-new-btn">New story</button></div>
+      <div id="story-editor"></div>
+    </section>
+
+    <section id="tab-settings" class="tab-panel">
+      <h2>Settings</h2>
+      <p class="hint">How the Table looks and behaves on this device. Most of these are per-device, so they do not affect anyone else.</p>
+      <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+        <button type="button" class="settings-tab" data-settings-tab="display" role="tab">Display</button>
+        <button type="button" class="settings-tab" data-settings-tab="audio" role="tab">Audio</button>
+        <button type="button" class="settings-tab" data-settings-tab="controls" role="tab">Controls</button>
+        <button type="button" class="settings-tab" data-settings-tab="table" role="tab">Table</button>
+        <button type="button" class="settings-tab" data-settings-tab="story" role="tab">Story</button>
+        <button type="button" class="settings-tab" data-settings-tab="help" role="tab">Help</button>
+        <button type="button" class="settings-tab" data-settings-tab="account" role="tab">Account</button>
+      </div>
+      <div class="settings-page">
+        <div class="settings-group" data-settings-group="display">
+          <h3>Theme</h3>
+          <div class="card">
+            <!-- Theme: a per-device setting, so every player sees it, not
+                 DM-only. Auto follows the device (iOS Appearance, Windows
+                 or Mac theme); Light and Dark override it. Saved in
+                 localStorage as hub-theme. -->
+            <div class="theme-row" role="group" aria-label="Theme">
+              <span class="theme-label">Theme</span>
+              <button type="button" data-theme-option="auto" class="theme-option">Auto</button>
+              <button type="button" data-theme-option="light" class="theme-option">Light</button>
+              <button type="button" data-theme-option="dark" class="theme-option">Dark</button>
+            </div>
+            <p class="hint">Auto follows this device. Light and Dark override it. Saved on this device only.</p>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="controls">
+          <h3>Handedness</h3>
+          <div class="card">
+            <!-- Handedness: a per-device setting, so every player sees it,
+                 not DM-only. Right puts the floating buttons (Home, dice,
+                 music) and the menu at the bottom right, under a right
+                 thumb; Left mirrors them to the bottom left. Saved in
+                 localStorage as hub-handedness. -->
+            <div class="theme-row" role="group" aria-label="Handedness">
+              <span class="theme-label">Handedness</span>
+              <button type="button" data-hand-option="right" class="theme-option">Right</button>
+              <button type="button" data-hand-option="left" class="theme-option">Left</button>
+            </div>
+            <p class="hint">Puts the floating buttons and the menu under your thumb. Saved on this device only.</p>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="controls">
+          <h3>Pinned buttons</h3>
+          <div class="card">
+            <p class="hint">Pin a control you use a lot and it becomes a small floating button above the dice button, up to four. Saved on this device only.</p>
+            <div id="pinned-list" class="list"></div>
+            <p class="hint">Custom buttons are a paid feature.</p>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="table">
+          <h3>Your role</h3>
+          <div class="card">
+            <p class="hint">Player or Dungeon Master is chosen when a campaign is started. The AI runs the game unless a human picks Dungeon Master.</p>
+            <p id="settings-role-line" class="meta">Your role in this campaign: loading.</p>
+            <div class="actions role-test-actions" role="group" aria-label="Test your view as Dungeon Master or Player">
+              <button type="button" id="role-test-auto" aria-pressed="true">Automatic</button>
+              <button type="button" id="role-test-dm" aria-pressed="false">Test as DM</button>
+              <button type="button" id="role-test-player" aria-pressed="false">Test as Player</button>
+            </div>
+            <p class="hint">Testing only, on this device and this table: Automatic is your real role. Test as DM shows the DM controls (map Reveal/Hide brush, DM fog, DM bar) so you can try them; it does not change your role for anyone else. Tap Automatic to go back.</p>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="story">
+          <h3>Story Creator</h3>
+          <div class="card">
+            <!-- Save reminder: how long of unsaved story editing before
+                 the app reminds you to save, or Off for no reminder.
+                 Per-device, saved in localStorage as
+                 hub-story-save-reminder. -->
+            <label for="story-save-reminder-select">Save reminder</label>
+            <select id="story-save-reminder-select">
+              <option value="off">Off</option>
+              <option value="2">2 minutes</option>
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+            </select>
+            <p class="hint">Reminds you to save a story you have been editing without saving. Saved on this device only.</p>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="display">
+          <div id="background-test-section" class="hidden">
+            <h3>Background test</h3>
+            <div class="card">
+              <p class="hint">Try each background and watch it morph in. This only changes what you see on this device, it does not change any quest or battle, and it does not affect anyone else. Back to live returns to the real background.</p>
+              <div class="row">
+                <button type="button" class="bg-test-option" data-bg-test="opening">No mission</button>
+                <button type="button" class="bg-test-option" data-bg-test="travel">On a mission</button>
+                <button type="button" class="bg-test-option" data-bg-test="combat">Battle</button>
+                <button type="button" class="bg-test-option" data-bg-test="rest">Rest</button>
+                <button type="button" class="bg-test-option" data-bg-test="dungeon">Dungeon</button>
+                <button type="button" class="bg-test-option" data-bg-test="town">Town</button>
+                <button type="button" class="bg-test-option" data-bg-test="live">Back to live</button>
+              </div>
+              <p class="hint" id="background-test-note"></p>
+            </div>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="display">
+          <h3>Dice</h3>
+          <div class="card">
+            <p class="hint">How your dice look on this device. The design is remembered on this device only.</p>
+            <details id="dice3d-style" class="dice3d-style hidden">
+              <summary>Design</summary>
+              <label for="felt-color-select">Felt color</label>
+              <select id="felt-color-select" class="style-select"></select>
+              <label for="felt-design-select">Felt design</label>
+              <select id="felt-design-select" class="style-select"></select>
+              <label for="design-color-select">Design color</label>
+              <select id="design-color-select" class="style-select"></select>
+              <label for="design-upload">Your own design</label>
+              <input type="file" id="design-upload" accept="image/*">
+              <p class="hint">Black line art on a white background. It is turned into a design in your chosen design colour, and saved on this device only.</p>
+              <button type="button" id="design-remove" class="hidden">Remove my design</button>
+              <label>Design size</label>
+              <div class="row">
+                <button type="button" id="design-zoom-out">−</button>
+                <span id="design-zoom-label" class="zoom-label">100%</span>
+                <button type="button" id="design-zoom-in">+</button>
+                <button type="button" id="design-zoom-reset">Reset</button>
+              </div>
+              <label for="die-color-select">Die color</label>
+              <select id="die-color-select" class="style-select"></select>
+              <label for="die-design-select">Die design</label>
+              <select id="die-design-select" class="style-select"></select>
+              <label for="tray-select">Tray</label>
+              <select id="tray-select" class="style-select"></select>
+              <label for="tray-shape-select">Tray shape</label>
+              <select id="tray-shape-select" class="style-select"></select>
+              <p class="hint">Your style is remembered on this device.</p>
+            </details>
+            <p class="hint">Roll on the Dice tab, with the floating dice button.</p>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="account">
+          <h3>Notifications</h3>
+          <div class="push-card" id="push-card">
+            <p class="title">Notifications</p>
+            <p>Get a notification on this device when someone posts on the Turn log.</p>
+            <div class="row">
+              <input type="text" id="push-label" placeholder="Name for this device, for example Angela" autocomplete="off">
+              <button type="button" id="push-toggle">Turn on notifications</button>
+            </div>
+            <p class="hint" id="push-status"></p>
+            <div id="push-devices" class="list"></div>
+            <p class="hint" id="push-devices-note"></p>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="audio">
+          <h3>Music</h3>
+          <div class="card">
+            <p class="hint">Ambient music for the table. The DM picks the mood and every device with the Table open follows it. Volume and pause are per device, so anyone can turn it off for themselves.</p>
+            <div class="row">
+              <button type="button" data-tab="music" class="tab-btn">Open Music</button>
+            </div>
+          </div>
+          <h3>Sound effects</h3>
+          <div class="card">
+            <p class="hint">Short sounds when the table animates: healing, damage, your turn, and the rest. One sound per effect, made for the Table. Sounds play once audio is started: tap Test sound below, or start the music.</p>
+            <label><input type="checkbox" data-sfx-enabled checked> Sound effects on</label>
+            <label class="music-vol-label">Volume <input type="range" min="0" max="100" value="70" data-sfx-volume aria-label="Sound effects volume"></label>
+            <div class="row">
+              <button type="button" class="tab-btn" data-sfx-test>Test sound</button>
+            </div>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="table">
+          <h3>Campaign Settings</h3>
+          <div class="card">
+            <p class="hint">Invite links, the campaign name, members, and starting a new campaign.</p>
+            <div class="row">
+              <button type="button" data-tab="campaigns" class="tab-btn">Open Campaign Settings</button>
+            </div>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="help">
+          <h3>How to Play</h3>
+          <div class="card">
+            <p class="hint">How the Table works: the Turn log, the log, characters, dice, battle, and maps.</p>
+            <div class="row">
+              <button type="button" data-tab="howto" class="tab-btn">Open How to Play</button>
+            </div>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="account">
+          <h3>Account</h3>
+          <div class="card">
+            <p class="hint" id="settings-account"></p>
+            <div class="row">
+              <button type="button" id="settings-signout-btn">Sign out</button>
+            </div>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="story">
+          <h3>AI</h3>
+          <div class="card">
+            <p class="hint">Talk to the DM, read the campaign state, or check the AI guide. Most players will not need these.</p>
+            <div class="row">
+              <button type="button" data-tab="aiguide" class="tab-btn">AI Guide</button>
+              <button type="button" data-tab="state" class="tab-btn">State</button>
+              <button type="button" data-open-aichat class="tab-btn">AI Chat</button>
+            </div>
+          </div>
+      
+        </div>
+        <div class="settings-group" data-settings-group="story">
+          <h3>Your AI</h3>
+          <div class="card">
+            <!-- Your AI: one connection for the whole site. A paying
+                 member connects their AI once here, with a Gemini API
+                 key, and the same connection powers the story creator
+                 drafting and the campaign AI. The key is stored in
+                 Supabase Vault; the ai_connections table keeps only
+                 the Vault secret id (see migrations/
+                 ai-vault-edge-function.sql). The browser never reads
+                 the key: drafting, saving, and clearing all go through
+                 the gemini-ai Edge Function. The key is never logged
+                 and never sent anywhere except
+                 generativelanguage.googleapis.com. -->
+            <p class="hint">One connection for the whole site. Save your Gemini API key here once, and the same connection powers the story creator and the campaign AI. The key is saved on your account and covers the whole campaign, so players joining you need no key of their own.</p>
+            <label for="ai-key-input">Gemini API key</label>
+            <input type="password" id="ai-key-input" autocomplete="off" placeholder="Paste your Gemini API key">
+            <div class="row">
+              <button type="button" id="ai-key-save">Save key</button>
+              <button type="button" id="ai-key-clear">Clear key</button>
+            </div>
+            <label><input type="checkbox" id="ai-key-enabled"> AI on</label>
+            <p class="hint">When the AI is off, the story creator and the campaign AI will not use this key, so nobody can use up your allotment.</p>
+            <p class="hint" id="ai-key-status"></p>
+          </div>
+        </div>
+        <div class="settings-group" data-settings-group="story">
+          <h3>AI Chat hours</h3>
+          <div class="card">
+            <!-- AI Chat hours: when the DM replies in AI Chat. The
+                 watcher hook that wakes the DM only runs inside this
+                 window, in Pacific time. The hours live in the
+                 site_settings table (see migrations/
+                 site-settings.sql) so the hook, which runs outside
+                 the app, can read them. Only a site admin can
+                 change them. -->
+            <p class="hint">When the DM replies in AI Chat. Outside these hours, player messages wait until the window opens. Times are Pacific.</p>
+            <div class="ai-chat-hours-row">
+              <div class="ai-chat-hours-field">
+                <label for="ai-chat-start">From</label>
+                <input type="time" id="ai-chat-start" value="09:00">
+              </div>
+              <div class="ai-chat-hours-field">
+                <label for="ai-chat-end">To</label>
+                <input type="time" id="ai-chat-end" value="23:30">
+              </div>
+            </div>
+            <div class="row">
+              <button type="button" id="ai-chat-hours-save">Save hours</button>
+            </div>
+            <p class="hint" id="ai-chat-hours-status"></p>
+          </div>
+        </div>
+        <div class="settings-group" data-settings-group="story">
+          <h3>AI usage</h3>
+          <div class="card">
+            <!-- AI usage: the daily cap on your own AI key, and
+                 whether it may be used for pictures. The cap and
+                 the flag live on your ai_connections row
+                 (daily_cap, default 500; allow_images, default
+                 false), so each DM who connects a key controls
+                 their own. There is no ceiling in the code: a
+                 host with a large AI subscription can set a high
+                 cap and run multiple campaigns. The Edge Function
+                 reads them from that row on every call. The AI is
+                 chat only unless you allow pictures. -->
+            <p class="hint">How much of your AI key can be used in a day. The cap is yours, on your own key. The AI is chat only unless you allow pictures.</p>
+            <p class="hint" id="ai-usage-count"></p>
+            <label for="ai-daily-cap">Daily cap (calls)</label>
+            <input type="number" id="ai-daily-cap" value="500" min="1" step="1" inputmode="numeric">
+            <label><input type="checkbox" id="ai-allow-images"> Allow pictures (image generation)</label>
+            <div class="row">
+              <button type="button" id="ai-usage-save">Save usage</button>
+            </div>
+            <p class="hint" id="ai-usage-status"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+</div>
+
+  <div id="menu-backdrop" class="menu-backdrop hidden"></div>
+  <nav id="nav-menu" class="nav-menu hidden" aria-label="Campaign menu">
+    <!-- Most-used tabs, always visible, in the order the player
+         reaches for them: Home, Battle Tracker, Maps. Dice is not
+         listed here: the floating dice button, always visible, is
+         the way in. The logs live together under Logs: the Turn log
+         (the conversation, questions and decisions as they happen),
+         the Campaign Log (the official record of what happened),
+         the Quest logs, and AI Chat (the DM chat popup). The people live together under
+         Characters: the player characters, the companions, and
+         the NPCs. -->
+    <div class="nav-menu-btns nav-menu-top">
+      <button type="button" data-tab="home" class="tab-btn active">Home</button>
+      <button type="button" data-tab="mission" class="tab-btn">Mission Board</button>
+      <button type="button" data-tab="battle" class="tab-btn">Battle Tracker</button>
+      <button type="button" data-tab="maps" class="tab-btn">Maps</button>
+      <button type="button" data-tab="story" class="tab-btn">Story Creator</button>
+    </div>
+    <div class="nav-menu-sub" data-submenu="logs">
+      <button type="button" class="nav-menu-sub-toggle" aria-expanded="false">
+        <span class="nav-menu-sub-label">Logs</span>
+        <span class="nav-menu-sub-chevron" aria-hidden="true"></span>
+      </button>
+      <div class="nav-menu-btns nav-menu-sub-rows">
+        <button type="button" data-tab="board" class="tab-btn">Turn log</button>
+        <button type="button" data-tab="log" class="tab-btn">Campaign Log</button>
+        <button type="button" data-tab="quests" class="tab-btn">Quest logs</button>
+        <button type="button" data-open-aichat class="tab-btn">AI Chat</button>
+      </div>
+    </div>
+    <div class="nav-menu-sub" data-submenu="characters">
+      <button type="button" class="nav-menu-sub-toggle" aria-expanded="false">
+        <span class="nav-menu-sub-label">Characters</span>
+        <span class="nav-menu-sub-chevron" aria-hidden="true"></span>
+      </button>
+      <div class="nav-menu-btns nav-menu-sub-rows">
+        <button type="button" data-tab="characters" class="tab-btn">Character settings</button>
+        <button type="button" data-tab="companions" class="tab-btn">Companions</button>
+        <button type="button" data-tab="npcs" class="tab-btn">NPCs</button>
+      </div>
+    </div>
+    <!-- Settings holds Theme, Your role, Background test, Dice,
+         Notifications, Music, Campaign Settings, Account and the
+         AI pages, plus a link to How to Play. -->
+    <div class="nav-menu-btns nav-menu-quick">
+      <button type="button" data-tab="settings" class="tab-btn">Settings</button>
+    </div>
+  </nav>
+  <div id="music-panel" class="music-panel hidden" aria-label="Music controls">
+    <div class="music-panel-top">
+      <span class="panel-grip" data-dock-grip="music" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+      <p class="music-panel-title"><span class="music-panel-title-text" data-music-title>Travel</span><span class="music-panel-mood" data-music-mood-label>Travel</span></p>
+      <button type="button" class="panel-dock-btn" data-dock-btn="music" aria-pressed="false" aria-label="Dock the music panel on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
+      <button type="button" class="music-btn music-skip-btn" data-music-skip>Vote to skip (0/2)</button>
+    </div>
+    <div class="music-panel-controls">
+      <button type="button" class="music-btn" data-music-toggle><span data-music-play-label>Play</span></button>
+      <label class="music-vol-label">Volume <input type="range" min="0" max="100" value="70" data-music-volume aria-label="Volume"></label>
+    </div>
+    <div class="music-mode-row hidden">
+      <label for="music-mode-select">Music mode</label>
+      <select id="music-mode-select" data-music-mode-select aria-label="Music mode">
+        <option value="auto">Auto</option>
+        <option value="opening">Opening</option>
+        <option value="travel">Travel</option>
+        <option value="combat">Combat</option>
+        <option value="dungeon">Dungeon</option>
+        <option value="town">Town / Tavern</option>
+        <option value="rest">Rest / Camp</option>
+      </select>
+    </div>
+    <p class="hint"><button type="button" class="link-btn" data-music-credits>Music credits</button></p>
+  </div>
+  <div id="aichat-panel" class="aichat-panel hidden" aria-label="AI Chat">
+    <div class="aichat-panel-top">
+      <span class="panel-grip" data-dock-grip="aichat" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+      <h2>AI Chat</h2>
+      <button type="button" id="aichat-who-btn" class="aichat-who-btn" aria-expanded="false" aria-controls="aichat-settings">Nathan &#9662;</button>
+      <button type="button" class="panel-dock-btn" data-dock-btn="aichat" aria-pressed="false" aria-label="Dock AI Chat on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
+      <button type="button" id="aichat-close-btn" class="aichat-close-btn" aria-label="Close AI Chat">&times;</button>
+    </div>
+    <div id="aichat-settings" class="aichat-settings hidden">
+      <div class="row aichat-voice-row">
+        <label for="aichat-author">Chatting as</label>
+        <select id="aichat-author">
+          <option value="Nathan">Nathan</option>
+          <option value="Angela">Angela</option>
+        </select>
+      </div>
+      <div class="row aichat-voice-row">
+        <label for="aichat-voice-lang">Language</label>
+        <select id="aichat-voice-lang">
+          <option value="">All languages</option>
+        </select>
+        <label for="aichat-voice">Narration voice</label>
+        <select id="aichat-voice">
+          <option value="">Default voice</option>
+        </select>
+      </div>
+      <p class="hint">On iPhone, the best voices are the Enhanced ones. Download them in Settings, Accessibility, Read &amp; Speak, Voices, English, and they will show up here.</p>
+    </div>
+    <div id="aichat-list" class="aichat-list"></div>
+    <button type="button" id="aichat-new-btn" class="aichat-new-btn hidden" aria-label="Jump to the newest message" title="Jump to the newest message"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16M5 13l7 7 7-7" /></svg></button>
+    <form id="aichat-form" class="form" data-mode="interact">
+      <label for="aichat-body" class="sr-only">Message the DM</label>
+      <textarea id="aichat-body" rows="2" placeholder="Message the DM"></textarea>
+      <div class="row aichat-composer-row">
+        <button type="submit">Send</button>
+        <button type="button" id="aichat-dictate">Dictate</button>
+        <button type="button" id="aichat-refresh">Refresh</button>
+      </div>
+      <p class="hint" id="aichat-dictate-status"></p>
+    </form>
+  </div>
+  <div id="spellbook-panel" class="spellbook-panel hidden" aria-label="Spellbook">
+    <div class="spellbook-panel-top">
+      <h2 data-spellbook-title>Spellbook</h2>
+      <button type="button" class="small" data-spellbook-close>Close</button>
+    </div>
+    <p class="meta" data-spellbook-sub></p>
+    <div data-spellbook-body></div>
+  </div>
+  <!-- Notifications popup: the bell opens this floating panel, like
+       the music and AI Chat panels. The pending friend requests and
+       campaign invites render here (the same loadNotifications the
+       old Notifications tab used); Accept / Decline work the same. -->
+  <div id="notifications-panel" class="notifications-panel hidden" aria-label="Notifications">
+    <div class="notifications-panel-top">
+      <h2>Notifications</h2>
+      <button type="button" class="small" id="notifications-close-btn" aria-label="Close notifications">×</button>
+    </div>
+    <p class="hint">Friend requests and campaign invites land here. Accept to join in, decline to pass.</p>
+    <div id="notifications-list" class="list"></div>
+  </div>
+  <!-- Panel dock (v394; reworked v411, Nathan 2026-12-10): on a wide
+       screen, pop-out panels and the two logs can be dragged by
+       their grip tab and snapped into a 2x2 grid on EITHER side of
+       the screen, Windows-snap style. The two zones below are those
+       grids: each holds a four-cell overlay that paints only while
+       a drag is in progress, and docked panels are moved into the
+       zone by the dock module in app.js. An empty zone is invisible
+       — no background, no reserved strip. The two log shells live
+       in the hidden home below and are moved into a zone when
+       docked; they show a second live rendering of the log data
+       (the tab views keep working in the centre at the same time). -->
+  <div id="dock-zone-left" class="dock-zone dock-zone-left" aria-label="Left dock">
+    <div class="dock-grid" aria-hidden="true">
+      <div class="dock-cell" data-col="0" data-row="0"></div>
+      <div class="dock-cell" data-col="1" data-row="0"></div>
+      <div class="dock-cell" data-col="0" data-row="1"></div>
+      <div class="dock-cell" data-col="1" data-row="1"></div>
+      <div class="dock-drop-hint"></div>
+    </div>
+  </div>
+  <div id="dock-zone-right" class="dock-zone dock-zone-right" aria-label="Right dock">
+    <div class="dock-grid" aria-hidden="true">
+      <div class="dock-cell" data-col="0" data-row="0"></div>
+      <div class="dock-cell" data-col="1" data-row="0"></div>
+      <div class="dock-cell" data-col="0" data-row="1"></div>
+      <div class="dock-cell" data-col="1" data-row="1"></div>
+      <div class="dock-drop-hint"></div>
+    </div>
+  </div>
+  <div id="dock-shell-home" hidden>
+    <div id="dock-board" class="dock-log hidden">
+      <div class="dock-panel-head">
+        <span class="panel-grip" data-dock-grip="board" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+        <h3>Turn Log</h3>
+        <button type="button" class="small" data-dock-expand="board">Full view</button>
+        <button type="button" class="small" data-dock-btn="board" aria-pressed="false">Undock</button>
+      </div>
+      <div id="dock-messages-list" class="list dock-log-list"></div>
+    </div>
+    <div id="dock-log" class="dock-log hidden">
+      <div class="dock-panel-head">
+        <span class="panel-grip" data-dock-grip="log" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+        <h3>Campaign Log</h3>
+        <button type="button" class="small" data-dock-expand="log">Full view</button>
+        <button type="button" class="small" data-dock-btn="log" aria-pressed="false">Undock</button>
+      </div>
+      <div id="dock-log-list" class="list dock-log-list"></div>
+    </div>
+  </div>
+  <!-- DM controls (v225): the animation overlay. One element, filled in
+       by showDmAnimation and hidden again after a few seconds. It never
+       takes taps (pointer-events none) so it cannot block the card. -->
+  <div id="dm-anim-overlay" class="dm-anim-overlay hidden" aria-live="polite">
+    <div class="dm-anim-edge hidden" data-dm-anim-edge></div>
+    <div class="dm-anim-particles" data-dm-anim-particles></div>
+    <div class="dm-anim-inner" data-dm-anim-inner></div>
+  </div>
+  <!-- DM controls (v227): the turn edge vignette (fix-batch item 51).
+       Shown by runDmAnimationQueue when the effect is "turn": the edge
+       of the turn holder's screen flashes green 2-3 times, then fades
+       out, alongside the center banner. Same z-order idea as the
+       overlay, but below it and below the popups. -->
+  <div id="turn-vignette" class="turn-vignette hidden" aria-hidden="true"></div>
+  <!-- DM controls (v225): the DM bar. A floating button (DM only) opens
+       this panel: re-flash the turn highlight, fire a saved animation,
+       or build a new one. -->
+  <div id="dm-panel" class="dm-panel hidden" aria-label="DM controls">
+    <div class="dm-panel-top">
+      <span class="panel-grip" data-dock-grip="dm" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+      <h2>DM controls</h2>
+      <button type="button" class="panel-dock-btn" data-dock-btn="dm" aria-pressed="false" aria-label="Dock DM controls on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
+      <button type="button" class="small" data-dm-close>Close</button>
+    </div>
+    <p class="meta">Moments you fire by hand: send to everyone, or pick one player to play it only on their screen; the log still shows it to the whole table.</p>
+    <div class="field">
+      <label for="dm-send-to">Send to</label>
+      <select id="dm-send-to">
+        <option value="">Everyone at the table</option>
+      </select>
+    </div>
+    <div class="row">
+      <button type="button" id="dm-reflash-btn">Re-flash turn</button>
+    </div>
+    <!-- Built-in presets (v391): the basic moments the animation
+         system already has looks for, fireable by hand with the same
+         Send to targeting. Rendered by renderDmPanel from DM_PRESETS;
+         the words and look live server-side in fire_dm_preset. -->
+    <h3>Built-in</h3>
+    <div class="dm-preset-grid" data-dm-presets></div>
+    <div data-dm-list></div>
+    <!-- v387: managing saved animations and building a new one live
+         behind ONE collapsed-by-default toggle, the same pattern as the
+         Campaign Log composer's optional strip (v360), so the panel
+         opens compact with just the everyday fire controls showing. -->
+    <button type="button" id="dm-anim-toggle" aria-expanded="false">Your animations &amp; new animation &#9656;</button>
+    <div id="dm-anim-optional" class="hidden">
+      <h3>Your animations</h3>
+      <div data-dm-manage-list></div>
+      <h3>New animation</h3>
+      <div class="field">
+        <label for="dm-anim-name">Name</label>
+        <input type="text" id="dm-anim-name" placeholder="e.g. The ground shakes" maxlength="60">
+      </div>
+      <div class="field">
+        <label for="dm-anim-text">Words shown</label>
+        <input type="text" id="dm-anim-text" placeholder="e.g. The ground shakes!" maxlength="120">
+      </div>
+      <div class="field">
+        <label for="dm-anim-effect">Look</label>
+        <select id="dm-anim-effect">
+          <option value="gold">Gold</option>
+          <option value="damage">Red pulse</option>
+          <option value="heal">Green glow</option>
+          <option value="slot">Blue shimmer</option>
+          <option value="levelup">Gold burst</option>
+          <option value="sparkle">Sparkle</option>
+        </select>
+      </div>
+      <div class="row">
+        <button type="button" id="dm-anim-save">Save animation</button>
+      </div>
+    </div>
+  </div>
+  <div id="pinned-btns" class="pinned-btns" aria-label="Pinned buttons"></div>
+  <button type="button" id="music-btn" class="music-float-btn" aria-label="Music controls" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18V6l10-2v11" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="#f0c96a" stroke-width="1.8"/><circle cx="16.5" cy="15" r="2.5" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>
+  </button>
+  <!-- Bottom button bar (v405): one flex row, not four
+       independently offset buttons. Reading from the RIGHT:
+       menu, Home, DM wand, admin eye. The gap lives in one
+       place (#bottom-bar gap in styles.css), so the spacing
+       cannot drift per button again. -->
+  <div class="bottom-bar" id="bottom-bar">
+  <button type="button" id="preview-float-btn" class="preview-float-btn hidden" aria-label="Preview as visitor" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>
+  </button>
+  <button type="button" id="dm-btn" class="dm-float-btn hidden" aria-label="DM controls" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20 L14.5 9.5" fill="none" stroke="#f0c96a" stroke-width="2" stroke-linecap="round"/><path d="M16.5 2.5l1.3 3 3 1.3-3 1.3-1.3 3-1.3-3-3-1.3 3-1.3z" fill="#f0c96a"/><path d="M20.5 13l.8 1.8 1.8.8-1.8.8-.8 1.8-.8-1.8-1.8-.8 1.8-.8z" fill="#f0c96a" opacity="0.75"/></svg>
+  </button>
+  <button type="button" id="home-btn" class="home-btn" aria-label="Go to Home">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11.5 12 4l9 7.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 10.5V20h13v-9.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20v-5h4v5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button type="button" id="menu-btn" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="nav-menu">
+    <span></span><span></span><span></span>
+  </button>
+  </div>
+  <button type="button" id="dice-btn" class="dice-btn" aria-label="Go to Dice">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="#f0c96a" stroke-width="1.8"/><circle cx="8" cy="8" r="1.8" fill="#f0c96a"/><circle cx="16" cy="8" r="1.8" fill="#f0c96a"/><circle cx="12" cy="12" r="1.8" fill="#f0c96a"/><circle cx="8" cy="16" r="1.8" fill="#f0c96a"/><circle cx="16" cy="16" r="1.8" fill="#f0c96a"/></svg>
+  </button>
+  <!-- Notifications bell: fixed at the top right, same family as the
+       floating dice, home, and music buttons. The badge is a gold dot
+       carrying the pending count, shown only while anything waits.
+       It starts hidden and is shown once a user is signed in. -->
+  <button type="button" id="profile-avatar-btn" class="profile-avatar-btn hidden" aria-label="Your profile"><img id="profile-avatar-img" class="hidden" alt=""><span id="profile-avatar-initial"></span><span id="profile-avatar-tag"></span></button>
+  <button type="button" id="notif-bell-btn" class="notif-bell-btn hidden" aria-label="Notifications" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.73 21a2 2 0 0 1-3.46 0" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="notif-bell-badge hidden" id="notif-bell-badge"></span>
+  </button>
+
+<!-- Story Creator save reminder (fix-batch #27): pops up after a
+     while of unsaved editing. Save saves the story, Not now
+     dismisses it and the timer restarts for another interval. -->
+<div id="story-save-reminder-modal" class="modal story-modal hidden">
+  <div class="modal-box">
+    <h2>You have unsaved changes</h2>
+    <p>You have been editing this story for a while without saving. Save it now so you do not lose your work.</p>
+    <div class="row">
+      <button type="button" id="story-reminder-save-btn">Save story</button>
+      <button type="button" id="story-reminder-dismiss-btn">Not now</button>
+    </div>
+  </div>
+</div>
+<!-- Story Creator leave guard (fix-batch #27): leaving the editor
+     with unsaved edits asks first. -->
+<div id="story-leave-modal" class="modal story-modal hidden">
+  <div class="modal-box">
+    <h2>You have unsaved changes</h2>
+    <p>Save before leaving?</p>
+    <div class="row">
+      <button type="button" id="story-leave-save-btn">Save</button>
+      <button type="button" id="story-leave-discard-btn">Leave without saving</button>
+      <button type="button" id="story-leave-stay-btn">Stay</button>
+    </div>
+  </div>
+</div>
+<!-- Story Creator start (Stages 3 and 4): the checklist warning,
+     the party pick, the AI status, and the paste fallback. The body
+     is filled in by the start flow; the Go button reads Start
+     campaign, or Start anyway when the checklist has gaps. -->
+<div id="story-start-modal" class="modal story-modal hidden">
+  <div class="modal-box">
+    <h2 id="story-start-title">Start this story</h2>
+    <div id="story-start-body"></div>
+    <div class="row">
+      <button type="button" id="story-start-go-btn">Start campaign</button>
+      <button type="button" id="story-start-cancel-btn">Keep editing</button>
+    </div>
+    <p class="hint" id="story-start-note"></p>
+  </div>
+</div>
+<!-- Starter start (Phase 5, step 2): the party pick or a fresh
+     party, the AI status, and the premise to copy. Mirrors the
+     story start modal; the Go button reads Start campaign, or Done
+     once the campaign has started. -->
+<div id="starter-start-modal" class="modal story-modal hidden">
+  <div class="modal-box">
+    <h2 id="starter-start-title">Start this starter</h2>
+    <div id="starter-start-body"></div>
+    <div class="row">
+      <button type="button" id="starter-start-go-btn">Start campaign</button>
+      <button type="button" id="starter-start-cancel-btn">Cancel</button>
+    </div>
+    <p class="hint" id="starter-start-note"></p>
+  </div>
+</div>
+<div id="char-modal" class="modal hidden" data-mode="interact">
+  <div class="modal-box">
+    <h2 id="char-modal-title">Edit character</h2>
+    <form id="char-form" class="form">
+      <input type="hidden" id="char-player">
+      <div class="row profile-tabs char-editor-tabs" role="tablist">
+        <button type="button" class="profile-tab active" data-char-editor-tab="basics">Basics</button>
+        <button type="button" class="profile-tab" data-char-editor-tab="combat">Combat</button>
+        <button type="button" class="profile-tab" data-char-editor-tab="gear">Gear &amp; traits</button>
+        <button type="button" class="profile-tab" data-char-editor-tab="spells">Spells</button>
+      </div>
+      <div class="char-tab-panel" data-char-editor-panel="basics">
+      <div class="row">
+        <button type="button" id="char-random">Random character</button>
+      </div>
+      <label for="char-name">Name</label>
+      <input type="text" id="char-name">
+      <label for="char-image">Image URL</label>
+      <input type="url" id="char-image" placeholder="https://...">
+      <div class="row"><label class="story-upload-btn" for="char-image-input">Upload portrait</label><input type="file" id="char-image-input" accept="image/*" hidden></div>
+      <p class="hint" id="char-image-status"></p>
+      <div class="row">
+        <div class="field">
+          <label for="char-race">Race</label>
+          <input type="text" id="char-race">
+        </div>
+        <div class="field">
+          <label for="char-class">Class</label>
+          <input type="text" id="char-class">
+        </div>
+        <div class="field">
+          <label for="char-level">Level</label>
+          <input type="number" id="char-level" min="1" step="1">
+        </div>
+      </div>
+      <label for="char-background">Background</label>
+      <input type="text" id="char-background">
+      <div class="row">
+        <div class="field">
+          <label for="char-xp">Experience points</label>
+          <input type="number" id="char-xp" min="0" step="1">
+        </div>
+        <div class="field">
+          <label for="char-alignment">Alignment</label>
+          <input type="text" id="char-alignment" placeholder="e.g. Neutral Good">
+        </div>
+      </div>
+      </div>
+      <div class="char-tab-panel hidden" data-char-editor-panel="combat">
+      <div class="row">
+        <div class="field">
+          <label for="char-hp">HP</label>
+          <input type="number" id="char-hp" min="0" step="1">
+        </div>
+        <div class="field">
+          <label for="char-max-hp">Max HP</label>
+          <input type="number" id="char-max-hp" min="1" step="1">
+        </div>
+        <div class="field">
+          <label for="char-ac">AC</label>
+          <input type="number" id="char-ac" min="0" step="1">
+        </div>
+        <div class="field" id="char-gold-field">
+          <label for="char-gold">Gold</label>
+          <input type="number" id="char-gold" min="0" step="1">
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="char-temp-hp">Temp HP</label>
+          <input type="number" id="char-temp-hp" min="0" step="1">
+        </div>
+        <div class="field">
+          <label for="char-hit-dice-used">Hit dice used</label>
+          <input type="number" id="char-hit-dice-used" min="0" step="1">
+        </div>
+        <div class="field">
+          <label for="char-death-successes">Death save successes</label>
+          <input type="number" id="char-death-successes" min="0" max="3" step="1">
+        </div>
+        <div class="field">
+          <label for="char-death-failures">Death save failures</label>
+          <input type="number" id="char-death-failures" min="0" max="3" step="1">
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="char-str">STR</label>
+          <input type="number" id="char-str" step="1">
+        </div>
+        <div class="field">
+          <label for="char-dex">DEX</label>
+          <input type="number" id="char-dex" step="1">
+        </div>
+        <div class="field">
+          <label for="char-con">CON</label>
+          <input type="number" id="char-con" step="1">
+        </div>
+        <div class="field">
+          <label for="char-int">INT</label>
+          <input type="number" id="char-int" step="1">
+        </div>
+        <div class="field">
+          <label for="char-wis">WIS</label>
+          <input type="number" id="char-wis" step="1">
+        </div>
+        <div class="field">
+          <label for="char-cha">CHA</label>
+          <input type="number" id="char-cha" step="1">
+        </div>
+      </div>
+      <label for="char-attacks">Attacks (one per line: name, attack bonus, damage, e.g. Shortsword, +7, 1d6+5 piercing)</label>
+      <textarea id="char-attacks" rows="3"></textarea>
+      </div>
+      <div class="char-tab-panel hidden" data-char-editor-panel="gear">
+      <label for="char-features">Features &amp; traits (one per line)</label>
+      <textarea id="char-features" rows="3"></textarea>
+      <label for="char-personality">Personality traits</label>
+      <textarea id="char-personality" rows="2"></textarea>
+      <label for="char-ideals">Ideals</label>
+      <textarea id="char-ideals" rows="2"></textarea>
+      <label for="char-bonds">Bonds</label>
+      <textarea id="char-bonds" rows="2"></textarea>
+      <label for="char-flaws">Flaws</label>
+      <textarea id="char-flaws" rows="2"></textarea>
+      <label for="char-skills">Skills (one per line)</label>
+      <textarea id="char-skills" rows="4"></textarea>
+      <label for="char-inventory">Inventory (one item per line)</label>
+      <textarea id="char-inventory" rows="4"></textarea>
+      <label for="char-notes">Notes</label>
+      <textarea id="char-notes" rows="3"></textarea>
+      </div>
+      <div class="char-tab-panel hidden" data-char-editor-panel="spells">
+      <label for="char-spells">Spells (one per line, e.g. 1st: Healing Word)</label>
+      <textarea id="char-spells" rows="3"></textarea>
+      <label for="char-spellbook">Spellbook (all known spells, one per line, same format as Spells; equip the ones you want on the sheet)</label>
+      <textarea id="char-spellbook" rows="3"></textarea>
+      </div>
+      <div class="row">
+        <button type="submit">Save</button>
+        <button type="button" id="char-cancel">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Vault sheet modal (v257): read-only full sheet for a vault
+     character. The body is filled with charCard, and the CSS hides
+     every control that would change something or open the edit form,
+     so the sheet can only be read. -->
+<div id="vault-sheet-modal" class="modal story-modal hidden" role="dialog" aria-modal="true" aria-labelledby="vault-sheet-title">
+  <div class="modal-box">
+    <h2 id="vault-sheet-title">Character sheet</h2>
+    <div id="vault-sheet-body"></div>
+    <div class="row"><button type="button" id="vault-sheet-close-btn">Close</button></div>
+  </div>
+</div>
+
+<button class="back-to-top" type="button" aria-label="Back to top" aria-hidden="true" tabindex="-1">
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 11l7-7 7 7M12 4v16" /></svg>
+</button>
+
+<!-- Jump-to-current button for the log views (v372): the logs run
+     chat-order (newest at the bottom), so on Turn Log, Campaign Log
+     and Quest Logs the back-to-top button is gone and this round
+     down-arrow button takes its place — it shows while the reader
+     is scrolled up and jumps to the newest entry, mirroring the AI
+     Chat jump button. Wired in app.js (syncLogJumpBtn). -->
+<button class="log-jump-btn" id="log-jump-btn" type="button" aria-label="Jump to the newest entry" title="Jump to the newest entry" aria-hidden="true" tabindex="-1">
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16M5 13l7 7 7-7" /></svg>
+</button>
+
+<div id="image-lightbox" class="lightbox hidden">
+  <button type="button" id="lightbox-close" class="lightbox-close" aria-label="Close">✕</button>
+  <img id="lightbox-img" src="" alt="">
+</div>
+
+<!-- Settlement area map popup (v373): a city, town or village
+     marker opens its area map big, with the layout's buildings
+     labelled and the places inside it as tappable pins. Filled by
+     openAreaMapPopup() in app.js. -->
+<div id="area-map-popup" class="area-popup hidden">
+  <div class="area-popup-card">
+    <div class="area-popup-head">
+      <p id="area-popup-title" class="area-popup-title"></p>
+      <button type="button" id="area-popup-fs-btn" class="zoom-btn map-fs-toggle-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+      <button type="button" id="area-popup-close" class="lightbox-close" aria-label="Close">✕</button>
+    </div>
+    <!-- The standard map full-screen controls (v378): the same
+         compass menu button and pinned Exit item as the world
+         map, shown only while the popup is full screen. -->
+    <div id="area-popup-fs-controls" class="map-fs-controls hidden">
+      <button type="button" id="area-popup-fs-menu-btn" class="map-fs-btn" aria-label="Map menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="11.4" stroke="currentColor" stroke-width="1.2"/><text x="12" y="7.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#d9a441" stroke="none">N</text><polygon points="12,8 14.2,13 9.8,13" fill="#d9a441" stroke="none"/><polygon points="12,18.5 14.2,13 9.8,13" fill="rgba(242,233,213,0.6)" stroke="none"/><circle cx="12" cy="13" r="1" fill="currentColor" stroke="none"/></svg></button>
+      <div id="area-popup-fs-menu" class="map-fs-menu hidden">
+        <div class="map-fs-menu-scroll">
+          <div id="area-popup-fs-locations"></div>
+        </div>
+        <button type="button" id="area-popup-fs-exit" class="map-fs-menu-item map-fs-exit-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg><span>Exit full screen</span></button>
+      </div>
+    </div>
+    <div class="area-popup-stage">
+      <img id="area-popup-img" src="" alt="Area map">
+      <div id="area-popup-labels"></div>
+      <div id="area-popup-pins"></div>
+    </div>
+    <p id="area-popup-note" class="hint"></p>
+    <div id="area-popup-children"></div>
+    <div id="area-popup-dm" class="hidden">
+      <label>Placeholder layout size
+        <select id="area-popup-tier">
+          <option value="Village">Village</option>
+          <option value="Town">Town</option>
+          <option value="City">City</option>
+        </select>
+      </label>
+      <button type="button" id="area-popup-tier-apply">Use this layout</button>
+    </div>
+  </div>
+</div>
+
+<!-- Story Creator enlarged map: tapping a location's map preview
+     opens this full-screen view instead of the plain image
+     lightbox, with the regions live (v371) - tap a zone to pick
+     it for the location being edited. Filled by
+     renderStoryMapEnlarged() in app.js. -->
+<div id="story-map-lightbox" class="lightbox story-map-lightbox hidden">
+  <button type="button" id="story-map-lightbox-close" class="lightbox-close" aria-label="Close">✕</button>
+  <div class="story-map-enlarged">
+    <div class="story-map-preview" id="story-map-enlarged-preview"></div>
+    <p class="hint story-map-enlarged-hint">Tap a region on the map to pick it for this location. Tap ✕ or outside the map when you are done.</p>
+  </div>
+</div>
+
+<!-- Campaign detail modal: opened from a carousel card. Shows the
+     full description, level range, source, and estimated sessions.
+     The Start button is a placeholder for now: it explains that
+     starting will send the campaign prompt to the group's AI DM.
+     The AI handoff itself is a separate step and is not wired yet. -->
+<div id="campaign-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="campaign-detail-title">
+  <div class="modal-box">
+    <img id="campaign-detail-img" src="" alt="">
+    <h2 id="campaign-detail-title"></h2>
+    <p id="campaign-detail-desc"></p>
+    <div id="campaign-detail-extra" class="hidden"></div>
+    <p id="campaign-detail-tags" class="board-tags hidden"></p>
+    <dl class="campaign-facts">
+      <dt>Level range</dt>
+      <dd id="campaign-detail-levels"></dd>
+      <dt>Source</dt>
+      <dd id="campaign-detail-source"></dd>
+      <dt>Estimated sessions</dt>
+      <dd id="campaign-detail-sessions"></dd>
+    </dl>
+    <!-- Rating a public campaign, shown only for board campaigns.
+         A player may rate once they have finished it, or played in
+         it and left, so nobody is stuck rating a game they never got
+         to play. -->
+    <div id="campaign-detail-rating" class="hidden"></div>
+    <p id="campaign-start-note" class="hint hidden"></p>
+    <div class="row">
+      <button type="button" id="campaign-start-btn">Start this campaign</button>
+      <button type="button" id="campaign-detail-close">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Join code prompt: opened when an invite link points at a private
+     campaign. The player types the campaign's join code; a public
+     campaign never opens this. -->
+<div id="invite-code-prompt" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="invite-code-title">
+  <div class="modal-box">
+    <h2 id="invite-code-title">Join this campaign</h2>
+    <p class="hint">This campaign is private. Enter its join code to get in.</p>
+    <label for="invite-code-input">Join code</label>
+    <input type="text" id="invite-code-input" placeholder="Join code" autocomplete="off">
+    <p id="invite-code-error" class="error hidden"></p>
+    <div class="row">
+      <button type="button" id="invite-code-join">Join</button>
+      <button type="button" id="invite-code-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Profile prompt (v241, fix-batch #69): shown when a user with no
+     display name tries to create a campaign or a story. A styled
+     in-app modal, not a native browser confirm, so it looks like
+     part of the Table. It carries story-modal for the z-index, so it
+     sits above the floating buttons, like the other modals that must
+     not hide behind a panel. -->
+<div id="profile-prompt-modal" class="modal story-modal hidden" role="dialog" aria-modal="true" aria-labelledby="profile-prompt-title">
+  <div class="modal-box">
+    <h2 id="profile-prompt-title">Set up your profile</h2>
+    <p id="profile-prompt-text"></p>
+    <div class="row">
+      <button type="button" id="profile-prompt-go">Set up profile</button>
+      <button type="button" id="profile-prompt-cancel">Not now</button>
+    </div>
+  </div>
+</div>
+
+<!-- Generic app dialog (v242, fix-batch #70): one styled modal that
+     replaces every native alert()/confirm()/prompt(). app.js sets its
+     title, text, buttons and input at call time, so no call site
+     needs its own modal. It sits above the floating panels, like the
+     profile prompt. -->
+<div id="app-dialog-modal" class="modal story-modal hidden" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title">
+  <div class="modal-box">
+    <h2 id="app-dialog-title">The Quest Table</h2>
+    <img id="app-dialog-image" class="app-dialog-image hidden" alt="">
+    <p id="app-dialog-text"></p>
+    <input id="app-dialog-input" type="text" class="hidden" autocomplete="off">
+    <div class="row">
+      <button type="button" id="app-dialog-ok">OK</button>
+      <button type="button" id="app-dialog-cancel" class="hidden">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Board filter: the same four category groups as the profile
+     checklist, so a player filters by the same options they picked
+     in their profile. No selection in a group means any option in
+     that group. The groups are built by app.js. -->
+<div id="board-filter-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="board-filter-title">
+  <div class="modal-box">
+    <h2 id="board-filter-title">Filter the board</h2>
+    <p class="hint">Pick what you want in each group. A campaign matches when it has at least one of your picks in every group you filtered.</p>
+    <div id="board-filter-groups"></div>
+    <div class="row">
+      <button type="button" id="board-filter-done">Done</button>
+      <button type="button" id="board-filter-clear">Clear all</button>
+    </div>
+  </div>
+</div>
+
+<!-- Looking-for picker: the "what kind of quest are you looking to
+     play" field is a checklist, not free text, so the choices match the
+     Looking for a Campaign Boards exactly. Check as many as you like. -->
+<div id="looking-for-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="looking-for-title">
+  <div class="modal-box">
+    <h2 id="looking-for-title">What kind of quest are you looking to play?</h2>
+    <p class="hint">Check as many as you like. These match the boards, so groups looking for players can find you.</p>
+    <div class="looking-for-group">
+      <button type="button" class="looking-for-group-toggle"><span class="looking-for-group-chevron"></span><span class="looking-for-group-name">Length</span><span class="looking-for-group-picked"></span></button>
+      <div class="looking-for-group-rows">
+      <label class="check"><input type="checkbox" data-looking-for="any-length"> Any length</label>
+      <label class="check"><input type="checkbox" data-looking-for="long"> Long campaign</label>
+      <label class="check"><input type="checkbox" data-looking-for="short"> Short campaign</label>
+      </div>
+    </div>
+    <div class="looking-for-group">
+      <button type="button" class="looking-for-group-toggle"><span class="looking-for-group-chevron"></span><span class="looking-for-group-name">Theme</span><span class="looking-for-group-picked"></span></button>
+      <div class="looking-for-group-rows">
+      <label class="check"><input type="checkbox" data-looking-for="any-theme"> Any theme</label>
+      <label class="check"><input type="checkbox" data-looking-for="dungeon-crawl"> Dungeon Crawl</label>
+      <label class="check"><input type="checkbox" data-looking-for="epic-quest"> Epic Quest</label>
+      <label class="check"><input type="checkbox" data-looking-for="mystery"> Mystery / Investigation</label>
+      <label class="check"><input type="checkbox" data-looking-for="intrigue"> Intrigue / Politics</label>
+      <label class="check"><input type="checkbox" data-looking-for="hexcrawl"> Hexcrawl / Sandbox</label>
+      <label class="check"><input type="checkbox" data-looking-for="heist"> Heist</label>
+      <label class="check"><input type="checkbox" data-looking-for="survival"> Survival &amp; Treasure Hunt</label>
+      <label class="check"><input type="checkbox" data-looking-for="war"> War</label>
+      </div>
+    </div>
+    <div class="looking-for-group">
+      <button type="button" class="looking-for-group-toggle"><span class="looking-for-group-chevron"></span><span class="looking-for-group-name">Play style</span><span class="looking-for-group-picked"></span></button>
+      <div class="looking-for-group-rows">
+      <label class="check"><input type="checkbox" data-looking-for="any-playstyle"> Any play style</label>
+      <label class="check"><input type="checkbox" data-looking-for="roleplay"> Roleplay</label>
+      <label class="check"><input type="checkbox" data-looking-for="casual"> Casual</label>
+      </div>
+    </div>
+    <div class="looking-for-group">
+      <button type="button" class="looking-for-group-toggle"><span class="looking-for-group-chevron"></span><span class="looking-for-group-name">Content rating</span><span class="looking-for-group-picked"></span></button>
+      <div class="looking-for-group-rows">
+      <label class="check"><input type="checkbox" data-looking-for="any-rating"> Any rating</label>
+      <label class="check"><input type="checkbox" data-looking-for="adult"> Adult</label>
+      <label class="check"><input type="checkbox" data-looking-for="family"> Family friendly</label>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" id="looking-for-done">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Party switch: the DM has to choose what happens to the old
+     campaign before the new one starts. End it, or save its place
+     for later. The choice is required. -->
+<div id="party-switch-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="party-switch-title">
+  <div class="modal-box">
+    <h2 id="party-switch-title">Switch the party's campaign</h2>
+    <p class="hint">The party is playing <span id="party-switch-old-name"></span>. What happens to it before the new campaign starts?</p>
+    <div class="row">
+      <button type="button" id="party-switch-end">End it</button>
+      <button type="button" id="party-switch-save">Save its place for later</button>
+    </div>
+    <div class="row">
+      <button type="button" id="party-switch-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Party character choice: when a player lands in a campaign
+     with no character there yet, they bring one in from their vault
+     or make a new one. A character can only be in one campaign at a
+     time, so the prompt never offers to move a character out of
+     another campaign, except as a secondary choice when the player
+     has only one character, with a warning that moving it gives up
+     that campaign's progress. -->
+<div id="party-char-choice-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="party-char-choice-title">
+  <div class="modal-box">
+    <h2 id="party-char-choice-title">Your character for this campaign</h2>
+    <p class="hint" id="party-char-choice-text"></p>
+    <div class="row" id="party-char-choice-actions"></div>
+  </div>
+</div>
+
+<script type="module" src="dice3d.js?v=48"></script>
+<script src="random-class-data.js?v=1"></script>
+<script src="app.js?v=414"></script>
+</body>
+</html>
