@@ -13431,11 +13431,85 @@ function noteAchievements() {
     loadCombatants();
   }
 
+  // ---------- map full screen: the one standard control ----------
+  // (v378, Nathan, 2026-12-09) "Why does the area map have a
+  // different kind of full screen button? It should look and
+  // operate exactly the same as the world map. Unification
+  // standardization across the app is the idea." So every map
+  // viewer uses the world map's control: the expand-arrows icon
+  // button (.zoom-btn.map-fs-toggle-btn) to enter, the body class
+  // map-fullscreen-on hiding all the app chrome while full screen,
+  // and in full screen the only control is the compass menu button
+  // (.map-fs-btn) whose menu carries a pinned Exit full screen
+  // item (.map-fs-exit-item). The area map's own one-off "Full
+  // screen" text pill is gone. The area map has no zoom or lock
+  // (fixed scale, drag to pan), so its compass menu lists the
+  // scene's tokens to glide to instead - same menu, same shape.
+  var MAP_FS_EXPAND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+  var MAP_FS_COLLAPSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
+  var MAP_FS_COMPASS_ICON = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="currentColor" stroke-width="1.25"/><text x="12" y="7.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#d9a441" stroke="none">N</text><polygon points="12,8 14.2,13 9.8,13" fill="#d9a441" stroke="none"/><polygon points="12,18.5 14.2,13 9.8,13" fill="rgba(242,233,213,0.6)" stroke="none"/><circle cx="12" cy="13" r="1" fill="currentColor" stroke="none"/></svg>';
+
+  var areaMapFsOn = false;
+
+  // Mirrors the world map's setMapFullscreen: same chrome rules
+  // (the shared body class hides the floating buttons, panels,
+  // bell, profile pill and back-to-top), same aria-label flip on
+  // the toggle, and leaving full screen closes the compass menu.
+  function setAreaFullscreen(on) {
+    areaMapFsOn = !!on;
+    var content = $("area-map-content");
+    var holder = content ? content.querySelector(".area-map-holder") : null;
+    document.body.classList.toggle("map-fullscreen-on", areaMapFsOn);
+    if (!holder) return;
+    holder.classList.toggle("area-fullscreen", areaMapFsOn);
+    var toggle = holder.querySelector(".area-fs-toggle");
+    if (toggle) toggle.setAttribute("aria-label", areaMapFsOn ? "Exit full screen" : "Full screen");
+    var controls = holder.querySelector(".area-fs-controls");
+    if (controls) controls.classList.toggle("hidden", !areaMapFsOn);
+    if (!areaMapFsOn) setAreaFsMenu(false);
+  }
+
+  function setAreaFsMenu(open) {
+    var content = $("area-map-content");
+    var menu = content ? content.querySelector(".area-fs-menu") : null;
+    var btn = content ? content.querySelector(".area-fs-menu-btn") : null;
+    if (!menu || !btn) return;
+    menu.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) renderAreaFsLocations();
+  }
+
+  // The area compass menu's location list: the same tokens the
+  // key under the map lists, gliding the view to the tapped one,
+  // like the world menu's snap-to-a-location list.
+  function renderAreaFsLocations() {
+    var content = $("area-map-content");
+    var list = content ? content.querySelector(".area-fs-locations") : null;
+    if (!list) return;
+    var items = [];
+    areaMarkers.forEach(function (m) {
+      if (typeof m.grid_x === "number" && typeof m.grid_y === "number") items.push({ name: m.label, fx: m.grid_x, fy: m.grid_y });
+    });
+    combatants.forEach(function (c) {
+      if (c.hp > 0 && typeof c.grid_x === "number" && typeof c.grid_y === "number") items.push({ name: c.name, fx: c.grid_x, fy: c.grid_y });
+    });
+    list.innerHTML = items.map(function (it) {
+      return '<button type="button" class="map-fs-menu-item" data-fx="' + it.fx + '" data-fy="' + it.fy + '">' + escapeHtml(it.name || "Place") + "</button>";
+    }).join("");
+    list.querySelectorAll("[data-fx]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        centerAreaOn(parseInt(btn.getAttribute("data-fx"), 10), parseInt(btn.getAttribute("data-fy"), 10), true);
+        setAreaFsMenu(false);
+      });
+    });
+  }
+
   function renderAreaMapView() {
     var view = $("area-map-view");
     var content = $("area-map-content");
     if (!view || !content) return;
     if (!currentAreaMapUrl) {
+      if (areaMapFsOn) setAreaFullscreen(false);
       content.innerHTML = '<p class="empty">No area map for where the party is right now.</p>';
       return;
     }
@@ -13450,7 +13524,13 @@ function noteAchievements() {
       '<option value="sylvie"' + (follow === "sylvie" ? " selected" : "") + '>Sylvie</option>' +
       '<option value="party"' + (follow === "party" ? " selected" : "") + '>Party</option>' +
       '</select> &mdash; the map opens centered on them. Drag to pan around. Tap a name below to glide to them.</p>' +
-      '<div class="area-map-holder"><button type="button" class="area-fullscreen-btn">Full screen</button><div class="area-map-viewport"><div class="area-map-wrap"><img class="area-map-img" src="' + escapeHtml(currentAreaMapUrl) + '?v=' + AREA_IMG_VERSION + '" alt="Area map">' +
+      '<div class="area-map-holder"><button type="button" class="zoom-btn map-fs-toggle-btn area-fs-toggle" aria-label="Full screen">' + MAP_FS_EXPAND_ICON + '</button>' +
+      '<div class="map-fs-controls area-fs-controls hidden"><button type="button" class="map-fs-btn area-fs-menu-btn" aria-label="Map menu" aria-expanded="false">' + MAP_FS_COMPASS_ICON + '</button>' +
+      '<div class="map-fs-menu area-fs-menu hidden"><div class="map-fs-menu-scroll">' +
+      '<button type="button" class="map-fs-menu-item area-fs-follow">Centre on ' + (follow === "party" ? "the party" : follow === "sylvie" ? "Sylvie" : "Milo") + '</button>' +
+      '<div class="map-fs-menu-label">In this scene</div><div class="area-fs-locations"></div></div>' +
+      '<button type="button" class="map-fs-menu-item map-fs-exit-item area-fs-exit">' + MAP_FS_COLLAPSE_ICON + '<span>Exit full screen</span></button></div></div>' +
+      '<div class="area-map-viewport"><div class="area-map-wrap"><img class="area-map-img" src="' + escapeHtml(currentAreaMapUrl) + '?v=' + AREA_IMG_VERSION + '" alt="Area map">' +
       '<div id="area-tokens" class="area-tokens"></div>' +
       '<div id="area-drag-label" class="area-drag-label hidden"></div></div></div></div></div>' +
       '<p class="hint">1 square = 5 feet. Tap a token to see who it is. Turn on Edit list to move tokens, only the DM moves them. Drop a token anywhere in a square, a corner, an edge, or the middle. Fighters not on the map yet can be placed from the Battle tab.</p>' +
@@ -13463,13 +13543,17 @@ function noteAchievements() {
       localStorage.setItem("hub-map-follow", followSel.value);
       centerAreaOnFollow(true);
     });
-    var fsBtn = content.querySelector(".area-fullscreen-btn");
-    if (fsBtn) fsBtn.addEventListener("click", function () {
-      var holder = content.querySelector(".area-map-holder");
-      if (!holder) return;
-      var on = holder.classList.toggle("area-fullscreen");
-      fsBtn.textContent = on ? "Exit full screen" : "Full screen";
+    var fsToggle = content.querySelector(".area-fs-toggle");
+    if (fsToggle) fsToggle.addEventListener("click", function () { setAreaFullscreen(!areaMapFsOn); });
+    var fsMenuBtn = content.querySelector(".area-fs-menu-btn");
+    if (fsMenuBtn) fsMenuBtn.addEventListener("click", function () {
+      var menu = content.querySelector(".area-fs-menu");
+      setAreaFsMenu(!menu || menu.classList.contains("hidden"));
     });
+    var fsFollow = content.querySelector(".area-fs-follow");
+    if (fsFollow) fsFollow.addEventListener("click", function () { centerAreaOnFollow(true); setAreaFsMenu(false); });
+    var fsExit = content.querySelector(".area-fs-exit");
+    if (fsExit) fsExit.addEventListener("click", function () { setAreaFullscreen(false); });
     // Fixed scale, no zoom: the wrap is grid x rows squares at
     // AREA_CELL_PX each, so a square reads on a phone and you pan.
     var wrap = content.querySelector(".area-map-wrap");
@@ -13480,9 +13564,17 @@ function noteAchievements() {
     areaMapCentered = false;
     loadAreaMarkers();
     renderAreaTokens();
+    // A re-render while full screen (a token moved, markers
+    // loaded) rebuilds the holder, so re-apply the full-screen
+    // state to the fresh DOM instead of dropping out of it.
+    if (areaMapFsOn) setAreaFullscreen(true);
   }
 
   function setMapView(view) {
+    // Leaving the area view leaves its full screen too, so the
+    // shared chrome-hiding body class never strands on the world
+    // view.
+    if (view !== "area" && areaMapFsOn) setAreaFullscreen(false);
     mapView = view;
     var worldView = $("map-view");
     var areaView = $("area-map-view");
@@ -21546,11 +21638,63 @@ function noteAchievements() {
   }
 
   function closeAreaMapPopup() {
+    setAreaPopupFullscreen(false);
     var popup = $("area-map-popup");
     if (popup) popup.classList.add("hidden");
     var img = $("area-popup-img");
     if (img) img.src = "";
     areaPopupMarkerId = null;
+  }
+
+  // ---------- settlement popup full screen ----------
+  // (v378) The same standard map full-screen control as the
+  // world and area maps (see the note at setAreaFullscreen): the
+  // expand-arrows toggle in the popup head, the shared body class
+  // hiding the app chrome, and the compass menu button with its
+  // pinned Exit full screen item. The menu's list is the places
+  // inside the settlement, doing what the rows under the map do.
+  function setAreaPopupFullscreen(on) {
+    var popup = $("area-map-popup");
+    if (!popup) return;
+    popup.classList.toggle("area-popup-fs", !!on);
+    document.body.classList.toggle("map-fullscreen-on", !!on);
+    var toggle = $("area-popup-fs-btn");
+    if (toggle) toggle.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
+    var controls = $("area-popup-fs-controls");
+    if (controls) controls.classList.toggle("hidden", !on);
+    if (!on) setAreaPopupFsMenu(false);
+  }
+
+  function setAreaPopupFsMenu(open) {
+    var menu = $("area-popup-fs-menu");
+    var btn = $("area-popup-fs-menu-btn");
+    if (!menu || !btn) return;
+    menu.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) renderAreaPopupFsLocations();
+  }
+
+  function renderAreaPopupFsLocations() {
+    var list = $("area-popup-fs-locations");
+    if (!list) return;
+    var mk = mapMarkers.find(function (m) { return m.id === areaPopupMarkerId; });
+    var kids = mk ? settlementChildren(mk) : [];
+    if (!kids.length) {
+      list.innerHTML = '<div class="map-fs-menu-label">No places inside</div>';
+      return;
+    }
+    list.innerHTML = '<div class="map-fs-menu-label">Places inside</div>' + kids.map(function (k) {
+      return '<button type="button" class="map-fs-menu-item" data-child-id="' + k.mk.id + '">' + escapeHtml(k.mk.label || "Place") + "</button>";
+    }).join("");
+    list.querySelectorAll("[data-child-id]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var child = mapMarkers.find(function (m) { return m.id === btn.getAttribute("data-child-id"); });
+        closeAreaMapPopup();
+        if (!child) return;
+        if (settlementTierFor(child.kind) || child.area_map_url) openAreaMapPopup(child.id);
+        else highlightMapMarker(child.id);
+      });
+    });
   }
 
   // ---------- edit-list mode ----------
@@ -22565,6 +22709,19 @@ function noteAchievements() {
         openAreaMapPopup(mk.id);
         renderMapMarkers();
       });
+      // The popup's standard full-screen control (v378): toggle
+      // in the head, compass menu button, pinned Exit in its menu.
+      var popupFsBtn = $("area-popup-fs-btn");
+      if (popupFsBtn) popupFsBtn.addEventListener("click", function () {
+        setAreaPopupFullscreen(!(areaPopupEl && areaPopupEl.classList.contains("area-popup-fs")));
+      });
+      var popupFsMenuBtn = $("area-popup-fs-menu-btn");
+      if (popupFsMenuBtn) popupFsMenuBtn.addEventListener("click", function () {
+        var menu = $("area-popup-fs-menu");
+        setAreaPopupFsMenu(!menu || menu.classList.contains("hidden"));
+      });
+      var popupFsExit = $("area-popup-fs-exit");
+      if (popupFsExit) popupFsExit.addEventListener("click", function () { setAreaPopupFullscreen(false); });
     }
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { closeLightbox(); closeStoryMapEnlarged(); }
