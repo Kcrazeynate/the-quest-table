@@ -814,7 +814,7 @@ header .subtitle {
    generic gold button fill, so the selected mode read as the off
    one (Nathan, 2026-12-09 ~20:15 PT: "These buttons are reversed
    with their colors, the one that's selected should be yellow").
-   The light-theme half of this fix sits in the v407 block at the
+   The light-theme half of this fix sits in the v409 block at the
    end of this file. */
 #role-test-auto,
 #role-test-dm,
@@ -7964,7 +7964,7 @@ body.hand-left #bottom-bar {
   }
 }
 
-/* Light-theme fix batch (v407, Nathan's phone checks 2026-12-10
+/* Light-theme fix batch (v409, Nathan's phone checks 2026-12-10
    ~08:00 PT, all in LIGHT mode; dark mode passed):
    1. Selected segmented buttons lost their gold in light mode. The
       light group rule further up (body.light .mode-btn, .map-tab,
@@ -8055,7 +8055,7 @@ body.light .panel-dock-btn[aria-pressed="true"] {
   border-color: #d9a441;
 }
 
-/* Heading + board rhythm, EVEN split (v407): the v286 sweep block
+/* Heading + board rhythm, EVEN split (v409): the v286 sweep block
    staged at ~/workspace/heading-rhythm-v286.css never actually
    reached the live styles.css (every version entry since has noted
    it as still staged), so this lands it now — with Nathan's
