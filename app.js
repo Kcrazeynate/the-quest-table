@@ -21553,19 +21553,26 @@ function noteAchievements() {
 
   var areaPopupMarkerId = null;
 
-  // Places that belong inside a settlement: the other markers on
-  // the same map within about two squares of it (the chain system's
-  // proximity grouping until explicit parents land). Returns
-  // [{mk, dx, dy}] in fine cell units relative to the settlement.
+  // Places that belong inside a place: ONLY its real chain
+  // children — markers whose stored parent_id points at it (set by
+  // the Story Creator's "Inside another place" picker, by
+  // auto-placement honouring locations.inside, or by the DM's
+  // Inside setting). Proximity never makes a place a child
+  // (Nathan, 2026-12-09 ~17:24 PT: the Toll House's area map
+  // listed Riverton and Emberford as "Places in Toll house" with
+  // E/R pins, because v375 also swept in any marker within ~2
+  // squares — but those are neighbouring TOWNS, not places inside
+  // the Toll House). The chain system's same-square proximity
+  // grouping is a world-map display grouping only, never an
+  // inside relationship. Returns [{mk, dx, dy}] in fine cell
+  // units relative to the parent, for pin positioning.
   function settlementChildren(mk) {
     var fx = fineCoord(mk.x), fy = fineCoord(mk.y);
     var out = [];
     mapMarkers.forEach(function (o) {
       if (o.id === mk.id || o.map_id !== mk.map_id) return;
-      var dx = fineCoord(o.x) - fx, dy = fineCoord(o.y) - fy;
-      // Explicit chain children (parent_id) always belong, however
-      // far their pin sits; proximity catches the rest.
-      if (o.parent_id === mk.id || Math.sqrt(dx * dx + dy * dy) <= 2.2) out.push({ mk: o, dx: dx, dy: dy });
+      if (o.parent_id !== mk.id) return;
+      out.push({ mk: o, dx: fineCoord(o.x) - fx, dy: fineCoord(o.y) - fy });
     });
     return out;
   }
@@ -22690,6 +22697,28 @@ function noteAchievements() {
         if (e.target === this || e.target.id === "story-map-lightbox-close") closeStoryMapEnlarged();
       });
     }
+    // Refit on rotation/resize (v380, Nathan 2026-12-09 ~17:19
+    // PT): while the enlarged Story Creator map is open, a
+    // viewport change rebuilds it against the new screen size
+    // once the rotation has settled (the CSS fit does the actual
+    // sizing; rebuilding re-lays the percent-based region layer
+    // over the refitted picture, so tap picking stays aligned -
+    // region taps are tested in percent of the wrap). Debounced
+    // so a desktop window drag does not thrash it, and a no-op
+    // while the view is closed.
+    var storyRefitTimer = null;
+    function refitStoryMapEnlarged() {
+      var box = $("story-map-lightbox");
+      if (!box || box.classList.contains("hidden")) return;
+      renderStoryMapEnlarged();
+    }
+    window.addEventListener("resize", function () {
+      if (storyRefitTimer) clearTimeout(storyRefitTimer);
+      storyRefitTimer = setTimeout(refitStoryMapEnlarged, 200);
+    });
+    window.addEventListener("orientationchange", function () {
+      setTimeout(refitStoryMapEnlarged, 350);
+    });
     var areaPopupEl = $("area-map-popup");
     if (areaPopupEl) {
       areaPopupEl.addEventListener("click", function (e) {
@@ -23122,6 +23151,18 @@ function noteAchievements() {
       var view = $("map-view");
       if (view && view.classList.contains("map-fullscreen")) applyMapZoom(false);
       else renderMapFog();
+    });
+    // (v380) The same re-fit once a rotation has settled: iOS
+    // Safari can fire the resize above before the new screen
+    // dimensions are real, leaving the full-screen map fitted
+    // to the old shape of the screen. One standard behaviour
+    // everywhere: a full-screen picture fits the screen it is
+    // on, and re-fits when the screen changes.
+    window.addEventListener("orientationchange", function () {
+      setTimeout(function () {
+        var view = $("map-view");
+        if (view && view.classList.contains("map-fullscreen")) applyMapZoom(false);
+      }, 300);
     });
     $("map-viewport").addEventListener("wheel", function (e) {
       if (mapLocked) return;
