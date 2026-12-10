@@ -3743,7 +3743,7 @@
     document.querySelectorAll(".profile-panel").forEach(function (p) {
       p.classList.toggle("hidden", p.id !== "profile-panel-" + name);
     });
-    if (name === "profile") { renderProfileViewMode(); if (!viewedProfileId) loadProfileForm(); loadProfileRecord(); }
+    if (name === "profile") { profileEditing = false; renderProfileViewMode(); if (!viewedProfileId) loadProfileForm(); loadProfileRecord(); }
     if (name === "vault") loadVaultList();
     if (name === "campaigns") loadProfileCampaigns();
     if (name === "friends") loadFriendsTab();
@@ -3766,10 +3766,29 @@
     loadHomeOverview();
   }
 
+  // Profile view/edit (v414, Nathan 2026-12-10): your own profile
+  // opens as a profile — picture, name, bio and quest interests as
+  // readable content — not as a live form. "Edit profile" swaps in
+  // the form; Save (after its confirmation flip) and Cancel both
+  // land back in view mode. Edit mode is never sticky:
+  // showProfilePanel resets it on every entry to the profile panel.
+  // Presentation state only: the fields, the save path and storage
+  // are the same ones the form has always used. Another player's
+  // profile is unchanged (header + scorecard, no view block, no
+  // Edit button).
+  var profileEditing = false;
+  var profileLoadFailed = false;
+  var profileSaveExitToken = 0;
+  var myProfileViewData = { display_name: "", bio: "", looking_for: [] };
+
   function renderProfileViewMode() {
     var viewing = !!viewedProfileId;
     var form = $("profile-form");
-    if (form) form.classList.toggle("hidden", viewing);
+    var showForm = !viewing && profileEditing && !profileLoadFailed;
+    if (form) form.classList.toggle("hidden", !showForm);
+    var view = $("profile-view");
+    var showView = !viewing && !profileEditing && !profileLoadFailed;
+    if (view) view.classList.toggle("hidden", !showView);
     var other = $("profile-other-header");
     if (other) other.classList.toggle("hidden", !viewing);
     var row = $("profile-viewing-row");
@@ -3778,6 +3797,86 @@
       if (b.dataset.profileTab === "profile") return;
       b.classList.toggle("hidden", viewing);
     });
+    if (showView) renderProfileView();
+  }
+
+  // Fill the view block from the last loaded/saved values. The quest
+  // interests render as the same chips the boards use, never as a
+  // form summary ("13 selected"); empty fields get a muted
+  // profile-like placeholder instead of a blank gap.
+  function renderProfileView() {
+    var name = myProfileViewData.display_name || defaultDisplayName() || "Your profile";
+    var nameEl = $("profile-view-name");
+    if (nameEl) nameEl.textContent = name;
+    var bioEl = $("profile-view-bio");
+    if (bioEl) {
+      if (myProfileViewData.bio) {
+        bioEl.textContent = myProfileViewData.bio;
+        bioEl.classList.remove("profile-view-empty");
+      } else {
+        bioEl.textContent = "No bio yet.";
+        bioEl.classList.add("profile-view-empty");
+      }
+    }
+    var lfEl = $("profile-view-looking-for");
+    if (lfEl) {
+      var values = myProfileViewData.looking_for || [];
+      if (values.length) {
+        lfEl.innerHTML = values.map(function (v) {
+          return '<span class="board-tag">' + escapeHtml(LOOKING_FOR_LABELS[v]) + "</span>";
+        }).join("");
+        lfEl.classList.remove("profile-view-empty");
+      } else {
+        lfEl.innerHTML = "";
+        lfEl.textContent = "No quest interests picked yet.";
+        lfEl.classList.add("profile-view-empty");
+      }
+    }
+    var img = $("profile-view-avatar");
+    var fb = $("profile-view-avatar-fallback");
+    if (img && fb) {
+      if (myAvatarUrl) {
+        img.src = myAvatarUrl;
+        img.classList.remove("hidden");
+        fb.classList.add("hidden");
+      } else {
+        img.classList.add("hidden");
+        fb.textContent = name.charAt(0).toUpperCase();
+        fb.classList.remove("hidden");
+      }
+    }
+  }
+
+  function enterProfileEdit() {
+    // Invalidate any pending post-save exit, and clear a Save flip
+    // still showing from the previous save.
+    profileSaveExitToken++;
+    var form = $("profile-form");
+    var submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+    if (submitBtn) { submitBtn.textContent = "Save profile"; submitBtn.classList.remove("profile-save-saved"); }
+    var status = $("profile-save-status");
+    if (status) status.textContent = "";
+    profileEditing = true;
+    renderProfileViewMode();
+  }
+
+  function cancelProfileEdit() {
+    // Discard the edits: the form goes back to the last loaded/saved
+    // values, so view mode (and a later edit) show what is stored.
+    profileSaveExitToken++;
+    var nameInput = $("profile-display-name");
+    if (nameInput) nameInput.value = myProfileViewData.display_name || defaultDisplayName();
+    var bioInput = $("profile-bio");
+    if (bioInput) bioInput.value = myProfileViewData.bio || "";
+    setLookingFor(myProfileViewData.looking_for || []);
+    var fileInput = $("profile-avatar-input");
+    if (fileInput) fileInput.value = "";
+    var avatarStatus = $("profile-avatar-status");
+    if (avatarStatus) avatarStatus.textContent = "";
+    var status = $("profile-save-status");
+    if (status) status.textContent = "";
+    profileEditing = false;
+    renderProfileViewMode();
   }
 
   function defaultDisplayName() {
@@ -3951,6 +4050,8 @@
     var img = $("profile-avatar-img"), prev = $("profile-avatar-preview");
     [img, prev].forEach(function (el) { if (el) { if (myAvatarUrl) { el.src = myAvatarUrl; el.classList.remove("hidden"); } } });
     if (initEl && myAvatarUrl) initEl.classList.add("hidden");
+    var viewBox = $("profile-view");
+    if (viewBox && !viewBox.classList.contains("hidden")) renderProfileView();
   }
   async function uploadMyAvatar(file) {
     var status = $("profile-avatar-status");
@@ -3983,6 +4084,9 @@
       // the read failed. Say so plainly instead of crashing.
       if (note) { note.textContent = PROFILE_UNAVAILABLE; note.classList.remove("hidden"); }
       form.classList.add("hidden");
+      profileLoadFailed = true;
+      var failedView = $("profile-view");
+      if (failedView) failedView.classList.add("hidden");
       profileFormLoaded = true;
       return;
     }
@@ -3990,9 +4094,16 @@
     $("profile-display-name").value = row && row.display_name ? row.display_name : defaultDisplayName();
     $("profile-bio").value = row && row.bio ? row.bio : "";
     setLookingFor(parseLookingFor(row && row.looking_for ? row.looking_for : ""));
+    myProfileViewData = {
+      display_name: $("profile-display-name").value,
+      bio: $("profile-bio").value,
+      looking_for: parseLookingFor(row && row.looking_for ? row.looking_for : "")
+    };
     var nameEl = $("home-profile-name");
     if (nameEl) nameEl.textContent = $("profile-display-name").value || "Your profile";
     profileFormLoaded = true;
+    var viewBox = $("profile-view");
+    if (viewBox && !viewBox.classList.contains("hidden")) renderProfileView();
   }
 
   async function saveProfile(e) {
@@ -4038,6 +4149,28 @@
     if (nameEl) nameEl.textContent = row.display_name || "Your profile";
     if (status) status.textContent = "Saved.";
     profileNameCache[currentUser.id] = row.display_name; refreshMyAvatar();
+    // Back to view mode with the saved values (v414). The Save
+    // button gives the confirmation first — the app's flip pattern
+    // (text "Saved" + the done-green class) — then the form swaps
+    // for the profile view. The token keeps a stale timer from
+    // exiting an edit the user has already re-entered.
+    myProfileViewData = {
+      display_name: row.display_name || "",
+      bio: row.bio || "",
+      looking_for: looking.slice()
+    };
+    var form = $("profile-form");
+    var submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+    if (submitBtn) { submitBtn.textContent = "Saved"; submitBtn.classList.add("profile-save-saved"); }
+    profileSaveExitToken++;
+    var exitToken = profileSaveExitToken;
+    setTimeout(function () {
+      if (exitToken !== profileSaveExitToken) return;
+      if (submitBtn) { submitBtn.textContent = "Save profile"; submitBtn.classList.remove("profile-save-saved"); }
+      if (status) status.textContent = "";
+      profileEditing = false;
+      renderProfileViewMode();
+    }, 900);
   }
 
   // Game record (Profile + Friends, 2026-12-04): the scorecard for
@@ -24430,6 +24563,10 @@ function noteAchievements() {
     if (dmAiForm) dmAiForm.addEventListener("submit", sendDmAiChat);
     var profileForm = $("profile-form");
     if (profileForm) profileForm.addEventListener("submit", saveProfile);
+    var profileEditBtn = $("profile-edit-btn");
+    if (profileEditBtn) profileEditBtn.addEventListener("click", enterProfileEdit);
+    var profileCancelBtn = $("profile-cancel-btn");
+    if (profileCancelBtn) profileCancelBtn.addEventListener("click", cancelProfileEdit);
     wireLookingForPicker();
     var avatarBtn = $("profile-avatar-btn");
     if (avatarBtn) avatarBtn.addEventListener("click", function () { avatarBtn.blur(); switchTab("home", false); viewOwnProfile(); showProfilePanel("profile"); });
