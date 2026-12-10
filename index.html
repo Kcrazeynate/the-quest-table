@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=247">
+<link rel="stylesheet" href="styles.css?v=248">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1470,9 +1470,6 @@
   <!-- DM controls (v225): the DM bar. A floating button (DM only) opens
        this panel: re-flash the turn highlight, fire a saved animation,
        or build a new one. -->
-  <button type="button" id="dm-btn" class="dm-float-btn hidden" aria-label="DM controls" aria-expanded="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20 L14.5 9.5" fill="none" stroke="#f0c96a" stroke-width="2" stroke-linecap="round"/><path d="M16.5 2.5l1.3 3 3 1.3-3 1.3-1.3 3-1.3-3-3-1.3 3-1.3z" fill="#f0c96a"/><path d="M20.5 13l.8 1.8 1.8.8-1.8.8-.8 1.8-.8-1.8-1.8-.8 1.8-.8z" fill="#f0c96a" opacity="0.75"/></svg>
-  </button>
   <div id="dm-panel" class="dm-panel hidden" aria-label="DM controls">
     <div class="dm-panel-top">
       <h2>DM controls</h2>
@@ -1533,17 +1530,27 @@
   <button type="button" id="music-btn" class="music-float-btn" aria-label="Music controls" aria-expanded="false">
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18V6l10-2v11" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="#f0c96a" stroke-width="1.8"/><circle cx="16.5" cy="15" r="2.5" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>
   </button>
-  <button type="button" id="home-btn" class="home-btn" aria-label="Go to Home">
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11.5 12 4l9 7.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 10.5V20h13v-9.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20v-5h4v5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  </button>
+  <!-- Bottom button bar (v405): one flex row, not four
+       independently offset buttons. Reading from the RIGHT:
+       menu, Home, DM wand, admin eye. The gap lives in one
+       place (#bottom-bar gap in styles.css), so the spacing
+       cannot drift per button again. -->
+  <div class="bottom-bar" id="bottom-bar">
   <button type="button" id="preview-float-btn" class="preview-float-btn hidden" aria-label="Preview as visitor" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>
   </button>
-  <button type="button" id="dice-btn" class="dice-btn" aria-label="Go to Dice">
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="#f0c96a" stroke-width="1.8"/><circle cx="8" cy="8" r="1.8" fill="#f0c96a"/><circle cx="16" cy="8" r="1.8" fill="#f0c96a"/><circle cx="12" cy="12" r="1.8" fill="#f0c96a"/><circle cx="8" cy="16" r="1.8" fill="#f0c96a"/><circle cx="16" cy="16" r="1.8" fill="#f0c96a"/></svg>
+  <button type="button" id="dm-btn" class="dm-float-btn hidden" aria-label="DM controls" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20 L14.5 9.5" fill="none" stroke="#f0c96a" stroke-width="2" stroke-linecap="round"/><path d="M16.5 2.5l1.3 3 3 1.3-3 1.3-1.3 3-1.3-3-3-1.3 3-1.3z" fill="#f0c96a"/><path d="M20.5 13l.8 1.8 1.8.8-1.8.8-.8 1.8-.8-1.8-1.8-.8 1.8-.8z" fill="#f0c96a" opacity="0.75"/></svg>
+  </button>
+  <button type="button" id="home-btn" class="home-btn" aria-label="Go to Home">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11.5 12 4l9 7.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 10.5V20h13v-9.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20v-5h4v5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
   <button type="button" id="menu-btn" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="nav-menu">
     <span></span><span></span><span></span>
+  </button>
+  </div>
+  <button type="button" id="dice-btn" class="dice-btn" aria-label="Go to Dice">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="#f0c96a" stroke-width="1.8"/><circle cx="8" cy="8" r="1.8" fill="#f0c96a"/><circle cx="16" cy="8" r="1.8" fill="#f0c96a"/><circle cx="12" cy="12" r="1.8" fill="#f0c96a"/><circle cx="8" cy="16" r="1.8" fill="#f0c96a"/><circle cx="16" cy="16" r="1.8" fill="#f0c96a"/></svg>
   </button>
   <!-- Notifications bell: fixed at the top right, same family as the
        floating dice, home, and music buttons. The badge is a gold dot
@@ -2030,6 +2037,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=404"></script>
+<script src="app.js?v=405"></script>
 </body>
 </html>
