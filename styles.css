@@ -7338,6 +7338,30 @@ body.light .story-page {
 #profile-avatar-tag{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .profile-avatar-row{align-items:center;gap:10px}
 
+/* Profile view mode (v414): your own profile reads as a profile,
+   not a form. The picture is a large portrait at the top — 240px
+   square on desktop, capped at 68vw so it never crowds out the
+   rest of the profile on a phone — rounded corners, cover-cropped
+   like the app's other portraits. Edit profile swaps in the form. */
+.profile-view{text-align:center;padding:0.25rem 0 0.5rem}
+.profile-view-photo{display:flex;justify-content:center;margin:0.25rem 0 0.75rem}
+.profile-view-avatar{width:min(240px,68vw);aspect-ratio:1/1;object-fit:cover;object-position:center;border-radius:18px;border:1px solid #57503f;display:block}
+.profile-view-avatar-fallback{width:min(240px,68vw);aspect-ratio:1/1;border-radius:18px;border:1px solid #57503f;background:#57452a;color:#f0c96a;display:flex;align-items:center;justify-content:center;font-size:6rem;font-weight:700;line-height:1}
+.profile-view-name{font-size:1.45rem;font-weight:700;margin:0 0 0.35rem}
+.profile-view-bio{white-space:pre-line;max-width:34rem;margin:0 auto 1rem}
+.profile-view-label{font-weight:600;margin:0 0 0.25rem}
+.profile-view-tags{justify-content:center;max-width:34rem;margin-left:auto;margin-right:auto}
+.profile-view-actions{justify-content:center;margin-top:0.75rem}
+.profile-view-empty{opacity:0.55;font-style:italic}
+body.light .profile-view-avatar,body.light .profile-view-avatar-fallback{border-color:#cbb98e}
+body.light .profile-view-avatar-fallback{background:#e8dcc0;color:#4a3413}
+/* Edit mode: the current-picture preview is a real look at the
+   photo (104px), not the old 38px thumbnail. */
+#profile-form .profile-avatar-preview{width:104px;height:104px;border-radius:16px}
+/* The profile Save button's confirmation flip (v414), the same
+   done-green as .story-save-saved. */
+button.profile-save-saved,button.profile-save-saved:hover{background:#a8d5a8;color:#1d3319}
+
 @media (max-width:760px){.notif-bell-btn{width:36px;height:36px}.notif-bell-btn svg{width:20px;height:20px}.profile-avatar-btn{font-size:12px;max-width:150px}}
 
 .profile-avatar-btn:focus,.profile-avatar-btn:active{background:#342f27;color:#f0c96a;outline:none}
