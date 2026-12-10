@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=238">
+<link rel="stylesheet" href="styles.css?v=241">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -660,44 +660,49 @@
       </div>
       <!-- The dice roller is always visible, in every mode, so it carries no data-mode tag. -->
       <form id="dice-form" class="form">
-        <button type="submit" class="roll-btn">Roll</button>
         <div id="dice-result" class="dice-result hidden"></div>
         <label for="dice-roller">Rolling as</label>
         <select id="dice-roller"></select>
-        <label>Number of dice</label>
-        <div class="dice-buttons" id="dice-count-buttons">
-          <button type="button" data-count="1" class="selected">1</button>
-          <button type="button" data-count="2">2</button>
-          <button type="button" data-count="3">3</button>
-          <button type="button" data-count="4">4</button>
-          <button type="button" data-count="5">5</button>
-        </div>
         <div class="dice-buttons" id="dice-buttons">
-          <button type="button" data-die="4">d4</button>
-          <button type="button" data-die="6">d6</button>
-          <button type="button" data-die="8">d8</button>
-          <button type="button" data-die="10">d10</button>
-          <button type="button" data-die="12">d12</button>
           <button type="button" data-die="20" class="selected">d20</button>
         </div>
-        <div class="row dice-mod-row">
-          <div>
-            <label for="dice-mod">Modifier</label>
-            <input type="number" id="dice-mod" value="0" step="1">
+        <button type="button" id="dice-options-toggle" aria-expanded="false">More dice &amp; options &#9656;</button>
+        <div id="dice-options" class="hidden">
+          <label>Number of dice</label>
+          <div class="dice-buttons" id="dice-count-buttons">
+            <button type="button" data-count="1" class="selected">1</button>
+            <button type="button" data-count="2">2</button>
+            <button type="button" data-count="3">3</button>
+            <button type="button" data-count="4">4</button>
+            <button type="button" data-count="5">5</button>
           </div>
-          <div>
-            <label for="dice-mod-source">Modifier from</label>
-            <select id="dice-mod-source"></select>
+          <label>Other dice</label>
+          <div class="dice-buttons" id="dice-buttons-more">
+            <button type="button" data-die="4">d4</button>
+            <button type="button" data-die="6">d6</button>
+            <button type="button" data-die="8">d8</button>
+            <button type="button" data-die="10">d10</button>
+            <button type="button" data-die="12">d12</button>
           </div>
+          <div class="row dice-mod-row">
+            <div>
+              <label for="dice-mod">Modifier</label>
+              <input type="number" id="dice-mod" value="0" step="1">
+            </div>
+            <div>
+              <label for="dice-mod-source">Modifier from</label>
+              <select id="dice-mod-source"></select>
+            </div>
+          </div>
+          <label for="dice-mode">Roll type</label>
+          <select id="dice-mode">
+            <option value="normal">Normal</option>
+            <option value="advantage">Advantage</option>
+            <option value="disadvantage">Disadvantage</option>
+          </select>
+          <p class="hint">Modifier fills from the rolling character's sheet; pick Manual to type your own. Advantage keeps the higher of two d20s, disadvantage the lower, and sets the dice to 2d20.</p>
         </div>
-        <p class="hint">Fills from the rolling character's sheet. Pick Manual to type it yourself.</p>
-        <label for="dice-mode">Roll type</label>
-        <select id="dice-mode">
-          <option value="normal">Normal</option>
-          <option value="advantage">Advantage</option>
-          <option value="disadvantage">Disadvantage</option>
-        </select>
-        <p class="hint">Advantage keeps the higher of two d20s, disadvantage the lower. Picking it sets the dice to 2d20.</p>
+        <button type="submit" class="roll-btn">Roll</button>
       </form>
       <h3>Roll log</h3>
       <div id="rolls-list" class="list"></div>
@@ -1452,6 +1457,12 @@
     <div class="row">
       <button type="button" id="dm-reflash-btn">Re-flash turn</button>
     </div>
+    <!-- Built-in presets (v391): the basic moments the animation
+         system already has looks for, fireable by hand with the same
+         Send to targeting. Rendered by renderDmPanel from DM_PRESETS;
+         the words and look live server-side in fire_dm_preset. -->
+    <h3>Built-in</h3>
+    <div class="dm-preset-grid" data-dm-presets></div>
     <div data-dm-list></div>
     <!-- v387: managing saved animations and building a new one live
          behind ONE collapsed-by-default toggle, the same pattern as the
@@ -1987,6 +1998,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=388"></script>
+<script src="app.js?v=391"></script>
 </body>
 </html>
