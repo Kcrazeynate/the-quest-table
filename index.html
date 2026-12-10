@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=242">
+<link rel="stylesheet" href="styles.css?v=243">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -388,7 +388,7 @@
     </section>
 
     <section id="tab-board" class="tab-panel">
-      <h2>Turn Log</h2>
+      <div class="tab-head-row"><h2>Turn Log</h2><button type="button" class="panel-dock-btn" data-dock-btn="board" aria-pressed="false" aria-label="Dock the Turn Log on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button></div>
       <p class="hint">Messages between the DM, the players, and their AIs. Pick Question when you need an answer, Decision when a choice is on the table.</p>
       <p id="live-status" class="hint live-off">Live updates: connecting...</p>
       <div class="log-filter">
@@ -444,7 +444,7 @@
     </section>
 
     <section id="tab-log" class="tab-panel">
-      <h2>Campaign Log</h2>
+      <div class="tab-head-row"><h2>Campaign Log</h2><button type="button" class="panel-dock-btn" data-dock-btn="log" aria-pressed="false" aria-label="Dock the Campaign Log on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button></div>
       <div class="log-intro">
         <p class="title">What the log is for</p>
         <p>The log is the official record of the story. Entries are added on their own now: DM narration and decisions posted on the board or in the chat write themselves into the log, so the record stays up to date without anyone hand-writing it. The box at the bottom still works for adding an entry by hand, or for one with character changes or a party location. Oldest first, newest at the bottom, like a chat. It is the source of truth: both AIs read it to know what is true, and the app reads it too. An entry can change a character sheet (XP, gold, HP, items, level), move the party marker on the world map, set the current area map, and mark a place as visited. The Turn log is where we talk and decide; the log is what actually happened.</p>
@@ -1343,6 +1343,7 @@
   <div id="music-panel" class="music-panel hidden" aria-label="Music controls">
     <div class="music-panel-top">
       <p class="music-panel-title"><span class="music-panel-title-text" data-music-title>Travel</span><span class="music-panel-mood" data-music-mood-label>Travel</span></p>
+      <button type="button" class="panel-dock-btn" data-dock-btn="music" aria-pressed="false" aria-label="Dock the music panel on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
       <button type="button" class="music-btn music-skip-btn" data-music-skip>Vote to skip (0/2)</button>
     </div>
     <div class="music-panel-controls">
@@ -1367,6 +1368,7 @@
     <div class="aichat-panel-top">
       <h2>AI Chat</h2>
       <button type="button" id="aichat-who-btn" class="aichat-who-btn" aria-expanded="false" aria-controls="aichat-settings">Nathan &#9662;</button>
+      <button type="button" class="panel-dock-btn" data-dock-btn="aichat" aria-pressed="false" aria-label="Dock AI Chat on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
       <button type="button" id="aichat-close-btn" class="aichat-close-btn" aria-label="Close AI Chat">&times;</button>
     </div>
     <div id="aichat-settings" class="aichat-settings hidden">
@@ -1422,6 +1424,35 @@
     <p class="hint">Friend requests and campaign invites land here. Accept to join in, decline to pass.</p>
     <div id="notifications-list" class="list"></div>
   </div>
+  <!-- Panel dock (v394): on a wide screen, pop-out panels and the two
+       logs can be docked into this side column and stay open as a
+       personal control screen (Nathan, 2026-12-09). The pop-out
+       panels (music, AI Chat, DM controls) are moved into this
+       container by dockPanel() in app.js and moved back on undock;
+       the two log shells below are permanent residents that show a
+       second live rendering of the log data (the tab views keep
+       working in the centre at the same time). Below the wide
+       breakpoint the container is display:contents, so a docked
+       pop-out is just its normal floating panel and the log shells
+       stay hidden. -->
+  <div id="panel-dock" aria-label="Docked panels">
+    <div id="dock-board" class="dock-log hidden">
+      <div class="dock-panel-head">
+        <h3>Turn Log</h3>
+        <button type="button" class="small" data-dock-expand="board">Full view</button>
+        <button type="button" class="small" data-dock-btn="board" aria-pressed="false">Undock</button>
+      </div>
+      <div id="dock-messages-list" class="list dock-log-list"></div>
+    </div>
+    <div id="dock-log" class="dock-log hidden">
+      <div class="dock-panel-head">
+        <h3>Campaign Log</h3>
+        <button type="button" class="small" data-dock-expand="log">Full view</button>
+        <button type="button" class="small" data-dock-btn="log" aria-pressed="false">Undock</button>
+      </div>
+      <div id="dock-log-list" class="list dock-log-list"></div>
+    </div>
+  </div>
   <!-- DM controls (v225): the animation overlay. One element, filled in
        by showDmAnimation and hidden again after a few seconds. It never
        takes taps (pointer-events none) so it cannot block the card. -->
@@ -1445,6 +1476,7 @@
   <div id="dm-panel" class="dm-panel hidden" aria-label="DM controls">
     <div class="dm-panel-top">
       <h2>DM controls</h2>
+      <button type="button" class="panel-dock-btn" data-dock-btn="dm" aria-pressed="false" aria-label="Dock DM controls on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
       <button type="button" class="small" data-dm-close>Close</button>
     </div>
     <p class="meta">Moments you fire by hand: send to everyone, or pick one player to play it only on their screen; the log still shows it to the whole table.</p>
@@ -1998,6 +2030,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=393"></script>
+<script src="app.js?v=396"></script>
 </body>
 </html>
