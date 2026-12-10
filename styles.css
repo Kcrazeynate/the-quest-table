@@ -1204,13 +1204,16 @@ body.mode-player [data-mode="dm"] {
   /* Bottom-bar order on phones too (corrected order): from the
      right it is menu, Home, DM, then the admin preview eye in the
      far slot; the eye and DM button keep their 44px size here, only
-     the slot changes. */
+     the slot changes. The chain uses each button's REAL width on
+     phones — Home is 40px here, not 44 — so every gap in the group
+     is the same 10px (an earlier chain priced Home at 44 and left
+     the DM button 14px from Home but 10px from the eye). */
   .preview-float-btn {
-    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px + 44px + 10px + 44px + 10px);
+    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px + 40px + 10px + 44px + 10px);
   }
 
   .dm-float-btn {
-    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px + 44px + 10px);
+    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px + 40px + 10px);
   }
 
   .music-float-btn {
@@ -2488,12 +2491,12 @@ body.hand-left .back-to-top {
   }
 
   body.hand-left .preview-float-btn {
-    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px + 44px + 10px + 44px + 10px);
+    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px + 40px + 10px + 44px + 10px);
     right: auto;
   }
 
   body.hand-left .dm-float-btn {
-    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px + 44px + 10px);
+    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px + 40px + 10px);
     right: auto;
   }
 
@@ -4262,11 +4265,11 @@ body.light .dm-anim-inner {
 .dm-panel-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem;
 }
 
 .dm-panel-top h2 {
+  flex: 1;
   margin: 0;
   font-size: 1.1rem;
   min-width: 0;
@@ -7625,6 +7628,28 @@ body.light #tab-quests .chat-composer {
   border-color: #f0c96a;
 }
 
+/* Header alignment (v401, Nathan 2026-12-09 ~19:52 PT: "The dock
+   button should be lined up" — Music panel, then "Same thing here"
+   for AI Chat): the global button rule gives every button a
+   0.75rem top margin, and the header buttons that never reset it
+   (Vote to skip, the AI Chat sender picker and its x) carried that
+   margin into their flex header row. align-items:center centres
+   each item's MARGIN box, so those buttons' visible boxes sat
+   ~6px lower than the margin-free dock toggle beside them — the
+   dock button read as floating high and out of line. Zeroing the
+   top margin for every button inside a panel header row puts them
+   all on the same centre line as the dock toggle, in every panel.
+   (The DM header's Close and the log shells' buttons are
+   button.small, which already zeroes it; the rule keeps the whole
+   family on one baseline either way.) */
+.music-panel-top > button,
+.aichat-panel-top > button,
+.dm-panel-top > button,
+.dock-panel-head > button,
+.tab-head-row > button {
+  margin-top: 0;
+}
+
 .tab-head-row {
   display: flex;
   align-items: center;
@@ -7755,4 +7780,64 @@ body.light #tab-quests .chat-composer {
     border-color: #e3d6b8;
     color: #2b2113;
   }
+}
+
+/* New-version notice (v404): a small tavern-styled card in the
+   bottom-left corner, the mirror of the floating button stack on the
+   right (same --float-left offset the left-side chrome uses), so it
+   never sits on the pinned buttons or the bottom button bar. It is a
+   plain card, not a modal: no overlay, nothing blocked, the page
+   stays fully usable behind it. z-index 45 puts it above the
+   floating chrome (39) and pop-out panels (40) but below the
+   lightboxes (300). Panel colours, border, lamplit top edge and
+   shadow match .card / .modal-box; the Reload button is the site's
+   standard gold button (its :active pressed look included), the
+   close is a muted ghost. */
+.qt-update-notice {
+  position: fixed;
+  left: var(--float-left);
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 12px);
+  z-index: 45;
+  width: min(320px, calc(100vw - 36px));
+  background: #342f27;
+  border: 1px solid #57503f;
+  border-radius: 12px;
+  padding: 0.9rem 2.2rem 0.9rem 1rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(240, 201, 106, 0.10);
+  color: #f2e9d5;
+}
+.qt-update-notice .qt-update-title {
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: #f2e9d5;
+  margin: 0 0 0.25rem;
+}
+.qt-update-notice .qt-update-body {
+  color: #b3a284;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  margin: 0;
+}
+.qt-update-notice .qt-update-reload {
+  margin-top: 0.6rem;
+  padding: 0.45rem 1rem;
+  font-size: 0.92rem;
+}
+.qt-update-notice .qt-update-close {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  background: none;
+  border: none;
+  color: #b3a284;
+  font-size: 1.25rem;
+  line-height: 1;
+  padding: 0.35rem;
+  margin: 0;
+  cursor: pointer;
+}
+.qt-update-notice .qt-update-close:hover {
+  background: none;
+  color: #f2e9d5;
 }
