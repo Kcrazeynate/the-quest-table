@@ -17111,6 +17111,82 @@ function noteAchievements() {
   // it from the current HP, and the write-back is logged, so a bad
   // overwrite can still be undone from the card.
   var battleBaseline = {};
+
+  // Wave 2 achievements: per-battle facts only the app can know,
+  // accumulated while a battle runs and reported to the
+  // record_combat_outcome RPC when the battle ends (boss_slayer,
+  // flawless_victory, last_one_standing). In-memory only, on
+  // purpose: if the page loads mid-battle, the tracker starts NOT
+  // intact and anyone_dropped fails closed, so a lost history can
+  // never produce a free Flawless Victory (design: fail closed).
+  var battleTrack = null;
+  function battleTrackStart(intact) {
+    battleTrack = {
+      intact: intact,
+      anyoneDropped: !intact,
+      participants: {},  // character_id -> true (party-side, linked)
+      lastHp: {},        // character_id -> last HP seen in the tracker
+      bossSeen: {},      // combatant id -> true
+      bossDown: {},      // combatant id -> true (seen at 0 HP)
+      key: null          // earliest combatant created_at = battle key
+    };
+  }
+  function battleTrackObserve() {
+    if (!battleTrack) return;
+    combatants.forEach(function (c) {
+      if (c.side === "party" && c.hp <= 0) battleTrack.anyoneDropped = true;
+      if (c.is_boss) {
+        battleTrack.bossSeen[c.id] = true;
+        if (c.hp <= 0) battleTrack.bossDown[c.id] = true;
+      }
+      if (c.character_id) {
+        battleTrack.participants[c.character_id] = true;
+        battleTrack.lastHp[c.character_id] = c.hp;
+      }
+      if (!battleTrack.key || (c.created_at && c.created_at < battleTrack.key)) {
+        battleTrack.key = c.created_at || battleTrack.key;
+      }
+    });
+  }
+  // Report the finished battle. Never blocks the clear: a failed
+  // call just means no combat badges for this fight.
+  async function recordCombatOutcome() {
+    if (!battleTrack) return;
+    try {
+      var participants = Object.keys(battleTrack.participants);
+      if (!participants.length) return;
+      var survivors = participants.filter(function (id) {
+        return (battleTrack.lastHp[id] || 0) > 0;
+      });
+      // Boss defeated: a boss was in the fight, none is standing
+      // now, and every boss seen is accounted for — seen at 0 HP,
+      // or gone from the tracker (the tracker removes the dead; a
+      // boss the DM removes by hand while it still stands is the
+      // one case this cannot tell apart, and the DM owns that call).
+      var present = {};
+      var bossAlive = false;
+      combatants.forEach(function (c) {
+        present[c.id] = true;
+        if (c.is_boss && c.hp > 0) bossAlive = true;
+      });
+      var bossIds = Object.keys(battleTrack.bossSeen);
+      var bossDefeated = bossIds.length > 0 && !bossAlive && bossIds.every(function (id) {
+        return battleTrack.bossDown[id] || !present[id];
+      });
+      var res = await db.rpc("record_combat_outcome", {
+        p_campaign_id: campaignId(),
+        p_battle_key: battleTrack.key || ("round-" + (battleState ? battleState.round : 1)),
+        p_anyone_dropped: battleTrack.anyoneDropped || !battleTrack.intact,
+        p_boss_defeated: bossDefeated,
+        p_survivor_character_ids: survivors,
+        p_participant_character_ids: participants
+      });
+      if (res && res.error) console.warn("record_combat_outcome:", res.error.message || res.error);
+    } catch (e) {
+      console.warn("record_combat_outcome:", e);
+    }
+  }
+
   async function snapshotBattleBaseline() {
     battleBaseline = {};
     if (!configured) return;
@@ -18698,12 +18774,27 @@ function noteAchievements() {
     showDiceDesign();
   }
 
-  function saveRoll(roller, label, result, detail) {
+  // Wave 2 achievements: the kept natural d20 face for a roll, or
+  // null when the roll has no single kept d20 (non-d20 dice, or
+  // several d20s summed into one result). Advantage/disadvantage
+  // keep exactly one die, so the kept face is the natural. Stored on
+  // the rolls row (rolls.natural); the achievements roll trigger
+  // reads it server-side.
+  function naturalForRoll(die, count, mode, dice) {
+    if (die !== 20 || !dice || !dice.length) return null;
+    if (mode === "advantage") return dice.length >= 2 ? Math.max(dice[0], dice[1]) : dice[0];
+    if (mode === "disadvantage") return dice.length >= 2 ? Math.min(dice[0], dice[1]) : dice[0];
+    if (count === 1 && dice.length === 1) return dice[0];
+    return null;
+  }
+
+  function saveRoll(roller, label, result, detail, natural) {
     db.from("rolls").insert({ campaign_id: campaignId(), 
       roller: roller,
       label: label,
       result: result,
-      detail: detail
+      detail: detail,
+      natural: (natural === undefined || natural === null) ? null : natural
     }).then(function (res) {
       if (res.error) {
         appAlert("Roll was made but could not be saved. Check the connection.");
@@ -18754,7 +18845,7 @@ function noteAchievements() {
         }
         box.innerHTML = '<span class="big">' + result + '</span><span class="detail">' + escapeHtml(detail) + '</span>';
         if (rollBtn) rollBtn.disabled = false;
-        saveRoll(roller, label, result, detail);
+        saveRoll(roller, label, result, detail, naturalForRoll(selectedDie, count, mode, dice));
         return;
       }
       // 3D roll did not produce a result: fall through to the 2D path.
@@ -18800,7 +18891,7 @@ function noteAchievements() {
       box.querySelector(".big").textContent = String(result);
       box.querySelector(".detail").textContent = detail;
       if (rollBtn) rollBtn.disabled = false;
-      saveRoll(roller, label, result, detail);
+      saveRoll(roller, label, result, detail, naturalForRoll(selectedDie, count, mode, dice));
     }, 100);
   }
 
@@ -18875,6 +18966,25 @@ function noteAchievements() {
       currentTurn = 0;
     }
     renderCombatants();
+    // Wave 2: keep the per-battle achievement facts current. The
+    // tracker only counts as intact when this device saw the battle
+    // begin: the transition fires while the fight still looks brand
+    // new (round 1, everyone at full HP). A battle this page loaded
+    // into mid-fight starts not-intact (fail closed).
+    if (battleActive && !wasActive) {
+      var looksNew = battleState.round <= 1 && combatants.every(function (c) {
+        return c.hp >= c.max_hp;
+      });
+      battleTrackStart(looksNew);
+      battleTrackObserve();
+    } else if (battleActive && battleTrack) {
+      battleTrackObserve();
+    } else if (battleActive && !battleTrack) {
+      battleTrackStart(false);
+      battleTrackObserve();
+    } else if (!battleActive) {
+      battleTrack = null;
+    }
     if (battleActive !== wasActive) {
       loadCurrentArea();
       // A fight starting flips the music to combat; when the last fighter
@@ -18943,6 +19053,7 @@ function noteAchievements() {
         '<p class="title">' + escapeHtml(c.name) + ' ' +
         '<span class="init">(Init ' + c.initiative + ')</span> ' +
         '<span class="init">Speed ' + combatantSpeed(c) + ' ft</span>' +
+        (c.is_boss ? ' <span class="turn-tag">Boss</span>' : '') +
         (isCurrent ? ' <span class="turn-tag">Current turn</span>' : '') + '</p>' +
         '<div class="hp-row"><span>HP</span><span class="hp">' + c.hp + ' / ' + c.max_hp + '</span>' +
         hpBtns + '</div>' +
@@ -18979,6 +19090,9 @@ function noteAchievements() {
           // back first; if that cannot be resolved, the fighter stays.
           var ok = await writeBackSingle(target);
           if (!ok) return;
+          // Wave 2: removing the last fighter also ends the battle;
+          // report it for combat achievements before the delete.
+          await recordCombatOutcome();
         }
         await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).eq("id", id); });
         loadCombatants();
@@ -19182,6 +19296,7 @@ function noteAchievements() {
       max_hp: numOrNull($("combatant-max-hp").value) || 1,
       speed: numOrNull($("combatant-speed").value),
       side: $("combatant-side").value,
+      is_boss: !!($("combatant-boss") && $("combatant-boss").checked),
       note: $("combatant-note").value.trim()
     };
     // DM controls (v225): link the combatant to its character by ID
@@ -19197,6 +19312,7 @@ function noteAchievements() {
     }
     $("combatant-name").value = "";
     $("combatant-note").value = "";
+    if ($("combatant-boss")) $("combatant-boss").checked = false;
     lastAutofillName = "";
     loadCombatants();
   }
@@ -19276,6 +19392,10 @@ function noteAchievements() {
     // a write-back cannot be resolved, the combatants stay put.
     var ok = await writeBackBattle();
     if (!ok) return;
+    // Wave 2: report the finished battle for combat achievements
+    // BEFORE the combatants are deleted (the RPC re-checks the
+    // still-standing rows). Never blocks the clear.
+    await recordCombatOutcome();
     await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).neq("id", "00000000-0000-0000-0000-000000000000"); });
     currentTurn = 0;
     battleState = { round: 1, current_combatant_id: null };
