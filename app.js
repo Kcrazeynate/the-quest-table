@@ -1066,6 +1066,9 @@
     musicSkipVoter = null;
     musicSkipVotes = [];
     musicSkipTrack = null;
+    // v405: a pause bookmark belongs to the campaign it was paused in.
+    musicPausedFile = null;
+    musicPausedPos = 0;
     // A hand-picked music mood belongs to the campaign it was picked
     // in, so the selector goes back to Auto on a switch.
     musicMoodManual = null;
@@ -15142,6 +15145,17 @@ function noteAchievements() {
   var sfxVolume = 0.7;
   var sfxAudioCtx = null;
   var sfxGain = null;
+  // v405: ONE AudioContext for the whole hub, shared by the SFX here
+  // and the music player below (whichever side creates it first, the
+  // other adopts it). The two used to each own a context, and on iOS
+  // the contexts fight over the one audio session: a DM sound rendered
+  // through the SFX context left the music context "interrupted", and
+  // every Play tap re-resumed the SFX context first (sfxUnlock, v234),
+  // so the music context lost the session again on every retry and the
+  // music sat silent with the button lying until the page reloaded
+  // (Nathan, 2026-12-10: pause -> DM action -> unpause never resumed).
+  // One shared context cannot interrupt itself.
+  var hubAudioCtx = null;
   try {
     var sv = parseFloat(localStorage.getItem("hub-sfx-volume"));
     if (!isNaN(sv) && sv >= 0 && sv <= 1) sfxVolume = sv;
@@ -15160,15 +15174,21 @@ function noteAchievements() {
     if (!sfxAudioCtx || sfxAudioCtx.state === "closed") {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) throw new Error("Web Audio unavailable");
-      var ctx = new AC();
+      // v405: adopt the hub's shared context if the music player
+      // already made it; only create one when neither side has.
+      var ctx = (hubAudioCtx && hubAudioCtx.state !== "closed") ? hubAudioCtx : new AC();
+      hubAudioCtx = ctx;
       var gain = ctx.createGain();
       gain.gain.value = sfxSliderGain();
       gain.connect(ctx.destination);
       sfxAudioCtx = ctx;
       sfxGain = gain;
-      ctx.addEventListener("statechange", function () {
-        console.debug("[SFX] context:", ctx.state);
-      });
+      if (!ctx._sfxStateWired) {
+        ctx._sfxStateWired = true;
+        ctx.addEventListener("statechange", function () {
+          console.debug("[SFX] context:", ctx.state);
+        });
+      }
     }
     // This call happens before any await. Invoke sfxUnlock from the click.
     if (sfxAudioCtx.state !== "running") await sfxAudioCtx.resume();
@@ -15739,6 +15759,15 @@ function noteAchievements() {
 
   async function fireDmPreset(key) {
     if (!key) return false;
+    // v405: resume the shared audio context inside this tap, so the
+    // preset's sound can actually play on the DM's own phone when it
+    // comes back over Realtime — and, with the one shared context,
+    // the tap also leaves the music's context running instead of
+    // letting the sound's context take the session away from it.
+    // Fire and forget: the resume call itself lands synchronously in
+    // the gesture, before the awaits below.
+    var presetSfxP = sfxUnlock();
+    if (presetSfxP && presetSfxP.catch) presetSfxP.catch(function () {});
     if (!configured || !currentUser) return false;
     if (!isActingDm()) return false;
     var targetSel = $("dm-send-to");
@@ -18669,6 +18698,14 @@ function noteAchievements() {
   var musicLastFile = "";
   var musicAdvancing = false;
   var musicPreCombatMood = null;
+  // v405: the pause bookmark. Pausing remembers which file this phone
+  // was on and where in it, so tapping Play resumes THAT element at
+  // THAT position. Before this, Play forgot the file and rejoined the
+  // shared wall-clock offset (or restarted the track from the top when
+  // the shared clock had gone stale), so an unpause after a break
+  // landed mid-song or at the beginning instead of where it paused.
+  var musicPausedFile = null;
+  var musicPausedPos = 0;
   // Shared track sync: the music_state row names the track currently
   // playing and when it started, so both phones play the same song
   // together instead of each shuffling its own track within the mood.
@@ -18840,10 +18877,17 @@ function noteAchievements() {
       try {
         var AC = window.AudioContext || window.webkitAudioContext;
         if (AC) {
-          musicAudioCtx = new AC();
-          musicAudioCtx.addEventListener("statechange", function () {
-            musicResumeIfInterrupted();
-          });
+          // v405: adopt the hub's one shared context if the SFX side
+          // already made it (see hubAudioCtx above); a second context
+          // here is what let a DM sound interrupt the music for good.
+          musicAudioCtx = (hubAudioCtx && hubAudioCtx.state !== "closed") ? hubAudioCtx : new AC();
+          hubAudioCtx = musicAudioCtx;
+          if (!musicAudioCtx._musicStateWired) {
+            musicAudioCtx._musicStateWired = true;
+            musicAudioCtx.addEventListener("statechange", function () {
+              musicResumeIfInterrupted();
+            });
+          }
           var srcA = musicAudioCtx.createMediaElementSource(musicAudioA);
           var srcB = musicAudioCtx.createMediaElementSource(musicAudioB);
           musicGainA = musicAudioCtx.createGain();
@@ -19323,6 +19367,9 @@ function noteAchievements() {
     musicCurrentGain = (typeof track.gain === "number" && track.gain > 0) ? track.gain : 1;
     musicCurrentFile = track.file;
     musicAdvancing = false;
+    // v405: a fresh track start invalidates any pause bookmark.
+    musicPausedFile = null;
+    musicPausedPos = 0;
     if (!isFollow) musicWriteTrackState(track);
     var doPlay = function () {
       var p = next.play();
@@ -19529,6 +19576,61 @@ function noteAchievements() {
     // switch and only plays when Play is tapped; this is that tap.
     try { await musicRefreshShared(); } catch (e) { /* offline: fall back to the cached shared track */ }
     musicPlaying = true;
+    // v405: resume the pause bookmark first. If this phone paused a
+    // track and the shared track is still that same track, restart the
+    // very element that paused, at the position it paused at — not the
+    // shared wall-clock offset (which kept ticking through the pause)
+    // and not a restart from the top. The shared clock is reset to the
+    // resumed position, so the other phone syncs to where the music
+    // actually is. If the shared track has moved on to a different
+    // song (the other phone advanced it), the bookmark is stale: drop
+    // it and fall through to the follow logic below.
+    if (musicPausedFile && musicSharedTrack && musicPausedFile !== musicSharedTrack) {
+      musicPausedFile = null;
+      musicPausedPos = 0;
+    }
+    if (musicPausedFile && musicSharedTrack === musicPausedFile && !musicIsDisabled(musicPausedFile)) {
+      var resumeEl = musicActive === "A" ? musicAudioA : musicAudioB;
+      var resumeTrack = null;
+      var resumeList = MUSIC_TRACKS[musicMood] || [];
+      for (var ri = 0; ri < resumeList.length; ri++) if (resumeList[ri].file === musicPausedFile) resumeTrack = resumeList[ri];
+      if (resumeEl && resumeTrack && resumeEl.paused) {
+        if (unlockEl && unlockEl !== resumeEl) {
+          musicClearFade(unlockEl);
+          try { unlockEl.pause(); } catch (e) {}
+        }
+        var resumeFile = musicPausedFile;
+        var resumePos = musicPausedPos;
+        musicPausedFile = null;
+        musicPausedPos = 0;
+        musicCurrentFile = resumeFile;
+        musicCurrentTitle = resumeTrack.title || resumeTrack.file;
+        musicCurrentGain = (typeof resumeTrack.gain === "number" && resumeTrack.gain > 0) ? resumeTrack.gain : 1;
+        musicUpdateMediaSession();
+        try { resumeEl.currentTime = resumePos; } catch (e) {}
+        musicClearFade(resumeEl);
+        var resumePlay = resumeEl.play();
+        if (resumePlay && resumePlay.catch) resumePlay.catch(function () {
+          // The resume was rejected: drop back to paused honestly and
+          // keep the bookmark, so the next Play tap retries the resume
+          // instead of skipping to a different track.
+          musicPlaying = false;
+          musicCurrentFile = "";
+          musicPausedFile = resumeFile;
+          musicPausedPos = resumePos;
+          musicUpdateUI();
+        });
+        musicFade(resumeEl, musicTargetVolume(), 800);
+        var resumeAt = new Date(Date.now() - resumePos * 1000).toISOString();
+        musicSharedStartedAt = Date.parse(resumeAt);
+        try {
+          await db.from("music_state").update({ started_at: resumeAt, updated_at: resumeAt }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+        } catch (e) { /* offline: the clock stays stale until the next write */ }
+        musicUpdateUI();
+        musicVerifyAudible();
+        return;
+      }
+    }
     if (musicSharedTrack) {
       var sharedOffset = musicSharedStartedAt ? (Date.now() - musicSharedStartedAt) / 1000 : 0;
       if (sharedOffset > 600) {
@@ -19567,10 +19669,18 @@ function noteAchievements() {
   }
   function musicPause() {
     musicPlaying = false;
-    // Pause is local only: it writes nothing to the shared row, so the
-    // other phone keeps playing. Forget which file this phone was on,
-    // so tapping Play again rejoins the shared track where the other
-    // phone is, instead of starting a different track.
+    // v405: bookmark where this phone paused before forgetting the
+    // file, so Play can resume the same track at the same position
+    // (see musicPausedFile above). Pause stays local only: it writes
+    // nothing to the shared row, so the other phone keeps playing.
+    var pauseEl = musicActive === "A" ? musicAudioA : musicAudioB;
+    if (pauseEl && musicCurrentFile) {
+      musicPausedFile = musicCurrentFile;
+      musicPausedPos = (typeof pauseEl.currentTime === "number" && isFinite(pauseEl.currentTime)) ? pauseEl.currentTime : 0;
+    } else {
+      musicPausedFile = null;
+      musicPausedPos = 0;
+    }
     musicCurrentFile = "";
     if (musicAudioA) musicAudioA.pause();
     if (musicAudioB) musicAudioB.pause();
@@ -22379,6 +22489,10 @@ function noteAchievements() {
     // gesture, before the button's own handler and before any await.
     document.addEventListener("click", function (e) {
       var t = e.target;
+      // The tick label's forwarded click on its switch input is
+      // the same tap echoing, not a second tap: never tick for it,
+      // or a wired control would buzz twice per tap.
+      if (t && t.tagName === "INPUT" && t.closest && t.closest("label.haptic-tick")) return;
       if (t && t.closest && (t.closest("button") || t.closest(HAPTIC_TAP_SELECTOR))) hapticTick();
     }, true);
     // iOS tick: overlay every button already on the page, then keep
