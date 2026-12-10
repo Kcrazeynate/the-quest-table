@@ -4528,6 +4528,14 @@ body.light .log-jump-btn:hover {
 /* NPC companions */
 .npc-summary { display: flex; gap: 12px; align-items: center; }
 .vault-card-summary { cursor: pointer; }
+
+/* Table character cards (v396): the whole bar is the toggle — the
+   summary and the scores row under it carry the pointer, and a
+   small chevron at the end of the bar is the only hint that the
+   card opens. There is no Full sheet button. */
+[data-card-toggle], [data-pending-toggle] { cursor: pointer; }
+.card-chevron { flex: none; color: #d9a441; font-size: 1.05rem; line-height: 1; padding: 0 2px; }
+body.light .card-chevron { color: #7a5c1e; }
 .npc-pic { width: 64px; height: 96px; object-fit: cover; background: #342f27; border: 1px solid #4a4033; border-radius: 6px; flex: none; }
 
 /* Story image uploads (fix-batch #19 and #29): the cover photo,
