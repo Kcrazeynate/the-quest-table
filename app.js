@@ -3381,11 +3381,22 @@
       var down = (c.hp !== null && c.hp !== undefined && c.hp <= 0);
       var ds = down ? "Down" + ((c.death_save_successes || c.death_save_failures) ? " (" + (c.death_save_successes || 0) + " saves, " + (c.death_save_failures || 0) + " failures)" : "") : "";
       var npc = isNpcPlayer(c.player) ? ' <span class="meta">companion</span>' : "";
-      return '<div class="card"><p class="title">' + escapeHtml(c.name || "Unnamed") + npc + '</p>' +
-        '<p>' + escapeHtml(c.race || "") + " " + escapeHtml(c.class || "") + ", level " + (c.level || 1) + '</p>' +
-        '<p>HP ' + escapeHtml(hp) + escapeHtml(temp) + '</p>' +
-        (down ? '<p><strong>' + escapeHtml(ds) + '</strong></p>' : '') +
-        '</div>';
+      // Portrait (2026-12-09): every other character card on the site
+      // (Home party rows, Characters tab, pending and vault cards)
+      // opens with the npc-summary portrait header, but this DM-screen
+      // card was built text-only and never rendered image_url, so
+      // Milo and Sylvie showed no portraits here even though their
+      // pictures were on their rows and live. Same npc-pic / fallback
+      // tile as the rest of the site.
+      var pic = c.image_url
+        ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
+        : '<div class="npc-pic npc-pic-fallback">' + escapeHtml((c.class || "?").charAt(0)) + '</div>';
+      return '<div class="card"><div class="npc-summary">' + pic +
+        '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + npc + '</span>' +
+        '<span class="meta">' + escapeHtml(c.race || "") + " " + escapeHtml(c.class || "") + ", level " + (c.level || 1) + '</span>' +
+        '<span class="meta">HP ' + escapeHtml(hp) + escapeHtml(temp) + '</span>' +
+        (down ? '<span class="meta"><strong>' + escapeHtml(ds) + '</strong></span>' : '') +
+        '</div></div></div>';
     }).join("");
   }
   function renderDmQuestState(quests, latestLog) {
@@ -6961,11 +6972,11 @@ function noteAchievements() {
     aethoria: worldRegions([
       ["region:frost-isle", "Frost Isle", 18, 8], ["region:the-frostpeaks", "The Frostpeaks", 52, 11],
       ["region:cinder-isle", "Cinder Isle", 92, 14], ["region:the-everpine-highlands", "The Everpine Highlands", 44, 26],
-      ["region:the-westwood", "The Westwood", 22, 42], ["region:the-skyborne-isles", "The Skyborne Isles", 16, 23],
+      ["region:the-westwood", "The Westwood", 22, 42], ["region:the-crystal-shards", "The Crystal Shards", 16, 23],
       ["region:the-amethyst-grove", "The Amethyst Grove", 28, 30], ["region:the-worldtree", "The Worldtree", 40, 35],
       ["region:the-cinder-highlands", "The Cinder Highlands", 75, 20], ["region:the-deadlands", "The Deadlands", 65, 30],
       ["region:the-greypeaks", "The Greypeaks", 49, 50], ["region:the-west-isles", "The West Isles", 10, 78],
-      ["region:the-dune-sea", "The Dune Sea", 78, 43], ["region:the-shattered-bay", "The Shattered Bay", 18, 68],
+      ["region:the-dune-sea", "The Dune Sea", 78, 43], ["region:the-shattered-bay", "The Shattered Bay", 17, 70],
       ["region:mirror-lake", "Mirror Lake", 66, 82], ["region:the-verdant-wilds", "The Verdant Wilds", 55, 78],
       ["region:the-crescent-isle", "The Crescent Isle", 93, 58], ["region:the-emerald-islets", "The Emerald Islets", 33, 87],
       ["region:the-south-isle", "The South Isle", 70, 90]
@@ -7083,15 +7094,23 @@ function noteAchievements() {
   // retired as Aethoria names), the orange shape is ONE new
   // region, The Dune Sea (The Ember Wastes and The East Isle
   // retired), the pure-blue north-centre shape is The Everpine
-  // Highlands, the cyan west-coast shape is The Skyborne
-  // Isles, the bright-green centre shape is The Worldtree,
-  // the flat grey centre-east shape is The Deadlands, the
-  // olive-green north-east shape is The Cinder Highlands, the
-  // bright-blue crescent island is The Crescent Isle, and the
-  // bright-blue southern island is The Emerald Islets. The
-  // Shattered Bay and The South Isle keep their names with the
-  // ring fallback (no shape was painted for either). Aethoria
-  // now lists 19 regions, 17 with traced masks. Isilmere
+  // Highlands, the cyan west-coast shape is The Crystal
+  // Shards (corrected in v374: the shape covers the blue
+  // crystal formation on the west side of the mainland, not
+  // the floating sky-isles -- it was briefly The Skyborne
+  // Isles in v373, retired unused), the bright-green centre
+  // shape is The Worldtree, the flat grey centre-east shape
+  // is The Deadlands, the olive-green north-east shape is
+  // The Cinder Highlands, the bright-blue crescent island is
+  // The Crescent Isle, and the bright-blue southern island
+  // is The Emerald Islets. The South Isle keeps its name
+  // with the ring fallback (no shape was painted for it).
+  // The Shattered Bay got a mask in v374, traced from the
+  // clean art over the cove at its centre (the sheltered
+  // water between the cliff promontory, the spire island
+  // and the mainland cliffs), so it no longer draws the
+  // ring. Aethoria now lists 19 regions, 18 with traced
+  // masks. Isilmere
   // masks loaded v365 from Nathan's
   // traced image (Isilmere.jpg, 2026-12-09): 12 of 14 regions
   // at first; the other six painted shapes were completed in
@@ -7232,12 +7251,13 @@ function noteAchievements() {
       "region:the-greypeaks": [[46.9,37.8],[48.4,38.2],[51.4,41],[54.1,42.5],[56.4,42.4],[58.1,40.8],[58.9,41.1],[59.9,40.3],[60.7,40.8],[61.1,41.8],[61.9,41.5],[62.6,41.9],[63.1,43.9],[61.5,46.6],[62.3,47.5],[60.7,48.3],[59.7,49.8],[62.8,51.3],[64,53.2],[64.8,52.7],[66.9,55.5],[68.1,54.5],[69,56.1],[70.6,56.2],[71.8,58],[70.4,58.5],[69.5,57.4],[68.5,57],[65.6,59.2],[63.6,58.3],[62.8,59.6],[60.9,60.5],[59.3,59.7],[54,61.4],[50.1,59.6],[44.5,61.2],[41.3,59.5],[40.6,57.8],[37,54.7],[35.2,54.2],[33.3,51.3],[29,49.2],[28.3,48.1],[31,45.8],[31.5,45.8],[33.1,43.7],[33.9,44.1],[38.2,42.9],[40.8,41.1],[44.1,40.1]],
       "region:the-dune-sea": [[86.1,23.4],[87.7,26.1],[95.5,27.1],[94.6,34.3],[95.3,37],[96.1,37.6],[95.7,40.2],[93.7,41.3],[91.3,43.4],[91.2,46.1],[90.6,47.9],[88.7,49.4],[84.4,54.2],[81.7,59.2],[80.2,59.5],[79,61],[75.1,58.9],[71.6,58.7],[71.7,57.5],[70.6,56.1],[68.9,56],[68,54.4],[66.9,55.4],[64.1,51.9],[60,50],[60.4,48.7],[62.3,47.5],[61.6,46.5],[62.9,44.8],[63.2,43.2],[62.3,41.7],[61.1,41.7],[60,40.2],[58.8,41.1],[58.1,40.7],[56.4,42.3],[54.9,42.6],[51.7,41],[56.8,37.6],[57.7,35.9],[59.2,36.9],[60.9,36.9],[63.3,39.2],[64.7,39.2],[68.5,37.1],[70.1,37],[72.4,35.1],[72.1,33.9],[74.1,33.8],[74.2,32.6],[75.5,33.2],[75.5,32.3],[76.3,32],[75.4,31.1],[76,30.4],[77.3,30.6],[77.7,30],[83.3,28.8],[85.1,26.8],[84.6,25.3]],
       "region:the-everpine-highlands": [[29.9,13.7],[31.1,13.7],[35.5,15.7],[38.4,15],[40.5,17.6],[41.3,19.5],[44.1,23.7],[50.7,26.6],[52.4,26.3],[53.1,25.5],[54.9,26.1],[55.6,25.4],[55.5,24.5],[52.4,21.9],[52.7,20.6],[54.5,19.3],[56.6,18.9],[59.6,17.2],[60.8,17.3],[62,16.5],[65.1,16.5],[67.4,17.1],[67.7,17.9],[64.6,20.2],[64.5,21.4],[62.6,21.3],[61.1,22.3],[59.3,22.5],[56.9,25],[56.8,25.7],[55.8,26.2],[53.8,31.3],[55.4,33.5],[55.9,33.3],[57.1,34.3],[57.6,36.1],[56.8,37.6],[51.4,40.7],[47.2,37.7],[45.6,35.5],[41.8,34.8],[41.4,33.6],[41.6,32.7],[44.3,31.5],[45.5,29.7],[45.5,28.8],[43.4,26.7],[40.4,25.2],[36.4,27.2],[34.8,30.1],[36.4,32.3],[39.1,32.8],[39.2,33.9],[35.9,35.3],[34.4,35.3],[33.8,32.1],[34.1,30],[33.2,27.7],[28.3,24.4],[27,21.6],[24.3,20.6],[23.9,19],[25.7,16.6],[27.8,16.5]],
-      "region:the-skyborne-isles": [[7,16],[10.7,16.3],[12.8,19.6],[14.1,20.1],[19.6,18],[20.1,16.6],[20.6,16.5],[21.5,17.9],[22.7,17.7],[23.8,18.8],[24.2,20.6],[27,21.7],[28.5,24.8],[24.9,26.1],[23.6,27.5],[18.7,27.9],[14.4,30.7],[9.1,28.9],[7.6,27.8],[7.3,26.7],[9.6,26.6],[10.1,25],[8.9,23.8],[6.9,23.2],[5.2,21.4],[5.3,19.9],[6.4,20.8],[8,20.2],[8,18.4],[6.5,16.9]],
+      "region:the-crystal-shards": [[7,16],[10.7,16.3],[12.8,19.6],[14.1,20.1],[19.6,18],[20.1,16.6],[20.6,16.5],[21.5,17.9],[22.7,17.7],[23.8,18.8],[24.2,20.6],[27,21.7],[28.5,24.8],[24.9,26.1],[23.6,27.5],[18.7,27.9],[14.4,30.7],[9.1,28.9],[7.6,27.8],[7.3,26.7],[9.6,26.6],[10.1,25],[8.9,23.8],[6.9,23.2],[5.2,21.4],[5.3,19.9],[6.4,20.8],[8,20.2],[8,18.4],[6.5,16.9]],
       "region:the-worldtree": [[40.4,25.4],[43.2,26.8],[45.5,29],[45.5,29.7],[44.3,31.3],[41.7,32.6],[41.5,34.7],[45.5,35.5],[46.5,36.8],[46.6,38],[44.1,40],[40.6,41.1],[38.2,42.8],[37.2,42.9],[36.7,41.7],[34.6,41.4],[32.9,40.3],[32.6,37.2],[33.7,35.2],[35.6,35.5],[39.4,34.2],[38.9,32.3],[36.2,32.1],[34.9,30.2],[36.5,27.4]],
       "region:the-deadlands": [[64.6,21.3],[67.7,22.7],[69,24.5],[70.1,25],[73.7,26.4],[76,26.2],[78.1,27.7],[78.5,28.5],[78.5,29.8],[75.3,30.8],[76.2,31.7],[75.4,32.3],[75.5,33.1],[74.3,32.5],[73.9,32.8],[74.2,33.7],[72.2,33.8],[72,34.3],[72.3,35.1],[71,35.7],[70.1,36.9],[68.6,37],[64.8,39.1],[62.6,38.8],[61.8,37.5],[60.6,36.7],[59.2,36.8],[57.5,35.7],[57.4,34.7],[55.9,33.2],[55.4,33.4],[55.1,32.6],[54.7,32.8],[54,31.8],[53.9,30.6],[55.6,27.4],[55.8,26.4],[56.8,25.8],[57,25],[59.2,22.6]],
       "region:the-cinder-highlands": [[78.8,8.1],[79.5,8.3],[80.2,10.1],[81.3,11.4],[79.5,12.8],[80.4,14.4],[80.2,15.1],[78.5,15],[77.4,15.6],[77.3,16.8],[78,18.6],[78.6,18.5],[79,19.7],[80.5,20.8],[82.7,21.7],[84.4,21.3],[86,22.8],[86.1,23.6],[84.5,25.4],[85.1,26.8],[83.2,28.9],[78.6,29.7],[78.5,28.4],[78.1,27.6],[76,26.2],[73.8,26.4],[69.1,24.5],[68.1,23],[64.5,21],[64.7,20.2],[67.5,18.3],[67.5,17.1],[64.7,16.2],[62.1,16.3],[62.4,15.6],[65.5,13.9],[69.7,15.1],[70.8,14.9],[71.7,13.3],[73.2,13.4],[73.3,11.6],[73.9,11.1],[75.9,11.4],[79,10.3],[79.1,9.8],[78.6,9.2],[78.9,8.9]],
       "region:the-crescent-isle": [[92.6,52],[95,52.3],[95.5,53.3],[95.5,54.8],[93.9,56.2],[93.6,57.3],[94.5,58.6],[96.3,57.9],[97,58.5],[96.9,60.6],[96,62.9],[92.4,63],[90.3,61.2],[89.5,59.8],[89.1,56.6],[90.8,53.7]],
       "region:the-emerald-islets": [[28.8,78.5],[31,78.5],[35.2,80.5],[36.4,83.3],[38.3,84.3],[40.5,86.5],[41.5,90.3],[43.6,91.4],[45.6,93.3],[45.6,95.5],[43.9,95.8],[41.4,94.7],[31.6,94.1],[27,91.9],[24.5,91.8],[22.4,88],[22.3,85.4],[23.4,83.7],[23.7,81.2],[24.5,79.7],[25.3,79.2],[27.1,79.7],[27.9,78.7]],
+      "region:the-shattered-bay": [[8.5,66],[12,65],[16,65.5],[20,66],[23.5,67.5],[25.5,70],[24,72.5],[20.5,74.5],[16,74.5],[11.5,72.5],[8.8,69.5]],
     },
     thalindor: {
       "region:frost-isle": [[13.7,4.2],[16.3,4.7],[18.8,8.4],[18.9,10.7],[16.1,13.8],[9.7,18.1],[4.8,18],[3,16.3],[3.8,12.6],[6.4,8.2]],
@@ -12686,7 +12706,7 @@ function noteAchievements() {
     { label: "Forest road", url: HUB_BASE + "area-forest-road.jpg", grid: 44, rows: 44, wx: 5, wy: 3 }
   ];
 
-  // Settlement placeholder layouts (v371, Nathan 2026-12-09):
+  // Settlement placeholder layouts (v373, Nathan 2026-12-09):
   // every city, town or village gets an area map. Until each
   // settlement has its own generated art (a later pass), it uses
   // the closest blueprint layout for its size, reused across
@@ -14047,10 +14067,19 @@ function noteAchievements() {
     var flagsHtml = flags.length
       ? '<p><strong>For the DM to check</strong></p><ul class="inventory">' + flags.map(function (f) { return "<li>" + escapeHtml(f) + "</li>"; }).join("") + '</ul>'
       : '<p class="meta">Nothing non-standard spotted. Check the Dice tab for this player\'s stat rolls.</p>';
+    // Full sheet (2026-12-09): the pending card showed scores and
+    // inventory inline but had no way to open the whole sheet, so a
+    // player whose character was waiting for approval (Borg Wolfmaw
+    // at the new test table) lost the Full sheet view he had in the
+    // vault. The button opens the same read-only sheet popup the
+    // vault uses (openVaultSheet, bound in renderPendingCharacters).
+    var sheetBtn = '<button type="button" data-pending-sheet="' + escapeHtml(c.id) + '">Full sheet</button>';
     var actions = isActingDm()
-      ? '<div class="actions"><button type="button" data-pending-approve="' + c.player + '">Approve</button>' +
+      ? '<div class="actions">' + sheetBtn +
+        '<button type="button" data-pending-approve="' + c.player + '">Approve</button>' +
         '<button type="button" class="small-danger" data-pending-reject="' + c.player + '">Reject</button></div>'
-      : '<p class="meta">Waiting for the DM to approve this character.</p>';
+      : '<div class="actions">' + sheetBtn + '</div>' +
+        '<p class="meta">Waiting for the DM to approve this character.</p>';
     // Portrait (v356): the pending card never rendered image_url, so a
     // character brought in with a picture (Borg Wolfmaw) showed no
     // portrait here even though the picture was on the row all along.
@@ -14081,6 +14110,13 @@ function noteAchievements() {
     });
     wrap.querySelectorAll("[data-pending-reject]").forEach(function (btn) {
       btn.addEventListener("click", function () { rejectPendingCharacter(btn.dataset.pendingReject); });
+    });
+    wrap.querySelectorAll("[data-pending-sheet]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var row = null;
+        visible.forEach(function (r) { if (r.id === btn.dataset.pendingSheet) row = r; });
+        if (row) openVaultSheet(row);
+      });
     });
   }
 
@@ -19776,7 +19812,7 @@ function noteAchievements() {
     var questHere = activeQuestTitles.filter(function (t) { return normName(t) === normName(mk.label); });
     if (questHere.length) html += '<p class="tip-notes">Active quest: ' + escapeHtml(questHere.join(", ")) + '</p>';
     // A settlement always offers its area map from the marker
-    // itself (v372), visited or not: clicking a city should open
+    // itself (v373), visited or not: clicking a city should open
     // the city. Other places keep the Places-list button rules.
     if (mk.area_map_url || settlementTierFor(mk.kind)) {
       html += '<button type="button" class="area-map-btn" data-tip-area="' + mk.id + '">View area map</button>';
@@ -21194,6 +21230,160 @@ function noteAchievements() {
     if (img) img.src = "";
   }
 
+  // ---------- Story Creator enlarged map ----------
+  // (v374, Nathan, 2026-12-09) Tapping a location's map preview
+  // used to open the plain image lightbox: a big picture you
+  // could only tap back out of, with the regions dead - on a
+  // phone there is no hover, so the tap was the only way to look
+  // at the zones and it led nowhere. Nathan's call: keep the
+  // tap-to-enlarge, but "make the regions work once you click on
+  // the image itself and it gets larger, then you should be able
+  // to click on the regions." So the tap opens this map view
+  // instead: it renders the SAME preview as inline (same traced
+  // masks, highlight and name chip, via storyMapPreviewHtml) at
+  // full-screen size and wires the same picking - a region
+  // button, or a tap anywhere on a zone (tested against the
+  // traced shapes, the phone path) - and the pick lands on the
+  // location row that opened it, exactly as an inline tap does:
+  // the row's section select is set, the form is collected, and
+  // both previews re-render. The plain lightbox is untouched and
+  // keeps working for every other image, the story cover
+  // included.
+  var storyMapEnlargedRow = null;
+
+  function openStoryMapEnlarged(imgEl) {
+    var rowEl = imgEl ? imgEl.closest(".story-list-row") : null;
+    if (!rowEl) return;
+    var box = $("story-map-lightbox");
+    if (!box) return;
+    storyMapEnlargedRow = rowEl;
+    box.classList.remove("hidden");
+    renderStoryMapEnlarged();
+  }
+
+  function closeStoryMapEnlarged() {
+    var box = $("story-map-lightbox");
+    if (box) box.classList.add("hidden");
+    var holder = $("story-map-enlarged-preview");
+    if (holder) holder.innerHTML = "";
+    storyMapEnlargedRow = null;
+  }
+
+  async function renderStoryMapEnlarged() {
+    var holder = $("story-map-enlarged-preview");
+    var rowEl = storyMapEnlargedRow;
+    if (!holder || !rowEl) return;
+    var mapSel = rowEl.querySelector('[data-f="map_id"]');
+    var secSel = rowEl.querySelector('[data-f="map_section"]');
+    var mapId = mapSel ? mapSel.value : "";
+    var section = secSel ? secSel.value : "";
+    var map = storyMapById(mapId);
+    if (!map || !map.image_url) { holder.innerHTML = ""; return; }
+    var markers = storyMapMarkersCache[map.id] || [];
+    var imgUrl = await storyMapImageUrl(map);
+    if (!holder.isConnected || storyMapEnlargedRow !== rowEl) return;
+    holder.innerHTML = storyMapPreviewHtml({ image_url: imgUrl }, markers, section);
+    wireStoryMapEnlarged(holder, map);
+  }
+
+  // A pick in the enlarged view applies to the location row that
+  // opened it, the same three steps as an inline region tap
+  // (renderStoryMapPreview's button handler): set the row's
+  // section select, collect the form so a later editor re-render
+  // keeps the pick, mark dirty - then re-render both previews so
+  // the enlarged view shows the picked highlight and the inline
+  // preview follows.
+  function applyStoryMapEnlargedPick(regionId) {
+    var rowEl = storyMapEnlargedRow;
+    if (!rowEl || !regionId || !rowEl.isConnected) return;
+    var secSel = rowEl.querySelector('[data-f="map_section"]');
+    if (!secSel) return;
+    secSel.value = regionId;
+    collectStoryForm();
+    storyMarkDirty();
+    renderStoryMapPreview(rowEl);
+    renderStoryMapEnlarged();
+  }
+
+  function wireStoryMapEnlarged(holder, map) {
+    holder.querySelectorAll("[data-story-region]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        applyStoryMapEnlargedPick(btn.getAttribute("data-story-region"));
+      });
+      // Hover outlines the region without picking it, same as
+      // inline; the geometry layer below owns the name chip.
+      btn.addEventListener("mouseenter", function () {
+        var wrap = holder.querySelector(".story-region-highlight-wrap");
+        var rg = null;
+        storyWorldRegions(map).forEach(function (r) { if (r.id === btn.getAttribute("data-story-region")) rg = r; });
+        if (!wrap || !rg) return;
+        wrap.innerHTML = storyRegionHighlightSvg(map, rg, 0.18);
+        wrap.classList.remove("hidden");
+      });
+      btn.addEventListener("mouseleave", function () {
+        var wrap = holder.querySelector(".story-region-highlight-wrap");
+        if (wrap) { wrap.innerHTML = ""; wrap.classList.add("hidden"); }
+      });
+    });
+    if (!storyIsWorldMap(map)) return;
+    var vp = holder.querySelector(".story-map-zoom-viewport");
+    var wrapEl = holder.querySelector(".story-map-zoom-wrap");
+    if (!vp || !wrapEl) return;
+    // Geometry hover/tap layer, mirroring the inline preview's
+    // (v344): separate wrap/label elements so the picked region's
+    // own highlight is never clobbered.
+    var geoWrap = document.createElement("div");
+    geoWrap.className = "story-region-highlight-wrap hidden";
+    geoWrap.setAttribute("data-geo-hover-wrap", "1");
+    wrapEl.appendChild(geoWrap);
+    var geoLabel = document.createElement("div");
+    geoLabel.className = "story-region-hover-label hidden";
+    geoLabel.setAttribute("data-geo-hover-label", "1");
+    wrapEl.appendChild(geoLabel);
+    var hoveredId = null;
+    var clearGeoHover = function () {
+      hoveredId = null;
+      geoWrap.innerHTML = "";
+      geoWrap.classList.add("hidden");
+      geoLabel.classList.add("hidden");
+    };
+    vp.addEventListener("mousemove", function (e) {
+      var rect = wrapEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      var px = (e.clientX - rect.left) / rect.width * 100;
+      var py = (e.clientY - rect.top) / rect.height * 100;
+      var rg = storyRegionAtPoint(map, px, py);
+      if (!rg) { if (hoveredId) clearGeoHover(); return; }
+      if (hoveredId === rg.id) return;
+      hoveredId = rg.id;
+      geoWrap.innerHTML = storyRegionHighlightSvg(map, rg, 0.18);
+      geoWrap.classList.remove("hidden");
+      var lp = storyRegionLabelPoint(map, rg);
+      var lw = (String(rg.label).length * 2.0 + 3).toFixed(1);
+      geoLabel.textContent = rg.label;
+      geoLabel.style.left = Math.min(Math.max(lp.x, lw / 2), 100 - lw / 2).toFixed(1) + "%";
+      geoLabel.style.top = lp.y.toFixed(1) + "%";
+      geoLabel.classList.remove("hidden");
+    });
+    vp.addEventListener("mouseleave", clearGeoHover);
+    // Tap anywhere on the map picks the zone under the tap -
+    // the phone path, and the part the region buttons miss (they
+    // are only thin strips over the region centres, and in the
+    // picked view there are no buttons at all, so this is also
+    // how a pick is changed without closing). A tap on a region
+    // button already picked through the button, so it is skipped
+    // here. Open water answers no region and picks nothing.
+    vp.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-story-region]")) return;
+      var rect = wrapEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      var px = (e.clientX - rect.left) / rect.width * 100;
+      var py = (e.clientY - rect.top) / rect.height * 100;
+      var rg = storyRegionAtPoint(map, px, py);
+      if (rg) applyStoryMapEnlargedPick(rg.id);
+    });
+  }
+
   // ---------- settlement area map popup ----------
 
   var areaPopupMarkerId = null;
@@ -21383,6 +21573,7 @@ function noteAchievements() {
     if (!btn || btn.disabled) return false;
     if (btn.id === "lightbox-close") return false;
     if (btn.closest("#image-lightbox")) return false;
+    if (btn.closest("#story-map-lightbox")) return false;
     if (btn.querySelector("img")) return false;
     // A working button beats a tick. The Android tick still fires
     // for submit buttons through the delegated capture-phase
@@ -22262,13 +22453,26 @@ function noteAchievements() {
     document.addEventListener("click", function (e) {
       var t = e.target;
       if (t && t.tagName === "IMG" && !t.closest("#image-lightbox") && !t.closest("#area-map-popup") && !t.closest(".key-item") && !t.closest("[data-vault-summary]")) {
+        // (v374) Taps inside the enlarged Story Creator map are
+        // the enlarged view's own (region picking); the Story
+        // Creator's inline map preview opens that enlarged view
+        // instead of the plain lightbox. Every other image keeps
+        // the plain lightbox.
+        if (t.closest("#story-map-lightbox")) return;
         e.stopPropagation();
+        if (t.closest(".story-map-preview")) { openStoryMapEnlarged(t); return; }
         openLightbox(t.src);
       }
     }, true);
     $("image-lightbox").addEventListener("click", function (e) {
       if (e.target === this || e.target.id === "lightbox-close") closeLightbox();
     });
+    var storyMapBox = $("story-map-lightbox");
+    if (storyMapBox) {
+      storyMapBox.addEventListener("click", function (e) {
+        if (e.target === this || e.target.id === "story-map-lightbox-close") closeStoryMapEnlarged();
+      });
+    }
     var areaPopupEl = $("area-map-popup");
     if (areaPopupEl) {
       areaPopupEl.addEventListener("click", function (e) {
@@ -22290,7 +22494,7 @@ function noteAchievements() {
       });
     }
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") closeLightbox();
+      if (e.key === "Escape") { closeLightbox(); closeStoryMapEnlarged(); }
     });
     $("npcs-edit-toggle").addEventListener("click", function () { setNpcsEdit(!npcsEdit); });
     $("places-edit-toggle").addEventListener("click", function () { setPlacesEdit(!placesEdit); });
