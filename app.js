@@ -14195,7 +14195,8 @@ function noteAchievements() {
       return charCard(p, c, !!openCharSheets[p.player]);
     }).join("");
     bindCharCards(list);
-    renderMoveCharacterButton();
+    await renderMoveCharacterButton();
+    focusCharacterCard(list);
   }
 
   // The Characters tab always shows the signed-in player what they
@@ -14219,6 +14220,20 @@ function noteAchievements() {
   // has two characters at the table at once. It touches only the
   // signed-in player's own seat, never anyone else's character.
   //
+  // v396 (Nathan, 2026-12-09): two framing fixes. First, a character
+  // of mine that is PENDING at this table counts as having a
+  // character here. The seated check below skips pending rows, so
+  // Nathan — Borg Wolfmaw seated pending at the new test table —
+  // was told "You have no character at this table yet" and offered
+  // Faelar from his vault, which was false. A pending character now
+  // suppresses every bring-in / move card and shows a plain
+  // waiting-status card instead. Second, the seat cards render
+  // BELOW the party roster under a "Your seat at this table"
+  // eyebrow: they used to lead the tab, so arriving by tapping a
+  // party member on Home read as if viewing that member had
+  // triggered a prompt about your own character. The roster is the
+  // page's content; your seat is a separate matter underneath it.
+  //
   // The bring-in / move / change card must render exactly once, even
   // when renderCharacters runs twice in quick succession (tab switch
   // plus a Realtime characters change — e.g. Borg's bring-in landing
@@ -14229,7 +14244,7 @@ function noteAchievements() {
   // the second call sees the first call's card and skips.
   function cardAlreadyThere() {
     var list = $("characters-list");
-    return !!list && !!(list.querySelector("[data-move-character]") || list.querySelector("[data-bring-vault-character]") || list.querySelector("[data-make-new-character]") || list.querySelector("[data-swap-vault-character]"));
+    return !!list && !!(list.querySelector("[data-move-character]") || list.querySelector("[data-bring-vault-character]") || list.querySelector("[data-make-new-character]") || list.querySelector("[data-swap-vault-character]") || list.querySelector("[data-my-pending-seat]"));
   }
   async function renderMoveCharacterButton() {
     var list = $("characters-list");
@@ -14246,6 +14261,10 @@ function noteAchievements() {
     (all || []).forEach(function (c) {
       if (!seated && c.party_id && c.party_id === tableId() && !c.dismissed && c.join_mode !== "pending" && !isNpcPlayer(c.player)) seated = c;
     });
+    var pendingMine = null;
+    (all || []).forEach(function (c) {
+      if (!pendingMine && c.party_id && c.party_id === tableId() && !c.dismissed && c.join_mode === "pending" && !isNpcPlayer(c.player)) pendingMine = c;
+    });
     if (seated) {
       var seatedName = seated.name || "Your character";
       var changeCard = document.createElement("div");
@@ -14253,11 +14272,12 @@ function noteAchievements() {
       var swapButtons = vault.map(function (c) {
         return '<button type="button" data-swap-vault-character="' + c.id + '" data-swap-target-name="' + escapeHtml(c.name || "my character") + '">Bring in ' + escapeHtml(c.name || "my character") + ' instead</button>';
       }).join("");
-      changeCard.innerHTML = '<p class="title">Change your character</p>' +
+      changeCard.innerHTML = '<p class="meta">Your seat at this table</p>' +
+        '<p class="title">Change your character</p>' +
         '<p><strong>' + escapeHtml(seatedName) + '</strong> is your character at this table. To play someone else in this story, bring in a different character or make a new one. ' + escapeHtml(seatedName) + ' goes back to your vault, and no one else\'s character changes.</p>' +
         '<div class="actions">' + swapButtons + '<button type="button" data-make-new-character="swap">Make a new character</button></div>';
       if (cardAlreadyThere()) return;
-      list.insertBefore(changeCard, list.firstChild);
+      list.appendChild(changeCard);
       changeCard.querySelectorAll("[data-swap-vault-character]").forEach(function (btn) {
         btn.addEventListener("click", async function () {
           var targetName = btn.dataset.swapTargetName || "that character";
@@ -14284,6 +14304,22 @@ function noteAchievements() {
       });
       return;
     }
+    if (pendingMine) {
+      // My character is at this table, waiting for the DM: no
+      // bring-in, no move, no make-new — just the true state of my
+      // seat (v396). The approval itself lives on the campaign Home
+      // view ("Waiting for DM approval"); this card only reports it.
+      var pendingName = pendingMine.name || "Your character";
+      var pendingCard = document.createElement("div");
+      pendingCard.className = "card";
+      pendingCard.setAttribute("data-my-pending-seat", pendingMine.id);
+      pendingCard.innerHTML = '<p class="meta">Your seat at this table</p>' +
+        '<p class="title">' + escapeHtml(pendingName) + ' is waiting for the DM</p>' +
+        '<p><strong>' + escapeHtml(pendingName) + '</strong> is your character at this table. They are waiting for the DM to approve them before they can play, so there is nothing to bring in or change until then. You can see them under "Waiting for DM approval" on the campaign Home view.</p>';
+      if (cardAlreadyThere()) return;
+      list.appendChild(pendingCard);
+      return;
+    }
     if (isActingDm()) return;
     var elsewhere = (all || []).filter(function (c) { return c.party_id && c.party_id !== tableId(); });
     var card = document.createElement("div");
@@ -14296,11 +14332,12 @@ function noteAchievements() {
       var buttons = vault.map(function (c) {
         return '<button type="button" data-bring-vault-character="' + c.id + '">Bring in ' + escapeHtml(c.name || "my character") + '</button>';
       }).join("");
-      card.innerHTML = '<p class="title">Bring in a character from your vault</p>' +
+      card.innerHTML = '<p class="meta">Your seat at this table</p>' +
+        '<p class="title">Bring in a character from your vault</p>' +
         '<p>You have no character at this table yet. Bring in one of your vault characters, or make a new one for this campaign. A character can only be at one table at a time, so characters in other campaigns stay where they are.</p>' +
         '<div class="actions">' + buttons + '<button type="button" data-make-new-character="1">Make a new character</button></div>';
       if (cardAlreadyThere()) return;
-      list.insertBefore(card, list.firstChild);
+      list.appendChild(card);
       card.querySelectorAll("[data-bring-vault-character]").forEach(function (btn) {
         btn.addEventListener("click", async function () {
           if (await bringVaultCharacter(btn.dataset.bringVaultCharacter, tableId())) location.reload();
@@ -14324,11 +14361,12 @@ function noteAchievements() {
         if (!cn.error && cn.data && cn.data.name) oldName = cn.data.name;
       } catch (e) {}
       var label = char.name ? char.name + " (" + playerLabel(char.player) + ")" : playerLabel(char.player);
-      card.innerHTML = '<p class="title">Your character is in ' + escapeHtml(oldName) + '</p>' +
+      card.innerHTML = '<p class="meta">Your seat at this table</p>' +
+        '<p class="title">Your character is in ' + escapeHtml(oldName) + '</p>' +
         '<p>' + escapeHtml(label) + ' lives with you. Move it here to play in this campaign. This leaves your party in ' + escapeHtml(oldName) + '.</p>' +
         '<div class="actions"><button type="button" data-make-new-character="1">Make a new character</button><button type="button" data-move-character="' + char.id + '">Move ' + escapeHtml(char.name || "my character") + ' here</button></div>';
       if (cardAlreadyThere()) return;
-      list.insertBefore(card, list.firstChild);
+      list.appendChild(card);
       var mvBtn = card.querySelector("[data-move-character]");
       if (mvBtn) mvBtn.addEventListener("click", function () { offerCharacterMove(char); });
       newBtn = card.querySelector("[data-make-new-character]");
@@ -14341,11 +14379,12 @@ function noteAchievements() {
     if (elsewhere.length) {
       // Several characters elsewhere, none in the vault: the move is
       // not offered — make a new character for this campaign.
-      card.innerHTML = '<p class="title">You have no character at this table yet</p>' +
+      card.innerHTML = '<p class="meta">Your seat at this table</p>' +
+        '<p class="title">You have no character at this table yet</p>' +
         '<p>A character can only be at one table at a time, so your characters in other campaigns stay where they are. Make a new character for this campaign.</p>' +
         '<div class="actions"><button type="button" data-make-new-character="1">Make a new character</button></div>';
       if (cardAlreadyThere()) return;
-      list.insertBefore(card, list.firstChild);
+      list.appendChild(card);
       newBtn = card.querySelector("[data-make-new-character]");
       if (newBtn) newBtn.addEventListener("click", function () {
         var key = firstCharacterKey();
@@ -16704,15 +16743,16 @@ function noteAchievements() {
       var picHtml = c.image_url
         ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
         : '<div class="npc-pic npc-pic-fallback">' + escapeHtml((c.class || "?").charAt(0)) + '</div>';
-      return '<div class="card sheet">' +
-        '<div class="npc-summary">' + picHtml +
+      return '<div class="card sheet' + (open ? ' card-open' : '') + '">' +
+        '<div class="npc-summary" data-card-toggle="' + p.player + '">' + picHtml +
         '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
         '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
         '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
         '</div>' +
         hpBtns +
-        '<button type="button" class="npc-toggle' + (open ? ' active' : '') + '" data-npc-toggle="' + p.player + '">' + (open ? 'Hide full sheet' : 'Full sheet') + '</button>' +
+        '<span class="card-chevron" aria-hidden="true">' + (open ? '▴' : '▾') + '</span>' +
         '</div>' +
+        '<div class="sheet-scores card-scores" data-card-toggle="' + p.player + '">' + scoresHtml + '</div>' +
         '<div class="npc-details' + (open ? '' : ' hidden') + '" data-npc-details="' + p.player + '">' +
         inner + '</div>' +
         '</div>';
@@ -16721,15 +16761,16 @@ function noteAchievements() {
       ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
       : '<div class="npc-pic npc-pic-fallback">' + escapeHtml((c.class || "?").charAt(0)) + '</div>';
     var joinHtml = c.join_mode ? '<span class="meta">' + escapeHtml(joinModeLabel(c.join_mode)) + '</span>' : '';
-    return '<div class="card sheet npc">' +
-      '<div class="npc-summary">' + picHtml +
+    return '<div class="card sheet npc' + (open ? ' card-open' : '') + '">' +
+      '<div class="npc-summary" data-card-toggle="' + p.player + '">' + picHtml +
       '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
       '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
       '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
       joinHtml + '</div>' +
       hpBtns +
-      '<button type="button" class="npc-toggle' + (open ? ' active' : '') + '" data-npc-toggle="' + p.player + '">' + (open ? 'Hide full sheet' : 'Full sheet') + '</button>' +
+      '<span class="card-chevron" aria-hidden="true">' + (open ? '▴' : '▾') + '</span>' +
       '</div>' +
+      '<div class="sheet-scores card-scores" data-card-toggle="' + p.player + '">' + scoresHtml + '</div>' +
       '<div class="npc-details' + (open ? '' : ' hidden') + '" data-npc-details="' + p.player + '">' + inner + '</div>' +
       '</div>';
   }
@@ -16757,31 +16798,35 @@ function noteAchievements() {
   function bindCharCards(root) {
     bindCharSheetTabs(root);
     root = root || document;
-    root.querySelectorAll("[data-npc-toggle]:not([data-npc-toggle^='roster-'])").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        // The details are looked up inside this button's own card,
+    // The whole bar is the toggle (v396, Nathan 2026-12-09 ~18:57
+    // PT): the card's summary and its scores row carry
+    // data-card-toggle, and a tap anywhere on them expands or
+    // collapses the sheet in place — there is no Full sheet button
+    // any more. Taps that land on a real control inside the bar
+    // (the DM's HP +/- buttons) do their own job and never toggle.
+    root.querySelectorAll("[data-card-toggle]").forEach(function (zone) {
+      zone.addEventListener("click", function (e) {
+        if (e.target.closest && e.target.closest("button, a, select, input, textarea, label")) return;
+        // The details are looked up inside this zone's own card,
         // not the whole document: the same player key exists on the
         // home page and on the Characters tab, and the document-wide
         // lookup would find the first copy, so a tap on one tab
         // would flip the other tab's sheet and look stuck.
-        var card = btn.closest(".card");
-        var details = card ? card.querySelector('[data-npc-details="' + btn.dataset.npcToggle + '"]') : null;
-        if (!details) details = root.querySelector('[data-npc-details="' + btn.dataset.npcToggle + '"]');
+        var card = zone.closest(".card");
+        var details = card ? card.querySelector('[data-npc-details="' + zone.dataset.cardToggle + '"]') : null;
+        if (!details) details = root.querySelector('[data-npc-details="' + zone.dataset.cardToggle + '"]');
         if (!details) return;
         var hidden = details.classList.toggle("hidden");
-        btn.classList.toggle("active", !hidden);
-        // Setting textContent would destroy the v206 haptic overlay
-        // label inside the button, so keep it and put it back.
-        var hapticLabel = btn.querySelector("label.haptic-tick");
-        btn.textContent = hidden ? "Full sheet" : "Hide full sheet";
-        if (hapticLabel) btn.appendChild(hapticLabel);
+        card.classList.toggle("card-open", !hidden);
+        var chev = card.querySelector(".card-chevron");
+        if (chev) chev.textContent = hidden ? "▾" : "▴";
         // Remember the open state, so a re-render (a Realtime
         // characters change, an HP change) does not snap the sheet
         // shut or pop it back open. The home sheet has its own flag;
         // the Characters tab keeps one per player.
-        if (btn.closest("#home-party")) homeSheetOpen = !hidden;
-        else if (hidden) delete openCharSheets[btn.dataset.npcToggle];
-        else openCharSheets[btn.dataset.npcToggle] = true;
+        if (zone.closest("#home-party")) homeSheetOpen = !hidden;
+        else if (hidden) delete openCharSheets[zone.dataset.cardToggle];
+        else openCharSheets[zone.dataset.cardToggle] = true;
       });
     });
     root.querySelectorAll("[data-build]").forEach(function (btn) {
@@ -22757,7 +22802,9 @@ function noteAchievements() {
     // (AI Chat), circular turn arrow (Turn log), open book
     // (Campaign Log), clipboard (Quest logs), folded map (Maps),
     // crossed swords (Battle tracker), quill (Story Creator),
-    // die and pencil (Dice designer). No two may share a glyph.
+    // die and pencil (Dice designer), notice board with a pin
+    // through its top edge (Mission Board, v397). No two may
+    // share a glyph.
     // The designer's die is deliberately NOT the plain five-pip
     // die of the floating dice roller button: the pencil across
     // its corner is what marks it as the design tool, not a roll.
@@ -22804,7 +22851,8 @@ function noteAchievements() {
       { id: "maps", label: "Maps", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("maps"); } },
       { id: "battle", label: "Battle tracker", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 4.5 12.5 12.5M10.5 14.5 14.5 10.5M13.5 13.5 16.5 16.5M19.5 4.5 11.5 12.5M13.5 14.5 9.5 10.5M10.5 13.5 7.5 16.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17.8" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/><circle cx="6.2" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/></svg>', run: function () { openPinnedTab("battle"); } },
       { id: "story", label: "Story Creator", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4c-4.5 0-9.5 2-12 6.5C6.4 13 5.5 16.5 5 20c3.5-.5 7-1.4 9.5-3C17.5 14 20 9.5 20 4z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 20C8 14.5 12.5 9.5 18 5.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("story"); } },
-      { id: "dicedesigner", label: "Dice designer", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="12" height="12" rx="3" fill="none" stroke="#f0c96a" stroke-width="1.8"/><circle cx="5.8" cy="5.8" r="1.2" fill="#f0c96a"/><circle cx="11.2" cy="5.8" r="1.2" fill="#f0c96a"/><circle cx="5.8" cy="11.2" r="1.2" fill="#f0c96a"/><path d="M13.8 20.8 15 17.5l4.7-4.8 2.2 2.2-4.8 4.7z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M15 17.5l2.1 2.1" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: openDiceDesigner }
+      { id: "dicedesigner", label: "Dice designer", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="12" height="12" rx="3" fill="none" stroke="#f0c96a" stroke-width="1.8"/><circle cx="5.8" cy="5.8" r="1.2" fill="#f0c96a"/><circle cx="11.2" cy="5.8" r="1.2" fill="#f0c96a"/><circle cx="5.8" cy="11.2" r="1.2" fill="#f0c96a"/><path d="M13.8 20.8 15 17.5l4.7-4.8 2.2 2.2-4.8 4.7z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M15 17.5l2.1 2.1" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: openDiceDesigner },
+      { id: "mission", label: "Mission Board", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="13" rx="1" fill="none" stroke="#f0c96a" stroke-width="1.8"/><circle cx="12" cy="5" r="1.9" fill="none" stroke="#f0c96a" stroke-width="1.6"/><path d="M6.5 10h6M6.5 13.5h9M7 18v3M17 18v3" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("mission"); } }
     ];
     var PINNED_MAX = 4;
     function readPinnedButtons() {
@@ -23206,6 +23254,12 @@ function noteAchievements() {
         if (t.closest("[data-board-campaign], [data-board-story], [data-board-starter]")) return;
         var listCard = t.closest(".campaign-card");
         if (listCard && listCard.closest && listCard.closest("#carousel-track")) return;
+        // (v396) Table character cards follow the same rule: a tap
+        // anywhere on the card's bar, the portrait included,
+        // expands the card in place — the portrait must not jump
+        // to the lightbox. The enlarge lives inside the opened
+        // card instead (the Basics tab's big portrait).
+        if (t.closest("[data-card-toggle], [data-pending-toggle]")) return;
         e.stopPropagation();
         if (t.closest(".story-map-preview")) { openStoryMapEnlarged(t); return; }
         openLightbox(t.src);
