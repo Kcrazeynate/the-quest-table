@@ -2661,6 +2661,10 @@
     // this also stays right when the mode changes.
     var dmBtn = $("dm-btn");
     if (dmBtn) dmBtn.classList.toggle("hidden", !currentUser || !isActingDm() || !document.body.classList.contains("mode-dm"));
+    // Panel dock (v394): if this device remembers DM controls as
+    // docked, dock them as soon as the DM button exists for this
+    // user (the role can resolve after the first restore pass).
+    if (dmBtn && !dmBtn.classList.contains("hidden") && isDocked("dm")) dockPanel("dm");
   }
 
   function enterPreview() {
@@ -3391,13 +3395,19 @@
       var pic = c.image_url
         ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
         : '<div class="npc-pic npc-pic-fallback">' + escapeHtml((c.class || "?").charAt(0)) + '</div>';
-      return '<div class="card"><div class="npc-summary">' + pic +
+      return '<div class="card home-party-row" data-party-player="' + escapeHtml(c.player) + '"><div class="npc-summary">' + pic +
         '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + npc + '</span>' +
         '<span class="meta">' + escapeHtml(c.race || "") + " " + escapeHtml(c.class || "") + ", level " + (c.level || 1) + '</span>' +
         '<span class="meta">HP ' + escapeHtml(hp) + escapeHtml(temp) + '</span>' +
         (down ? '<span class="meta"><strong>' + escapeHtml(ds) + '</strong></span>' : '') +
         '</div></div></div>';
     }).join("");
+    // Tap-through (v396): tapping a party status card opens the
+    // Characters tab with that character's card expanded, the same
+    // deep-link the Home party rows use (goToCharacter).
+    el.querySelectorAll("[data-party-player]").forEach(function (card) {
+      card.addEventListener("click", function () { goToCharacter(card.dataset.partyPlayer); });
+    });
   }
   function renderDmQuestState(quests, latestLog) {
     var el = $("dm-quest-state");
@@ -6286,7 +6296,11 @@ function noteAchievements() {
     // shared with the music panel, and a switch while music is open
     // must not strip it.
     var aiChatPanelEl = document.getElementById("aichat-panel");
-    if (aiChatPanelEl && !aiChatPanelEl.classList.contains("hidden")) {
+    // v394: a DOCKED chat is not a popup — tab switches must not
+    // hide it (that is the point of the dock). Only where the dock
+    // is actually a column (wide screen); on a phone the saved dock
+    // changes nothing and the chat closes on switch as always.
+    if (aiChatPanelEl && !aiChatPanelEl.classList.contains("hidden") && !panelDockedLive("aichat")) {
       aiChatPanelEl.classList.add("hidden");
       document.body.classList.remove("aichat-open");
       var aiChatBackdropEl = document.getElementById("menu-backdrop");
@@ -6320,6 +6334,153 @@ function noteAchievements() {
     updateHeaderSubtitle(name);
     var loader = TAB_LOADERS[name];
     if (loader) loader();
+  }
+
+  // ---------- Panel dock (v394) ----------
+  // Nathan, 2026-12-09 ~18:39-18:46 PT: panels should "break off
+  // and be pinned" on a wide screen — not a new window, a dock on
+  // the side, several together as "your own control screen", so a
+  // DM can run a whole campaign from one screen. Dockable: the
+  // pop-out panels (Music, AI Chat, DM controls) plus the Turn Log
+  // and Campaign Log as live side panels. The logs keep their full
+  // tab views in the centre at the same time (same data, both
+  // painted by the same loaders); opening the full view never
+  // undocks the panel. The big full views (Maps, Dice roller,
+  // Battle tracker, Mission Board, Story Creator, Dice designer)
+  // stay pin-only: a floating button that opens the full view.
+  // The docked set is per device (localStorage hub-docked-panels),
+  // restored on load. The dock is a column only at >=1180px (the
+  // #panel-dock CSS); below that a docked pop-out is just its
+  // normal floating panel and the log shells stay hidden, so phone
+  // behaviour is untouched — dockIsLive() gates every exemption
+  // below on the dock actually being on screen.
+  var DOCK_STORAGE_KEY = "hub-docked-panels";
+  var DOCK_ELEMENTS = { music: "music-panel", aichat: "aichat-panel", dm: "dm-panel", board: "dock-board", log: "dock-log" };
+  var DOCK_ORDER = ["dm", "aichat", "board", "log", "music"];
+  function readDockedPanels() {
+    var saved = null;
+    try { saved = localStorage.getItem(DOCK_STORAGE_KEY); } catch (e) {}
+    if (!saved) return [];
+    try {
+      var list = JSON.parse(saved);
+      if (!Array.isArray(list)) return [];
+      return list.filter(function (id) { return !!DOCK_ELEMENTS[id]; });
+    } catch (e) { return []; }
+  }
+  function saveDockedPanels(list) {
+    try { localStorage.setItem(DOCK_STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+  function isDocked(id) { return readDockedPanels().indexOf(id) !== -1; }
+  function dockIsLive() {
+    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(min-width: 1180px)").matches;
+  }
+  function panelDockedLive(id) { return isDocked(id) && dockIsLive(); }
+  function syncDockBodyClasses() {
+    var list = readDockedPanels();
+    document.body.classList.toggle("dock-on", list.length > 0);
+    DOCK_ORDER.forEach(function (id) {
+      document.body.classList.toggle("dock-" + id, list.indexOf(id) !== -1);
+    });
+  }
+  function syncDockButtons() {
+    document.querySelectorAll("[data-dock-btn]").forEach(function (btn) {
+      var on = isDocked(btn.dataset.dockBtn);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  function orderDockChildren() {
+    var dock = document.getElementById("panel-dock");
+    if (!dock) return;
+    DOCK_ORDER.forEach(function (id) {
+      var el = document.getElementById(DOCK_ELEMENTS[id]);
+      if (el && el.parentNode === dock) dock.appendChild(el);
+    });
+  }
+  function dockPanel(id) {
+    var el = document.getElementById(DOCK_ELEMENTS[id]);
+    var dock = document.getElementById("panel-dock");
+    if (!el || !dock) return;
+    // DM controls only exist for a DM: never dock (or restore) the
+    // panel while its floating button is hidden for this user.
+    if (id === "dm") {
+      var dmBtnEl = document.getElementById("dm-btn");
+      if (dmBtnEl && dmBtnEl.classList.contains("hidden")) return;
+    }
+    var list = readDockedPanels();
+    if (list.indexOf(id) === -1) { list.push(id); saveDockedPanels(list); }
+    if (id === "board" || id === "log") {
+      el.classList.remove("hidden");
+      renderDockLogs();
+    } else {
+      if (!el.__dockHome) el.__dockHome = { parent: el.parentNode, next: el.nextSibling };
+      if (el.classList.contains("hidden")) {
+        el.classList.remove("hidden");
+        if (id === "dm") { loadDmAnimations(); collapseDmAnimOptional(); }
+        if (id === "music") { musicUpdateUI(); musicLoadSkipVotes(); }
+        if (id === "aichat") { loadAiChat(); }
+      }
+      dock.appendChild(el);
+      el.classList.add("docked");
+      // A docked panel is not a popup: no backdrop behind it, and
+      // the chat must not carry aichat-open (it would hide the
+      // floating chrome and lock the page scroll behind the dock).
+      var backdrop = document.getElementById("menu-backdrop");
+      if (backdrop) backdrop.classList.add("hidden");
+      if (id === "aichat") document.body.classList.remove("aichat-open");
+      var floatBtn = document.getElementById(id === "dm" ? "dm-btn" : id === "music" ? "music-btn" : "");
+      if (floatBtn) floatBtn.setAttribute("aria-expanded", "true");
+    }
+    orderDockChildren();
+    syncDockBodyClasses();
+    syncDockButtons();
+  }
+  function undockPanel(id) {
+    var el = document.getElementById(DOCK_ELEMENTS[id]);
+    if (!el) return;
+    saveDockedPanels(readDockedPanels().filter(function (x) { return x !== id; }));
+    if (id === "board" || id === "log") {
+      el.classList.add("hidden");
+    } else if (el.__dockHome) {
+      el.classList.remove("docked");
+      // The recorded next sibling may itself have moved (another
+      // panel docked after this one); only anchor to it if it is
+      // still at home, otherwise the panel goes back at the end of
+      // its old parent.
+      var homeRef = (el.__dockHome.next && el.__dockHome.next.parentNode === el.__dockHome.parent) ? el.__dockHome.next : null;
+      el.__dockHome.parent.insertBefore(el, homeRef);
+      // The panel stays open as a normal floating panel. For the
+      // chat, floating means the aichat-open chrome rules apply
+      // again while it is open.
+      if (id === "aichat" && !el.classList.contains("hidden")) document.body.classList.add("aichat-open");
+    }
+    syncDockBodyClasses();
+    syncDockButtons();
+  }
+  function toggleDock(id) {
+    if (isDocked(id)) undockPanel(id);
+    else dockPanel(id);
+  }
+  function restoreDockedPanels() {
+    readDockedPanels().slice().forEach(function (id) { dockPanel(id); });
+    syncDockBodyClasses();
+    syncDockButtons();
+  }
+  // The docked logs are a second painting of the same rows the tab
+  // lists show (messagesRowsHtml / logEntriesRowsHtml, unfiltered),
+  // refreshed by the same loaders the tabs use, so the dock and the
+  // centre view stay in sync on the normal poll/realtime rhythm.
+  // Posting and adding entries stay in the full centre views (their
+  // composer forms are single-id forms); the dock shells carry a
+  // Full view button that switches the centre to the tab.
+  function paintDockList(listEl, html) {
+    if (!listEl) return;
+    var nearBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight <= 80;
+    listEl.innerHTML = html;
+    if (nearBottom) listEl.scrollTop = listEl.scrollHeight;
+  }
+  function renderDockLogs() {
+    if (isDocked("board")) paintDockList(document.getElementById("dock-messages-list"), messagesRowsHtml(true));
+    if (isDocked("log")) paintDockList(document.getElementById("dock-log-list"), logEntriesRowsHtml(true));
   }
 
   // ---------- Story Creator ----------
@@ -11571,6 +11732,7 @@ function noteAchievements() {
       turnLogRows = [];
       rebuildAuthorFilter();
       list.innerHTML = '<p class="empty">No messages yet. Post the first one below.</p>';
+      renderDockLogs();
       return;
     }
     // Music Auto (v271, v308): newest board entries drive the mood,
@@ -11580,6 +11742,7 @@ function noteAchievements() {
     turnLogRows = res.data.slice();
     rebuildAuthorFilter();
     renderMessages();
+    renderDockLogs();
     landListAtNewest("board", "messages-list", "tab-board");
   }
 
@@ -11601,11 +11764,12 @@ function noteAchievements() {
       return '<option value="' + escapeHtml(a) + '"' + (a === cur ? ' selected' : '') + '>' + escapeHtml(a) + '</option>';
     }).join("");
   }
-  function renderMessages() {
-    var list = $("messages-list");
-    if (!list) return;
-    var q = ($("messages-search") ? $("messages-search").value : "").trim().toLowerCase();
-    var author = $("messages-author") ? $("messages-author").value : "";
+  // The row HTML is built once and shared: the tab list paints it
+  // through the tab's search/author filter, the docked Turn Log
+  // (v394) paints the same rows unfiltered into its dock list.
+  function messagesRowsHtml(forDock) {
+    var q = forDock ? "" : ($("messages-search") ? $("messages-search").value : "").trim().toLowerCase();
+    var author = forDock ? "" : ($("messages-author") ? $("messages-author").value : "");
     // Chat order (v320): oldest at the top, newest at the bottom
     // right above the composer.
     var rows = turnLogRows.slice().reverse().filter(function (m) {
@@ -11616,10 +11780,9 @@ function noteAchievements() {
       return (String(m.author || "") + " " + bodyText).toLowerCase().indexOf(q) !== -1;
     });
     if (!rows.length) {
-      list.innerHTML = '<p class="empty">' + (turnLogRows.length ? 'No messages match that search.' : 'No messages yet. Post the first one below.') + '</p>';
-      return;
+      return '<p class="empty">' + (turnLogRows.length ? (forDock ? 'No messages yet.' : 'No messages match that search.') : (forDock ? 'No messages yet.' : 'No messages yet. Post the first one below.')) + '</p>';
     }
-    list.innerHTML = rows.map(function (m) {
+    return rows.map(function (m) {
       var tag = messageTag(m.body);
       var bodyText = tag ? tag.text : parseMoodTag(m.body).text;
       return '<div class="card">' +
@@ -11628,6 +11791,11 @@ function noteAchievements() {
         '<p>' + escapeHtml(bodyText) + '</p>' +
         '</div>';
     }).join("");
+  }
+  function renderMessages() {
+    var list = $("messages-list");
+    if (!list) return;
+    list.innerHTML = messagesRowsHtml(false);
   }
 
   async function postMessage(e) {
@@ -12305,6 +12473,7 @@ function noteAchievements() {
       logEntryRows = [];
       logEntryEffects = {};
       list.innerHTML = '<p class="empty">No log entries yet.</p>';
+      renderDockLogs();
       return;
     }
     var effectsByLog = {};
@@ -12317,6 +12486,7 @@ function noteAchievements() {
     logEntryRows = res.data.slice();
     logEntryEffects = effectsByLog;
     renderLogEntries();
+    renderDockLogs();
     landListAtNewest("log", "log-list", "tab-log");
   }
 
@@ -12326,10 +12496,11 @@ function noteAchievements() {
   // Log is where entries carry a who.
   var logEntryRows = [];
   var logEntryEffects = {};
-  function renderLogEntries() {
-    var list = $("log-list");
-    if (!list) return;
-    var q = ($("log-search") ? $("log-search").value : "").trim().toLowerCase();
+  // Shared row builder, like messagesRowsHtml: the tab paints it
+  // through its search, the docked Campaign Log (v394) paints the
+  // same rows unfiltered.
+  function logEntriesRowsHtml(forDock) {
+    var q = forDock ? "" : ($("log-search") ? $("log-search").value : "").trim().toLowerCase();
     // Chat order (v320): oldest at the top, newest at the bottom
     // right above the composer.
     var rows = logEntryRows.slice().reverse().filter(function (entry) {
@@ -12337,10 +12508,9 @@ function noteAchievements() {
       return (String(entry.title || "") + " " + String(entry.body || "")).toLowerCase().indexOf(q) !== -1;
     });
     if (!rows.length) {
-      list.innerHTML = '<p class="empty">' + (logEntryRows.length ? 'No log entries match that search.' : 'No log entries yet.') + '</p>';
-      return;
+      return '<p class="empty">' + (logEntryRows.length ? (forDock ? 'No log entries yet.' : 'No log entries match that search.') : 'No log entries yet.') + '</p>';
     }
-    list.innerHTML = rows.map(function (entry) {
+    return rows.map(function (entry) {
       var fxs = logEntryEffects[entry.id] || [];
       var fxHtml = fxs.length
         ? '<p class="meta">Changes: ' + fxs.map(function (fx) { return escapeHtml(effectText(fx)); }).join(" · ") + '</p>'
@@ -12352,6 +12522,11 @@ function noteAchievements() {
         '<p>' + escapeHtml(entry.body) + '</p>' + fxHtml +
         '</div>';
     }).join("");
+  }
+  function renderLogEntries() {
+    var list = $("log-list");
+    if (!list) return;
+    list.innerHTML = logEntriesRowsHtml(false);
   }
 
   // ---------- Campaign State (what the AIs read) ----------
@@ -13867,6 +14042,18 @@ function noteAchievements() {
   // is tapped again or when anything else on the map is tapped (the
   // same taps that open/close the party tooltip). partyLabelIdx
   // remembers which banner's label is up so a re-render keeps it.
+  // v393 (Nathan, 2026-12-09 18:51 PT): the banner sat exactly on
+  // top of the place marker and swallowed every tap there, so the
+  // place's own tooltip (View area map, chain pop-up) could not be
+  // reached while the party stood on it. The banner is now display
+  // only — tap-transparent in styles.css — and taps land on the
+  // place marker underneath. The v353 label toggle moved into
+  // toggleMapTooltip: opening the tooltip of the place the party
+  // is standing on also raises its "Party here" label, and closing
+  // the tooltip (or tapping anywhere else) hides it again, exactly
+  // as before. The old party tooltip's facts (who is here, where,
+  // as of which log entry) already live in that place tooltip as
+  // its "Party is here: …" lines, so nothing was lost.
   var partyLabelIdx = null;
 
   function hidePartyLabels() {
@@ -13891,59 +14078,10 @@ function noteAchievements() {
       return '<div class="party-marker party-here-banner' + (partyLabelIdx === i ? ' label-on' : '') + '" data-party-idx="' + i + '" style="left:' + left + '%;top:' + top + '%;--party-color:' + color + '">' +
         '<span class="party-here-ring" aria-hidden="true"></span><span class="party-token party-here-token">★</span><span class="party-label party-here-label">' + escapeHtml(label) + '</span></div>';
     }).join("");
-    layer.querySelectorAll(".party-marker").forEach(function (el) {
-      el.addEventListener("click", function (e) {
-        e.stopPropagation();
-        var idx = parseInt(el.dataset.partyIdx, 10);
-        var wasOn = el.classList.contains("label-on");
-        hidePartyLabels();
-        if (!wasOn) {
-          el.classList.add("label-on");
-          partyLabelIdx = idx;
-        }
-        togglePartyTooltip(idx);
-      });
-    });
+    // No click handler on the banner (v393): it is tap-transparent
+    // so the place marker underneath gets every tap. The label is
+    // raised from toggleMapTooltip instead.
     applyPartyHighlight();
-  }
-
-  function togglePartyTooltip(idx) {
-    var tip = $("map-tooltip");
-    if (!tip) return;
-    var loc = partyLocations[idx];
-    if (!loc) return;
-    var key = "party-" + idx;
-    if (openTooltipMarker === key) {
-      closeMapTooltip();
-      return;
-    }
-    openTooltipMarker = key;
-    var mk = mapMarkers.find(function (m) { return m.id === loc.marker_id; });
-    var place = mk ? mk.label : "somewhere";
-    var html = '<p class="tip-title">Party: ' + escapeHtml(loc.label) + '</p>' +
-      '<p class="tip-notes">At ' + escapeHtml(place) + '</p>';
-    if (mk) html += '<p class="tip-notes">' + escapeHtml(worldCoord(mk.x, mk.y)) + '</p>';
-    if (partyEntryTitle) html += '<p class="tip-notes">As of "' + escapeHtml(partyEntryTitle) + '"' + (partyEntryDate ? ' (' + escapeHtml(fmtTime(partyEntryDate)) + ')' : '') + '</p>';
-    tip.innerHTML = html;
-    var wrap = $("map-wrap");
-    var px = mk ? fineCoord(mk.x) / MAP_COLS * wrap.clientWidth : wrap.clientWidth / 2;
-    var pinY = mk ? fineCoord(mk.y) / MAP_ROWS * wrap.clientHeight : wrap.clientHeight / 2;
-    tip.classList.remove("hidden");
-    tip.classList.remove("below");
-    tip.style.transform = "";
-    var tipH = tip.offsetHeight;
-    var tipW = tip.offsetWidth;
-    tip.style.left = Math.min(Math.max(px, tipW / 2 + 6), Math.max(tipW / 2 + 6, wrap.clientWidth - tipW / 2 - 6)) + "px";
-    if (pinY - tipH - 14 >= 0) {
-      tip.style.top = pinY + "px";
-    } else if (pinY + 16 + tipH <= wrap.clientHeight) {
-      tip.style.top = pinY + "px";
-      tip.classList.add("below");
-    } else {
-      tip.style.top = Math.max(8, wrap.clientHeight - tipH - 8) + "px";
-      tip.style.transform = "translate(-50%, 0)";
-    }
-    tip.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   // ---------- Characters ----------
@@ -14208,6 +14346,14 @@ function noteAchievements() {
     return flags;
   }
 
+  // Pending cards (v396, Nathan 2026-12-09 ~18:57 PT): a character
+  // at a table shows only the compact summary until its bar is
+  // tapped — portrait, name, owner, race/class/level, the six
+  // scores, plus the waiting line or the DM's Approve/Reject. The
+  // inventory and the DM-check flags live in the details, which the
+  // whole bar toggles in place. There is no Full sheet button (the
+  // v384 one is superseded by this): tapping the bar IS the way in.
+  var openPendingSheets = {};
   function pendingCharCard(c) {
     var scores = ["str", "dex", "con", "int", "wis", "cha"].map(function (ab) {
       return '<div class="sheet-score"><span class="score-name">' + ab.toUpperCase() + '</span><span class="score-val">' + (c[ab] === null || c[ab] === undefined ? "-" : c[ab]) + '</span></div>';
@@ -14216,19 +14362,12 @@ function noteAchievements() {
     var flagsHtml = flags.length
       ? '<p><strong>For the DM to check</strong></p><ul class="inventory">' + flags.map(function (f) { return "<li>" + escapeHtml(f) + "</li>"; }).join("") + '</ul>'
       : '<p class="meta">Nothing non-standard spotted. Check the Dice tab for this player\'s stat rolls.</p>';
-    // Full sheet (2026-12-09): the pending card showed scores and
-    // inventory inline but had no way to open the whole sheet, so a
-    // player whose character was waiting for approval (Borg Wolfmaw
-    // at the new test table) lost the Full sheet view he had in the
-    // vault. The button opens the same read-only sheet popup the
-    // vault uses (openVaultSheet, bound in renderPendingCharacters).
-    var sheetBtn = '<button type="button" data-pending-sheet="' + escapeHtml(c.id) + '">Full sheet</button>';
+    var open = !!openPendingSheets[c.id];
     var actions = isActingDm()
-      ? '<div class="actions">' + sheetBtn +
+      ? '<div class="actions">' +
         '<button type="button" data-pending-approve="' + c.player + '">Approve</button>' +
         '<button type="button" class="small-danger" data-pending-reject="' + c.player + '">Reject</button></div>'
-      : '<div class="actions">' + sheetBtn + '</div>' +
-        '<p class="meta">Waiting for the DM to approve this character.</p>';
+      : '<p class="meta">Waiting for the DM to approve this character.</p>';
     // Portrait (v356): the pending card never rendered image_url, so a
     // character brought in with a picture (Borg Wolfmaw) showed no
     // portrait here even though the picture was on the row all along.
@@ -14236,14 +14375,17 @@ function noteAchievements() {
     var picHtml = c.image_url
       ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
       : '<div class="npc-pic npc-pic-fallback">' + escapeHtml((c.class || "?").charAt(0)) + '</div>';
-    return '<div class="card sheet pending-card">' +
-      '<div class="npc-summary">' + picHtml +
+    return '<div class="card sheet pending-card' + (open ? ' card-open' : '') + '">' +
+      '<div class="npc-summary" data-pending-toggle="' + escapeHtml(c.id) + '">' + picHtml +
       '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
       '<span class="meta">' + escapeHtml(labelFromPlayer(c.player)) + '</span>' +
-      '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span></div></div>' +
-      '<div class="sheet-scores">' + scores + '</div>' +
+      '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span></div>' +
+      '<span class="card-chevron" aria-hidden="true">' + (open ? '▴' : '▾') + '</span></div>' +
+      '<div class="sheet-scores" data-pending-toggle="' + escapeHtml(c.id) + '">' + scores + '</div>' +
+      '<div class="npc-details pending-details' + (open ? '' : ' hidden') + '" data-pending-details="' + escapeHtml(c.id) + '">' +
       (c.inventory ? '<p><strong>Inventory</strong></p>' + listHtml(textLines(c.inventory)) : '') +
-      flagsHtml + actions + '</div>';
+      flagsHtml + '</div>' +
+      actions + '</div>';
   }
 
   function renderPendingCharacters(pending) {
@@ -15008,7 +15150,7 @@ function noteAchievements() {
     down:    { count: 12, motion: "fall",    colors: ["#7a1f1f", "#c0392b"] },
     levelup: { count: 24, motion: "burst",   colors: ["#f0c96a", "#ffe9a8", "#ffffff"] },
     xp:      { count: 14, motion: "rise",    colors: ["#8ecdf5", "#bfe6ff"] },
-    gold:    { count: 18, motion: "twinkle", colors: ["#f0c96a", "#ffe9a8"] },
+    gold:    { count: 18, motion: "coins",   colors: ["#f0c96a", "#ffe9a8", "#d9a441"] },
     slot:    { count: 14, motion: "shimmer", colors: ["#8ecdf5", "#d6efff"] },
     item:    { count: 14, motion: "twinkle", colors: ["#b388eb", "#d9c2ff"] },
     sparkle: { count: 18, motion: "twinkle", colors: ["#f0c96a", "#ffffff", "#ffe9a8"] },
@@ -15038,6 +15180,18 @@ function noteAchievements() {
       s.style.background = color;
       s.style.boxShadow = "0 0 8px " + color;
       s.style.animationDelay = (Math.random() * 0.6).toFixed(2) + "s";
+      if (cfg.motion === "coins") {
+        // Coins are minted discs, not glowing dots: a radial-gradient
+        // face with a darker rim, plus a per-coin sway and tumble so
+        // the fall reads as money raining down, not sparkle (v396,
+        // Nathan: gold's twinkle looked the same as Victory's).
+        s.style.background = "radial-gradient(circle at 35% 32%, #ffedb0 0%, " + color + " 55%, #a8741a 100%)";
+        s.style.border = "1px solid rgba(122, 82, 10, 0.65)";
+        s.style.boxShadow = "0 0 6px rgba(240, 201, 106, 0.55)";
+        s.style.setProperty("--sway", (10 + Math.floor(Math.random() * 18)) + "px");
+        s.style.setProperty("--spin", ((Math.random() < 0.5 ? -1 : 1) * (140 + Math.floor(Math.random() * 160))) + "deg");
+        s.style.animationDelay = (Math.random() * 0.9).toFixed(2) + "s";
+      }
       if (cfg.motion === "burst") {
         s.style.left = "50%";
         s.style.top = "45%";
@@ -15048,7 +15202,7 @@ function noteAchievements() {
       } else if (cfg.motion === "rise") {
         s.style.left = (5 + Math.random() * 90).toFixed(1) + "%";
         s.style.top = (55 + Math.random() * 35).toFixed(1) + "%";
-      } else if (cfg.motion === "fall") {
+      } else if (cfg.motion === "fall" || cfg.motion === "coins") {
         s.style.left = (5 + Math.random() * 90).toFixed(1) + "%";
         s.style.top = (Math.random() * 20).toFixed(1) + "%";
       } else {
@@ -20047,8 +20201,9 @@ function noteAchievements() {
     var tip = $("map-tooltip");
     if (tip) tip.classList.add("hidden");
     openTooltipMarker = null;
-    // Closing the tooltip (tap elsewhere on the map, tap the party
-    // marker again, tab switch) also hides the party label (v353).
+    // Closing the tooltip (tap elsewhere on the map, tap the
+    // party's place again, tab switch) also hides the party
+    // label (v353, label toggle moved to the place tap in v393).
     hidePartyLabels();
   }
 
@@ -20065,6 +20220,27 @@ function noteAchievements() {
       return;
     }
     openTooltipMarker = markerId;
+    // v393: if the party is standing on this place (or on a place
+    // tucked inside this chain top), raise its "Party here" label
+    // alongside the tooltip — the v353 tap-to-show label, moved
+    // here when the party banner became tap-transparent.
+    var pIdx = -1;
+    var pChains = null;
+    partyLocations.forEach(function (loc, li) {
+      if (pIdx >= 0) return;
+      if (loc.marker_id === markerId) { pIdx = li; return; }
+      if (!pChains) pChains = computeChains();
+      var cm = pChains.byId[loc.marker_id];
+      if (cm) {
+        var tp = pChains.topOf(cm);
+        if (tp && tp.id === markerId) pIdx = li;
+      }
+    });
+    if (pIdx >= 0) {
+      partyLabelIdx = pIdx;
+      var bannerEl = document.querySelector('.party-marker[data-party-idx="' + pIdx + '"]');
+      if (bannerEl) bannerEl.classList.add("label-on");
+    }
     var entry = npcsByName[normName(mk.label)];
     var html = '<p class="tip-title">' + escapeHtml(mk.label) + '</p>';
     if (entry && entry.image_url) html += '<img class="tip-img" src="' + escapeHtml(entry.image_url) + '" alt="">';
@@ -22190,6 +22366,11 @@ function noteAchievements() {
     var musicPanel = $("music-panel");
     function closeMusicPanel() {
       if (!musicPanel) return;
+      // v394: a docked panel is not a popup — generic closers
+      // (backdrop, Escape, one-at-a-time, tab buttons) must not
+      // close it while the dock is on screen. On a narrow screen
+      // the dock is not live and this closes as always.
+      if (panelDockedLive("music")) return;
       musicPanel.classList.add("hidden");
       if (menuBackdrop) menuBackdrop.classList.add("hidden");
       if (musicBtn) {
@@ -22199,6 +22380,12 @@ function noteAchievements() {
     }
     function toggleMusicPanel() {
       if (!musicPanel) return;
+      if (panelDockedLive("music")) {
+        // Docked: the button points at the dock instead of toggling.
+        musicPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        musicUpdateUI();
+        return;
+      }
       if (musicPanel.classList.contains("hidden")) {
         closeMenu();
         closeAiChatPanel();
@@ -22298,8 +22485,12 @@ function noteAchievements() {
       btn.innerHTML = escapeHtml(sel.value) + (open ? " &#9652;" : " &#9662;");
       btn.setAttribute("aria-expanded", open ? "true" : "false");
     }
-    function closeAiChatPanel() {
+    function closeAiChatPanel(force) {
       if (!aiChatPanel) return;
+      // v394: generic closers must not close a docked chat while
+      // the dock is on screen; the panel's own Close button passes
+      // force so it always works.
+      if (!force && panelDockedLive("aichat")) return;
       aiChatPanel.classList.add("hidden");
       document.body.classList.remove("aichat-open");
       var drawer = $("aichat-settings");
@@ -22309,6 +22500,12 @@ function noteAchievements() {
     }
     function openAiChatPanel() {
       if (!aiChatPanel) return;
+      if (panelDockedLive("aichat")) {
+        // Docked: point at the dock and refresh, no popup chrome.
+        aiChatPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        loadAiChat();
+        return;
+      }
       closeMenu();
       closeMusicPanel();
       closeSpellbookPanel();
@@ -22450,14 +22647,23 @@ function noteAchievements() {
     // at a time, like the other panels.
     var dmPanel = $("dm-panel");
     var dmBtn = $("dm-btn");
-    function closeDmPanel() {
+    function closeDmPanel(force) {
       if (!dmPanel) return;
+      // v394: generic closers must not close docked DM controls
+      // while the dock is on screen; the panel's own Close button
+      // passes force so it always works.
+      if (!force && panelDockedLive("dm")) return;
       dmPanel.classList.add("hidden");
       if (dmBtn) dmBtn.setAttribute("aria-expanded", "false");
       if (menuBackdrop) menuBackdrop.classList.add("hidden");
     }
     function openDmPanel() {
       if (!dmPanel) return;
+      if (panelDockedLive("dm")) {
+        dmPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        loadDmAnimations();
+        return;
+      }
       closeMenu();
       closeMusicPanel();
       closeAiChatPanel();
@@ -22476,7 +22682,7 @@ function noteAchievements() {
       });
     }
     document.querySelectorAll("[data-dm-close]").forEach(function (btn) {
-      btn.addEventListener("click", function () { closeDmPanel(); });
+      btn.addEventListener("click", function () { closeDmPanel(true); });
     });
     var dmReflashBtn = $("dm-reflash-btn");
     if (dmReflashBtn) dmReflashBtn.addEventListener("click", function () { reflashTurn(); });
@@ -22495,12 +22701,18 @@ function noteAchievements() {
     // v311 adds Maps the same way, with its own folded-map icon.
     // v389 adds Battle tracker the same way, with crossed swords.
     // v392 adds Story Creator the same way, with a quill.
+    // v395 adds the Dice designer: not a tab but the Design
+    // disclosure in Settings (Display tab), so its action lands
+    // on Settings with that section open (see openDiceDesigner).
     // Icon rule (Nathan, v310 + 2026-12-09): every pinned button
     // carries its OWN glyph, distinct at small size — speech bubble
     // (AI Chat), circular turn arrow (Turn log), open book
     // (Campaign Log), clipboard (Quest logs), folded map (Maps),
-    // crossed swords (Battle tracker), quill (Story Creator).
-    // No two may share a glyph.
+    // crossed swords (Battle tracker), quill (Story Creator),
+    // die and pencil (Dice designer). No two may share a glyph.
+    // The designer's die is deliberately NOT the plain five-pip
+    // die of the floating dice roller button: the pencil across
+    // its corner is what marks it as the design tool, not a roll.
     // Pinning is opt-in from Settings, Pinned buttons: a fresh
     // device still starts with only AI Chat pinned. DM buttons
     // (like DM effects) and a direct to Settings button can join
@@ -22516,6 +22728,26 @@ function noteAchievements() {
       closeNotificationsPanel();
       switchTab(name);
     }
+    // The Dice designer lives in Settings, not on its own tab:
+    // the Design disclosure on the Display tab, where the 3D dice
+    // style pickers are. The pinned button goes to Settings, puts
+    // the Display tab up (loadSettings will have restored the
+    // remembered tab, so this runs after the switch), makes sure
+    // the Design section is built, opens it, and scrolls it into
+    // view. If a Story Creator leave prompt defers the switch,
+    // the Settings panel never becomes active and this stops
+    // after the switch call; the section is one tap away by hand.
+    function openDiceDesigner() {
+      openPinnedTab("settings");
+      var panel = $("tab-settings");
+      if (!panel || !panel.classList.contains("active")) return;
+      showSettingsTab("display");
+      showDiceDesign();
+      var sec = $("dice3d-style");
+      if (!sec) return;
+      sec.open = true;
+      if (sec.scrollIntoView) sec.scrollIntoView({ block: "start" });
+    }
     var PINNED_ACTIONS = [
       { id: "aichat", label: "AI Chat", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4 4v-4H6a2 2 0 0 1-2-2V5z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8.5" cy="9.5" r="1.4" fill="#f0c96a"/><circle cx="12" cy="9.5" r="1.4" fill="#f0c96a"/><circle cx="15.5" cy="9.5" r="1.4" fill="#f0c96a"/></svg>', run: openAiChatPanel },
       { id: "board", label: "Turn log", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/><path d="M20 3.5v4.5h-4.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>', run: function () { openPinnedTab("board"); } },
@@ -22523,7 +22755,8 @@ function noteAchievements() {
       { id: "quests", label: "Quest logs", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="3" width="13" height="18" rx="2" fill="none" stroke="#f0c96a" stroke-width="1.8"/><path d="M10 8h5M10 12h5M10 16h3" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("quests"); } },
       { id: "maps", label: "Maps", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("maps"); } },
       { id: "battle", label: "Battle tracker", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 4.5 12.5 12.5M10.5 14.5 14.5 10.5M13.5 13.5 16.5 16.5M19.5 4.5 11.5 12.5M13.5 14.5 9.5 10.5M10.5 13.5 7.5 16.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17.8" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/><circle cx="6.2" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/></svg>', run: function () { openPinnedTab("battle"); } },
-      { id: "story", label: "Story Creator", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4c-4.5 0-9.5 2-12 6.5C6.4 13 5.5 16.5 5 20c3.5-.5 7-1.4 9.5-3C17.5 14 20 9.5 20 4z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 20C8 14.5 12.5 9.5 18 5.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("story"); } }
+      { id: "story", label: "Story Creator", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4c-4.5 0-9.5 2-12 6.5C6.4 13 5.5 16.5 5 20c3.5-.5 7-1.4 9.5-3C17.5 14 20 9.5 20 4z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 20C8 14.5 12.5 9.5 18 5.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("story"); } },
+      { id: "dicedesigner", label: "Dice designer", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="12" height="12" rx="3" fill="none" stroke="#f0c96a" stroke-width="1.8"/><circle cx="5.8" cy="5.8" r="1.2" fill="#f0c96a"/><circle cx="11.2" cy="5.8" r="1.2" fill="#f0c96a"/><circle cx="5.8" cy="11.2" r="1.2" fill="#f0c96a"/><path d="M13.8 20.8 15 17.5l4.7-4.8 2.2 2.2-4.8 4.7z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M15 17.5l2.1 2.1" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: openDiceDesigner }
     ];
     var PINNED_MAX = 4;
     function readPinnedButtons() {
@@ -22590,6 +22823,26 @@ function noteAchievements() {
       });
     }
     renderPinnedButtons();
+
+    // ---------- Panel dock wiring (v394) ----------
+    // The dock buttons are static HTML (panel headers, the two log
+    // tab header rows, and the dock log shells' Undock buttons);
+    // every one toggles its panel's dock state. The Full view
+    // buttons on the dock log shells switch the centre to that
+    // log's tab — the two forms coexist and stay in sync.
+    document.querySelectorAll("[data-dock-btn]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        toggleDock(btn.dataset.dockBtn);
+        btn.blur();
+      });
+    });
+    document.querySelectorAll("[data-dock-expand]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        switchTab(btn.dataset.dockExpand);
+        btn.blur();
+      });
+    });
+    restoreDockedPanels();
 
     // Re-check the title scroll when the window size changes, so a
     // title that fits after a rotation stops scrolling and one that
@@ -23043,7 +23296,7 @@ function noteAchievements() {
       syncAiChatWhoLabel();
     });
     var aiChatCloseBtn = $("aichat-close-btn");
-    if (aiChatCloseBtn) aiChatCloseBtn.addEventListener("click", closeAiChatPanel);
+    if (aiChatCloseBtn) aiChatCloseBtn.addEventListener("click", function () { closeAiChatPanel(true); });
     var aiChatAuthorSel = $("aichat-author");
     if (aiChatAuthorSel) aiChatAuthorSel.addEventListener("change", syncAiChatWhoLabel);
     var aiChatVoiceSel = $("aichat-voice");
