@@ -2822,6 +2822,157 @@ body.hand-left .back-to-top {
   height: 4px;
 }
 
+/* Chain pop-up (v375): the places inside a chain top are listed
+   in a panel anchored to its marker, headed "Inside <place>", so
+   they read as the contents of that one marker, never as pins at
+   map positions of their own. Rows are roomy tap targets with
+   icon + name; a row's own places expand as an indented sub-list
+   under it. Row icons reuse the chain size steps (chain-d1 /
+   chain-d2 above) so seniority still reads biggest to smallest. */
+.chain-pop {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 12px));
+  width: min(232px, 80%);
+  background: rgba(33, 25, 16, 0.96);
+  border: 1.5px solid #d9a441;
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  z-index: 6;
+  pointer-events: auto;
+}
+
+.chain-pop.below {
+  transform: translate(-50%, 14px);
+}
+
+.chain-pop .map-icon {
+  width: 13px;
+  height: 13px;
+  background: rgba(33, 25, 16, 0.88);
+  border: 1.5px solid #d9a441;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #d9a441;
+  flex: none;
+}
+
+.chain-pop .map-icon svg {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+}
+
+.chain-pop .pin {
+  width: 6px;
+  height: 6px;
+  background: #d9a441;
+  border: 1.5px solid #211910;
+  border-radius: 50%;
+  flex: none;
+}
+
+.chain-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid #7a6238;
+  margin-bottom: 4px;
+  color: #f0c96a;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.chain-pop-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 40px;
+  margin: 2px 0;
+  padding: 5px 8px;
+  background: rgba(242, 233, 213, 0.07);
+  border: 1px solid #7a6238;
+  border-radius: 8px;
+  color: #f2e9d5;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chain-pop-row:hover,
+.chain-pop-row:active,
+.chain-pop-row:focus {
+  background: rgba(217, 164, 65, 0.28);
+}
+
+.chain-pop-row .chain-count {
+  min-width: 13px;
+  height: 13px;
+  padding: 0 2px;
+  background: #d9a441;
+  color: #211910;
+  border: 1px solid #211910;
+  border-radius: 7px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  margin-left: auto;
+  flex: none;
+}
+
+.chain-pop-row.highlight {
+  outline: 2px solid #f0c96a;
+  outline-offset: 1px;
+}
+
+.chain-pop-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chain-pop-sub {
+  margin-left: 13px;
+  border-left: 2px solid #7a6238;
+  padding-left: 5px;
+}
+
+.chain-pop-row.chain-d1 .map-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.chain-pop-row.chain-d1 .map-icon svg {
+  width: 7.5px;
+  height: 7.5px;
+}
+
+.chain-pop-row.chain-d1 .pin {
+  width: 5px;
+  height: 5px;
+}
+
+.chain-pop-row.chain-d2 .map-icon {
+  width: 9px;
+  height: 9px;
+}
+
+.chain-pop-row.chain-d2 .map-icon svg {
+  width: 6px;
+  height: 6px;
+}
+
+.chain-pop-row.chain-d2 .pin {
+  width: 4px;
+  height: 4px;
+}
+
 .chain-inside-label {
   display: block;
   margin-top: 8px;
