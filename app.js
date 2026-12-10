@@ -616,6 +616,10 @@
       card.tabIndex = 0;
       card.setAttribute("role", "button");
       card.setAttribute("aria-label", c.title + ", " + c.levels + ". View details.");
+      // Same board-style card shape as the Mission Board cards, so
+      // it takes the tap tick too (v405): data-haptic-tap opts the
+      // card into the haptic tap-target wiring.
+      card.setAttribute("data-haptic-tap", "");
       card.innerHTML =
         '<img src="' + c.image + '" alt="' + c.title + ' artwork">' +
         '<div class="campaign-card-body">' +
@@ -14480,7 +14484,9 @@ function noteAchievements() {
     // toggle zones, but be safe) never toggle.
     wrap.querySelectorAll("[data-pending-toggle]").forEach(function (zone) {
       zone.addEventListener("click", function (e) {
-        if (e.target.closest && e.target.closest("button, a, select, input, textarea, label")) return;
+        // The bar's own haptic tick label (v405) is part of the bar,
+        // not a control: a tap on it toggles like a tap on the bar.
+        if (e.target.closest && e.target.closest("button, a, select, input, textarea, label:not(.haptic-tick)")) return;
         var card = zone.closest(".card");
         if (!card) return;
         var details = card.querySelector("[data-pending-details]");
@@ -16814,7 +16820,9 @@ function noteAchievements() {
     // (the DM's HP +/- buttons) do their own job and never toggle.
     root.querySelectorAll("[data-card-toggle]").forEach(function (zone) {
       zone.addEventListener("click", function (e) {
-        if (e.target.closest && e.target.closest("button, a, select, input, textarea, label")) return;
+        // The bar's own haptic tick label (v405) is part of the bar,
+        // not a control: a tap on it toggles like a tap on the bar.
+        if (e.target.closest && e.target.closest("button, a, select, input, textarea, label:not(.haptic-tick)")) return;
         // The details are looked up inside this zone's own card,
         // not the whole document: the same player key exists on the
         // home page and on the Characters tab, and the document-wide
@@ -22306,10 +22314,63 @@ function noteAchievements() {
     btn.appendChild(label);
   }
 
+  // Card-style tap targets (v405, Nathan 2026-12-10 ~08:00 PT:
+  // Mission Board cards and character cards clicked through fine
+  // "but no vibration feedback when clicked"). These are not
+  // <button>s — they are bars and cards with their own click
+  // handlers — so the button-only wiring never reached them: no
+  // Android tick (the delegated listener keyed on buttons alone)
+  // and no iOS overlay. The fix follows the same two paths: the
+  // delegated listener also ticks for taps inside these targets,
+  // and each target carries the same native-switch overlay,
+  // appended as a direct child of the target itself. Safety, per
+  // the v206/v385 lessons (an overlay must never swallow the tap
+  // it rides on): targets inside the area-map popup or a lightbox
+  // are skipped, as is a target holding a select or textarea; real
+  // buttons inside a target (the DM's HP +/- on a character bar)
+  // are raised above the label in CSS and keep their own overlay,
+  // so they still take their own taps; and the card toggle
+  // handlers treat the tick label as part of the bar, not as a
+  // control, so the tap still opens/expands the card on the same
+  // tap, first try. The tick still only accompanies the visible
+  // feedback — the card opening is the feedback.
+  var HAPTIC_TAP_SELECTOR = "[data-card-toggle], [data-pending-toggle], [data-party-player], [data-vault-summary], [data-board-campaign], [data-board-story], [data-board-starter], [data-haptic-tap]";
+
+  function addHapticTapOverlay(el) {
+    if (!el || el.nodeType !== 1) return;
+    // Only the target's OWN label counts: a wired button inside
+    // the target carries a label of its own, nested in the button.
+    for (var i = 0; i < el.children.length; i++) {
+      if (el.children[i].classList && el.children[i].classList.contains("haptic-tick")) return;
+    }
+    if (el.closest && (el.closest("#area-map-popup") || el.closest("#image-lightbox") || el.closest("#story-map-lightbox"))) return;
+    if (el.querySelector("select, textarea")) return;
+    try {
+      if (window.getComputedStyle(el).position === "static") el.classList.add("haptic-tick-host");
+    } catch (e) {
+      el.classList.add("haptic-tick-host");
+    }
+    var label = document.createElement("label");
+    label.className = "haptic-tick";
+    label.setAttribute("aria-hidden", "true");
+    var input = document.createElement("input");
+    input.setAttribute("type", "checkbox");
+    input.setAttribute("switch", "");
+    input.tabIndex = -1;
+    // As on buttons: the label forwards its click to the input;
+    // stop that second click here so the target's own handler
+    // fires once, from the tap.
+    input.addEventListener("click", function (e) { e.stopPropagation(); });
+    label.appendChild(input);
+    el.appendChild(label);
+  }
+
   function wireHaptics(root) {
     if (!root || !root.querySelectorAll) return;
     if (root.tagName === "BUTTON") addHapticOverlay(root);
+    if (root.matches && root.matches(HAPTIC_TAP_SELECTOR)) addHapticTapOverlay(root);
     root.querySelectorAll("button").forEach(addHapticOverlay);
+    root.querySelectorAll(HAPTIC_TAP_SELECTOR).forEach(addHapticTapOverlay);
   }
 
   function initHaptics() {
@@ -22318,13 +22379,14 @@ function noteAchievements() {
     // gesture, before the button's own handler and before any await.
     document.addEventListener("click", function (e) {
       var t = e.target;
-      if (t && t.closest && t.closest("button")) hapticTick();
+      if (t && t.closest && (t.closest("button") || t.closest(HAPTIC_TAP_SELECTOR))) hapticTick();
     }, true);
     // iOS tick: overlay every button already on the page, then keep
     // wiring buttons as the app renders them (tabs, cards, pinned
-    // buttons, popups). The check inside addHapticOverlay keeps this
-    // idempotent, so the observer firing on the overlay's own
-    // insertion is harmless.
+    // buttons, popups), and the card-style tap targets with them
+    // (v405). The checks inside addHapticOverlay and
+    // addHapticTapOverlay keep this idempotent, so the observer
+    // firing on the overlay's own insertion is harmless.
     wireHaptics(document.body);
     if (window.MutationObserver) {
       var hapticObserver = new MutationObserver(function (mutations) {
