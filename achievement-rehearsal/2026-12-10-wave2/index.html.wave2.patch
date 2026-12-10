@@ -1,0 +1,13 @@
+--- /home/hatch/workspace/dnd-hub/index.html	2026-12-10 21:12:39.119092603 +0000
++++ index.html	2026-12-10 21:19:02.240091405 +0000
+@@ -760,6 +760,10 @@
+               <option value="enemy">Enemy</option>
+             </select>
+           </div>
++          <div class="field">
++            <label class="check"><input type="checkbox" id="combatant-boss"> Boss</label>
++            <p class="hint">Marks this fighter as the battle's boss (Boss Slayer achievement).</p>
++          </div>
+         </div>
+         <label for="combatant-note">Note</label>
+         <input type="text" id="combatant-note" placeholder="Optional note">
