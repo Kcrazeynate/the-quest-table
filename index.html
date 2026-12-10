@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=231">
+<link rel="stylesheet" href="styles.css?v=233">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -812,7 +812,7 @@
               <div class="map-fs-menu-label">Location</div>
               <div id="map-fs-locations" class="map-fs-locations"></div>
             </div>
-            <button type="button" id="map-fs-exit" class="map-fs-menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg><span>Exit full screen</span></button>
+            <button type="button" id="map-fs-exit" class="map-fs-menu-item map-fs-exit-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg><span>Exit full screen</span></button>
           </div>
         </div>
         <div id="map-measure-result" class="map-measure-result">
@@ -1741,7 +1741,20 @@
   <div class="area-popup-card">
     <div class="area-popup-head">
       <p id="area-popup-title" class="area-popup-title"></p>
+      <button type="button" id="area-popup-fs-btn" class="zoom-btn map-fs-toggle-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
       <button type="button" id="area-popup-close" class="lightbox-close" aria-label="Close">✕</button>
+    </div>
+    <!-- The standard map full-screen controls (v378): the same
+         compass menu button and pinned Exit item as the world
+         map, shown only while the popup is full screen. -->
+    <div id="area-popup-fs-controls" class="map-fs-controls hidden">
+      <button type="button" id="area-popup-fs-menu-btn" class="map-fs-btn" aria-label="Map menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="currentColor" stroke-width="1.25"/><text x="12" y="7.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#d9a441" stroke="none">N</text><polygon points="12,8 14.2,13 9.8,13" fill="#d9a441" stroke="none"/><polygon points="12,18.5 14.2,13 9.8,13" fill="rgba(242,233,213,0.6)" stroke="none"/><circle cx="12" cy="13" r="1" fill="currentColor" stroke="none"/></svg></button>
+      <div id="area-popup-fs-menu" class="map-fs-menu hidden">
+        <div class="map-fs-menu-scroll">
+          <div id="area-popup-fs-locations"></div>
+        </div>
+        <button type="button" id="area-popup-fs-exit" class="map-fs-menu-item map-fs-exit-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg><span>Exit full screen</span></button>
+      </div>
     </div>
     <div class="area-popup-stage">
       <img id="area-popup-img" src="" alt="Area map">
@@ -1962,6 +1975,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=378"></script>
+<script src="app.js?v=379"></script>
 </body>
 </html>
