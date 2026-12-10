@@ -6818,7 +6818,7 @@ function noteAchievements() {
     "locations.trigger": "When to read the read-aloud text. For example, when the party enters the room or opens the door.",
     "locations.map_id": "Importing a story does not choose a map or section for you. Pick a map yourself, or upload one, then pick the section below.",
     "locations.map_section": "Which part of the linked map this location is. Importing does not pick this either: choose a named marker or a region on the world map yourself.",
-    "locations.inside": "Pick the bigger place this one sits inside, if any: a tavern inside a city, a chamber inside a ruin. On the map the smaller place tucks inside the bigger place's marker, and tapping the marker fans the places inside it out around it.",
+    "locations.inside": "Pick the bigger place this one sits inside, if any: a tavern inside a city, a chamber inside a ruin. On the map the smaller place tucks inside the bigger place's marker, and tapping the marker opens a pop-up listing the places inside it.",
     "npcs.name": "The name of this character.",
     "npcs.role": "What this character does in the adventure. A shopkeeper, a quest giver, a suspect, a rival, and so on.",
     "npcs.description": "What they look like and how they act. Enough to play them at the table.",
@@ -20077,24 +20077,42 @@ function noteAchievements() {
   }
 
 
-  // Marker seniority chains (v371, Nathan 2026-12-09 ~15:35 PT):
-  // places nest biggest-to-smallest so markers never stack on top
-  // of each other. A place can sit inside a bigger place (a tavern
-  // inside a city, the spot where a character died inside a ruin);
-  // the map draws only the top marker of a chain, and tapping it
-  // fans the places inside it out around it as smaller buttons.
+  // Marker seniority chains (v371, Nathan 2026-12-09 ~15:35 PT;
+  // presentation and grouping rule corrected in v375, Nathan
+  // 2026-12-09 ~16:41-42 PT): places nest biggest-to-smallest so
+  // markers never stack on top of each other. A place can sit
+  // inside a bigger place (a tavern inside a city, the spot where
+  // a character died inside a ruin); the map draws only the top
+  // marker of a chain, and tapping it opens a pop-up panel
+  // anchored to that marker listing the places inside it.
   // Chains are AUTOMATIC by default, three ways: a story location
   // can declare it is inside another location (locations.inside,
   // honoured by auto-placement below), a marker can carry a stored
   // parent (map_markers.parent_id, set by auto-placement or the
-  // DM), and any top-level places that land within about a square
-  // of each other group under the biggest of them on their own.
+  // DM), and top-level places whose markers fall inside the SAME
+  // grid square group under the most senior of that square on
+  // their own. Same square only (Nathan's rule): a world-map
+  // square is 12 miles, so a marker one square over is a 12-mile
+  // journey and stays its own marker; two markers inside one
+  // square are only a few miles apart, a short hop, so they stack.
+  // (v371 grouped anything within ~1.15 squares, transitively,
+  // which stacked the Toll House into Riverton a full square away;
+  // Nathan rejected that. v371 also fanned child pins evenly on a
+  // ring around the parent, which landed buttons in the sea off a
+  // coast parent and made them read as real locations; the pop-up
+  // panel replaced the ring.)
   // The DM's controls in the Places list (Edit list) are the
   // override, never a required step: set or change what a place
   // sits inside, pull a place out of its chain, make a place the
   // main place of its group, or nudge seniority up and down
   // (map_markers.priority beats the automatic kind ranking).
-  var CHAIN_PROX_DIST = 1.15; // fine-coord distance, about a square
+  // The grid square a marker falls in (Nathan's stacking rule):
+  // legacy integer coords name the square itself, fractional
+  // coords are an exact point, and fineCoord centres the legacy
+  // ones, so flooring the fine coords gives the square either way.
+  function chainSquareKey(mk) {
+    return Math.floor(fineCoord(mk.x)) + "," + Math.floor(fineCoord(mk.y));
+  }
   var CHAIN_KIND_RANK = { city: 100, castle: 90, town: 80, fort: 78, port: 76, village: 70, watchtower: 65, temple: 60, ruins: 58, dungeon: 56, mine: 55, cave: 54, tomb: 52, camp: 50, inn: 48, tavern: 46, mill: 45, farm: 44, warehouse: 43, brewery: 42, shop: 41, bridge: 40, shrine: 38, lighthouse: 36, graveyard: 34, house: 30 };
   function chainKindRank(mk) {
     var k = (mk.kind || "").toString().toLowerCase().trim();
@@ -20153,26 +20171,16 @@ function noteAchievements() {
       }
     }
     var roots = mapMarkers.filter(function (m) { return !explicitParent[m.id]; });
-    // Proximity grouping among top-level places only: places
-    // within about a square of each other (through a neighbour
-    // counts, so a row of close places forms one group) share a
-    // group, and the most senior of the group carries the marker.
-    var uf = {};
-    roots.forEach(function (r) { uf[r.id] = r.id; });
-    function ufind(a) { while (uf[a] !== a) { uf[a] = uf[uf[a]]; a = uf[a]; } return a; }
-    for (var i = 0; i < roots.length; i++) {
-      for (var j = i + 1; j < roots.length; j++) {
-        var dx = fineCoord(roots[i].x) - fineCoord(roots[j].x);
-        var dy = fineCoord(roots[i].y) - fineCoord(roots[j].y);
-        if (Math.sqrt(dx * dx + dy * dy) <= CHAIN_PROX_DIST) {
-          var ra = ufind(roots[i].id), rb = ufind(roots[j].id);
-          if (ra !== rb) uf[ra] = rb;
-        }
-      }
-    }
+    // Proximity grouping among top-level places only, and ONLY
+    // inside one grid square (Nathan's rule, above): places whose
+    // markers fall in the same square share a group, and the most
+    // senior of the group carries the marker. Markers in
+    // neighbouring squares are a 12-mile journey apart and stay
+    // their own top-level markers, however close to the shared
+    // edge they sit.
     var groups = {};
     roots.forEach(function (r) {
-      var g = ufind(r.id);
+      var g = chainSquareKey(r);
       (groups[g] = groups[g] || []).push(r);
     });
     var proxParent = {}, groupMembers = {};
@@ -20211,52 +20219,77 @@ function noteAchievements() {
     }
     return { byId: byId, explicitParent: explicitParent, effParent: effParent, children: children, groupMembers: groupMembers, topOf: topOf, depthOf: depthOf, descendantsOf: descendantsOf };
   }
-  // Where a fanned-out child button sits: on a ring around its
-  // parent, spread evenly, the first one at the top. Positions
-  // are in cell units, clamped just inside the map edges.
-  function fanPosition(chains, parent, idx, count) {
-    var r = 1.6;
-    var ang = (-90 + idx * (360 / Math.max(1, count))) * Math.PI / 180;
-    var fx = fineCoord(parent.x) + r * Math.cos(ang);
-    var fy = fineCoord(parent.y) + r * Math.sin(ang);
-    fx = Math.max(0.6, Math.min(MAP_COLS - 0.6, fx));
-    fy = Math.max(0.6, Math.min(MAP_ROWS - 0.6, fy));
-    return { left: (fx / MAP_COLS * 100), top: (fy / MAP_ROWS * 100) };
+  // The chain pop-up (v375, Nathan 2026-12-09 ~16:41 PT): when a
+  // chain top is open, the places inside it are listed in a small
+  // panel anchored to the top marker, a contents pop-up, not pins
+  // scattered around it. (v371 fanned child pins evenly on a ring
+  // around the parent; off a coast parent some landed in the sea
+  // and read as real locations.) Rows are icon + name buttons, one
+  // size step smaller per level down; a row with places of its own
+  // expands its sub-list in place, indented under it. No stored
+  // position changes: the panel is presentation only.
+  function chainPopRowsHtml(chains, parentId, depth) {
+    return (chains.children[parentId] || []).map(function (kid) {
+      var kids = chains.children[kid.id] || [];
+      var icon = mapIconFor(kid.kind);
+      var inner = icon ? '<span class="map-icon">' + icon + '</span>' : '<span class="pin"></span>';
+      var cls = "chain-pop-row" + (depth === 1 ? " chain-d1" : (depth >= 2 ? " chain-d2" : ""));
+      var html = '<div class="chain-pop-item"><button type="button" class="' + cls + '" data-chain-row="' + kid.id + '">' + inner +
+        '<span class="chain-pop-name">' + escapeHtml(kid.label) + '</span>' +
+        (kids.length ? '<span class="chain-count" aria-hidden="true">' + kids.length + '</span>' : "") +
+        '</button>';
+      if (kids.length && fanExpanded[kid.id]) {
+        html += '<div class="chain-pop-sub">' + chainPopRowsHtml(chains, kid.id, depth + 1) + '</div>';
+      }
+      return html + '</div>';
+    }).join("");
+  }
+  function chainPopHtml(chains, top) {
+    var icon = mapIconFor(top.kind);
+    var head = icon ? '<span class="map-icon">' + icon + '</span>' : '<span class="pin"></span>';
+    return '<div class="chain-pop" data-chain-pop="' + top.id + '" data-fx="' + fineCoord(top.x) + '" data-fy="' + fineCoord(top.y) + '">' +
+      '<div class="chain-pop-head">' + head + '<span>Inside ' + escapeHtml(top.label) + '</span></div>' +
+      chainPopRowsHtml(chains, top.id, 1) + '</div>';
+  }
+  // Anchor each open chain pop-up to its top marker, clamped
+  // inside the map the same way the place tooltip is: above the
+  // marker when it fits, below when it doesn't, shifted in from
+  // the side edges, so it never runs off the map on a phone.
+  function positionChainPops() {
+    var wrap = $("map-wrap");
+    if (!wrap) return;
+    document.querySelectorAll(".chain-pop").forEach(function (pop) {
+      var px = parseFloat(pop.dataset.fx) / MAP_COLS * wrap.clientWidth;
+      var py = parseFloat(pop.dataset.fy) / MAP_ROWS * wrap.clientHeight;
+      var w = pop.offsetWidth, h = pop.offsetHeight;
+      var left = Math.min(Math.max(px, w / 2 + 6), Math.max(w / 2 + 6, wrap.clientWidth - w / 2 - 6));
+      pop.style.left = left + "px";
+      pop.classList.remove("below");
+      pop.style.transform = "";
+      if (py - h - 12 >= 4) {
+        pop.style.top = py + "px";
+      } else if (py + 14 + h <= wrap.clientHeight - 4) {
+        pop.style.top = py + "px";
+        pop.classList.add("below");
+      } else {
+        pop.style.top = Math.max(6, Math.min(py - h / 2, wrap.clientHeight - h - 6)) + "px";
+        pop.style.transform = "translate(-50%, 0)";
+      }
+    });
   }
 
   function renderMapMarkers() {
     var layer = $("map-markers");
-    // Seniority chains (v371): only a chain's top marker is
-    // drawn at rest. A place inside another appears when its
-    // parent's fan is open, on a ring around the parent, one
-    // size step smaller per level down the chain.
+    // Seniority chains (v371, pop-up presentation v375): only a
+    // chain's top marker is drawn as a pin. A place inside another
+    // appears in the chain pop-up panel anchored to its top
+    // marker when the chain is open, never as a pin at a derived
+    // position on the map itself.
     var chains = computeChains();
-    var visible = [];
-    mapMarkers.forEach(function (mk) {
-      var p = chains.effParent[mk.id];
-      if (!p) { visible.push({ mk: mk, depth: 0, fan: false, parentId: null }); return; }
-      var anc = chains.byId[p], ok = true, guard = 0;
-      while (anc && guard++ < 60) {
-        if (!fanExpanded[anc.id]) { ok = false; break; }
-        var np = chains.effParent[anc.id];
-        if (!np) break;
-        anc = chains.byId[np];
-      }
-      if (ok) visible.push({ mk: mk, depth: chains.depthOf(mk), fan: true, parentId: p });
-    });
-    layer.innerHTML = visible.map(function (v) {
-      var mk = v.mk;
-      var left, top;
-      if (v.fan) {
-        var par = chains.byId[v.parentId];
-        var sibs = chains.children[v.parentId] || [];
-        var pos = fanPosition(chains, par, Math.max(0, sibs.indexOf(mk)), sibs.length);
-        left = pos.left;
-        top = pos.top;
-      } else {
-        left = (fineCoord(mk.x) / MAP_COLS * 100);
-        top = (fineCoord(mk.y) / MAP_ROWS * 100);
-      }
+    var tops = mapMarkers.filter(function (mk) { return !chains.effParent[mk.id]; });
+    var markersHtml = tops.map(function (mk) {
+      var left = (fineCoord(mk.x) / MAP_COLS * 100);
+      var top = (fineCoord(mk.y) / MAP_ROWS * 100);
       var icon = mapIconFor(mk.kind);
       var inner = icon ? '<span class="map-icon">' + icon + '</span>' : '<span class="pin"></span>';
       var kids = chains.children[mk.id] || [];
@@ -20267,9 +20300,12 @@ function noteAchievements() {
           return activeQuestTitles.some(function (t) { return normName(t) === normName(d.label); });
         });
       }
-      var cls = "map-marker" + (isQuestDest ? " quest-dest" : "") + (kids.length ? " chain-top" : "") + (v.fan ? " chain-fan" : "") + (v.depth === 1 ? " chain-d1" : (v.depth >= 2 ? " chain-d2" : ""));
+      var cls = "map-marker" + (isQuestDest ? " quest-dest" : "") + (kids.length ? " chain-top" : "");
       return '<div class="' + cls + '" data-marker-id="' + mk.id + '" style="left:' + left.toFixed(2) + '%;top:' + top.toFixed(2) + '%">' + inner + '</div>';
     }).join("");
+    var popsHtml = tops.filter(function (mk) { return fanExpanded[mk.id] && (chains.children[mk.id] || []).length; })
+      .map(function (mk) { return chainPopHtml(chains, mk); }).join("");
+    layer.innerHTML = markersHtml + popsHtml;
     layer.querySelectorAll(".map-marker").forEach(function (el) {
       el.addEventListener("click", function (e) {
         e.stopPropagation();
@@ -20282,9 +20318,9 @@ function noteAchievements() {
         var mk2 = mapMarkers.find(function (m) { return m.id === el.dataset.markerId; });
         var kids2 = mk2 ? (computeChains().children[mk2.id] || []) : [];
         if (mk2 && kids2.length) {
-          // A chain top (or a fanned child with its own places
-          // inside): first tap fans it out, second tap shows its
-          // info, third tap folds the fan away again.
+          // A chain top: first tap opens its pop-up panel,
+          // second tap shows its info, third tap folds the
+          // pop-up away again.
           if (!fanExpanded[mk2.id]) {
             fanExpanded[mk2.id] = true;
             closeMapTooltip();
@@ -20304,6 +20340,38 @@ function noteAchievements() {
       });
       el.addEventListener("pointerdown", onMarkerPointerDown);
     });
+    // Chain pop-up rows (v375): the same tap cycle the fanned
+    // pins had in v371. A row with places inside it opens its
+    // sub-list first, then its info, then folds; a plain row
+    // toggles its info tooltip.
+    layer.querySelectorAll(".chain-pop-row").forEach(function (row) {
+      row.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (suppressMapClick) return;
+        var kid = mapMarkers.find(function (m) { return m.id === row.dataset.chainRow; });
+        if (!kid) return;
+        if (mapMode === "measure") { onMapCellClick(kid.x, kid.y); return; }
+        var kidKids = computeChains().children[kid.id] || [];
+        if (kidKids.length) {
+          if (!fanExpanded[kid.id]) {
+            fanExpanded[kid.id] = true;
+            closeMapTooltip();
+            renderMapMarkers();
+            return;
+          }
+          if (openTooltipMarker !== kid.id) {
+            toggleMapTooltip(kid.id);
+            return;
+          }
+          collapseFan(computeChains(), kid.id);
+          closeMapTooltip();
+          renderMapMarkers();
+          return;
+        }
+        toggleMapTooltip(kid.id);
+      });
+    });
+    positionChainPops();
     applyPartyHighlight();
     var list = $("map-markers-list");
     if (!mapMarkers.length) {
@@ -20455,11 +20523,16 @@ function noteAchievements() {
   function highlightMapMarker(markerId) {
     var mk = mapMarkers.find(function (m) { return m.id === markerId; });
     if (!mk) return;
-    var el = document.querySelector('.map-marker[data-marker-id="' + markerId + '"]');
+    // A place tucked inside a chain (v371) has no pin of its own:
+    // it lives as a row in its chain top's pop-up panel (v375).
+    function findChainEl(id) {
+      return document.querySelector('.map-marker[data-marker-id="' + id + '"]') ||
+        document.querySelector('.chain-pop-row[data-chain-row="' + id + '"]');
+    }
+    var el = findChainEl(markerId);
     if (!el) {
-      // A place tucked inside a chain (v371) has no marker on
-      // screen until its fan is open: open the fan path to it,
-      // then look again.
+      // The chain is closed: open the fan path to the place so
+      // its pop-up row exists, then look again.
       var ch3 = computeChains();
       var anc2 = ch3.effParent[markerId] ? ch3.byId[ch3.effParent[markerId]] : null;
       var guard2 = 0, opened = false;
@@ -20471,12 +20544,12 @@ function noteAchievements() {
       }
       if (opened) {
         renderMapMarkers();
-        el = document.querySelector('.map-marker[data-marker-id="' + markerId + '"]');
+        el = findChainEl(markerId);
       }
     }
     if (el) {
       el.scrollIntoView({ block: "center", inline: "center" });
-      document.querySelectorAll(".map-marker.highlight").forEach(function (m) { m.classList.remove("highlight"); });
+      document.querySelectorAll(".map-marker.highlight, .chain-pop-row.highlight").forEach(function (m) { m.classList.remove("highlight"); });
       el.classList.add("highlight");
       if (highlightTimer) clearTimeout(highlightTimer);
       highlightTimer = setTimeout(function () { el.classList.remove("highlight"); }, 3000);
