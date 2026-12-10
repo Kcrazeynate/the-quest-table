@@ -7377,6 +7377,13 @@ body.light #tab-quests .chat-composer {
   margin-top: 8px;
   border-radius: 8px;
 }
+/* (v388) The INLINE preview is display-only and opens the
+   enlarged map on tap/click, so it wears a pointer; the
+   enlarged view's own viewport keeps the default cursor -
+   there the tap picks a region instead of opening anything. */
+.story-map-preview .story-map-zoom-viewport {
+  cursor: pointer;
+}
 .story-map-zoom-wrap {
   position: relative;
   width: 100%;
