@@ -509,14 +509,15 @@ header .subtitle {
 }
 
 /* Floating Home button: same size and style as the dice button.
-   Bottom-bar order (v390, Nathan 2026-12-09): reading left to right
-   it is Home, then the DM button, then the admin preview eye, then
-   the menu button — so Home takes the outermost slot of the three,
-   and the admin-only eye sits next to the menu where its absence
-   leaves no gap for everyone else. Visible in all modes. */
+   Bottom-bar order (Nathan 2026-12-09, corrected 18:54 PT): reading
+   from the RIGHT going left it is Home, then the DM button, then the
+   admin preview eye — the menu button keeps the far right, Home sits
+   right next to it, and the admin-only eye takes the far slot, so for
+   everyone who does not have the eye, Home and the DM button sit
+   together at the right with no gap. Visible in all modes. */
 .home-btn {
   position: fixed;
-  right: calc(var(--float-right) + 56px + 12px + 44px + 12px + 44px + 12px);
+  right: calc(var(--float-right) + 56px + 12px);
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 41;
   width: 44px;
@@ -547,16 +548,17 @@ header .subtitle {
 }
 
 /* Floating preview toggle: same size and style as the home button.
-   Admin-only (Nathan's eye), so since v390 it takes the slot right
-   next to the menu button, last of the Home / DM / eye group: for
+   Admin-only (Nathan's eye), so it takes the far slot of the
+   Home / DM / eye group (order corrected by Nathan, 2026-12-09
+   18:54 PT: from the right going left — menu, Home, DM, eye): for
    everyone who does not have it, Home and the DM button sit together
-   with no gap where the eye would be. It starts hidden and is shown
-   by the app once the role is known.
+   at the right with no gap where the eye would be. It starts hidden
+   and is shown by the app once the role is known.
    When preview is on, the pressed state brightens the border and
    warms the background, so the toggle reads as active at a glance. */
 .preview-float-btn {
   position: fixed;
-  right: calc(var(--float-right) + 56px + 12px);
+  right: calc(var(--float-right) + 56px + 12px + 44px + 12px + 44px + 12px);
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 41;
   width: 44px;
@@ -1188,7 +1190,7 @@ body.mode-player [data-mode="dm"] {
   }
 
   .home-btn {
-    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px + 44px + 10px + 44px + 10px);
+    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px);
     bottom: max(12px, env(safe-area-inset-bottom));
     width: 40px;
     height: 40px;
@@ -1199,11 +1201,12 @@ body.mode-player [data-mode="dm"] {
     height: 22px;
   }
 
-  /* Bottom-bar order on phones too (v390): the admin preview eye
-     takes the slot next to the menu, the DM button the next one out;
-     both keep their 44px size here, only the slot changes. */
+  /* Bottom-bar order on phones too (corrected order): from the
+     right it is menu, Home, DM, then the admin preview eye in the
+     far slot; the eye and DM button keep their 44px size here, only
+     the slot changes. */
   .preview-float-btn {
-    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px);
+    right: calc(max(14px, env(safe-area-inset-right)) + 52px + 10px + 44px + 10px + 44px + 10px);
   }
 
   .dm-float-btn {
@@ -2419,6 +2422,7 @@ body.map-fullscreen-on .dice-btn,
 body.map-fullscreen-on .menu-btn,
 body.map-fullscreen-on #pinned-btns,
 body.map-fullscreen-on #music-panel,
+body.map-fullscreen-on #panel-dock,
 body.map-fullscreen-on #aichat-panel,
 body.map-fullscreen-on #nav-menu,
 body.map-fullscreen-on .notif-bell-btn,
@@ -2439,12 +2443,12 @@ body.hand-left .menu-btn {
 }
 
 body.hand-left .home-btn {
-  left: calc(var(--float-left) + 56px + 12px + 44px + 12px + 44px + 12px);
+  left: calc(var(--float-left) + 56px + 12px);
   right: auto;
 }
 
 body.hand-left .preview-float-btn {
-  left: calc(var(--float-left) + 56px + 12px);
+  left: calc(var(--float-left) + 56px + 12px + 44px + 12px + 44px + 12px);
   right: auto;
 }
 
@@ -2479,12 +2483,12 @@ body.hand-left .back-to-top {
   }
 
   body.hand-left .home-btn {
-    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px + 44px + 10px + 44px + 10px);
+    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px);
     right: auto;
   }
 
   body.hand-left .preview-float-btn {
-    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px);
+    left: calc(max(14px, env(safe-area-inset-left)) + 52px + 10px + 44px + 10px + 44px + 10px);
     right: auto;
   }
 
@@ -4090,6 +4094,13 @@ body.light .dm-anim-inner {
   animation: dm-p-fall 2.8s ease-in forwards;
 }
 
+/* Coins (v396): gold's own motion — discs raining down under gravity,
+   swaying side to side and tumbling (scaleY flips the disc edge-on)
+   as they fall. Distinct from sparkle's in-place twinkle. */
+.dm-particle.dm-p-coins {
+  animation: dm-p-coins 3s cubic-bezier(0.5, 0.1, 0.85, 0.6) forwards;
+}
+
 .dm-particle.dm-p-burst {
   animation: dm-p-burst 2.6s ease-out forwards;
 }
@@ -4112,6 +4123,15 @@ body.light .dm-anim-inner {
   0% { transform: translateY(-6vh) scale(0.8); opacity: 0; }
   12% { opacity: 0.95; }
   100% { transform: translateY(42vh) scale(1); opacity: 0; }
+}
+
+@keyframes dm-p-coins {
+  0% { transform: translate(0, -5vh) rotate(0deg) scaleY(1); opacity: 0; }
+  10% { opacity: 1; }
+  30% { transform: translate(var(--sway, 14px), 16vh) rotate(calc(var(--spin, 180deg) * 0.35)) scaleY(0.3); }
+  55% { transform: translate(calc(var(--sway, 14px) * -0.7), 32vh) rotate(calc(var(--spin, 180deg) * 0.65)) scaleY(1); }
+  80% { transform: translate(var(--sway, 14px), 48vh) rotate(calc(var(--spin, 180deg) * 0.9)) scaleY(0.3); opacity: 1; }
+  100% { transform: translate(0, 60vh) rotate(var(--spin, 180deg)) scaleY(1); opacity: 0; }
 }
 
 @keyframes dm-p-burst {
@@ -4174,8 +4194,8 @@ body.light .dm-anim-inner {
 
 /* DM controls floating button and panel (v225). The button is DM-only
    (hidden unless isDm) and sits between the home button and the admin
-   preview eye (bottom-bar order, v390); the panel follows the
-   music/AI Chat/spellbook panel shape. */
+   preview eye (bottom-bar order: from the right, menu, Home, DM,
+   eye); the panel follows the music/AI Chat/spellbook panel shape. */
 .dm-float-btn {
   position: fixed;
   right: calc(var(--float-right) + 56px + 12px + 44px + 12px);
@@ -7553,4 +7573,178 @@ body.light #tab-quests .chat-composer {
 .story-map-enlarged-hint {
   text-align: center;
   margin: 10px 0 0;
+}
+
+/* Panel dock (v394, Nathan 2026-12-09): on a wide screen the pop-out
+   panels (Music, AI Chat, DM controls) and the Turn Log / Campaign
+   Log can be docked into a fixed side column — a personal control
+   screen that stays open while the centre keeps working. The dock
+   button lives in each panel's header (and in the two log tabs'
+   header rows); the docked set is remembered per device
+   (localStorage hub-docked-panels, see app.js). Below the wide
+   breakpoint the container is display:contents: it generates no box,
+   so a docked pop-out panel is simply its normal floating self
+   (phone behaviour unchanged) and the dock log shells stay hidden —
+   the dock only becomes a column where there is room for one. */
+.panel-dock-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: #f0c96a;
+  border: 1px solid #7a6238;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.panel-dock-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.panel-dock-btn:hover {
+  background: #342f27;
+  border-color: #f0c96a;
+}
+
+.panel-dock-btn[aria-pressed="true"] {
+  background: #d9a441;
+  color: #241d10;
+  border-color: #f0c96a;
+}
+
+.tab-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.tab-head-row h2 {
+  margin: 0;
+  min-width: 0;
+}
+
+#panel-dock {
+  display: contents;
+}
+
+.dock-log {
+  display: none;
+}
+
+@media (min-width: 1180px) {
+  /* The centre column makes room: the body gains the dock's width on
+     the right, so the 720px column re-centres in what is left. The
+     floating chrome is anchored to the column through the --float
+     vars, so shifting the vars by half the dock width (186px) keeps
+     every float, panel and rail lined up with the moved column and
+     clear of the dock. */
+  body.dock-on {
+    padding-right: 372px;
+    --float-right: max(18px, env(safe-area-inset-right), calc(50% - 298px));
+    --float-left: max(18px, env(safe-area-inset-left), calc(50% - 606px));
+  }
+
+  body.dock-on .profile-avatar-btn { right: calc(50% + 558px); }
+  body.dock-on .notif-bell-btn { left: calc(50% + 186px); }
+  body.dock-on .notifications-panel { right: calc(50% - 222px); }
+  body.dock-on .nav-menu { right: max(14px, env(safe-area-inset-right), calc(50% - 532px)); }
+
+  body.dock-on #panel-dock {
+    display: flex;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 372px;
+    z-index: 39;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    background: rgba(20, 16, 10, 0.96);
+    border-left: 1px solid #7a6238;
+  }
+
+  /* Docked pop-outs become plain column children: no fixed position,
+     no float anchoring, no shadow — the column is their frame. */
+  #panel-dock .music-panel,
+  #panel-dock .dm-panel {
+    position: static;
+    width: 100%;
+    max-height: none;
+    flex: none;
+    box-shadow: none;
+  }
+
+  #panel-dock .dm-panel {
+    overflow-y: visible;
+  }
+
+  /* The chat stretches to fill the column's leftover height; its
+     message list scrolls inside it, as it does floating. */
+  #panel-dock .aichat-panel {
+    position: static;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    flex: 1 1 300px;
+    min-height: 280px;
+    box-shadow: none;
+  }
+
+  /* The docked logs: a live second rendering of the tab's data. The
+     list scrolls inside the shell so the other docked panels stay
+     in view; the shell itself is a card in the column. */
+  #panel-dock .dock-log {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    background: rgba(52, 47, 39, 0.8);
+    border: 1px solid #7a6238;
+    border-radius: 12px;
+    padding: 0.75rem;
+  }
+
+  #panel-dock .dock-log.hidden {
+    display: none;
+  }
+
+  .dock-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .dock-panel-head h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 1rem;
+    color: #f0c96a;
+  }
+
+  .dock-log-list {
+    overflow-y: auto;
+    max-height: 36vh;
+    min-height: 0;
+  }
+
+  body.light #panel-dock {
+    background: rgba(255, 253, 246, 0.97);
+    border-left-color: #e3d6b8;
+  }
+
+  body.light .dock-log {
+    background: rgba(255, 253, 246, 0.96);
+    border-color: #e3d6b8;
+    color: #2b2113;
+  }
 }
