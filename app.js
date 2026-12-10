@@ -15115,8 +15115,11 @@ function noteAchievements() {
   var battleStatePollKey = null;
 
   // Sound effects (v227, fix-batch item 52; playback reworked in v234,
-  // fix-batch item 60). One short code-generated sound per animation
-  // effect, in assets/sfx/<effect>.mp3. The toggle and volume live in
+  // fix-batch item 60). One short sound per animation effect, in
+  // assets/sfx/<effect>.mp3. v399: the code-generated sounds were
+  // replaced with recordings Nathan picked (sound-candidates/ in the
+  // repo has the originals and the mapping); the generated set is
+  // kept under assets/sfx/generated/. The toggle and volume live in
   // Settings under Audio and are kept per device (hub-sfx-enabled,
   // hub-sfx-volume). iPhone ignores an audio element's `volume`, so SFX
   // route through their own GainNode, the same trick the music player
@@ -15234,7 +15237,7 @@ function noteAchievements() {
     down:    { count: 12, motion: "fall",    colors: ["#7a1f1f", "#c0392b"] },
     levelup: { count: 24, motion: "burst",   colors: ["#f0c96a", "#ffe9a8", "#ffffff"] },
     xp:      { count: 14, motion: "rise",    colors: ["#8ecdf5", "#bfe6ff"] },
-    gold:    { count: 18, motion: "coins",   colors: ["#f0c96a", "#ffe9a8", "#d9a441"] },
+    gold:    { count: 12, motion: "coins",   colors: ["#f0c96a", "#ffe9a8", "#d9a441"] },
     slot:    { count: 14, motion: "shimmer", colors: ["#8ecdf5", "#d6efff"] },
     item:    { count: 14, motion: "twinkle", colors: ["#b388eb", "#d9c2ff"] },
     sparkle: { count: 18, motion: "twinkle", colors: ["#f0c96a", "#ffffff", "#ffe9a8"] },
@@ -15257,6 +15260,11 @@ function noteAchievements() {
       var size = i < bigCount
         ? 8 + Math.floor(Math.random() * 9)
         : 4 + Math.floor(Math.random() * 7);
+      // v400: coins spawn at 3x the standard particle size (Nathan,
+      // live test: the falling motion was right but the discs read as
+      // sparks/petals at 8-16px; 24-48px big / 12-30px small reads as
+      // money). Gold's count dropped 18 -> 12 to pay for it.
+      if (cfg.motion === "coins") size *= 3;
       var color = cfg.colors[i % cfg.colors.length];
       s.className = "dm-particle dm-p-" + cfg.motion;
       s.style.width = size + "px";
@@ -15270,7 +15278,7 @@ function noteAchievements() {
         // the fall reads as money raining down, not sparkle (v396,
         // Nathan: gold's twinkle looked the same as Victory's).
         s.style.background = "radial-gradient(circle at 35% 32%, #ffedb0 0%, " + color + " 55%, #a8741a 100%)";
-        s.style.border = "1px solid rgba(122, 82, 10, 0.65)";
+        s.style.border = "2px solid rgba(122, 82, 10, 0.65)";
         s.style.boxShadow = "0 0 6px rgba(240, 201, 106, 0.55)";
         s.style.setProperty("--sway", (10 + Math.floor(Math.random() * 18)) + "px");
         s.style.setProperty("--spin", ((Math.random() < 0.5 ? -1 : 1) * (140 + Math.floor(Math.random() * 160))) + "deg");
@@ -24100,4 +24108,112 @@ function noteAchievements() {
   });
 
   initGate();
+})();
+// ==== New-version notice (v404, Nathan 2026-12-09 ~20:03 PT) ====
+// Supabase's console shows a small non-blocking pop-up when a new
+// version of the page is available, with a Reload button; it never
+// locks the page, and closing it just means "reload when I'm ready".
+// Nathan asked for the same here, themed to the table. It also kills
+// the stale-copy trap: a phone that sat open through a deploy used to
+// keep running the old build with no sign of it (the pre-v380 copy
+// behind the "missing pins" report).
+//
+// How it works: the build number is the app.js?v=NNN this page loaded
+// with (every deploy bumps it in index.html, so there is no extra
+// file or deploy step to keep in step). On boot, every few minutes,
+// and whenever the tab becomes visible again, the checker fetches
+// index.html with the cache bypassed and reads the app.js?v=NNN the
+// live site serves. If the served build is NEWER than the running
+// one, the notice appears. Dismissing remembers that build number
+// only: if a still newer build lands later, the notice may return.
+// Nothing ever auto-reloads and nothing blocks input; Reload is the
+// user's own tap, so a half-typed message or a battle in progress is
+// never interrupted by the notice itself.
+(function () {
+  var DISMISS_KEY = "qt-update-dismissed-version";
+  var CHECK_EVERY_MS = 4 * 60 * 1000;
+  var MIN_GAP_MS = 60 * 1000;
+  var lastCheckAt = 0;
+  var noticeEl = null;
+  var pendingVersion = 0;
+
+  function runningVersion() {
+    var scripts = document.querySelectorAll('script[src*="app.js?v="]');
+    for (var i = 0; i < scripts.length; i++) {
+      var m = /app\.js\?v=(\d+)/.exec(scripts[i].getAttribute("src") || "");
+      if (m) return parseInt(m[1], 10);
+    }
+    return 0;
+  }
+
+  function servedVersion(html) {
+    var m = /app\.js\?v=(\d+)/.exec(html || "");
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
+  function dismissedVersion() {
+    try { return parseInt(localStorage.getItem(DISMISS_KEY) || "0", 10) || 0; }
+    catch (e) { return 0; }
+  }
+
+  function buildNotice() {
+    var el = document.createElement("div");
+    el.className = "qt-update-notice";
+    el.setAttribute("role", "status");
+    el.innerHTML =
+      '<button type="button" class="qt-update-close" aria-label="Dismiss">&times;</button>' +
+      '<p class="qt-update-title">A new version of The Quest Table awaits</p>' +
+      '<p class="qt-update-body">The table has been refreshed with the latest build. ' +
+      'Reload to load the new version, whenever you are ready.</p>' +
+      '<button type="button" class="qt-update-reload">Reload</button>';
+    el.querySelector(".qt-update-close").addEventListener("click", function () {
+      try { localStorage.setItem(DISMISS_KEY, String(pendingVersion)); } catch (e) {}
+      el.classList.add("hidden");
+    });
+    el.querySelector(".qt-update-reload").addEventListener("click", function () {
+      // A fresh URL for the page itself, so the browser cannot hand
+      // back a cached index.html (and with it the old build). The
+      // app only reads the join / join-party query params and ignores
+      // anything else, so the _v marker is harmless; any params and
+      // the hash ride along untouched.
+      try {
+        var url = new URL(window.location.href);
+        url.searchParams.set("_v", String(pendingVersion));
+        window.location.replace(url.toString());
+      } catch (e) {
+        window.location.reload();
+      }
+    });
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function checkForUpdate() {
+    var now = Date.now();
+    if (now - lastCheckAt < MIN_GAP_MS) return;
+    lastCheckAt = now;
+    var running = runningVersion();
+    if (!running || typeof fetch !== "function") return;
+    fetch("index.html?_vcheck=" + now, { cache: "no-store" })
+      .then(function (res) { return res.ok ? res.text() : ""; })
+      .then(function (html) {
+        var served = servedVersion(html);
+        if (!served || served <= running) return;
+        if (dismissedVersion() === served) return;
+        pendingVersion = served;
+        if (!noticeEl) noticeEl = buildNotice();
+        noticeEl.classList.remove("hidden");
+      })
+      .catch(function () { /* A failed check says nothing; stay silent. */ });
+  }
+
+  // First check shortly after boot (a page opened just before a
+  // deploy lands should hear about it without waiting a full cycle),
+  // then on the interval, and on every return to the tab.
+  setTimeout(checkForUpdate, 20000);
+  setInterval(checkForUpdate, CHECK_EVERY_MS);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) checkForUpdate();
+  });
+  window.addEventListener("focus", checkForUpdate);
 })();
