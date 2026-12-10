@@ -3517,21 +3517,24 @@ header {
 .area-popup.area-popup-fs #area-popup-fs-btn {
   display: none;
 }
-/* (v405, Nathan 2026-12-10 ~08:27 PT, Emberford full screen: the
-   close ✕ sat BEHIND the compass, half clipped by the disc.) The
-   full-screen compass controls are fixed at the screen's
-   top-right (top/right 0.75rem, the disc 2.75rem wide), which is
-   exactly where the head's ✕ lands, and the positioned compass
-   painted over the static ✕. Reserve the compass's width at the
-   head's right so the ✕ ends clear of the disc: the ✕'s right
-   edge sits 0.75rem (card padding) + 3.5rem (this padding) =
-   4.25rem from the screen's right edge, while the disc's left
-   edge sits 0.75 + 2.75 = 3.5rem from it — 0.75rem of clear
-   space between them. The compass does not move, and the
-   non-full-screen popup (whose head passed Nathan's check) is
-   untouched. */
-.area-popup.area-popup-fs .area-popup-head {
-  padding-right: 3.5rem;
+/* (v406, Nathan 2026-12-10 ~08:38 PT, changing the call on his
+   ~08:27 PT Emberford screenshot — the close ✕ half-clipped
+   behind the full-screen compass: "For the full screen X it's
+   not needed if we have the compass to exit out of full screen
+   maps. Keep it unified. Full screen map gets a compass as the
+   exit out button with menu.") So in full screen there is no
+   separate close ✕ competing with the compass at all: the
+   compass is THE full-screen control — tap it, its menu opens,
+   and the pinned Exit full screen item leaves full screen,
+   exactly as on the world map and the Maps-tab area map, whose
+   full-screen corners have never carried a ✕. Exiting full
+   screen returns to this normal popup, whose own ✕ and expand
+   buttons stay exactly as they are (Nathan confirmed those
+   work). Nothing else covers the compass in full screen: the
+   shared body class hides all the app chrome, and the popup's
+   head toggle already hides in this mode (rule above). */
+.area-popup.area-popup-fs #area-popup-close {
+  display: none;
 }
 .lightbox.hidden {
   display: none;
