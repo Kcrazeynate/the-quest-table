@@ -4089,9 +4089,12 @@ body.light .dm-anim-inner {
 
 /* Turn edge vignette (v227, fix-batch item 51). A fixed full-screen
    green inset glow that flashes 2-3 times when the turn starts, then
-   fades out, alongside the center banner. z-index 30: above page
-   content, below the popups (40) and the banner overlay (60), so it
-   never covers a panel or the banner text. Never takes taps. */
+   HOLDS its glow until the banner's own fade at the end (v408:
+   Nathan asked for the edge highlight to stay as long as the
+   banner; the old 3.6s run died halfway through the 6s banner).
+   z-index 30: above page content, below the popups (40) and the
+   banner overlay (60), so it never covers a panel or the banner
+   text. Never takes taps. */
 .turn-vignette {
   position: fixed;
   inset: 0;
@@ -4106,7 +4109,10 @@ body.light .dm-anim-inner {
 }
 
 .turn-vignette.playing {
-  animation: dm-turn-vignette 3.6s ease-out forwards;
+  /* Fallback only: runDmAnimationQueue sets the duration inline
+     from the same ms that times the banner keyframe and the hide
+     timeout (v408), so the glow starts and ends with the banner. */
+  animation: dm-turn-vignette 6s ease-out forwards;
 }
 
 @keyframes dm-turn-vignette {
@@ -4116,8 +4122,9 @@ body.light .dm-anim-inner {
   24% { opacity: 1; box-shadow: inset 0 0 60px 24px rgba(46, 204, 113, 0.55), inset 0 0 90px rgba(46, 204, 113, 0.35); }
   32% { opacity: 0.15; box-shadow: inset 0 0 30px 10px rgba(46, 204, 113, 0.2), inset 0 0 40px rgba(46, 204, 113, 0.12); }
   40% { opacity: 1; box-shadow: inset 0 0 60px 24px rgba(46, 204, 113, 0.55), inset 0 0 90px rgba(46, 204, 113, 0.35); }
-  55% { opacity: 0.7; box-shadow: inset 0 0 50px 18px rgba(46, 204, 113, 0.4), inset 0 0 70px rgba(46, 204, 113, 0.25); }
-  80% { opacity: 0.35; box-shadow: inset 0 0 40px 12px rgba(46, 204, 113, 0.25), inset 0 0 50px rgba(46, 204, 113, 0.15); }
+  55% { opacity: 0.9; box-shadow: inset 0 0 60px 24px rgba(46, 204, 113, 0.5), inset 0 0 90px rgba(46, 204, 113, 0.3); }
+  78% { opacity: 0.75; box-shadow: inset 0 0 55px 20px rgba(46, 204, 113, 0.42), inset 0 0 80px rgba(46, 204, 113, 0.25); }
+  90% { opacity: 0.45; box-shadow: inset 0 0 45px 14px rgba(46, 204, 113, 0.28), inset 0 0 60px rgba(46, 204, 113, 0.16); }
   100% { opacity: 0; box-shadow: inset 0 0 0 rgba(46, 204, 113, 0), inset 0 0 0 rgba(46, 204, 113, 0); }
 }
 
@@ -4229,6 +4236,9 @@ body.light .dm-anim-inner {
 }
 
 .dm-anim-edge.dm-edge-down {
+  /* Fallback only: runDmAnimationQueue sets the duration inline to
+     the banner's full duration (v408) — the closing vignette is a
+     sustained effect and now holds until the banner fades. */
   animation: dm-edge-down 3.4s ease-out forwards;
 }
 
