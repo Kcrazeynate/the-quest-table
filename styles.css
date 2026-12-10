@@ -2483,7 +2483,8 @@ body.map-fullscreen-on .dice-btn,
 body.map-fullscreen-on .menu-btn,
 body.map-fullscreen-on #pinned-btns,
 body.map-fullscreen-on #music-panel,
-body.map-fullscreen-on #panel-dock,
+body.map-fullscreen-on #dock-zone-left,
+body.map-fullscreen-on #dock-zone-right,
 body.map-fullscreen-on #aichat-panel,
 body.map-fullscreen-on #nav-menu,
 body.map-fullscreen-on .notif-bell-btn,
@@ -7673,17 +7674,14 @@ body.light #tab-quests .chat-composer {
   margin: 10px 0 0;
 }
 
-/* Panel dock (v394, Nathan 2026-12-09): on a wide screen the pop-out
-   panels (Music, AI Chat, DM controls) and the Turn Log / Campaign
-   Log can be docked into a fixed side column — a personal control
-   screen that stays open while the centre keeps working. The dock
-   button lives in each panel's header (and in the two log tabs'
-   header rows); the docked set is remembered per device
-   (localStorage hub-docked-panels, see app.js). Below the wide
-   breakpoint the container is display:contents: it generates no box,
-   so a docked pop-out panel is simply its normal floating self
-   (phone behaviour unchanged) and the dock log shells stay hidden —
-   the dock only becomes a column where there is room for one. */
+/* Panel dock (v394, Nathan 2026-12-09; REWORKED v411, Nathan
+   2026-12-10): pop-out panels (Music, AI Chat, DM controls) and the
+   Turn Log / Campaign Log can be docked beside the centre column
+   and stay open as a personal control screen. v411 replaces the
+   v394 single right column with snap grids on BOTH sides (see the
+   Dock zones block below): drag a panel by its grip tab, snap it
+   into a side's 2x2 grid, resize it by cells. The layout is
+   remembered per device (localStorage hub-dock-grid, see app.js). */
 .panel-dock-btn {
   flex: none;
   display: grid;
@@ -7749,123 +7747,265 @@ body.light #tab-quests .chat-composer {
   min-width: 0;
 }
 
-#panel-dock {
-  display: contents;
+/* Dock zones (v411, Nathan 2026-12-10): the v394 single right
+   column is replaced by a Windows-snap-style grid on EACH side of
+   the screen. Each side is a 2x2 grid (2 columns x 2 rows, max 4
+   panels a side); a panel occupies a rectangle of cells — the whole
+   side (one big), a tall or wide half (two mediums, either split),
+   or one cell (four smalls). The zones sit in the background-art
+   margins beside the 720px centre column, so nothing is reserved
+   and the centre never moves: a zone has NO background of its own
+   and is invisible at rest unless it holds a panel (the panel's own
+   card is all you see), and the cell grid paints ONLY while a drag
+   is in progress (body.dock-dragging). The grid is live only at
+   >=1400px; below that the zones generate no boxes and a remembered
+   dock simply renders as the panel's normal floating self. */
+.dock-zone {
+  display: none;
 }
 
 .dock-log {
   display: none;
 }
 
-@media (min-width: 1180px) {
-  /* The centre column makes room: the body gains the dock's width on
-     the right, so the 720px column re-centres in what is left. The
-     floating chrome is anchored to the column through the --float
-     vars, so shifting the vars by half the dock width (186px) keeps
-     every float, panel and rail lined up with the moved column and
-     clear of the dock. */
-  body.dock-on {
-    padding-right: 372px;
-    --float-right: max(18px, env(safe-area-inset-right), calc(50% - 298px));
-    --float-left: max(18px, env(safe-area-inset-left), calc(50% - 606px));
-  }
+.dock-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
 
-  body.dock-on .profile-avatar-btn { right: calc(50% + 558px); }
-  body.dock-on .notif-bell-btn { left: calc(50% + 186px); }
-  body.dock-on .notifications-panel { right: calc(50% - 222px); }
-  body.dock-on .nav-menu { right: max(14px, env(safe-area-inset-right), calc(50% - 532px)); }
+.dock-panel-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  color: #f0c96a;
+}
 
-  body.dock-on #panel-dock {
-    display: flex;
+/* The grip tab (v411): a small three-line tab at the left of each
+   dockable panel's header — the ONE designated drag handle, so
+   header buttons never start a drag by accident. Not a button: no
+   fill, no border at rest, just muted lines that read as "grab
+   here"; the cursor does the talking on hover. */
+.panel-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 30px;
+  color: #8a744a;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.panel-grip svg {
+  width: 16px;
+  height: 16px;
+}
+
+.panel-grip:hover {
+  color: #f0c96a;
+}
+
+.panel-grip:active {
+  cursor: grabbing;
+}
+
+body.light .panel-grip {
+  color: #a5873f;
+}
+
+body.light .panel-grip:hover {
+  color: #7a5c1e;
+}
+
+/* While a panel is being dragged it becomes a ghost that follows
+   the pointer: fixed, above everything, taking no pointer events
+   itself (the drag is driven from window listeners). */
+.dock-drag-ghost {
+  position: fixed !important;
+  z-index: 90 !important;
+  pointer-events: none !important;
+  opacity: 0.96;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65) !important;
+  margin: 0 !important;
+}
+
+body.dock-dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (min-width: 1400px) {
+  .dock-zone {
+    display: block;
     position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 372px;
-    z-index: 39;
-    flex-direction: column;
+    top: 76px;
+    bottom: 88px;
+    width: min(520px, calc((100vw - 768px) / 2));
+    z-index: 38;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .dock-zone-left { left: 10px; }
+  .dock-zone-right { right: 10px; }
+
+  /* A zone shows itself only while it holds panels, and while a
+     drag is anywhere on screen (so an empty side can be dropped
+     onto). At rest an empty zone is not even visible — no tint, no
+     reserved strip (the v411 remnant rule). */
+  .dock-zone.has-panels,
+  body.dock-dragging .dock-zone {
+    visibility: visible;
+  }
+
+  .dock-zone > * {
+    pointer-events: auto;
+  }
+
+  /* The snap grid: four cells over the zone, painted only during a
+     drag. Occupied cells are marked so a full side plainly refuses;
+     the drop hint is the rectangle the panel would take. */
+  .dock-grid {
+    position: absolute;
+    inset: 0;
+    display: none;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
     gap: 10px;
-    padding: 12px;
+    /* Over the resident panels while dragging, so the occupied
+       cells and the drop hint paint on top of them. */
+    z-index: 70;
+    pointer-events: none;
+  }
+
+  body.dock-dragging .dock-grid {
+    display: grid;
+  }
+
+  .dock-cell {
+    border: 1.5px dashed rgba(240, 201, 106, 0.55);
+    border-radius: 12px;
+    background: rgba(20, 16, 10, 0.28);
+  }
+
+  .dock-cell.occupied {
+    border-color: rgba(196, 90, 60, 0.75);
+    background: rgba(120, 40, 20, 0.30);
+  }
+
+  body.light .dock-cell {
+    border-color: rgba(122, 92, 30, 0.6);
+    background: rgba(255, 253, 246, 0.35);
+  }
+
+  body.light .dock-cell.occupied {
+    border-color: rgba(176, 70, 40, 0.7);
+    background: rgba(190, 80, 40, 0.16);
+  }
+
+  .dock-drop-hint {
+    position: absolute;
+    display: none;
+    border: 2px solid #d9a441;
+    border-radius: 12px;
+    background: rgba(217, 164, 65, 0.22);
+    z-index: 7;
+    pointer-events: none;
     box-sizing: border-box;
+  }
+
+  .dock-drop-hint.refused {
+    border-color: #c0392b;
+    background: rgba(192, 57, 43, 0.16);
+  }
+
+  /* Docked panels are positioned by the dock module (inline
+     left/top/width/height from their cell rectangle); the zone is
+     their frame, so the floating anchors and size caps come off.
+     Content scrolls inside, as it does floating. */
+  .dock-zone .music-panel,
+  .dock-zone .aichat-panel,
+  .dock-zone .dm-panel {
+    position: absolute;
+    right: auto;
+    bottom: auto;
+    margin: 0;
+    max-height: none;
+    box-sizing: border-box;
+  }
+
+  .dock-zone .music-panel {
     overflow-y: auto;
-    background: rgba(20, 16, 10, 0.96);
-    border-left: 1px solid #7a6238;
   }
 
-  /* Docked pop-outs become plain column children: no fixed position,
-     no float anchoring, no shadow — the column is their frame. */
-  #panel-dock .music-panel,
-  #panel-dock .dm-panel {
-    position: static;
-    width: 100%;
-    max-height: none;
-    flex: none;
-    box-shadow: none;
-  }
-
-  #panel-dock .dm-panel {
-    overflow-y: visible;
-  }
-
-  /* The chat stretches to fill the column's leftover height; its
-     message list scrolls inside it, as it does floating. */
-  #panel-dock .aichat-panel {
-    position: static;
-    width: 100%;
+  .dock-zone .aichat-panel {
     height: auto;
-    max-height: none;
-    flex: 1 1 300px;
-    min-height: 280px;
-    box-shadow: none;
   }
 
-  /* The docked logs: a live second rendering of the tab's data. The
-     list scrolls inside the shell so the other docked panels stay
-     in view; the shell itself is a card in the column. */
-  #panel-dock .dock-log {
+  /* The docked logs: a live second rendering of the tab's data in a
+     card that fills its cell rectangle; the list scrolls inside. */
+  .dock-zone .dock-log {
+    position: absolute;
     display: flex;
     flex-direction: column;
-    flex: none;
-    background: rgba(52, 47, 39, 0.8);
+    margin: 0;
+    background: rgba(52, 47, 39, 0.92);
     border: 1px solid #7a6238;
     border-radius: 12px;
     padding: 0.75rem;
+    box-sizing: border-box;
+    overflow: hidden;
   }
 
-  #panel-dock .dock-log.hidden {
+  .dock-zone .dock-log.hidden {
     display: none;
   }
 
-  .dock-panel-head {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .dock-panel-head h3 {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    font-size: 1rem;
-    color: #f0c96a;
-  }
-
   .dock-log-list {
+    flex: 1;
     overflow-y: auto;
-    max-height: 36vh;
     min-height: 0;
   }
 
-  body.light #panel-dock {
-    background: rgba(255, 253, 246, 0.97);
-    border-left-color: #e3d6b8;
-  }
-
-  body.light .dock-log {
+  body.light .dock-zone .dock-log {
     background: rgba(255, 253, 246, 0.96);
     border-color: #e3d6b8;
     color: #2b2113;
+  }
+
+  /* Resize handles (v411): thin strips on a docked panel's left and
+     right edges (span columns), bottom edge (span rows) and bottom
+     corners (both). They are children of the ZONE, positioned over
+     the panel's edges by the dock module, so they never scroll
+     away with a panel's content. Shown only for docked panels
+     while the grid is live. */
+  .dock-handle {
+    position: absolute;
+    display: none;
+    /* Above the docked panels themselves (their base z-indexes run
+       to 60) so the strips, not the panel, take the pointer. */
+    z-index: 65;
+    touch-action: none;
+  }
+
+  .dock-zone .dock-handle {
+    display: block;
+  }
+
+  .dock-handle-x { cursor: ew-resize; }
+  .dock-handle-y { cursor: ns-resize; }
+  .dock-handle-xy[data-edge="left"] { cursor: nesw-resize; }
+  .dock-handle-xy[data-edge="right"] { cursor: nwse-resize; }
+
+  .dock-handle:hover,
+  body.dock-dragging .dock-handle {
+    background: rgba(217, 164, 65, 0.18);
   }
 }
 
