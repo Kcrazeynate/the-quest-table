@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=252">
+<link rel="stylesheet" href="styles.css?v=253">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1342,6 +1342,7 @@
   </nav>
   <div id="music-panel" class="music-panel hidden" aria-label="Music controls">
     <div class="music-panel-top">
+      <span class="panel-grip" data-dock-grip="music" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
       <p class="music-panel-title"><span class="music-panel-title-text" data-music-title>Travel</span><span class="music-panel-mood" data-music-mood-label>Travel</span></p>
       <button type="button" class="panel-dock-btn" data-dock-btn="music" aria-pressed="false" aria-label="Dock the music panel on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
       <button type="button" class="music-btn music-skip-btn" data-music-skip>Vote to skip (0/2)</button>
@@ -1366,6 +1367,7 @@
   </div>
   <div id="aichat-panel" class="aichat-panel hidden" aria-label="AI Chat">
     <div class="aichat-panel-top">
+      <span class="panel-grip" data-dock-grip="aichat" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
       <h2>AI Chat</h2>
       <button type="button" id="aichat-who-btn" class="aichat-who-btn" aria-expanded="false" aria-controls="aichat-settings">Nathan &#9662;</button>
       <button type="button" class="panel-dock-btn" data-dock-btn="aichat" aria-pressed="false" aria-label="Dock AI Chat on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
@@ -1424,20 +1426,39 @@
     <p class="hint">Friend requests and campaign invites land here. Accept to join in, decline to pass.</p>
     <div id="notifications-list" class="list"></div>
   </div>
-  <!-- Panel dock (v394): on a wide screen, pop-out panels and the two
-       logs can be docked into this side column and stay open as a
-       personal control screen (Nathan, 2026-12-09). The pop-out
-       panels (music, AI Chat, DM controls) are moved into this
-       container by dockPanel() in app.js and moved back on undock;
-       the two log shells below are permanent residents that show a
-       second live rendering of the log data (the tab views keep
-       working in the centre at the same time). Below the wide
-       breakpoint the container is display:contents, so a docked
-       pop-out is just its normal floating panel and the log shells
-       stay hidden. -->
-  <div id="panel-dock" aria-label="Docked panels">
+  <!-- Panel dock (v394; reworked v411, Nathan 2026-12-10): on a wide
+       screen, pop-out panels and the two logs can be dragged by
+       their grip tab and snapped into a 2x2 grid on EITHER side of
+       the screen, Windows-snap style. The two zones below are those
+       grids: each holds a four-cell overlay that paints only while
+       a drag is in progress, and docked panels are moved into the
+       zone by the dock module in app.js. An empty zone is invisible
+       — no background, no reserved strip. The two log shells live
+       in the hidden home below and are moved into a zone when
+       docked; they show a second live rendering of the log data
+       (the tab views keep working in the centre at the same time). -->
+  <div id="dock-zone-left" class="dock-zone dock-zone-left" aria-label="Left dock">
+    <div class="dock-grid" aria-hidden="true">
+      <div class="dock-cell" data-col="0" data-row="0"></div>
+      <div class="dock-cell" data-col="1" data-row="0"></div>
+      <div class="dock-cell" data-col="0" data-row="1"></div>
+      <div class="dock-cell" data-col="1" data-row="1"></div>
+      <div class="dock-drop-hint"></div>
+    </div>
+  </div>
+  <div id="dock-zone-right" class="dock-zone dock-zone-right" aria-label="Right dock">
+    <div class="dock-grid" aria-hidden="true">
+      <div class="dock-cell" data-col="0" data-row="0"></div>
+      <div class="dock-cell" data-col="1" data-row="0"></div>
+      <div class="dock-cell" data-col="0" data-row="1"></div>
+      <div class="dock-cell" data-col="1" data-row="1"></div>
+      <div class="dock-drop-hint"></div>
+    </div>
+  </div>
+  <div id="dock-shell-home" hidden>
     <div id="dock-board" class="dock-log hidden">
       <div class="dock-panel-head">
+        <span class="panel-grip" data-dock-grip="board" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
         <h3>Turn Log</h3>
         <button type="button" class="small" data-dock-expand="board">Full view</button>
         <button type="button" class="small" data-dock-btn="board" aria-pressed="false">Undock</button>
@@ -1446,6 +1467,7 @@
     </div>
     <div id="dock-log" class="dock-log hidden">
       <div class="dock-panel-head">
+        <span class="panel-grip" data-dock-grip="log" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
         <h3>Campaign Log</h3>
         <button type="button" class="small" data-dock-expand="log">Full view</button>
         <button type="button" class="small" data-dock-btn="log" aria-pressed="false">Undock</button>
@@ -1472,6 +1494,7 @@
        or build a new one. -->
   <div id="dm-panel" class="dm-panel hidden" aria-label="DM controls">
     <div class="dm-panel-top">
+      <span class="panel-grip" data-dock-grip="dm" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
       <h2>DM controls</h2>
       <button type="button" class="panel-dock-btn" data-dock-btn="dm" aria-pressed="false" aria-label="Dock DM controls on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
       <button type="button" class="small" data-dm-close>Close</button>
@@ -2037,6 +2060,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=410"></script>
+<script src="app.js?v=411"></script>
 </body>
 </html>
