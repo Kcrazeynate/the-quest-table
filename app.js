@@ -8114,6 +8114,80 @@ function noteAchievements() {
     } catch (e) { /* best effort: placement never fails a start */ }
     return out;
   }
+  // Seed the campaign's NPC list from the story's people
+  // (v393): places got their start-flow wiring in v362
+  // (autoPlaceStoryMarkers), but the story's NPCs were never
+  // copied anywhere, so the NPCs tab opened empty for every
+  // story-started campaign and the DM had to retype people the
+  // story already named (Nathan, 2026-12-09: "The NPCs list
+  // seems to be empty. Apparently we don't have it auto set up
+  // to populate when a new NPC is introduced in a story.").
+  // Best effort, like placement: seeding never fails a start.
+  // Idempotent: a name already in the campaign's npcs (any
+  // kind, matched by normName the way markers dedupe) is
+  // skipped, so the two start flows and the load-time ensure
+  // below can all run it without duplicating anyone, and a
+  // person the DM added or edited by hand is never touched.
+  // Player-facing fields only: the NPCs tab is readable by
+  // the whole table, so the notes carry the role and the
+  // appearance/personality description — never "wants" or
+  // "knows", which are the DM's story material (motives and
+  // secrets). That is the same split the Mission Board card
+  // already uses: name, role, portrait.
+  async function seedStoryNpcs(cid, storyObj) {
+    var seeded = 0;
+    if (!cid || !storyObj || !storyObj.fields) return seeded;
+    var people = storyObj.fields.npcs || [];
+    if (!people.length) return seeded;
+    try {
+      var res = await db.from("npcs").select("id, name").eq("campaign_id", cid);
+      if (res.error || !res.data) return seeded;
+      var existing = {};
+      res.data.forEach(function (n) { existing[normName(n.name)] = true; });
+      for (var i = 0; i < people.length; i++) {
+        var p = people[i];
+        var name = ((p && p.name) || "").trim();
+        if (!name) continue;
+        if (existing[normName(name)]) continue;
+        var bits = [];
+        var role = ((p.role || "") + "").trim();
+        var desc = ((p.description || "") + "").trim();
+        if (role) bits.push(role);
+        if (desc) bits.push(desc);
+        var row = { campaign_id: cid, name: name, kind: "NPC", notes: bits.join(" — ") };
+        var img = p.portrait ? storyPublicImageUrl(p.portrait) : "";
+        if (img) row.image_url = img;
+        var ins = await db.from("npcs").insert(row);
+        if (ins.error && img) {
+          // Same fallback as the hand-add form: keep the
+          // person, drop the picture if the write rejects it.
+          delete row.image_url;
+          ins = await db.from("npcs").insert(row);
+        }
+        if (!ins.error) { existing[normName(name)] = true; seeded++; }
+      }
+    } catch (e) { /* best effort: seeding never fails a start */ }
+    return seeded;
+  }
+  // The load-time half of the v393 seeding: a campaign started
+  // before the start flows seeded (The Toll at Hollow Creek,
+  // whose story names five people, opened with an empty list)
+  // still fills in the first time someone who can write NPCs
+  // opens the list. Runs from loadNpcs; the npcs write policy
+  // is DM-or-admin, so it only attempts writes for the acting
+  // DM or the site admin and stays silent for players, who
+  // just read what is there.
+  async function ensureStoryNpcs() {
+    if (!configured || !currentUser) return;
+    if (!isActingDm() && !siteAdminCached) return;
+    try {
+      var res = await db.from("stories").select("fields").eq("campaign_id", campaignId());
+      if (res.error || !res.data) return;
+      for (var i = 0; i < res.data.length; i++) {
+        await seedStoryNpcs(campaignId(), res.data[i]);
+      }
+    } catch (e) { /* best effort */ }
+  }
   // Make sure a new campaign opens with the picked world. A
   // campaign that already has a world map keeps it: this never
   // re-points an existing campaign, it only fills the gap for a
@@ -9829,6 +9903,9 @@ function noteAchievements() {
     if (startPlaced.unplaced.length) {
       startFlowPlaceNote = "These places from the story could not be placed on the map automatically: " + startPlaced.unplaced.join(", ") + ". They are listed under Other places on the Maps tab, where the DM can place each one with a tap.";
     }
+    // The story's people join the campaign's NPC list (v393),
+    // the same start-flow treatment the places just got.
+    await seedStoryNpcs(newCampaignId, storyStartSnapshot);
     // The host's role in this campaign (v257): Player or Dungeon
     // Master, picked in the start review. Saved before the switch,
     // so the mode derives from the pick, not from ownership.
@@ -22410,11 +22487,13 @@ function noteAchievements() {
     // pinnable the same way (Turn log, Campaign Log, Quest logs).
     // v311 adds Maps the same way, with its own folded-map icon.
     // v389 adds Battle tracker the same way, with crossed swords.
+    // v392 adds Story Creator the same way, with a quill.
     // Icon rule (Nathan, v310 + 2026-12-09): every pinned button
     // carries its OWN glyph, distinct at small size — speech bubble
     // (AI Chat), circular turn arrow (Turn log), open book
     // (Campaign Log), clipboard (Quest logs), folded map (Maps),
-    // crossed swords (Battle tracker). No two may share a glyph.
+    // crossed swords (Battle tracker), quill (Story Creator).
+    // No two may share a glyph.
     // Pinning is opt-in from Settings, Pinned buttons: a fresh
     // device still starts with only AI Chat pinned. DM buttons
     // (like DM effects) and a direct to Settings button can join
@@ -22436,7 +22515,8 @@ function noteAchievements() {
       { id: "log", label: "Campaign Log", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5c3-1.2 6-1.2 8 1 2-2.2 5-2.2 8-1v13c-3-1.2-6-1.2-8 1-2-2.2-5-2.2-8-1V5z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6v13" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("log"); } },
       { id: "quests", label: "Quest logs", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="3" width="13" height="18" rx="2" fill="none" stroke="#f0c96a" stroke-width="1.8"/><path d="M10 8h5M10 12h5M10 16h3" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("quests"); } },
       { id: "maps", label: "Maps", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>', run: function () { openPinnedTab("maps"); } },
-      { id: "battle", label: "Battle tracker", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 4.5 12.5 12.5M10.5 14.5 14.5 10.5M13.5 13.5 16.5 16.5M19.5 4.5 11.5 12.5M13.5 14.5 9.5 10.5M10.5 13.5 7.5 16.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17.8" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/><circle cx="6.2" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/></svg>', run: function () { openPinnedTab("battle"); } }
+      { id: "battle", label: "Battle tracker", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 4.5 12.5 12.5M10.5 14.5 14.5 10.5M13.5 13.5 16.5 16.5M19.5 4.5 11.5 12.5M13.5 14.5 9.5 10.5M10.5 13.5 7.5 16.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17.8" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/><circle cx="6.2" cy="17.8" r="1.3" fill="none" stroke="#f0c96a" stroke-width="1.6"/></svg>', run: function () { openPinnedTab("battle"); } },
+      { id: "story", label: "Story Creator", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4c-4.5 0-9.5 2-12 6.5C6.4 13 5.5 16.5 5 20c3.5-.5 7-1.4 9.5-3C17.5 14 20 9.5 20 4z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 20C8 14.5 12.5 9.5 18 5.5" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linecap="round"/></svg>', run: function () { openPinnedTab("story"); } }
     ];
     var PINNED_MAX = 4;
     function readPinnedButtons() {
