@@ -22,11 +22,12 @@ bright green = The Verdant Wilds, blue = the five island regions, one
 polygon each (Frost Isle, Cinder Isle, West Isles, East Isle, South
 Isle). Zoning file (source of truth): `region-masks-valenor.json`.
 
-**Kharadune is done (v344, 2026-12-08).** Nathan sent one picture
+**Kharadune is done (v344, completed v373, 2026-12-09).** Nathan sent one picture
 of Kharadune with all zones coloured in
 (`workspace/user/media_library/image/Kharadune.jpg`) and all 14
 Kharadune regions were traced from it by colour into
-`WORLD_MAP_REGION_MASKS` — 373 points total. Colour mapping: red =
+`WORLD_MAP_REGION_MASKS` — 405 points total (373 at v344, plus
+the olive shape loaded in v373). Colour mapping: red =
 The Pale Hills, yellow = Mirror Lake, magenta = The Dragon's Spine,
 orange = The Ember Wastes, bright green = The Westwood, cyan = The
 Amethyst Grove, slate-blue = The Shattered Bay, dark green = The
@@ -38,10 +39,16 @@ loaded: an olive-green (96,169,52) north-central hill belt,
 x37.9–73.4, y10.7–34.3, between The Pale Hills, The Dragon's Spine,
 Mirror Lake and The Ember Wastes — no Kharadune region centre falls
 inside it, so it was left out rather than guessed into a region.
-Ask Nathan which region it belongs to, or whether it needs a new
-name.
+RESOLVED in v373 under Nathan's ruling of 2026-12-09 (the
+Isilmere naming rule made general): the shape is loaded as a
+new region, **The High Hills** — on the clean art it covers
+the brown hill ranges of the north-central uplands. Its
+polygon was re-traced from the painted image by colour for
+this load (32 points; the v344 zoning file recorded the
+shape in words only). Kharadune now lists 15 regions, every
+one with a traced mask.
 
-**Aethoria is PARTLY done (v364, 2026-12-09).** Nathan sent one
+**Aethoria is DONE (v364, completed v373, 2026-12-09).** Nathan sent one
 picture of Aethoria with all zones coloured in
 (`workspace/user/media_library/image/Aethoria.jpg`). Unlike
 Valenor and Kharadune, this painting does not line up one shape
@@ -78,6 +85,34 @@ for Nathan to name, assign, or split:
   (70,90 — open sea just south of the Mirror Lake mainland).
   Neither was assumed to be one of the unassigned blue island
   shapes.
+
+RESOLVED in v373 under Nathan's ruling of 2026-12-09 (the Isilmere
+rule made general: name leftover shapes from the land they cover
+on the clean art, D&D/fantasy themed). The purple shape is ONE new
+region, **The Greypeaks** (the grey central range and its
+foothills) — Stillwater Lake and The Dragon's Spine are retired
+as Aethoria region names. The orange shape is ONE new region,
+**The Dune Sea** (desert dunes and canyon cliffs) — The Ember
+Wastes and The East Isle are retired as Aethoria region names.
+The pure-blue north-centre shape is **The Everpine Highlands**
+(pine forest and foothills under the northern peaks); the cyan
+west-coast shape is **The Skyborne Isles** (the floating
+sky-isles); the bright-green centre shape is **The Worldtree**
+(the great tree and its grove); the flat grey centre-east shape
+is **The Deadlands** (the ash plain of dead trees); the
+olive-green north-east shape is **The Cinder Highlands** (dry
+hills below the volcano isle); the bright-blue crescent island
+in the eastern sea is **The Crescent Isle**; the bright-blue
+island in the southern sea is **The Emerald Islets** (the cluster
+of small tree-covered islets). The Shattered Bay and The South
+Isle keep their names with the ring fallback: no shape was
+painted for either — The Shattered Bay centre sits on the
+shoreline at the north-west tip of the Verdant Wilds landmass,
+and The South Isle centre sits on a tiny islet in the art south
+of the Mirror Lake mainland; the southern-sea island shape lies
+far west of that islet, so it was named from its own land instead
+of being forced into The South Isle. Aethoria now lists 19
+regions, 17 with traced masks (676 points total).
 
 **Isilmere is DONE (v365, completed v369, 2026-12-09).**
 Nathan sent one picture of Isilmere with all zones coloured in
@@ -128,7 +163,7 @@ Each new region's centre is the centroid of its traced shape
 so the Story Creator picker and the auto-placer use the same
 18 names as the masks.
 
-**Pyravane is PARTLY done (v366, 2026-12-09).** Nathan sent one
+**Pyravane is DONE (v366, completed v373, 2026-12-09).** Nathan sent one
 picture of Pyravane with all zones coloured in
 (`workspace/user/media_library/image/Pyravane.jpg`). Like
 Aethoria and Isilmere, this painting does not line up one shape
@@ -164,7 +199,24 @@ traced points kept, for Nathan to name, assign, or split:
   South Isle even though it is the only unassigned island
   shape in that sea).
 
-**Caelumere is PARTLY done (v367, 2026-12-09).** Nathan sent one
+RESOLVED in v373 under Nathan's ruling of 2026-12-09. The blue
+centre shape is ONE new region, **The Stillwater Basin** (the
+great inland lake ringed by forest and peaks) — Stillwater Lake
+and The Dragon's Spine are retired as Pyravane region names. The
+yellow north-east shape is **The Embermount** (the volcano and
+its lava fields); the yellow western strip is **The Westwall**
+(the mountain wall between the desert and the green centre); the
+small cyan centre-south shape is **The Crystal Fields** (the
+crystal field); the grey centre-east shape is **The Broken
+Lands** (the cracked grey badlands); the red crescent island in
+the south-eastern sea IS **The South Isle** — its centre sat in
+the open water of the crescent's bay, about 1.1 percent of the
+map width from shore, so the shape is assigned that name and the
+centre moved inside the island. The Shattered Bay keeps its name
+with the ring fallback (no shape was painted for it). Pyravane
+now lists 18 regions, 17 with traced masks (1,023 points total).
+
+**Caelumere is DONE (v367, completed v373, 2026-12-09).** Nathan sent one
 picture of Caelumere with all zones coloured in
 (`workspace/user/media_library/image/Caelumere.jpg`). Like
 Aethoria, Isilmere and Pyravane, this painting does not line up
@@ -209,7 +261,28 @@ for Nathan to name, assign, or split:
   The South Isle, even though it is the only unassigned island
   shape in that sea.
 
-**Thalindor is PARTLY done (v368, 2026-12-09).** Nathan sent
+RESOLVED in v373 under Nathan's ruling of 2026-12-09. The
+dark-green centre shape is ONE new region, **The Heartwood**
+(the great tree, the deep forest and the central lake at the
+world's heart) — Stillwater Lake is retired as a Caelumere
+region name. The orange centre-west shape is ONE new region,
+**The Red Mesas** (the desert canyon mesa country) — The Ember
+Wastes and The Dragon's Spine are retired as Caelumere region
+names. The purple shape north-east of centre IS **The Amethyst
+Grove**: it covers the purple amethyst forest itself, so the name
+was kept, not retired — the old grove centre fell just outside
+it, inside the dark-green shape, and the centre moved into the
+purple shape. The blue centre-north shape is **The Everpine
+Woods** (the northern pinewoods); the blue island in the southern
+sea is **The Winterpeak Isle** (the snow-capped mountain island);
+the small bright-green centre-south enclave is **The Southwood**
+(the lush forest on the lake's south shore); the yellow crescent
+island in the south-eastern sea IS **The South Isle** (its centre
+sat in the crescent's bay; the centre moved inside the island).
+Caelumere now lists 17 regions, every one with a traced mask
+(1,006 points total).
+
+**Thalindor is DONE (v368, completed v373, 2026-12-09).** Nathan sent
 one picture of Thalindor with all zones coloured in
 (`workspace/user/media_library/image/Thalindor.jpg`). Like
 Aethoria, Isilmere, Pyravane and Caelumere, this painting does
@@ -256,8 +329,39 @@ for Nathan to name, assign, or split:
   The South Isle's centre pixel is the yellow paint itself,
   just inside the crescent's inner edge.
 
-The one remaining world (Sylvaris) still has no masks and
-falls back to the ring until Nathan traces it the same way.
+RESOLVED in v373 under Nathan's ruling of 2026-12-09. The bright
+green southern mainland shape is ONE new region, **The Greatwood**
+(the great southern forest) — Mirror Lake and The Verdant Wilds
+are retired as Thalindor region names. The cyan round shape at
+the centre is **The Eldertree** (the great tree ringed by The
+Westwood); the blue centre-east shape is **The Crystal Shards**
+(the crystal field); the olive-green south-east mainland is
+**The Delta Mire** (the river-delta marsh). The Shattered Bay
+keeps its name with the ring fallback (no shape was painted for
+it). Thalindor now lists 16 regions, 15 with traced masks (446
+points total).
+
+**Sylvaris is DONE (v372, completed v373, 2026-12-09).** Nathan
+sent one picture of Sylvaris with all zones coloured in
+(`workspace/user/media_library/image/Sylvaris.jpg`). The v372
+trace loaded the 12 regions with exactly one centre in exactly
+one shape; five shapes held no centre and The Shattered Bay and
+The South Isle centres fell in no painted shape. RESOLVED in
+v373 under Nathan's ruling of 2026-12-09: the blue centre-north
+mainland shape is **The Eldertree** (the great tree and the
+meadow around it); the blue south-west mainland shape is **The
+Golden Savanna** (the golden savanna plain and the forest south
+of it, down to the southern cape); the red feathered shape down
+the western side is **The Stormpeaks** (the rugged coastal
+mountain wall with its fjord inlets); the grey centre-east shape
+is **The Blightwood** (the grey dead forest of leafless trees on
+ash-grey ground); the orange crescent island in the south-eastern
+sea IS **The South Isle** (its centre sat in the crescent's bay,
+about 0.6 percent of the map width from shore; the centre moved
+inside the island). The Shattered Bay keeps its name with the
+ring fallback (no shape was painted for it). Sylvaris now lists
+18 regions, 17 with traced masks (642 points total). With
+Sylvaris, all eight worlds are complete.
 
 For the other worlds, any ONE of these per region is enough. Send
 them for one world at a time; the same region name sits in a
@@ -328,8 +432,10 @@ one entry per world, one polygon per region id. `storyRegionHighlightSvg()`
 draws the mask as a filled gold polygon when one exists, else the
 large ring. The picked region's name chip sits at the mask's
 centroid. No mask data is invented — Valenor's 14 and
-Kharadune's 14 are traced from Nathan's 2026-12-08 images,
-Aethoria's 8, Isilmere's 18, Pyravane's 11, Caelumere's
-10 and Thalindor's 11 from his 2026-12-09 images (see above);
-Sylvaris's table is still empty `{}`
-until he traces it.
+Kharadune's 15 are traced from Nathan's 2026-12-08 images,
+Aethoria's 17, Isilmere's 18, Pyravane's 17, Caelumere's
+17, Thalindor's 15 and Sylvaris's 17 from his 2026-12-09
+images (see above). Every world is complete; the only
+regions without a mask are the stated ring fallbacks
+(Aethoria's Shattered Bay and South Isle, and The Shattered
+Bay on Pyravane, Thalindor and Sylvaris).
