@@ -2,7 +2,7 @@
  "world": "aethoria",
  "source": "workspace/user/media_library/image/Aethoria.jpg",
  "traced": "2026-12-09",
- "note": "COMPLETE after Nathan's ruling 2026-12-09 (the Isilmere rule made general: name leftover shapes from the land they cover on the clean art, D&D/fantasy themed). All 9 leftover shapes are loaded: the purple centre-south shape is ONE new region, The Greypeaks (the grey central range and its foothills) -- Stillwater Lake and The Dragon's Spine are retired as Aethoria region names; the orange eastern shape is ONE new region, The Dune Sea (desert dunes and canyon cliffs) -- The Ember Wastes and The East Isle are retired as Aethoria region names; the pure-blue north-centre shape is The Everpine Highlands (pine forest and foothills under the northern peaks); the cyan west-coast shape is The Skyborne Isles (the floating sky-isles); the bright-green centre shape is The Worldtree (the great tree and its grove); the flat grey centre-east shape is The Deadlands (the ash plain of dead trees); the olive-green north-east shape is The Cinder Highlands (dry hills below the volcano isle); the bright-blue crescent island in the eastern sea is The Crescent Isle; the bright-blue island in the southern sea is The Emerald Islets (the cluster of small tree-covered islets). The Shattered Bay and The South Isle keep their names with the ring fallback: no shape was painted for either -- The Shattered Bay centre (18,68) sits on the shoreline at the north-west tip of the Verdant Wilds landmass and The South Isle centre (70,90) sits on a tiny islet in the art south of the Mirror Lake mainland; the southern-sea island shape lies far west of that islet, so it was named from its own land instead of being forced into The South Isle. Aethoria now lists 19 regions, 17 with traced masks.",
+ "note": "COMPLETE after Nathan's ruling 2026-12-09 (the Isilmere rule made general: name leftover shapes from the land they cover on the clean art, D&D/fantasy themed), with two corrections from Nathan 2026-12-09 ~16:02-03 PT applied in v374. All 9 leftover shapes are loaded: the purple centre-south shape is ONE new region, The Greypeaks (the grey central range and its foothills) -- Stillwater Lake and The Dragon's Spine are retired as Aethoria region names; the orange eastern shape is ONE new region, The Dune Sea (desert dunes and canyon cliffs) -- The Ember Wastes and The East Isle are retired as Aethoria region names; the pure-blue north-centre shape is The Everpine Highlands (pine forest and foothills under the northern peaks); the cyan west-coast shape is The Crystal Shards (CORRECTED in v374: the shape covers the blue crystal formation on the west side of the mainland, not the floating sky-isles -- it was briefly named The Skyborne Isles in v373 and that name is retired unused); the bright-green centre shape is The Worldtree (the great tree and its grove); the flat grey centre-east shape is The Deadlands (the ash plain of dead trees); the olive-green north-east shape is The Cinder Highlands (dry hills below the volcano isle); the bright-blue crescent island in the eastern sea is The Crescent Isle; the bright-blue island in the southern sea is The Emerald Islets (the cluster of small tree-covered islets). The Shattered Bay (CORRECTED in v374) no longer draws the ring fallback: no shape was painted for it, so its mask was traced from the clean art over the cove at its centre -- the sheltered water between the cliff promontory, the spire island and the mainland cliffs, scattered with rock spires -- and its centre moved to (17,70), inside the mask. The South Isle keeps its name with the ring fallback: no shape was painted for it (its centre (70,90) sits on a tiny islet in the art south of the Mirror Lake mainland; the southern-sea island shape lies far west of that islet, so it was named The Emerald Islets from its own land instead). Aethoria now lists 19 regions, 18 with traced masks.",
  "points_percent_clockwise": {
   "region:frost-isle": [
    [
@@ -2006,7 +2006,7 @@
     16.5
    ]
   ],
-  "region:the-skyborne-isles": [
+  "region:the-crystal-shards": [
    [
     7.0,
     16.0
@@ -2741,16 +2741,57 @@
     27.9,
     78.7
    ]
+  ],
+  "region:the-shattered-bay": [
+   [
+    8.5,
+    66
+   ],
+   [
+    12,
+    65
+   ],
+   [
+    16,
+    65.5
+   ],
+   [
+    20,
+    66
+   ],
+   [
+    23.5,
+    67.5
+   ],
+   [
+    25.5,
+    70
+   ],
+   [
+    24,
+    72.5
+   ],
+   [
+    20.5,
+    74.5
+   ],
+   [
+    16,
+    74.5
+   ],
+   [
+    11.5,
+    72.5
+   ],
+   [
+    8.8,
+    69.5
+   ]
   ]
  },
  "unmapped": [
   {
-   "description": "RESOLVED as ring fallback under Nathan's ruling 2026-12-09: no shape was painted for The Shattered Bay; its centre (18,68) sits on the shoreline at the north-west tip of the Verdant Wilds landmass. The region stays in Aethoria's list and draws the ring fallback.",
-   "region": "region:the-shattered-bay",
-   "points": null
-  },
-  {
-   "description": "RESOLVED as ring fallback under Nathan's ruling 2026-12-09: no shape was painted for The South Isle; its centre (70,90) sits on a tiny islet in the art just south of the Mirror Lake mainland. The bright-blue island shape in the southern sea lies far west of it and was named The Emerald Islets from its own land instead. The region stays in Aethoria's list and draws the ring fallback.",
+   "description": "RESOLVED as ring fallback under Nathan's ruling 2026-12-09: no shape was painted for The South Isle; its centre (70,90) sits on a tiny islet in the art just south of the Mirror Lake mainland. The bright-blue island shape in the southern sea lies far west of it and was named The Emerald Islets from its own land instead. The region stays in Aethoria's list and draws the ring fallback. (The Shattered Bay, the other v373 ring fallback, got a mask traced from the clean art in v374 and no longer draws the ring.)",
    "region": "region:the-south-isle",
    "points": null
   }
