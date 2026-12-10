@@ -2858,6 +2858,16 @@ body.hand-left .back-to-top {
   pointer-events: none;
 }
 
+/* The tooltip itself never takes taps (map taps land on the grid
+   underneath as before), but the button inside it must: without
+   this, the "View area map" button inherited pointer-events:none
+   and could never be tapped at all — Nathan 2026-12-09, the
+   Riverton popup button did nothing. Same container-none /
+   child-auto pattern as .map-markers / .map-marker. */
+.map-tooltip .area-map-btn {
+  pointer-events: auto;
+}
+
 .map-tooltip.below {
   transform: translate(-50%, 16px);
 }
