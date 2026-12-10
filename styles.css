@@ -2238,21 +2238,22 @@ body.light .push-card {
 }
 
 /* Area map full screen: the holder pins to the viewport so the map
-   fills the screen (phone especially), and the button stays on top
-   to exit. */
+   fills the screen (phone especially). The toggle is the world
+   map's own full-screen button (the .zoom-btn.map-fs-toggle-btn
+   expand-arrows chip, v378 unification: one standard full-screen
+   control across the app), floated over the map's top-right
+   corner because the area view has no zoom row for it to sit in.
+   In full screen the toggle hides and the shared compass menu
+   (.map-fs-*) is the only control, exactly as on the world map. */
 .area-map-holder { position: relative; }
-.area-fullscreen-btn {
+.area-fs-toggle {
   position: absolute;
   top: 8px;
   right: 8px;
   z-index: 30;
-  background: rgba(33, 25, 16, 0.92);
-  color: #f0c96a;
-  border: 1px solid #d9a441;
-  border-radius: 8px;
-  padding: 0.4rem 0.7rem;
-  font-size: 0.9rem;
-  cursor: pointer;
+}
+.area-map-holder.area-fullscreen .area-fs-toggle {
+  display: none;
 }
 .area-map-holder.area-fullscreen {
   position: fixed;
@@ -2514,7 +2515,13 @@ body.hand-left .back-to-top {
   justify-content: center;
   background: rgba(33, 25, 16, 0.55);
   color: #f2e9d5;
-  border: 1px solid rgba(217, 164, 65, 0.55);
+  /* No border of its own: the compass face IS the button (Nathan,
+     2026-12-09: "the compass button should be fully the size of
+     the button, not a little compass inside of a round button").
+     The disc is the translucent fill clipped to a circle, and the
+     compass ring in the svg is drawn at the svg's edge, so ring,
+     N and needle fill the whole 44px tap target edge to edge. */
+  border: none;
   border-radius: 50%;
   font-size: 1.25rem;
   font-weight: 700;
@@ -2526,11 +2533,10 @@ body.hand-left .back-to-top {
 .map-fs-btn:hover,
 .map-fs-btn:active {
   background: rgba(33, 25, 16, 0.8);
-  border-color: #d9a441;
 }
 .map-fs-btn svg {
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 100%;
+  height: 100%;
   display: block;
   /* Never rotate the compass: north stays at the top of the map. */
   transform: none;
@@ -2574,7 +2580,7 @@ body.hand-left .back-to-top {
 /* Exit full screen sits outside the scrolling list, pinned to the
    bottom of the menu, so it is always reachable however long the
    location list is. The top border marks it off from the list. */
-.map-fs-menu #map-fs-exit {
+.map-fs-menu .map-fs-exit-item {
   flex: none;
   border-top: 1px solid #57503f;
   border-radius: 0 0 6px 6px;
@@ -3408,6 +3414,29 @@ header {
 .area-popup-card .lightbox-close {
   position: static;
   flex: none;
+}
+/* Settlement popup full screen (v378 unification): the popup gets
+   the same standard map full-screen treatment - the card fills
+   the whole screen, the shared body class hides the app chrome,
+   the compass controls pin to the screen corner (fixed, so they
+   stay put while the card's contents scroll), and the head's
+   toggle hides because the compass menu's Exit item takes over,
+   exactly as the world map's zoom row hides in full screen. */
+.area-popup.area-popup-fs {
+  padding: 0;
+}
+.area-popup.area-popup-fs .area-popup-card {
+  max-width: none;
+  width: 100%;
+  height: 100dvh;
+  border-radius: 0;
+  overflow-y: auto;
+}
+.area-popup.area-popup-fs .map-fs-controls {
+  position: fixed;
+}
+.area-popup.area-popup-fs #area-popup-fs-btn {
+  display: none;
 }
 .lightbox.hidden {
   display: none;
@@ -7256,6 +7285,28 @@ body.light .story-page {
   font-size: 0.9rem;
   font-weight: 600;
   text-align: left;
+}
+
+/* DM panel animations toggle (v387): the same optional strip as the
+   log composer's, so the DM panel opens compact like the other
+   streamlined boxes. box-sizing keeps the 100% width inside the
+   panel (the v370 no-sideways-scroll rule). */
+#dm-anim-toggle {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.5rem 0 0.25rem;
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  border: 1px dashed #57503f;
+  color: #e0c98f;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+body.light #dm-anim-toggle {
+  border-color: #cbb98e;
+  color: #7a5a1e;
 }
 
 #log-optional > div {
