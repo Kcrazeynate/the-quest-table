@@ -1,0 +1,1 @@
+{"message":"Failed to run sql query: ERROR:  P0001: record_combat_outcome requires a signed-in caller.\nCONTEXT:  PL/pgSQL function public.record_combat_outcome(uuid,text,boolean,boolean,uuid[],uuid[]) line 17 at RAISE\n"}
