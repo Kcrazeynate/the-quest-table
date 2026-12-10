@@ -10201,6 +10201,9 @@ function noteAchievements() {
       if (sharedPlaced.unplaced.length) {
         startFlowPlaceNote = "These places from the story could not be placed on the map automatically: " + sharedPlaced.unplaced.join(", ") + ". They are listed under Other places on the Maps tab, where the DM can place each one with a tap.";
       }
+      // The story's people join the campaign's NPC list
+      // (v393), same as a story start.
+      await seedStoryNpcs(newCampaignId, storyStartSnapshot);
     }
     storyClearDirty();
     setActiveCampaign(newCampaignId);
@@ -17183,6 +17186,10 @@ function noteAchievements() {
       list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
       return;
     }
+    // Story people seed on open too (v393), so a campaign
+    // started before the start-flow seeding existed still
+    // fills its list. Idempotent; a no-op for players.
+    await ensureStoryNpcs();
     var res = await db.from("npcs").select("*").eq("campaign_id", campaignId()).order("created_at", { ascending: false });
     if (res.error) {
       list.innerHTML = '<p class="error">Could not load NPCs.</p>';
