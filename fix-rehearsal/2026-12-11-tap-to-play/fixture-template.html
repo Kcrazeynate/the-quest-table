@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="work/styles.css">
+<style>body { margin: 0; } #wrap { max-width: 480px; margin: 0 auto; padding: 8px; }</style>
+</head>
+<body class="__THEME__">
+<div id="wrap">
+<div class="card"><p class="title">Opening</p>
+<p class="meta">Where the story begins.</p>
+<button type="button" class="mood-btn" data-mode="interact" data-music-mood-btn="opening">Play Opening</button>
+<ul class="music-tracks"><li class=""><button type="button" class="music-track-play" data-mode="interact" data-music-track-play="https://example.test/opening-royal-coupling.mp3" data-music-track-mood="opening">Royal Coupling</button><button type="button" class="music-track-toggle" data-mode="interact" data-music-track-toggle="https://example.test/opening-royal-coupling.mp3" aria-pressed="true">On</button></li><li class="music-track-off"><button type="button" class="music-track-play" data-mode="interact" data-music-track-play="https://example.test/opening-dark-star.mp3" data-music-track-mood="opening">Dark Star</button><button type="button" class="music-track-toggle" data-mode="interact" data-music-track-toggle="https://example.test/opening-dark-star.mp3" aria-pressed="false">Off</button></li><li class=""><button type="button" class="music-track-play" data-mode="interact" data-music-track-play="https://example.test/opening-second-coming-no-percussion.mp3" data-music-track-mood="opening">Second Coming (No Percussion) — A Considerably Longer Title To Test Wrapping</button><span class="meta music-now-tag">Playing</span><button type="button" class="music-track-toggle" data-mode="interact" data-music-track-toggle="https://example.test/opening-second-coming-no-percussion.mp3" aria-pressed="true">On</button></li></ul></div>
+</div>
+<pre id="results">PENDING</pre>
+<script>
+window.addEventListener("load", function () {
+  var out = {};
+  out.pageOverflow = document.documentElement.scrollWidth > window.innerWidth;
+  out.rows = [];
+  document.querySelectorAll(".music-tracks li").forEach(function (li) {
+    var play = li.querySelector(".music-track-play");
+    var tog = li.querySelector(".music-track-toggle");
+    var cs = getComputedStyle(play);
+    out.rows.push({
+      sameLine: Math.abs(play.offsetTop - tog.offsetTop) <= 2,
+      rowOverflow: li.scrollWidth > li.clientWidth + 1,
+      playBg: cs.backgroundColor, playWeight: cs.fontWeight, playColor: cs.color,
+      playDeco: cs.textDecorationLine, playMarginTop: cs.marginTop
+    });
+  });
+  var tag = document.querySelector(".music-now-tag");
+  if (tag) { var tc = getComputedStyle(tag); out.tagFlex = tc.flexGrow + "/" + tc.flexShrink; out.tagColor = tc.color; }
+  var offPlay = document.querySelector(".music-track-off .music-track-play");
+  if (offPlay) { var oc = getComputedStyle(offPlay); out.offColor = oc.color; out.offDeco = oc.textDecorationLine; }
+  document.getElementById("results").textContent = JSON.stringify(out);
+});
+</script>
+</body>
+</html>
