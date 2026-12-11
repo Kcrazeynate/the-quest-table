@@ -58,5 +58,14 @@
       "The wine bottle was only an offer from Ulla, not yet taken, and the kings' door was the stated next stop."
     ],
     "changes": {}
+  },
+  {
+    "scene": "The Pantry",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was in the wine room with the kings' door as the stated next stop; they stopped at the pantry on the way, which is where Warryn was last seen.",
+      "Whether the furniture between the wine room and the pantry was safe was untested before Milo poked it all with his remaining wand."
+    ],
+    "changes": {}
   }
 ]
