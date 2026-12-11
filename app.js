@@ -26238,6 +26238,11 @@ function noteAchievements() {
     // panel, and the private AI chat form.
     var dmBackBtn = $("dm-back-profile-btn");
     if (dmBackBtn) dmBackBtn.addEventListener("click", function () { viewedProfileId = null; setHomeView("profile"); loadHomeOverview(); });
+    // DM screen Campaign settings door (v431): the same switchTab
+    // path as the player Home's #home-settings-btn, which the DM
+    // never sees because the DM view replaces the player Home.
+    var dmSettingsBtn = $("dm-settings-btn");
+    if (dmSettingsBtn) dmSettingsBtn.addEventListener("click", function () { switchTab("campaigns"); });
     var dmOpenBtn = $("dm-open-controls-btn");
     if (dmOpenBtn) dmOpenBtn.addEventListener("click", function () {
       var panel = $("dm-panel");
