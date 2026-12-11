@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=266">
+<link rel="stylesheet" href="styles.css?v=267">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -322,8 +322,8 @@
           <h3>Game record</h3>
           <div class="row profile-tabs scorecard-tabs">
             <button type="button" class="profile-tab scorecard-tab active" data-scorecard-tab="achievements">Achievements</button>
-            <button type="button" class="profile-tab scorecard-tab" data-scorecard-tab="completed">Completed campaigns</button>
-            <button type="button" class="profile-tab scorecard-tab" data-scorecard-tab="levels">Highest levels</button>
+            <button type="button" class="profile-tab scorecard-tab" data-scorecard-tab="completed">Completed stories</button>
+            <button type="button" class="profile-tab scorecard-tab" data-scorecard-tab="stats">Stats</button>
             <button type="button" class="profile-tab scorecard-tab" data-scorecard-tab="characters">Characters</button>
           </div>
           <div id="scorecard-panel-achievements" class="scorecard-panel">
@@ -332,8 +332,8 @@
           <div id="scorecard-panel-completed" class="scorecard-panel hidden">
             <div id="scorecard-completed" class="list"></div>
           </div>
-          <div id="scorecard-panel-levels" class="scorecard-panel hidden">
-            <div id="scorecard-levels" class="list"></div>
+          <div id="scorecard-panel-stats" class="scorecard-panel hidden">
+            <div id="scorecard-stats" class="list"></div>
           </div>
           <div id="scorecard-panel-characters" class="scorecard-panel hidden">
             <div id="scorecard-characters" class="list"></div>
@@ -2142,6 +2142,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=440"></script>
+<script src="app.js?v=441"></script>
 </body>
 </html>
