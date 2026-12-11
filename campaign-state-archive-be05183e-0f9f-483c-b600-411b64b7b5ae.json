@@ -28,5 +28,17 @@
       "Liora's skin was its normal colour before the wild magic surge turned it blue for an hour."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Defeating the Mimic",
+    "date": "2026-12-11",
+    "facts": [
+      "The mimic was alive at 4 of 58 health in the north alcove, its pseudopod grappling Bram; Milo's Round 2 turn was still to come.",
+      "Bram was grappled by the mimic (speed 0, stuck to its pseudopod).",
+      "The party was at 711 XP, 189 from level 3."
+    ],
+    "changes": {
+      "xp": "90 each to Milo, Sylvie, Liora, Finn, Bram (mimic CR 2, 450 total split 5 ways). Milo and Sylvie went from 711 to 801 on their sheets."
+    }
   }
 ]
