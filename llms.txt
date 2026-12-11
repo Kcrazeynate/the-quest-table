@@ -2,17 +2,20 @@
 
 > A shared table for playing Dungeons & Dragons with friends. One table,
 > one party, one story at a time. The DM runs the story; each player has
-> their own character and their own AI. This file is the front door for an
+> their own character, and the host's connected AI covers the whole table,
+> so players need no AI of their own. This file is the front door for an
 > AI reading the site through a browser: start here, then follow the links.
 > Live site: https://kcrazeynate.github.io/the-quest-table/
+
+**If this guide and the Campaign State disagree, the Campaign State is right.**
 
 ## Start here — read these first, in this order
 
 - [Campaign State (current story, this table's active campaign)](https://kcrazeynate.github.io/the-quest-table/campaign-state.json) — the one file to read first. Current location, situation, goal, open threads, what is waiting on whom, key facts, and the party (HP, XP, level, gold). Lean on purpose: current affairs only.
 - [Campaign State, Dragon of Icespire Peak (per-campaign file)](https://kcrazeynate.github.io/the-quest-table/campaign-state-be05183e-0f9f-483c-b600-411b64b7b5ae.json) — same content, filed by campaign. The plain `campaign-state.json` above always mirrors the table's active campaign.
-- [Campaign Archive, Dragon of Icespire Peak](https://kcrazeynate.github.io/the-quest-table/campaign-state-archive-be05183e-0f9f-483c-b600-411b64b7b5ae.json) — past scenes, newest last, with the facts that are no longer current and what changed (XP, gold, items). Check here when a player asks about the past, e.g. whether they got XP from a battle days ago.
+- [Campaign Archive, Dragon of Icespire Peak](https://kcrazeynate.github.io/the-quest-table/campaign-state-archive-be05183e-0f9f-483c-b600-411b64b7b5ae.json) — past scenes, oldest first, newest last, with the facts that are no longer current and what changed (XP, gold, items). Check here when a player asks about the past, e.g. whether they got XP from a battle days ago.
 - [Campaign State, Couples Campaign / Frozen Sick (completed 2026-12-05)](https://kcrazeynate.github.io/the-quest-table/campaign-state-a752cf4c-cbac-4ae2-bdb2-eba9e86cbb3d.json) and its [archive](https://kcrazeynate.github.io/the-quest-table/campaign-state-archive-a752cf4c-cbac-4ae2-bdb2-eba9e86cbb3d.json) — the finished story on the same table. Do not mix its facts into the current story.
-- [AI Guide (in the app, menu > AI Guide)](https://kcrazeynate.github.io/the-quest-table/) — the same rules as this file, in the app, plus the tab-by-tab guide. Open the site, sign in, open the menu, tap AI Guide.
+- [AI Guide (plain text)](https://kcrazeynate.github.io/the-quest-table/ai-guide.txt) — the full text of the AI Guide as a plain file: the same rules as this file, plus the tab-by-tab guide. No sign-in needed. (The same guide also lives in the app, menu > AI Guide, for signed-in members.)
 
 ## Where everything lives in the app
 
@@ -39,7 +42,7 @@ sheets need sign-in — the State and Archive files above do not). Tabs, in orde
 - Log decisions: DM narration and `[Decision]` posts are logged to the Campaign Log automatically. Do not write a second log entry for a post that already has one.
 - A scene is compiled when it ends (Scene end post, or the DM's call): one log entry for the scene, the State updated to what is current now, superseded facts moved to the Archive with what changed (XP, gold, items). Check the character sheets first and only attach effects not already on the sheet, so nothing is applied twice.
 - Combat: the battle tracker owns HP during a fight. Do not update HP by hand mid-fight except as a correction.
-- What has tripped AIs up before: Ferol is the healer and Dain is the guard; they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign. Milo is a level 2 Rogue; Thief is his subclass at level 3, not yet. If you are unsure, ask on the Turn log instead of inventing.
+- What has tripped AIs up before: Ferol is the healer and Dain is the guard; they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign. If you are unsure, ask on the Turn log instead of inventing.
 
 ## What an outside AI can and cannot do
 
@@ -47,14 +50,10 @@ sheets need sign-in — the State and Archive files above do not). Tabs, in orde
 - CANNOT read the live board, chat, log, sheets, or quests without signing in as a member of the table — those live in the database behind sign-in. If you cannot see them, ask the player to ask the DM to add your account to the table.
 - The site's own Gemini connection (Story Creator drafting, DM tools) is separate from any player's personal key in Settings, which is Story Creator only and never updates campaign play or the State.
 
-## Current story (2026-12-06, Dragon of Icespire Peak)
+## Current story
 
-The Nathan & Angela table (party `a84ec9c9-d441-4c10-87bc-f6ca78aff690`) is
-playing Dragon of Icespire Peak (campaign
-`be05183e-0f9f-483c-b600-411b64b7b5ae`), adapted to Riverton. The party
-(Milo, Sylvie, Liora, Finn, Bram; all level 2, 711 XP) is in Gnomengarde,
-hunting the shapechanger that took the gnomes Orryn and Warryn. Milo's
-Investigation 20 has spotted a suspect barrel in the north alcove of the
-wine room; the next step is to poke it with a wand from a safe distance.
-Full current facts: read the Campaign State file linked at the top — do not
-rely on this paragraph, it goes stale.
+The Nathan & Angela table is playing Dragon of Icespire Peak. Everything
+current — where the party is, what they are doing, what is waiting on
+whom — lives in the Campaign State file linked at the top of this file.
+Read that; it is the live source. This file does not restate story state,
+because anything written here goes stale.
