@@ -1,0 +1,246 @@
+[
+  {
+    "changes": {
+      "items": [
+        "Milo gained: carved stone (cloth-wrapped)",
+        "Milo gained: scholar's pages (old, unread)"
+      ],
+      "xp": "40 each to Milo, Sylvie, Liora, Finn, Bram (Verla investigation, noncombat challenge, CR 1-equivalent, 200 total split 5 ways). Milo and Sylvie went from 531 to 571."
+    },
+    "date": "2026-11-21",
+    "facts": [
+      "Sylvie joined the party in Riverton.",
+      "Verla Pelc's shop was shut; Sylvie persuaded her to open the door (Persuasion 21).",
+      "Verla bought three things from Urgon Wenth: a little carved stone, a silver locket, and a bundle of old pages.",
+      "The stone was cold when held and stayed cold; the lines started on Verla's hands two days after and crept up since.",
+      "Finn's Detect Magic: the stone bears a cold dark-blue necromancy aura, pulsing slow as a heartbeat; the locket and pages are mundane.",
+      "Liora's Religion, natural 20: the carving is a keeper of the dead from a faith older than the chapel; the old builders set such stones over their dead to keep them quiet; folded hands mean the dead rest here, do not wake them; the stone was one of many in a chamber beneath the ruins, and taking one wakes the restlessness in the rest; it drinks warmth, which is the blue lines.",
+      "Milo read the pages (Investigation 20): a round chamber beneath the ruins, stones in a ring around a central slab, keeping the dead quiet; the way in is the old road north past the broken watchtower to the ruins on the ridge, the chamber below through the door with the hooded figure; the writer carried one out, his hands were cold for days, he put it back, and the stones go quiet again when returned to their places.",
+      "The party wrapped the stone in cloth, took the pages, and headed north."
+    ],
+    "scene": "Verla's shop"
+  },
+  {
+    "changes": {
+      "gold": "Milo -2 GP (warming tonic, 4 bottles at 5 silver each). Milo went from 382 to 380 GP.",
+      "items": [
+        "Milo gained: Ferol's healer's bundle (dried herbs)",
+        "Milo gained: half-full waterskin (Ferol's party's)"
+      ]
+    },
+    "date": "2026-11-21",
+    "facts": [
+      "Guard captain at the north gate: the old road north to the ruins is a day and a half on foot; the broken watchtower is half a day up; the road is rough past it; wolves are bold in the hills; Ferol, Dain, and their guide left two days ago and should have reached the ruins yesterday, no word since; the captain will send a man by Verla's shop morning and evening.",
+      "Wren's Herbs: warming tonic (ginger, firewort, heat-holding root), 4 bottles at 5 silver each; it will not cure Verla, but it will warm her from the inside and help her hold on, one bottle a day in the morning with hot water; Wren will carry the bottles to Verla herself.",
+      "Milo scouted ahead: fresh wolf tracks, five wolves, a few hours old, heading north; older boot prints, three sets, two days old, Ferol's party; the wolf tracks cross over the boot prints, the pack is behind Ferol's party and gaining; a dropped healer's bundle of dried herbs (Ferol's) half-buried in the mud.",
+      "Sylvie cast Heroism on Milo before the party moved on.",
+      "The party picked up Ferol's bundle and a half-full waterskin (Ferol's party's) half-buried in the mud at the road's edge.",
+      "The party made camp in a hollow off the road; Milo took first watch; five wolves circled the camp at the tree line, testing the firelight, then moved on north, still on Ferol's trail."
+    ],
+    "scene": "The road north"
+  },
+  {
+    "changes": {
+      "items": [
+        "Milo gained: 2 wolf pelts (Wolf 3 and Wolf 4, rolled up)"
+      ],
+      "xp": "50 each to Milo, Sylvie, Liora, Finn, Bram (wolf fight, 5 wolves CR 1/4, 250 total split 5 ways; a driven-off enemy counts as defeated). Milo and Sylvie went from 571 to 621."
+    },
+    "date": "2026-11-21",
+    "facts": [
+      "Five wolves lay in the trees not fifty feet off the road, resting in the shade; Milo spotted them (Halfling Luck reroll, Perception 14).",
+      "The party planned a sneak attack; Liora cast Bless on Milo, Bram, and Finn as the signal; the wolves were surprised and did not act on the first turn.",
+      "Finn's Fire Bolt burned Wolf 1 to 1 HP; Milo's arrow killed it; Sylvie's Faerie Fire outlined Wolf 3; Bram and Liora killed Wolf 3; Sylvie's Dissonant Whispers drove Wolf 2 off at 1 HP into the trees; Bram killed Wolf 4; Liora's Guiding Bolt left Wolf 5 at 3 HP; Milo's critical hit killed Wolf 5.",
+      "Four wolves dead, one fled into the trees at 1 HP. Fight over.",
+      "Milo skinned 2 good pelts (Wolf 3 and Wolf 4); Wolf 1's pelt was burned, Wolf 5's torn apart.",
+      "Clearing search: no new clue about Ferol's party; only the three sets of boot prints continuing north.",
+      "Milo fired 2 arrows and recovered 1 (half, rounded down)."
+    ],
+    "scene": "Wolves on the forest road"
+  },
+  {
+    "changes": {
+      "gold": "Milo went from 380 to 379 GP (2 GP for Sylvie's cloak, plus 1 GP 1 SP pelt change, minus 3 CP for torches; net -1 GP).",
+      "items": [
+        "Milo traded away: 2 wolf pelts (Wolf 3 and Wolf 4)",
+        "Milo gained: skinning knife",
+        "Milo gained: 1 fur",
+        "Milo returned to the ring: carved stone (cloth-wrapped)",
+        "Sylvie gained: heavy wool cloak",
+        "Sylvie gained: shortbow",
+        "Sylvie gained: quiver with 10 arrows"
+      ]
+    },
+    "date": "2026-11-22",
+    "facts": [
+      "The party reached the broken watchtower and found Dain alive there; Ferol the healer and the guide had gone on to the ruins.",
+      "Milo traded the two wolf pelts to Dain for three days of rations for five, two filled waterskins, a spare rope, and 1 GP 1 SP change.",
+      "Milo bought three torches at 1 CP each and paid 2 GP for Dain's spare heavy wool cloak for Sylvie.",
+      "The party long-rested at the watchtower, full health, spell slots restored.",
+      "Dain guided the party to the ruins; Dain and Milo scouted ahead and found Ferol and the guide's boot prints toward the door with the hooded figure, and their cold camp just inside.",
+      "At Sylvie's urging the party turned west toward the ridge where two vultures circled; Dain spotted a dead hunter at the base of the ridge, face down, no wounds, thin blue lines up his arms, the same sickness that killed Urgon and ails Verla.",
+      "Finn searched the hunter's pack without touching the stone inside and found a second carved stone, cloth-wrapped, the same kind as Milo's.",
+      "The hunter's gear was shared out: Sylvie took the shortbow and quiver with 10 arrows, Milo took the skinning knife and a fur, Finn, Bram, and Liora each took a snare, Dain took the other fur, and 3 days of rations and a filled waterskin went to shared supplies.",
+      "The party entered the ruins carefully, Sylvie looking in first with her darkvision, then lit a single torch and went down the stone stairs into the chamber below.",
+      "Sylvie slipped down alone and saw the ring just as the pages described: tall carved stones with folded hands, two empty places side by side, the central slab bare, and one figure in old grave wrappings dragging itself slowly toward the ring.",
+      "The party went down together and Sylvie spoke to the restless dead, asking it to be still; it listened and sank back down, hands folded, watching but not rising.",
+      "Milo and Bram set the two stones back into the ring's empty places without touching them with bare hands; Bram's first try would not seat clean, Milo set his stone, then steadied Bram's hands and the second stone seated; the ring stood whole again and the scraping stopped.",
+      "Ferol was found hiding by a fallen stone; she never took a stone and the cold got into her anyway just being down here.",
+      "Asked how to end the curse, the dead figure said the ring is whole, the dead sleep again, the cold stops drinking when the stones sit in their places, and what was drunk does not come back.",
+      "The party searched the chamber and found nothing worth taking.",
+      "The party carried Ferol up out of the chamber to the camp in the courtyard; Sylvie gave her Cure Wounds healing, 8 points, and the blue lines stayed but her breathing steadied.",
+      "They built a big fire, wrapped her in cloaks, and rested the night at the camp, Dain keeping watch.",
+      "In the morning the party set out south down the old road toward Riverton, Dain leading, Ferol walking with them, a day and a half back to town."
+    ],
+    "scene": "The watchtower, the ruins, and the road back"
+  },
+  {
+    "scene": "Finding Emric",
+    "date": "2026-11-23",
+    "facts": [
+      "The guide went back toward Riverton on his own; the party had not found him.",
+      "Sylvie rolled a natural 20 plus 2, for 22 vs DC 12, on the trail Investigation check.",
+      "The prints changed: Emric was walking, then running, then stumbling, one boot dragging.",
+      "Emric left a marker: his walking staff snapped in two, the top half stuck upright with a strip of green cloth tied to it.",
+      "Wolf prints circled in the soft ground beside the trail, and a smear of blood was on a rock.",
+      "Dain stayed on the road with Ferol while Milo, Sylvie, Liora, Finn, and Bram followed the prints into the hills.",
+      "The trail wound down into a hollow between the hills; Emric was propped against a leaning rock, wrapped in his green cloak, alive and breathing, his leg hurt and swollen, his hands cold, thin blue lines just starting up his fingers."
+    ]
+  },
+  {
+    "scene": "Healing Emric",
+    "date": "2026-11-25",
+    "facts": [
+      "The party moved down into the hollow toward Emric, slow and careful; Milo led, Bram watched the tree line for the wolf that circled the trail, Finn close behind.",
+      "Emric was propped against a leaning rock, wrapped in his green cloak, his hurt leg stretched out stiff and swollen, his hands cold, thin blue lines just starting up his fingers.",
+      "Sylvie knelt on one side of him, Liora on the other; Liora laid a hand on his hurt leg and spoke a soft word of healing. Warmth spread through him, his breathing steadied, and the tightness in his leg eased a little. His hands warmed a touch, but the thin blue lines are still there.",
+      "Sylvie laid a hand on his shoulder, ready with her own word of healing; the DM asked Angela to roll Sylvie's Cure Wounds healing, 1d8 plus 3."
+    ]
+  },
+  {
+    "scene": "Sylvie Heals Emric",
+    "date": "2026-11-25",
+    "facts": [
+      "Sylvie spoke her soft word of healing over Emric; the swelling eased a little more, the tightness loosened, and he drew a slow breath that did not catch.",
+      "Color came back into Emric's face and his hands warmed, but the thin blue lines are still there, faint along his fingers; the healing eases him and helps him hold on, it does not wash the lines away.",
+      "Emric thanked Sylvie and Liora, said his leg still hurts but he can move with help, and asked after Ferol and Dain.",
+      "The hollow was quiet, no wolf in sight, and the road waited back west with Dain and Ferol."
+    ]
+  },
+  {
+    "scene": "Reunited with Dain and Ferol",
+    "date": "2026-11-25",
+    "facts": [
+      "Bram and Milo helped Emric to his feet, his good leg taking the weight while his hurt leg dragged a little; Sylvie and Liora stayed close, Finn watching the trail behind for the wolf.",
+      "The party walked back west, up out of the hollow and through the hills to the road.",
+      "Dain was there with Ferol, a small fire going in a sheltered dip by the road, Ferol wrapped in cloaks close to the flames.",
+      "Dain helped settle Emric down by the fire, a cloak around his shoulders, his hands out toward the warmth.",
+      "The party took a short rest by the fire, an hour in the cold afternoon; Emric's color came back a little more, his hands warming, the blue lines still faint on his fingers.",
+      "Ferol leaned on Dain, watching Emric, glad to see him alive. The road south waits, quiet."
+    ]
+  },
+  {
+    "scene": "The Road South",
+    "date": "2026-11-25",
+    "facts": [
+      "The party camped by Dain and Ferol's small fire in a sheltered dip by the road and took a short rest of an hour in the cold afternoon; then Dain kicked dirt over the fire and they broke camp.",
+      "The road south to Riverton waited, quiet, before the party set out.",
+      "Dain said the best chance for transport was further south, a farmstead toward the watchtower, or a trader on the road, if one came by; there was no cart up here in the hills, and no horse."
+    ]
+  },
+  {
+    "scene": "Fresh Wheel Ruts",
+    "date": "2026-11-25",
+    "facts": [
+      "The party walked with eyes open, looking for wheel ruts, fresh horse tracks, or smoke from a farm.",
+      "Dain's best chance for transport was only a general hope, a farmstead further south or a trader on the road; the specific farmstead east of the road had not been spotted yet."
+    ]
+  },
+  {
+    "scene": "The Farmstead",
+    "date": "2026-11-25",
+    "facts": [
+      "Milo spotted fresh wheel ruts turning off east toward a low rise; Sylvie spotted thin smoke beyond it. Dain knows the place: a small farmstead just off the road, the farmer keeps a cart and a sturdy horse. The wounded can rest by the track while the party goes up to ask."
+    ]
+  },
+  {
+    "scene": "A Fair Price",
+    "date": "2026-11-25",
+    "facts": [
+      "Milo, Sylvie, and Dain reached the farmstead east of the old road: a low house with smoke from the chimney, a barn, a cart standing by the barn, and a sturdy horse in the paddock.",
+      "A farmer stepped out of the house as they came up the track, wiping his hands, wary of strangers.",
+      "Sylvie asked the farmer for the loan of the cart and the horse, offering a song, but the offer came out wrong and the farmer refused; he needs the cart and horse for his own work and stepped back toward the house, hand on the door.",
+      "Dain stepped in, saying he knows these folk from Riverton and the wounded are real and waiting on the road; the farmer paused, listening, but has not opened the door again.",
+      "Milo stepped forward and offered to pay for the cart and the horse outright, no loan, no favor owed, counting the coin in his hand where the farmer could see it.",
+      "The farmer named a fair price, 15 gold for the cart and 50 gold for the draft horse, 65 gold all told. Milo paid it; the farmer took the coin, nodded, and handed over the reins and the cart."
+    ],
+    "changes": {
+      "gold": "Milo spent 65 gold (15 for the cart, 50 for the draft horse). Milo went from 379 gold 7 copper to 314 gold 7 copper.",
+      "items": [
+        "Milo gained: Cart and draft horse"
+      ]
+    }
+  },
+  {
+    "scene": "Journey to Riverton",
+    "date": "2026-11-25",
+    "facts": [
+      "Milo took the reins, Sylvie and Dain walked beside the horse, and they brought the cart back west to the road.",
+      "Liora, Finn, and Bram were waiting with Ferol and Emric by the fire; they helped the wounded up into the cart, slow and gentle, wrapping cloaks around them, settling Ferol against the side boards and Emric with his hurt leg stretched out straight.",
+      "The party set out south again, fast: the horse pulling steady, the wheels turning on the old road, Dain leading, Milo driving, the rest walking alongside; the wounded rested in the cart, out of the cold wind, and the road wound down toward the watchtower and Riverton beyond it."
+    ]
+  },
+  {
+    "scene": "Night at the Watchtower",
+    "date": "2026-11-25",
+    "facts": [
+      "The party drove the cart fast down the old road as the light faded; the broken watchtower rose ahead in the dusk, and they pulled the cart in close to the tower walls, out of the wind.",
+      "They built a large fire in the shelter of the tower and settled Ferol and Emric close to the flames, cloaks wrapped around them, hands out toward the heat; the wounded warmed through the evening, color coming back a little more, breathing easier.",
+      "Watches were kept through the night, and nothing stirred.",
+      "Morning came, cold and clear. Long rest complete, everyone at full health, Sylvie and Liora with their spell slots restored. Ferol woke stronger, Emric woke with his leg still stiff but better than it was. The party loaded the wounded back into the cart and set out south toward Riverton at first light."
+    ]
+  },
+  {
+    "scene": "Return to Riverton",
+    "date": "2026-11-25",
+    "facts": [
+      "The party pushed fast south down the old road from the watchtower, Milo driving the cart and Dain leading; the horse pulled steady and the miles fell away.",
+      "By afternoon the cart rolled through the north gate into Riverton with Ferol and Emric alive in the cart; the guard captain saw them coming and waved them in.",
+      "The warming tonics stayed in Riverton with Wren, four bottles for Verla, one a day in the morning with hot water; Wren looks in on her herself.",
+      "Ferol and Emric had the fire, the cloaks, and the cart, and that warmth is what they had on the road."
+    ]
+  },
+  {
+    "scene": "Reporting to the Captain",
+    "date": "2026-11-25",
+    "facts": [
+      "The party went to the guard captain at the north gate and told him everything they found: the carved stones, keepers of the dead, and how taking them wakes the dead and drinks the warmth out of people; both stones back in the ring, the ring whole, the dead sleeping again, and the cold stopped drinking.",
+      "They told him Ferol and Emric are alive in the cart, and about the hunter who died of the same sickness on the ridge.",
+      "They told him the cure the dead figure gave them, slow and plain: warm them, rest them, keep them from the cold, and the blue fades slow. Healing eases them and helps them hold on, it does not wash the lines away.",
+      "The captain nodded and said he will get the word out to the town, to Wren and the healers, and get Ferol and Emric to warmth and care. Verla will hear it too."
+    ]
+  },
+  {
+    "scene": "Return to Riverton",
+    "date": "2026-11-25",
+    "facts": [
+      "The party came back to Riverton with the cart and horse, the mission done; the road north is quiet again, the stones sit in their ring below the ruins, the dead sleep, and the cold has stopped drinking.",
+      "Ferol and Emric are warm by a fire, the blue lines fading slow; they are no longer just being moved to warmth and care.",
+      "Verla has heard the cure now, warm them, rest them, keep them from the cold; Wren carries her tonics in the morning, and the town knows what to do."
+    ]
+  },
+  {
+    "scene": "Town Reward",
+    "date": "2026-11-25",
+    "facts": [
+      "Milo spoke to the guard captain again, plain and polite, saying the road north was long and costly, the cart and horse alone were 65 gold, and the town is safe now because of it.",
+      "The captain had not thought of the cost; he said the town owes them more than thanks.",
+      "From the town funds he counted out 100 gold for the party, for the cure and for bringing Ferol and Emric home alive.",
+      "Free room and board at the Lantern Inn for three nights, meals included.",
+      "Tilda at the General Goods and Wren at the Herbs will give the party a tenth off their goods from now on, for helping the town when it needed it."
+    ],
+    "changes": {
+      "gold": "Milo +100 GP from town funds (reward for the cure and bringing Ferol and Emric home alive). Milo went from 314 gold 7 copper to 414 gold 7 copper."
+    }
+  }
+]
