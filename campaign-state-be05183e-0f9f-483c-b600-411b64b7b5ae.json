@@ -1,7 +1,7 @@
 {
   "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae",
   "campaign_name": "Dragon of Icespire Peak",
-  "current_goal": "Give the guard captain the party's report on Gnomengarde (the gnomes, the kings, and the mimic that took Orryn and Warryn); two jobs remain on the board: Dwarven Excavation (east) and Umbrage Hill (Adabra Gwynn).",
+  "current_goal": "Long rest before the next job and settle the level-3 spell choices; then choose between the two remaining board jobs: Dwarven Excavation (east) and Umbrage Hill (Adabra Gwynn, southwest).",
   "key_facts": [
     "Dragon of Icespire Peak is the active story on the Nathan & Angela table; the Couples Campaign (Frozen Sick) was completed 2026-12-05.",
     "A trader reports a white dragon, Cryovain, over the ridge at dusk, sheep missing from the high pastures, seen settling on Icespire Peak north of Riverton.",
@@ -31,16 +31,21 @@
     "There is no treasure and nothing hidden in the pantry \u2014 only bread, flour, and the shape of where the thing waited. Both the pantry and the wine room are now searched.",
     "Gnomengarde quest is complete: Milo showed Korboz the proof at the kings' bedroom door in the throne room; Korboz unchained and opened the door, himself again, and Orryn and Warryn are avenged in the gnomes' eyes.",
     "King Gnerkli was stuck fast to a chair with the mimic's glue the whole time; Korboz freed him with a flask of the gnomes' solvent for sticky work. The kings are reunited.",
-    "XP for ending the shapechanger's hold on Gnomengarde and bringing the kings back: 90 XP each, the same weight as the mimic fight itself. Everyone went from 801 to 891 XP. Level 3 is at 900; nine XP to go.",
     "Gnomengarde gifts are all carried now: Finn has the hat of wizardry (attuned during the short rest at Gnomengarde, serves as his focus and can lend him a cantrip he does not know once a day) and the pole of collapsing; Sylvie wears the clockwork amulet (no attunement, once a day she can take a clean 10 on an attack roll die); Milo has the wand of pyrotechnics (7 charges).",
     "Milo handed both thin wooden poking wands back to Fibblestib at Gnomengarde; he no longer carries them.",
     "Short rest at Gnomengarde: Bram spent a hit die (rolled 2 + 3 = 5 healing) and is back to full, 24 of 24, with one hit die left of his two. Liora's wild-magic hour ran out as she rested: the butterfly wings faded and the blue left her skin, she is herself again. Spell slots did not return: Liora has 1 of 3 first-level slots left, Sylvie has all 3 of hers.",
-    "The party travelled a full day northwest from Gnomengarde to Riverton with no trouble on the road, cart and horse with them, and arrived by late light through the north gate."
+    "The party travelled a full day northwest from Gnomengarde to Riverton with no trouble on the road, cart and horse with them, and arrived by late light through the north gate.",
+    "Sylvie gave the Gnomengarde report to the guard captain in Riverton market square as a bard's tale on her lyre (Performance 17 vs DC 12); a crowd gathered and cheered, and the tale will carry through Riverton's inns by the weekend \u2014 the party that killed the shapechanger of Gnomengarde is known in town now.",
+    "The captain took the wrapped gnome tooth (the mimic proof) from Milo, then drew a line through Gnomengarde on his job board in front of the square. The report is given and the job is closed; the Gnomengarde quest was already marked Done.",
+    "Turn-in XP: 40 XP each. Everyone went from 891 to 931 XP and leveled to 3.",
+    "Level 3: Milo, Rogue Thief, HP 30, Sneak Attack 2d6, Fast Hands, Second-Story Work, Steady Aim. Sylvie, Bard College of Lore, HP 24, spell slots 4 first-level and 2 second-level, Cutting Words; her two Expertise skills and new spell known are Angela's picks, still open. Liora, Cleric 3, HP 25, slots 4/2. Finn, Wizard 3, HP 20, slots 4/2. Bram, Fighter Champion, HP 33, Improved Critical (longsword crits on 19 or 20).",
+    "Everyone was full when the level came, so everyone is full at the new numbers."
   ],
-  "last_scene": "A short rest at Gnomengarde, then the road home.",
+  "last_scene": "Gnomengarde turn-in: LEVEL 3",
   "location": "Riverton, market square by the guard captain's job board",
   "open_threads": [
-    "Give the guard captain the full Gnomengarde report in Riverton market square.",
+    "Long rest before the next job: new slots, new hit dice, and level-3 spell choices to settle.",
+    "Angela to pick Sylvie's two College of Lore Expertise skills and her new spell known at level 3.",
     "Dwarven Excavation (east): dwarves not heard from in days.",
     "Umbrage Hill (southwest): healer Adabra Gwynn not heard from, something large circling her house.",
     "White dragon Cryovain settling on Icespire Peak north of Riverton; sheep missing from the high pastures.",
@@ -48,41 +53,41 @@
   ],
   "party": [
     {
-      "gold": "414 GP 7 CP",
-      "hp": "21/21",
-      "level": 2,
       "name": "Milo",
-      "xp": 891
+      "xp": 931,
+      "level": 3,
+      "hp": "30/30",
+      "gold": "414 GP 7 CP"
     },
     {
-      "gold": "19 GP",
-      "hp": "17/17",
-      "level": 2,
       "name": "Sylvie",
-      "xp": 891
-    },
-    {
-      "hp": "18/18",
-      "level": 2,
-      "name": "Liora",
-      "xp": 891
-    },
-    {
-      "hp": "14/14",
-      "level": 2,
-      "name": "Finn",
-      "xp": 891
-    },
-    {
+      "xp": 931,
+      "level": 3,
       "hp": "24/24",
-      "level": 2,
+      "gold": "19 GP"
+    },
+    {
+      "name": "Liora",
+      "xp": 931,
+      "level": 3,
+      "hp": "25/25"
+    },
+    {
+      "name": "Finn",
+      "xp": 931,
+      "level": 3,
+      "hp": "20/20"
+    },
+    {
       "name": "Bram",
-      "xp": 891
+      "xp": 931,
+      "level": 3,
+      "hp": "33/33"
     }
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "The party is back in Riverton after a full day's travel from Gnomengarde. All five are standing in the market square before the guard captain, who has been sent for and has come out to his job board. Milo holds the gnome tooth wrapped in cloth (proof the shapechanger is dead). New magic shows on the party: the clockwork amulet ticking at Sylvie's throat and Finn's pointed hat of wizardry, now attuned. The captain has asked for the whole report: the gnomes, the kings, and what took their people. The report is the party's to give; who tells it and what they make sure he hears is still to be decided.",
-  "updated_at": "2026-12-11T04:02:47Z",
-  "waiting_on": "Nathan & Angela: give the captain the Gnomengarde report \u2014 who tells it, and what the party makes sure he hears."
+  "situation": "The Gnomengarde report is given and closed: Sylvie sang it as a bard's tale in the market square (Performance 17), the captain took the wrapped tooth from Milo and crossed Gnomengarde off his job board in front of the crowd, and the party is now known in Riverton as the party that killed the shapechanger of Gnomengarde. The turn-in leveled everyone to 3 (931 XP), all full at their new HP. The board still holds two jobs, Dwarven Excavation and Umbrage Hill. The party should long rest before the next job, and Sylvie's and Liora's new spell choices need settling.",
+  "updated_at": "2026-12-11T04:07:19Z",
+  "waiting_on": "Nathan & Angela: long rest, Angela's picks for Sylvie's two Expertise skills and new spell known, Liora's new spell choices, and which job next \u2014 Dwarven Excavation or Umbrage Hill."
 }
