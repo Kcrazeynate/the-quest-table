@@ -25,10 +25,13 @@
     "Battle is over in the wine room. Final health: Milo 21, Sylvie 17, Liora 18, Finn 14, Bram 21 of 24. Bram is free of the mimic's grapple, its pseudopod gone slack.",
     "XP: the mimic was CR 2, 450 XP split five ways, 90 XP each. Everyone went from 711 to 801 XP.",
     "Liora still has blue skin and butterfly wings for a while yet (wild magic in Gnomengarde).",
-    "One wooden wand is still stuck to what is left of the mimic; Milo's second wand is still in his hand.",
-    "The gnomes at the door are shouting and cheering. Ulla says the dead mimic is proof enough for King Korboz if the party takes something of it to the door: a big tooth, a piece of the thing, whatever they want to carry as proof."
+    "Proof collected: Milo worked a big tooth loose (as long as his hand) and cut a piece of thick grey flesh with barrel wood fused into it; Liora wrapped the tooth and piece in cloth. That is proof for the kings that the shapechanger is dead.",
+    "Search of the mimic's remains and wine room is complete (Milo Investigation 13, Sylvie 15, Finn 23): nothing of value, and nothing at all of Orryn and Warryn \u2014 no bones, clothes, or tools; whatever the mimic ate is dissolved completely. The two gnomes are not coming back and there is nothing of them left to carry home.",
+    "The other eleven barrels are real: four in the south tapped (two half full, two nearly empty), seven in the north and east untapped and full of mushroom wine. No chest, hoard, or magic item in the wine room; the mimic kept no treasure.",
+    "Ulla says the party may take one bottle of the mushroom wine, as a gift for the kings or for the road \u2014 offered, not yet taken.",
+    "Milo's first poking wand is still stuck fast in the dead mimic; its glue stays strong even dead. The gnomes keep a solvent for sticky work and King Korboz carries a flask of it himself; asking the kings, or Fibblestib and Dabbledob, about solvent is the way to get the wand back. Milo keeps his second wand."
   ],
-  "last_scene": "Defeating the Mimic",
+  "last_scene": "Searching the Mimic and Wine Room",
   "location": "Gnomengarde, in the caves, wine room",
   "open_threads": [
     "Find what took Orryn and Warryn in Gnomengarde and stop it; Korboz wants proof it is dead before he opens the door.",
@@ -73,7 +76,7 @@
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "Battle over in the Gnomengarde wine room: Milo killed the mimic (CR 2) with a hidden dagger strike in Round 2. The mimic is dead in the north alcove, Bram is free of its grapple at 21 of 24, and everyone else is unhurt. XP 90 each took the party from 711 to 801 (99 to level 3). Liora still has blue skin and butterfly wings for a while. Ulla says a piece of the mimic — a big tooth or similar — taken to Korboz's door is proof enough for him. Korboz and King Gnerkli stay locked in their bedroom until the thing is dead and Korboz has proof.",
-  "updated_at": "2026-12-11T03:12:19Z",
-  "waiting_on": "Nathan & Angela: the party's call in the wine room — take proof of the dead mimic to Korboz's door, or do something else first."
+  "situation": "Wine room search complete in Gnomengarde. The mimic is dead and the party has proof in cloth: a big tooth and a piece of grey flesh with barrel wood fused in, wrapped by Liora. Nothing of Orryn and Warryn remains \u2014 they were dissolved completely \u2014 and the mimic kept no treasure. Ulla offered one bottle of mushroom wine (not yet taken). Milo's first wand is still stuck in the remains; King Korboz carries solvent that could free it. The kings' door, back past the pantry and kitchen to the throne room, is the next stop. Final health from the fight stands: Milo 21, Sylvie 17, Liora 18, Finn 14, Bram 21 of 24. XP 801, 99 to level 3.",
+  "updated_at": "2026-12-11T03:26:58Z",
+  "waiting_on": "Nathan & Angela: the party's call \u2014 take the offered bottle of mushroom wine or not, then head to the kings' door to deliver the proof and ask about solvent for Milo's stuck wand."
 }
