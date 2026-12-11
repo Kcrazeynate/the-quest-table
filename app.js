@@ -20917,6 +20917,7 @@ function noteAchievements() {
       { file: "assets/music/opening-bathed-in-the-light.mp3", title: "Bathed in the Light", gain: 0.78 },
     ],
     travel: [
+      { file: "assets/music/travel-voyages-of-the-valiant.mp3", title: "Voyages of the Valiant", gain: 0.55 },
       { file: "assets/music/travel-the-north-wind.mp3", title: "The North Wind", gain: 0.62 },
       { file: "assets/music/travel-troubles-theme.mp3", title: "Trouble's Theme", gain: 0.73 },
       { file: "assets/music/travel-scholars-of-mysterious-arts.mp3", title: "Scholars of Mysterious Arts", gain: 0.91 },
@@ -21049,6 +21050,19 @@ function noteAchievements() {
       { file: "assets/music/rest-serene.mp3", title: "Serene", gain: 0.85 },
     ]
   };
+  // Music host move (R2, clone test): the library now streams from the
+  // public R2 bucket instead of GitHub Pages. One constant is the only
+  // place the host lives; every track's basename, title and gain are
+  // unchanged, and every downstream consumer (src assignment, state
+  // writes, string-equality matching) already treats `file` as opaque.
+  var MUSIC_BASE_URL = "https://pub-bb3758ec51924f839933b4f58fc6b523.r2.dev/";
+  Object.keys(MUSIC_TRACKS).forEach(function (mood) {
+    MUSIC_TRACKS[mood].forEach(function (t) {
+      if (t && typeof t.file === "string" && t.file.indexOf("assets/music/") === 0) {
+        t.file = MUSIC_BASE_URL + t.file.split("/").pop();
+      }
+    });
+  });
   var MUSIC_FADE_MS = 4000;
   var musicMood = "opening";
   // DM mode override: the music pop-out's mode selector lets the DM
@@ -21125,6 +21139,22 @@ function noteAchievements() {
     var savedDisabled = JSON.parse(localStorage.getItem("hub-music-disabled") || "[]");
     if (Array.isArray(savedDisabled)) musicDisabled = savedDisabled.filter(function (f) { return typeof f === "string"; });
   } catch (e) { musicDisabled = []; }
+  // Music host move: one-time rewrite of disabled-track entries saved
+  // under the old relative paths, so a track turned off before the move
+  // stays off. Entries already in URL form pass through unchanged.
+  (function () {
+    var changed = false;
+    musicDisabled = musicDisabled.map(function (f) {
+      if (f.indexOf("assets/music/") === 0) {
+        changed = true;
+        return MUSIC_BASE_URL + f.split("/").pop();
+      }
+      return f;
+    });
+    if (changed) {
+      try { localStorage.setItem("hub-music-disabled", JSON.stringify(musicDisabled)); } catch (e) { /* ignore */ }
+    }
+  })();
   function musicIsDisabled(file) { return musicDisabled.indexOf(file) !== -1; }
   function musicSetDisabled(file, off) {
     var i = musicDisabled.indexOf(file);
@@ -21344,8 +21374,14 @@ function noteAchievements() {
   function musicEnsureAudio() {
     if (!musicAudioA) {
       musicAudioA = new Audio();
+      // Music host move: the tracks are cross-origin now (R2) and both
+      // elements feed Web Audio, so CORS mode must be set at creation,
+      // before any src is ever assigned. Without this the player goes
+      // silent while looking like it is playing (plan §4 Risk 1).
+      musicAudioA.crossOrigin = "anonymous";
       musicAudioA.preload = "auto";
       musicAudioB = new Audio();
+      musicAudioB.crossOrigin = "anonymous";
       musicAudioB.preload = "auto";
       musicAudioA.addEventListener("ended", musicOnTrackEnded);
       musicAudioB.addEventListener("ended", musicOnTrackEnded);
