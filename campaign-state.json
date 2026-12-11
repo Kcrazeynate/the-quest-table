@@ -1,16 +1,15 @@
 {
   "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae",
   "campaign_name": "Dragon of Icespire Peak",
-  "current_goal": "Find what took the gnomes Orryn and Warryn in Gnomengarde and stop it before it takes another; bring Korboz proof the thing is dead so he opens the door and King Gnerkli is safe.",
+  "current_goal": "Decide who carries the Gnomengarde gifts, then report back to Riverton and the guard captain; two jobs remain on the board: Dwarven Excavation (east) and Umbrage Hill (Adabra Gwynn).",
   "key_facts": [
     "Dragon of Icespire Peak is the active story on the Nathan & Angela table; the Couples Campaign (Frozen Sick) was completed 2026-12-05.",
     "A trader reports a white dragon, Cryovain, over the ridge at dusk, sheep missing from the high pastures, seen settling on Icespire Peak north of Riverton.",
-    "The guard captain's board lists three jobs: Dwarven Excavation (east, dwarves not heard from in days), Gnomengarde (southeast, rock gnomes' messengers stopped), Umbrage Hill (southwest, healer Adabra Gwynn not heard from, something large circling her house). All three are Active quests.",
+    "The guard captain's board lists three jobs: Dwarven Excavation (east, dwarves not heard from in days), Gnomengarde (southeast, rock gnomes' messengers stopped), Umbrage Hill (southwest, healer Adabra Gwynn not heard from, something large circling her house). Gnomengarde is now complete (Done); Dwarven Excavation and Umbrage Hill remain Active.",
     "The party chose Gnomengarde first and arrived late afternoon at the waterfall pool: waterfall 60 feet, mist over a shallow pool, mushroom islands, cave openings on ledges 20 to 30 feet above.",
     "Ulla and Pog, two gnomes, challenged the party from a ledge; Sylvie's song and Persuasion 22 invited the party in. Cart and horse left by the pool with a gnome watching.",
     "Two gnomes are missing: Orryn went to check the mushroom wine barrels two days ago and never came back; Warryn went to the pantry the day before that and never came back. No blood, no struggle, no sign, just gone. Twenty gnomes left where there were twenty-two.",
     "King Korboz was attacked not long before the first gnome vanished and has changed since: wild-eyed, shaking, talking about a shapechanger in the caves. He locked himself and King Gnerkli in their bedroom and will not come out; he will talk through the door but not open it.",
-    "Sylvie's song calmed Korboz (Persuasion 17). He will believe the party means help for now, but he will not open the door until the thing is dead and he has proof.",
     "Korboz saw it: it came as a rug in the throne room, ten feet square, lying flat, then rose up and attacked him. He barely got away. It can look like anything its size: a chair, a large chest, a lectern, a barrel, a door, a bulge in the wall, a strange gnomish invention.",
     "The thing leaves no trace when it takes someone: no blood, no bones, nothing. It eats them whole, moves somewhere else, and waits. It will not leave Gnomengarde on its own.",
     "Orryn was last at the wine barrels, start there. Warryn was last at the pantry. Be careful in the workshop and kitchen; many things there look like furniture.",
@@ -20,7 +19,6 @@
     "Sylvie's Investigation 10 misses the suspect barrel; to her the barrels all look alike. Milo's Perception 15 hears the faintest creak, like wood settling, but cannot tell which barrel it came from. Sylvie's second roll was Perception, confirmed by Nathan: die 15 + 2 = 17, not 20. Her Perception 17 pinpoints the sound to the same north alcove barrel Milo spotted: a slow, soft creak and, under it, a faint wet shifting, like something inside moving very slowly and trying not to be heard.",
     "The Frozen Sick facts still stand: both carved stones are back in the ring and the ring is whole; the dead rest again. Ferol and Emric are back in Riverton, warm by a fire. Verla Pelc is sick with the blue lines; the warming tonic holds but does not cure.",
     "Ferol is the healer, Dain is the guard; they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign.",
-    "Level 3 is at 900 XP; the party is at 801, so 99 to go.",
     "The shapechanger in the wine room was a mimic, disguised as a barrel in the north alcove. Milo killed it in Round 2 with a hidden silvered dagger strike (attack 23, 12 damage, including Sneak Attack) after it dropped to 4 health; the mimic is dead, its barrel shape sagged apart in the alcove.",
     "Battle is over in the wine room. Final health: Milo 21, Sylvie 17, Liora 18, Finn 14, Bram 21 of 24. Bram is free of the mimic's grapple, its pseudopod gone slack.",
     "XP: the mimic was CR 2, 450 XP split five ways, 90 XP each. Everyone went from 711 to 801 XP.",
@@ -29,18 +27,23 @@
     "Search of the mimic's remains and wine room is complete (Milo Investigation 13, Sylvie 15, Finn 23): nothing of value, and nothing at all of Orryn and Warryn \u2014 no bones, clothes, or tools; whatever the mimic ate is dissolved completely. The two gnomes are not coming back and there is nothing of them left to carry home.",
     "The other eleven barrels are real: four in the south tapped (two half full, two nearly empty), seven in the north and east untapped and full of mushroom wine. No chest, hoard, or magic item in the wine room; the mimic kept no treasure.",
     "Ulla says the party may take one bottle of the mushroom wine, as a gift for the kings or for the road \u2014 offered, not yet taken.",
-    "Milo's first poking wand is still stuck fast in the dead mimic; its glue stays strong even dead. The gnomes keep a solvent for sticky work and King Korboz carries a flask of it himself; asking the kings, or Fibblestib and Dabbledob, about solvent is the way to get the wand back. Milo keeps his second wand.",
     "On the way from the wine room to the pantry, Milo poked every piece of furniture with his remaining wand (low tables, chairs, two chests, a lectern, and a strange gnomish invention with arms folded like a chair): nothing stuck, shuddered, or fought back \u2014 whatever else is in Gnomengarde, it is furniture.",
     "The pantry has now been searched properly (Milo Investigation natural 20, total 25; Sylvie 14; Finn and Liora rolled 6 and found nothing but bread). At the back, where the flour dust lies thickest, Milo found a wide, smooth patch pressed flat, about the size of a bread crate, where something heavy sat still for a very long time, and an empty crate's worth of space in the otherwise even crate rows.",
     "The pantry evidence shows the shapechanger waited there as a crate among crates and took Warryn when he came in for bread: no struggle, no cry heard over the waterfall, nothing dropped or broken. Sylvie found the one trace of him: his flour scoop on the floor behind a crate where it fell, not hung back on its hook by the bin.",
-    "There is no treasure and nothing hidden in the pantry \u2014 only bread, flour, and the shape of where the thing waited. Both the pantry and the wine room are now searched."
+    "There is no treasure and nothing hidden in the pantry \u2014 only bread, flour, and the shape of where the thing waited. Both the pantry and the wine room are now searched.",
+    "Gnomengarde quest is complete: Milo showed Korboz the proof at the kings' bedroom door in the throne room; Korboz unchained and opened the door, himself again, and Orryn and Warryn are avenged in the gnomes' eyes.",
+    "King Gnerkli was stuck fast to a chair with the mimic's glue the whole time; Korboz freed him with a flask of the gnomes' solvent for sticky work. The kings are reunited.",
+    "Gnomengarde gifts laid out by Fibblestib and Dabbledob from the treasury, not yet assigned to carriers: a clockwork amulet, a pole of collapsing, a wand of pyrotechnics (from Gnerkli), and a hat of wizardry (from Korboz). The party still has to decide who carries what.",
+    "Milo's first poking wand was freed from the mimic remains with the solvent and returned; Milo holds both wooden wands again, to return to Fibblestib.",
+    "XP for ending the shapechanger's hold on Gnomengarde and bringing the kings back: 90 XP each, the same weight as the mimic fight itself. Everyone went from 801 to 891 XP. Level 3 is at 900; nine XP to go."
   ],
-  "last_scene": "Searching the Pantry",
-  "location": "Gnomengarde, in the caves, pantry (small cave room off the kitchen)",
+  "last_scene": "Back at the kings' door",
+  "location": "Gnomengarde, in the caves, throne room / kings' bedroom",
   "open_threads": [
-    "Find what took Orryn and Warryn in Gnomengarde and stop it; Korboz wants proof it is dead before he opens the door.",
     "Dwarven Excavation (east): dwarves not heard from in days.",
     "Umbrage Hill (southwest): healer Adabra Gwynn not heard from, something large circling her house.",
+    "Report back to Riverton and the guard captain that Gnomengarde is resolved.",
+    "Decide who carries the four Gnomengarde gifts: clockwork amulet, pole of collapsing, wand of pyrotechnics, hat of wizardry.",
     "White dragon Cryovain settling on Icespire Peak north of Riverton; sheep missing from the high pastures.",
     "Verla Pelc is sick with the blue lines in Riverton; the warming tonic holds but does not cure, and what was drunk does not come back."
   ],
@@ -50,37 +53,37 @@
       "hp": "21/21",
       "level": 2,
       "name": "Milo",
-      "xp": 801
+      "xp": 891
     },
     {
       "gold": "19 GP",
       "hp": "17/17",
       "level": 2,
       "name": "Sylvie",
-      "xp": 801
+      "xp": 891
     },
     {
       "hp": "18/18",
       "level": 2,
       "name": "Liora",
-      "xp": 801
+      "xp": 891
     },
     {
       "hp": "14/14",
       "level": 2,
       "name": "Finn",
-      "xp": 801
+      "xp": 891
     },
     {
       "hp": "21/24",
       "level": 2,
       "name": "Bram",
-      "xp": 801
+      "xp": 891
     }
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "The pantry search is complete. Milo found a wide, smooth patch pressed flat in the thick flour dust at the back, about the size of a bread crate, and a crate's worth of empty space in the even crate rows \u2014 the shapechanger waited there as a crate, and Warryn came in for bread and never came out, with no struggle. Sylvie found his flour scoop on the floor behind a crate. There is no treasure or anything hidden in the pantry. The party still carries the proof for the kings (the mimic's tooth and a piece of grey flesh with barrel wood fused in, wrapped in cloth), the pantry and wine room are both searched, and Milo's first wand is still stuck in the mimic remains, with King Korboz's solvent the way to free it. What is left in Gnomengarde is the kings' door in the throne room, with King Gnerkli still shut in with King Korboz.",
-  "updated_at": "2026-12-11T03:41:58Z",
-  "waiting_on": "Nathan & Angela: what does the party do? The remaining stop in Gnomengarde is the kings' door in the throne room \u2014 deliver the proof to Korboz so he opens the door (King Gnerkli is still shut in with him) and ask about solvent for Milo's stuck wand."
+  "situation": "Gnomengarde is resolved. Milo showed Korboz the proof (mimic tooth and grey flesh with barrel wood fused in, held to the door crack); Korboz unchained and opened the door, himself again. King Gnerkli was stuck fast to a chair with the mimic's glue; Korboz freed him with the gnomes' solvent. The kings are reunited and the throne room celebrated. Fibblestib and Dabbledob opened the treasury and laid out four gifts, not yet assigned to carriers: a clockwork amulet, a pole of collapsing, a wand of pyrotechnics (from Gnerkli), and a hat of wizardry (from Korboz). Milo's first poking wand was freed with solvent and returned; Milo holds both wands again, to return to Fibblestib. XP award: 90 each, everyone from 801 to 891; Level 3 is at 900, nine XP to go.",
+  "updated_at": "2026-12-11T03:47:01Z",
+  "waiting_on": "Nathan & Angela: decide who carries what (clockwork amulet, pole of collapsing, wand of pyrotechnics, hat of wizardry), then what the party does next \u2014 Riverton and the guard captain, the dwarves to the east, or Adabra Gwynn at Umbrage Hill."
 }
