@@ -5809,6 +5809,28 @@ body.store #bg-fade {
   box-shadow: 0 0 60px rgba(60, 40, 10, 0.35);
 }
 
+/* v435: the cold-start AI signpost, first thing in the store
+   window. Static text, no JavaScript: a fetching AI sees it in the
+   first screenful and goes straight to llms.txt and the State file
+   instead of crawling the app shell. The #home column is parchment
+   in both themes, so one parchment strip serves both. */
+.home-ai-signpost {
+  margin: 1rem 0 0;
+  padding: 0.6rem 0.9rem;
+  background: #fffdf6;
+  border: 1px solid #e3d6b8;
+  border-radius: 10px;
+  box-shadow: 0 2px 12px rgba(60, 40, 10, 0.08);
+  color: #2b2113;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.home-ai-signpost a {
+  color: #7a5c1e;
+  font-weight: 600;
+}
+
 /* Landing background: the two camps split in half, one on each
    side of the page, like the in-app battle art. Hidden everywhere
    except the store window, where the #home column covers the
