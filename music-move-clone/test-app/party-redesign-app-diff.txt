@@ -1,0 +1,113 @@
+978c978
+<       res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: name, p_old_action: oldAction });
+---
+>       res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: name, p_old_action: oldAction, p_expected_active_id: oldId });
+1033c1033,1036
+<   async function leavePartyFlow(partyId, campaignName) {
+---
+>   // Leave the party (the group). This leaves the group and the room
+>   // it is in now; characters in that room go back to the vault.
+>   // Leaving one room is a different action: leaveCampaignFlow.
+>   async function leavePartyFlow(partyId) {
+1036,1044c1039
+<     // A party can span more than one campaign, so when the tap came
+<     // from a campaign card the confirm names that campaign and the
+<     // party, and says plainly that leaving the party leaves all of
+<     // its campaigns. Party-level buttons pass no campaign name and
+<     // keep the single-name confirm.
+<     var confirmText = campaignName
+<       ? "Leave " + campaignName + "? It is part of the party " + party.name + ", so leaving the party removes you from all of its campaigns, and your characters in them go back to your vault."
+<       : "Leave " + party.name + "? Your characters in its campaigns go back to your vault.";
+<     if (!(await appConfirm(confirmText))) return;
+---
+>     if (!(await appConfirm("Leave " + party.name + "? Your characters in its current campaign go back to your vault."))) return;
+1056,1062c1051,1058
+<   // Leave one campaign that is not in a party. Characters in it go
+<   // back to the vault. A party campaign is left by leaving the
+<   // party instead. When the owner leaves, the campaign drops to
+<   // another player if there is one; when the owner is the only
+<   // member, leaving deletes the campaign (Nathan, 2026-12-03:
+<   // a character is never stuck in a campaign), so the confirm
+<   // warns about the delete or the handover in those cases.
+---
+>   // Leave one campaign (one room). Characters in it go back to
+>   // the vault. Under the rooms rule (2026-12-04) this works on any
+>   // campaign, party or not, and touches only that campaign. When
+>   // the owner leaves, the campaign drops to another player if
+>   // there is one; when the owner is the only member, leaving
+>   // deletes the campaign (Nathan, 2026-12-03: a character is never
+>   // stuck in a campaign), so the confirm warns about the delete or
+>   // the handover in those cases.
+1067d1062
+<     if (c.party_id) { await leavePartyFlow(c.party_id); return; }
+1111c1106
+<   // party's campaigns go back to their vault.
+---
+>   // party's current campaign go back to their vault.
+1116c1111
+<     if (!(await appConfirm("Kick " + label + " from " + party.name + "? Their characters in the party's campaigns go back to their vault."))) return;
+---
+>     if (!(await appConfirm("Kick " + label + " from " + party.name + "? Their characters in its current campaign go back to their vault."))) return;
+3694c3689
+<       cards.push({ id: c.id, name: c.name, story: story, where: where, state: campaignCardState(c), party_id: c.party_id || null });
+---
+>       cards.push({ id: c.id, name: c.name, story: story, where: where, state: campaignCardState(c) });
+3701c3696
+<         '<div class="actions"><button type="button" class="small-danger" data-profile-leave="' + escapeHtml(card.id) + '" data-profile-leave-party="' + escapeHtml(card.party_id || "") + '">' + (card.party_id ? "Leave party" : "Leave campaign") + '</button></div>' +
+---
+>         '<div class="actions"><button type="button" class="small-danger" data-profile-leave="' + escapeHtml(card.id) + '">Leave campaign</button></div>' +
+3712,3721c3707,3711
+<         var pid = btn.dataset.profileLeaveParty;
+<         if (pid) {
+<           // The card names the campaign the tap was on; the party
+<           // it belongs to can span more than one campaign, so pass
+<           // the campaign name along and the confirm names both.
+<           var cName = null;
+<           myCampaigns.forEach(function (x) { if (x.id === btn.dataset.profileLeave) cName = x.name; });
+<           leavePartyFlow(pid, cName);
+<         }
+<         else leaveCampaignFlow(btn.dataset.profileLeave);
+---
+>         // Every card is one room, so this is always the room-leave
+>         // flow (rooms rule, 2026-12-04). Leaving a room never
+>         // touches another room; the group-level Leave party action
+>         // lives on the party card.
+>         leaveCampaignFlow(btn.dataset.profileLeave);
+6642c6632
+<       res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: storyStartSnapshot.title || "Untitled story", p_old_action: oldAction });
+---
+>       res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: storyStartSnapshot.title || "Untitled story", p_old_action: oldAction, p_expected_active_id: oldId });
+6857c6847
+<       res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: sharedStoryStart.title || "Untitled story", p_old_action: oldAction });
+---
+>       res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: sharedStoryStart.title || "Untitled story", p_old_action: oldAction, p_expected_active_id: oldId });
+11470c11460,11463
+<   // render.
+---
+>   // render. It uses the same turn ordering as loadCombatants
+>   // (initiative desc, created_at asc, id asc): it writes the same
+>   // shared list nextTurn advances through, so a tied fighter must
+>   // sit in the same place here as on the battle tab.
+11473c11466
+<     var res = await db.from("combatants").select("id, name, hp, max_hp").eq("campaign_id", campaignId());
+---
+>     var res = await db.from("combatants").select("id, name, hp, max_hp").eq("campaign_id", campaignId()).order("initiative", { ascending: false }).order("created_at", { ascending: true }).order("id", { ascending: true });
+15706,15707c15699
+<         // also sees when one is ended. Leaving a party campaign
+<         // leaves the whole party, not just that campaign.
+---
+>         // also sees when one is ended.
+15714d15705
+<         leaveBtn = '<div class="actions"><button type="button" class="small-danger" data-leave-party="' + party.id + '">Leave party</button></div>';
+15719d15709
+<         leaveBtn = '<div class="actions"><button type="button" class="small-danger" data-leave-campaign="' + c.id + '">Leave campaign</button></div>';
+15720a15711,15715
+>       // Every card is one room, so this is always the room-leave
+>       // flow (rooms rule, 2026-12-04). Leaving a room never touches
+>       // another room; the group-level Leave party action lives on
+>       // the party card.
+>       leaveBtn = '<div class="actions"><button type="button" class="small-danger" data-leave-campaign="' + c.id + '">Leave campaign</button></div>';
+15728,15730d15722
+<     });
+<     list.querySelectorAll("[data-leave-party]").forEach(function (btn) {
+<       btn.addEventListener("click", function () { leavePartyFlow(btn.dataset.leaveParty); });
