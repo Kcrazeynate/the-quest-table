@@ -21174,6 +21174,12 @@ function noteAchievements() {
   var musicAudioCtx = null;
   var musicGainA = null;
   var musicGainB = null;
+  // Page-lifetime music wiring (the watchdog interval and the
+  // resume-on-return listeners installed inside musicEnsureAudio) is
+  // installed exactly once, however many times the audio graph is
+  // rebuilt by musicRebuildAudio: a rebuild re-enters the creation
+  // block with fresh elements and must not stack a second watchdog.
+  var musicRecoveryWired = false;
   function musicGainForEl(el) {
     if (!el) return null;
     if (el === musicAudioA) return musicGainA;
@@ -21434,25 +21440,81 @@ function noteAchievements() {
       musicSetElVolume(musicAudioA, musicTargetVolume());
       musicSetElVolume(musicAudioB, 0);
       musicSetupMediaSession();
-      // Watchdog: if the music should be playing but the element is
-      // paused (interrupted by another app's audio), resume it once the
-      // context is running again. Runs every few seconds as a safety net
-      // for interruptions whose statechange does not fire.
-      setInterval(musicResumeIfInterrupted, 3000);
-      // Resume on return. After an interruption, iOS will not let a
-      // timer wake the audio session back up on its own: it needs a user
-      // action. So also try whenever the page becomes visible again
-      // (switching back to Safari) and whenever the window gets focus.
-      // The pointerdown listener that was here is gone: it fired on the
-      // Play button tap itself and fought the button's own toggle, so
-      // after an interruption a tap resumed the track and the click
-      // then paused it again, and the music would not start.
-      document.addEventListener("visibilitychange", function () {
-        if (!document.hidden) { musicResumeIfInterrupted(); musicResyncTick(); }
-      });
-      window.addEventListener("focus", function () { musicResumeIfInterrupted(); musicResyncTick(); });
+      // Watchdog + resume-on-return: page-lifetime wiring, installed
+      // once (musicRecoveryWired). A graph rebuild re-enters this
+      // block and must not stack a second watchdog interval or a
+      // duplicate pair of listeners on top of the first.
+      if (!musicRecoveryWired) {
+        musicRecoveryWired = true;
+        // Watchdog: if the music should be playing but the element is
+        // paused (interrupted by another app's audio), resume it once
+        // the context is running again. Runs every few seconds as a
+        // safety net for interruptions whose statechange does not
+        // fire.
+        setInterval(musicResumeIfInterrupted, 3000);
+        // Resume on return. After an interruption, iOS will not let a
+        // timer wake the audio session back up on its own: it needs a
+        // user action. So also try whenever the page becomes visible
+        // again (switching back to Safari) and whenever the window
+        // gets focus.
+        // The pointerdown listener that was here is gone: it fired on
+        // the Play button tap itself and fought the button's own
+        // toggle, so after an interruption a tap resumed the track
+        // and the click then paused it again, and the music would
+        // not start.
+        document.addEventListener("visibilitychange", function () {
+          if (!document.hidden) { musicResumeIfInterrupted(); musicResyncTick(); }
+        });
+        window.addEventListener("focus", function () { musicResumeIfInterrupted(); musicResyncTick(); });
+      }
     }
     return musicActive === "A" ? musicAudioA : musicAudioB;
+  }
+  // Rebuild the audio graph after the shared AudioContext has died
+  // (state "closed": the system closed it — background eviction, an
+  // interruption the page never heard about). Every other recovery in
+  // this module only calls resume() on the existing context, and
+  // resume() on a closed context is a no-op rejection, so the elements
+  // "play" silently through the dead graph forever and only a page
+  // reload cured it (fix-batch 90: music would not unpause after
+  // switching tables and back — the switch clears the pause bookmark,
+  // so that Play has to take the shared-track path through the graph).
+  // The SFX side has handled this since v405 (sfxUnlock checks for a
+  // closed context and mints a fresh one); the music side never did.
+  //
+  // The rebuild is what a reload gives the player: FRESH elements on
+  // a fresh (or the SFX side's recovered) context. Fresh elements are
+  // required, not a shortcut: createMediaElementSource may only ever
+  // be called once per element, so the old elements can never be
+  // wired into a new context — nulling the module refs and letting
+  // musicEnsureAudio run its creation block again is the only sound
+  // way to re-graph. Callers are the two gesture paths (musicStart,
+  // musicRevive): the fresh elements need a tap's gesture to unlock,
+  // which is why the watchdog deliberately does not rebuild — a
+  // timer-driven rebuild would strand brand-new elements iOS will
+  // not let play. If music was playing, the current track is
+  // re-pointed at its last known position on a fresh element, the
+  // musicReloadCurrentTrack shape one level down.
+  function musicRebuildAudio() {
+    var file = musicCurrentFile;
+    var el = musicActiveEl();
+    var pos = (el && typeof el.currentTime === "number" && isFinite(el.currentTime)) ? el.currentTime : 0;
+    var wasPlaying = musicPlaying;
+    console.warn("[music] audio context closed — rebuilding the audio graph");
+    try { if (musicAudioA) musicAudioA.pause(); } catch (e) {}
+    try { if (musicAudioB) musicAudioB.pause(); } catch (e) {}
+    musicAudioA = null;
+    musicAudioB = null;
+    musicGainA = null;
+    musicGainB = null;
+    musicAudioCtx = null;
+    musicEnsureAudio();
+    if (musicAudioCtx && musicAudioCtx.state === "closed") return false;
+    if (wasPlaying && file) {
+      var track = musicTrackByFile(file);
+      if (track) musicPlayTrack(track, pos, true, true);
+    }
+    return true;
   }
   function musicOtherEl() {
     return musicActive === "A" ? musicAudioB : musicAudioA;
@@ -21535,6 +21597,12 @@ function noteAchievements() {
       }
       var track = tracks[musicQueue[musicQueuePos]];
       musicQueuePos++;
+      // A queue index can outlive the mood it was built for (the
+      // queue is mood-sized, and a mood change used to leave the old
+      // queue in place while paused): an out-of-range index reads
+      // undefined, and reading .file off it threw. Skip the dead
+      // entry instead — the loop's next pass reshuffles or moves on.
+      if (!track) continue;
       if (!musicIsDisabled(track.file)) {
         musicLastFile = track.file;
         return track;
@@ -22134,6 +22202,13 @@ function noteAchievements() {
     // "suspended", so resume from any non-running state. The race
     // caps the wait so a hung resume cannot block the Play tap.
     musicEnsureAudio();
+    // A closed AudioContext is the one state the resume below can
+    // never fix (resume() on a closed context is a no-op rejection),
+    // and it surfaces exactly here: a table switch cleared the pause
+    // bookmark, so this Play must take the shared-track path through
+    // the graph. Rebuild the graph now, synchronously inside the
+    // tap, so the unlock play below lands on the fresh elements.
+    if (musicAudioCtx && musicAudioCtx.state === "closed") musicRebuildAudio();
     // v259: unlock the media element itself inside this tap, before
     // any await. The fresh read below is a network fetch that can
     // outlast the tap gesture on iOS, so a play() issued after it can
@@ -22326,6 +22401,20 @@ function noteAchievements() {
   function musicRevive() {
     musicEnsureAudio();
     musicSetAudioSession();
+    // A closed context is the one state the resume below can never
+    // fix: rebuild the graph instead (which re-points the current
+    // track on a fresh element), then hold the same honest check as
+    // the normal path — if the rebuild did not take, drop to a pause
+    // whose bookmark the next tap can resume from.
+    if (musicAudioCtx && musicAudioCtx.state === "closed") {
+      musicRebuildAudio();
+      musicStallTicks = 0;
+      musicLastCurrentTime = -1;
+      setTimeout(function () {
+        if (musicPlaying && !musicActiveHealthy()) musicPause();
+      }, 1500);
+      return;
+    }
     try {
       if (musicAudioCtx && musicAudioCtx.state !== "running") {
         var rp = musicAudioCtx.resume();
@@ -22381,10 +22470,15 @@ function noteAchievements() {
     // Remember the shared track so Play and advances can follow it.
     musicSharedTrack = res.data.track || null;
     musicSharedStartedAt = res.data.started_at ? Date.parse(res.data.started_at) : null;
+    // Reshuffle on a mood change even while paused: the queue is
+    // mood-sized, and leaving the old mood's queue in place across a
+    // switch hands the next Play a stale queue whose indices can run
+    // past the new mood's list (musicNextTrack also guards the read
+    // itself now, so the stale shape can neither strand nor throw).
+    if (changed) musicShuffleQueue(musicMood);
     if (musicPlaying) {
       // Pause is per-device: a paused other phone never pauses this
       // one, so there is no shared-playing check here any more.
-      if (changed) musicShuffleQueue(musicMood);
       if (forceFollow) {
         // Nathan's switch rule: switching campaigns while music is
         // playing treats it like a pause and resyncs to wherever the
