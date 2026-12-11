@@ -381,6 +381,13 @@
              (Nathan, 2026-12-09). -->
         <div class="row" id="dm-back-profile-row">
           <button type="button" id="dm-back-profile-btn">Back to profile</button>
+          <!-- Campaign settings door for the DM (v431): the player
+               Home has had its own Campaign settings button all along,
+               but the DM view never did, so a DM could not reach the
+               Campaign Settings tab (Parties, Transfer DM, invites)
+               from anywhere they normally stand. Same switchTab path
+               as the player button. -->
+          <button type="button" id="dm-settings-btn">Campaign settings</button>
         </div>
         <div id="dm-campaign-picker"></div>
         <p class="hint">Dungeon Master view. Only you see this; players see the normal Home.</p>
@@ -1371,10 +1378,14 @@
         <button type="button" data-tab="npcs" class="tab-btn">NPCs</button>
       </div>
     </div>
-    <!-- Settings holds Theme, Your role, Background test, Dice,
-         Notifications, Music, Campaign Settings, Account and the
-         AI pages, plus a link to How to Play. -->
+    <!-- Campaign Settings gets its own menu entry (v431), beside
+         Settings: before this the only doors to that tab were the
+         player Home button and a card buried in Settings -> Table,
+         so a DM standing on the DM screen had no way in. The tab
+         itself is ungated and its inner sections gate themselves
+         by role, so the entry is visible to everyone signed in. -->
     <div class="nav-menu-btns nav-menu-quick">
+      <button type="button" data-tab="campaigns" class="tab-btn">Campaign Settings</button>
       <button type="button" data-tab="settings" class="tab-btn">Settings</button>
     </div>
   </nav>
@@ -2112,6 +2123,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=430"></script>
+<script src="app.js?v=431"></script>
 </body>
 </html>
