@@ -7345,8 +7345,19 @@ body.light .story-page {
    like the app's other portraits. Edit profile swaps in the form. */
 .profile-view{text-align:center;padding:0.25rem 0 0.5rem}
 .profile-view-photo{display:flex;justify-content:center;margin:0.25rem 0 0.75rem}
-.profile-view-avatar{width:min(240px,68vw);aspect-ratio:1/1;object-fit:cover;object-position:center;border-radius:18px;border:1px solid #57503f;display:block}
-.profile-view-avatar-fallback{width:min(240px,68vw);aspect-ratio:1/1;border-radius:18px;border:1px solid #57503f;background:#57452a;color:#f0c96a;display:flex;align-items:center;justify-content:center;font-size:6rem;font-weight:700;line-height:1}
+/* Profile view portrait framing (Nathan, 2026-12-10): the photo used to
+   fill its frame edge to edge (photo content 238px in a 240px frame,
+   only the 1px border around it), so the subject crowded the edges and
+   the pic read as not quite fitting its frame. The frame is now a
+   matted frame: the outer box grows slightly (256px cap) and the img
+   carries 10px of padding as a mat (background shows through as the
+   mat colour), so the photo itself sits inside the frame with
+   breathing room on every side while staying large. border-box keeps
+   the stated width the outer frame size. object-position biases the
+   cover crop toward the top of the source, so on a non-square photo
+   the crop keeps the head/hair instead of clipping it. */
+.profile-view-avatar{width:min(256px,76vw);aspect-ratio:1/1;object-fit:cover;object-position:50% 30%;border-radius:20px;border:1px solid #57503f;display:block;box-sizing:border-box;padding:10px;background:#241d13}
+.profile-view-avatar-fallback{width:min(256px,76vw);aspect-ratio:1/1;border-radius:20px;border:1px solid #57503f;background:#57452a;color:#f0c96a;display:flex;align-items:center;justify-content:center;font-size:6rem;font-weight:700;line-height:1;box-sizing:border-box;padding:10px}
 .profile-view-name{font-size:1.45rem;font-weight:700;margin:0 0 0.35rem}
 .profile-view-bio{white-space:pre-line;max-width:34rem;margin:0 auto 1rem}
 .profile-view-label{font-weight:600;margin:0 0 0.25rem}
@@ -7354,6 +7365,7 @@ body.light .story-page {
 .profile-view-actions{justify-content:center;margin-top:0.75rem}
 .profile-view-empty{opacity:0.55;font-style:italic}
 body.light .profile-view-avatar,body.light .profile-view-avatar-fallback{border-color:#cbb98e}
+body.light .profile-view-avatar{background:#e8dcc0}
 body.light .profile-view-avatar-fallback{background:#e8dcc0;color:#4a3413}
 /* Edit mode: the current-picture preview is a real look at the
    photo (104px), not the old 38px thumbnail. */
