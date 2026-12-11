@@ -17425,15 +17425,64 @@ function noteAchievements() {
   };
   var SPARE_THE_DYING = "Spare the Dying";
 
+  // Parse one inventory line into { count, name, style }. Play
+  // writes counts three ways ("3x Name", "Name x3", "Name (x3)")
+  // and the app reads all of them as written — nobody's lines
+  // get rewritten to fit the parser. style says how to write
+  // the count back, so a consumed stack keeps its own format
+  // ("Healing potion x3" becomes "Healing potion x2").
+  function parseInventoryLine(line) {
+    var raw = String(line || "").trim();
+    var m = raw.match(/^(\d+)x\s+(.+)$/);
+    if (m) return { count: parseInt(m[1], 10), name: m[2].trim(), style: "prefix" };
+    m = raw.match(/^(.+?)\s*\(x(\d+)\)$/);
+    if (m) return { count: parseInt(m[2], 10), name: m[1].trim(), style: "paren" };
+    m = raw.match(/^(.+?)\s+x(\d+)$/);
+    if (m) return { count: parseInt(m[2], 10), name: m[1].trim(), style: "suffix" };
+    return { count: 1, name: raw, style: "plain" };
+  }
+  function formatInventoryLine(parsed, count) {
+    if (parsed.style === "prefix") return count + "x " + parsed.name;
+    if (parsed.style === "paren") return parsed.name + " (x" + count + ")";
+    if (parsed.style === "suffix") return parsed.name + " x" + count;
+    return parsed.name;
+  }
+
   // Healing potions by inventory name (7A: rolled by the app).
+  // Recognition is by the words, not the exact string: play
+  // writes "Healing potion" where the book writes "Potion of
+  // Healing", in any order and any case, and all four tiers
+  // have to land. A name counts when it carries both "potion"
+  // and "healing"; a tier word (supreme / superior / greater)
+  // picks the dice, no tier word is the standard potion.
   var POTION_HEALS = {
-    "Potion of Healing": { count: 2, die: 4, bonus: 2 },
-    "Potion of Greater Healing": { count: 4, die: 4, bonus: 4 },
-    "Potion of Superior Healing": { count: 8, die: 4, bonus: 8 },
-    "Potion of Supreme Healing": { count: 10, die: 4, bonus: 20 }
+    "standard": { count: 2, die: 4, bonus: 2 },
+    "greater": { count: 4, die: 4, bonus: 4 },
+    "superior": { count: 8, die: 4, bonus: 8 },
+    "supreme": { count: 10, die: 4, bonus: 20 }
   };
   function potionSpecForLine(line) {
-    return POTION_HEALS[itemNameOf(line)] || null;
+    var name = parseInventoryLine(line).name.toLowerCase().replace(/\s+/g, " ");
+    if (!/\bpotions?\b/.test(name) || !/\bhealing\b/.test(name)) return null;
+    if (/\bsupreme\b/.test(name)) return POTION_HEALS.supreme;
+    if (/\bsuperior\b/.test(name)) return POTION_HEALS.superior;
+    if (/\bgreater\b/.test(name)) return POTION_HEALS.greater;
+    return POTION_HEALS.standard;
+  }
+
+  // What else earns a Use button: non-healing potions, elixirs,
+  // and a short list of genuine one-shot consumables. The rule
+  // is conservative on purpose: gear, weapons, armor, tools,
+  // ammunition, notes and wands never get the button — a
+  // missing Use is recoverable, a deleted sword is not.
+  // "20 Arrows" is ammunition, not a Use consumable.
+  var CONSUMABLE_WORDS = ["potion", "elixir", "antitoxin", "holy water",
+    "alchemist's fire", "alchemists fire", "flask of oil", "oil flask",
+    "vial of poison", "basic poison", "rations"];
+  function isConsumableLine(line) {
+    if (potionSpecForLine(line)) return true;
+    var name = parseInventoryLine(line).name.toLowerCase();
+    return CONSUMABLE_WORDS.some(function (w) { return name.indexOf(w) !== -1; });
   }
   function rollDiceExpr(spec) {
     var total = spec.bonus || 0;
@@ -17703,9 +17752,11 @@ function noteAchievements() {
     document.dispatchEvent(new CustomEvent("spellbook-changed", { detail: { player: player } }));
   }
 
-  // Remove one instance of an inventory line: "2x Potion" becomes
-  // "1x Potion"; "1x Potion" or a plain line is removed. Returns
-  // null when the line is not found.
+  // Remove one instance of an inventory line, whatever count
+  // format the line was written in: the stack drops by exactly
+  // one and keeps its own format, and the line goes only when
+  // the last one is used. Returns null when the line is not
+  // found.
   function removeOneInventoryLine(inventory, line) {
     var lines = (inventory || "").split("\n");
     var idx = -1;
@@ -17713,17 +17764,16 @@ function noteAchievements() {
       if (lines[i].trim() === line.trim()) { idx = i; break; }
     }
     if (idx === -1) return null;
-    var m = lines[idx].trim().match(/^(\d+)x\s+(.+)$/);
-    if (m && parseInt(m[1], 10) > 1) {
-      lines[idx] = (parseInt(m[1], 10) - 1) + "x " + m[2];
+    var parsed = parseInventoryLine(lines[idx]);
+    if (parsed.count > 1) {
+      lines[idx] = formatInventoryLine(parsed, parsed.count - 1);
     } else {
       lines.splice(idx, 1);
     }
     return lines.join("\n");
   }
   function itemNameOf(line) {
-    var m = String(line || "").trim().match(/^(\d+)x\s+(.+)$/);
-    return m ? m[2] : String(line || "").trim();
+    return parseInventoryLine(line).name;
   }
 
   // Use one inventory line and log it. The character is re-read right
@@ -18435,8 +18485,13 @@ function noteAchievements() {
     var canUseItem = (isActingDm() || p.player === myPlayerKey()) && !isNpc;
     var invHtml = items.length
       ? '<ul class="inventory inventory-use">' + items.map(function (l) {
+          // Use only where it means something (healing potions
+          // and other consumables, isConsumableLine); gear keeps
+          // an empty slot so the item column stays aligned.
+          var usable = canUseItem && isConsumableLine(l);
           return "<li>" +
-            (canUseItem ? '<button type="button" class="small" data-mode="interact" data-use-item="' + escapeHtml(l) + '" data-player="' + p.player + '">Use</button>' : '') +
+            (usable ? '<button type="button" class="small" data-mode="interact" data-use-item="' + escapeHtml(l) + '" data-player="' + p.player + '">Use</button>'
+              : (canUseItem ? '<span class="inv-use-gap" aria-hidden="true"></span>' : '')) +
             '<span>' + escapeHtml(l) + '</span></li>';
         }).join("") + "</ul>"
       : '<p class="empty">No items yet.</p>';
