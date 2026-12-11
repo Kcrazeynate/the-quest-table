@@ -8531,3 +8531,10 @@ body.light .panel-dock-btn[aria-pressed="true"] {
 .settings-page .settings-group h3:first-child { margin: 1rem 0; }
 #tab-aiguide .card { margin-bottom: 0.75rem; }
 .dm-panel h3 { margin: 1.5rem 0 0.4rem; }
+
+/* Healing phase: picker rows, card heal actions, default caption */
+.heal-picker-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.heal-picker-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; text-align: left; }
+.heal-picker-row .meta { opacity: .75; font-size: .9em; }
+.heal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.heal-default-caption { margin: 6px 0; padding: 6px 10px; border: 1px dashed var(--gold, #c9a227); border-radius: 8px; cursor: pointer; font-size: .9em; }
