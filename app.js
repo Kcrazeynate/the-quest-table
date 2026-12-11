@@ -14182,6 +14182,11 @@ function noteAchievements() {
   var currentAreaMapUrl = null;
   var currentAreaLabel = "";
   var battleActive = false;
+  // Whether the current battle is driving the music mood on this
+  // device. Not the same as battleActive: a decided battle's rows
+  // can linger uncleared while the mood has already fallen back
+  // (see battleDrivesMood in the Battle section).
+  var battleMoodLive = false;
   var prevBattleActive = false;
   var prevHasAreaMap = false;
   var prevAreaMapUrl = null;
@@ -14233,7 +14238,7 @@ function noteAchievements() {
     // mood's image in the current theme. Every mood has an image
     // in both themes; the opening image is the safe fallback if a
     // mood is ever unmapped.
-    var mood = bgTestOverride || (battleActive ? "combat" : musicMood);
+    var mood = bgTestOverride || (battleDrivesMood() ? "combat" : musicMood);
     var theme = resolveTheme();
     if (mood === currentBgMood && theme === currentBgTheme) return;
     currentBgMood = mood;
@@ -17977,11 +17982,14 @@ function noteAchievements() {
   async function snapshotBattleBaseline() {
     battleBaseline = {};
     if (!configured) return;
-    var res = await db.from("characters").select("player, hp, temp_hp").eq("party_id", tableId());
+    var res = await db.from("characters").select("player, hp, temp_hp, max_hp, level").eq("party_id", tableId());
     if (res.error || !res.data) return;
     res.data.forEach(function (c) {
       if (isNpcPlayer(c.player)) return;
-      battleBaseline[c.player] = { hp: c.hp, temp_hp: c.temp_hp || 0 };
+      // max_hp and level ride along for the write-back guard: a
+      // card whose scale or level changed mid-battle was re-based
+      // (level-up), and the tracker no longer owns its HP.
+      battleBaseline[c.player] = { hp: c.hp, temp_hp: c.temp_hp || 0, max_hp: c.max_hp, level: c.level };
     });
   }
 
@@ -18001,12 +18009,50 @@ function noteAchievements() {
     return null;
   }
 
+  // Names of characters whose write-back the moved-on guard kept
+  // on the card, for the note the clear flow shows afterwards.
+  // Reset by writeBackBattle / writeBackSingle per operation.
+  var writeBackSkips = [];
+
   // Write one combatant's HP back to its character. Returns
-  // "written", "kept" (the DM chose to keep the character HP), or
-  // "abort" (a failure that must keep the combatants in place).
+  // "written", "kept" (the card HP stands, by the DM's choice or
+  // the moved-on guard), or "abort" (a failure that must keep the
+  // combatants in place).
   async function writeBackOne(combatant, char) {
     var row = await readCharRow(char.player);
     if (!row) return "abort";
+    // Moved-on guard: never let a stale tracker regress a card
+    // that has been re-based or re-set since the battle stopped
+    // owning its HP (2026-12-10: the mimic fight ended in
+    // narration, the party levelled up and long-rested, and a
+    // Clear Battle the next day would have written the old
+    // level-2 tracker HP over the new level-3 cards). A skip keeps
+    // the card, is named in writeBackSkips so the clear flow can
+    // say so out loud, and never blocks the clear.
+    var guardCtx = {
+      baseline: battleBaseline[char.player] || null,
+      decided: battleDecided(),
+      postBattleChange: false
+    };
+    if (guardCtx.decided && row.hp !== combatant.hp) {
+      var lastAct = battleLastActivity();
+      if (lastAct) {
+        var chRes = await db.from("character_changes").select("kind, meta, source").eq("character_id", row.id).in("kind", ["hp", "level"]).gt("created_at", lastAct).order("created_at", { ascending: false }).limit(5);
+        if (!chRes.error && chRes.data) {
+          guardCtx.postBattleChange = chRes.data.some(function (r) {
+            if (r.source === "battle") return false;
+            if (r.kind === "level") return true;
+            var to = r.meta ? (typeof r.meta.hp_to === "number" ? r.meta.hp_to : (typeof r.meta.to === "number" ? r.meta.to : null)) : null;
+            return to === row.hp;
+          });
+        }
+      }
+    }
+    if (writeBackGuardSkip(row, combatant, guardCtx)) {
+      writeBackSkips.push(char.name);
+      console.info("write-back skipped for " + char.name + ": the card moved on after the battle (card HP " + row.hp + ", tracker HP " + combatant.hp + "); keeping the card.");
+      return "kept";
+    }
     var base = battleBaseline[char.player];
     var hpChanged = !base || row.hp !== base.hp || (row.temp_hp || 0) !== (base.temp_hp || 0);
     var cur = row;
@@ -18045,6 +18091,7 @@ function noteAchievements() {
   // resolved (written or kept); false aborts the clear and keeps the
   // combatants in place.
   async function writeBackBattle() {
+    writeBackSkips = [];
     var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("party_id", tableId());
     var rows = (!rowsRes.error && rowsRes.data) ? rowsRes.data.filter(function (r) { return r.join_mode !== "pending" && !r.dismissed; }) : [];
     var seen = {};
@@ -18068,6 +18115,7 @@ function noteAchievements() {
   // Write back one combatant's HP (used when the last fighter is
   // removed by hand). Returns false when the removal must be aborted.
   async function writeBackSingle(cb) {
+    writeBackSkips = [];
     var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("party_id", tableId());
     var rows = (!rowsRes.error && rowsRes.data) ? rowsRes.data.filter(function (r) { return r.join_mode !== "pending" && !r.dismissed; }) : [];
     var ch = matchCharForCombatant(cb.name, rows);
@@ -18078,6 +18126,17 @@ function noteAchievements() {
       return false;
     }
     return true;
+  }
+
+  // Say out loud when the moved-on guard kept a card's HP instead
+  // of writing the tracker's back: a silent skip would look exactly
+  // like a lost write-back. Called by the clear / last-fighter
+  // flows after the battle is gone.
+  function noteWriteBackSkips() {
+    if (!writeBackSkips.length) return;
+    var names = writeBackSkips.slice();
+    writeBackSkips = [];
+    appAlert("Battle cleared. The tracker HP was not written back for " + names.join(", ") + " — " + (names.length === 1 ? "that card changed" : "those cards changed") + " after the fight (level up, rest, or a later edit), so the current HP on the card stands.");
   }
 
   function textLines(text) {
@@ -19773,13 +19832,13 @@ function noteAchievements() {
   // from the board narration as the DM resolves actions, and the tracker
   // reloads live. The DM only corrects HP by hand when the tracker gets one wrong.
   async function loadBattleState() {
-    var res = await db.from("battle_state").select("current_combatant_id, round, area_map_url").eq("campaign_id", campaignId()).single();
+    var res = await db.from("battle_state").select("current_combatant_id, round, area_map_url, updated_at, terminal_battle_key, terminal_result").eq("campaign_id", campaignId()).single();
     if (res.error || !res.data) {
       // No row for this campaign yet (a new campaign has none): create
       // it, so the turn and round have somewhere to live. The id is a
       // per-campaign integer (see campaignIntId): the couples campaign
       // keeps the historic id 1, other campaigns get a hashed id.
-      var ins = await db.from("battle_state").insert({ id: battleRowId(), campaign_id: campaignId(), current_combatant_id: null, round: 1, area_map_url: null }).select("current_combatant_id, round, area_map_url").single();
+      var ins = await db.from("battle_state").insert({ id: battleRowId(), campaign_id: campaignId(), current_combatant_id: null, round: 1, area_map_url: null }).select("current_combatant_id, round, area_map_url, updated_at, terminal_battle_key, terminal_result").single();
       if (ins.error || !ins.data) return; // table not there yet (SQL not run): local turn only
       battleState = ins.data;
       battleStateReady = true;
@@ -19787,6 +19846,92 @@ function noteAchievements() {
     }
     battleState = res.data;
     battleStateReady = true;
+  }
+
+  // ---------- Decided battles: mood + write-back safety ----------
+  // A battle is DECIDED when its outcome is no longer in question:
+  // a terminal result (victory/defeat) is recorded on battle_state
+  // for this battle's key, or every enemy in the tracker is down,
+  // or every enemy is gone after having been seen. A decided battle
+  // stops driving the music mood and stops owning the fighters' HP
+  // for write-back, even while its combatant rows linger uncleared
+  // (a fight that ends in narration may never be cleared at all).
+  // The pure helpers come first (the rehearsal harness drives them
+  // verbatim); the wrappers below read the live globals.
+  function battleKeyOfRows(rows) {
+    var key = null;
+    (rows || []).forEach(function (c) {
+      if (c.created_at && (!key || c.created_at < key)) key = c.created_at;
+    });
+    return key;
+  }
+  function battleDecidedFrom(state, rows, enemySeenCount) {
+    rows = rows || [];
+    if (!rows.length) return false;
+    var enemies = 0, enemiesDown = 0, partyUp = 0;
+    rows.forEach(function (c) {
+      if (c.side === "enemy") { enemies++; if (c.hp <= 0) enemiesDown++; }
+      if (c.side === "party" && c.hp > 0) partyUp++;
+    });
+    var key = battleKeyOfRows(rows);
+    if (state && key && state.terminal_battle_key && state.terminal_battle_key === key && state.terminal_result) {
+      // The recorded result stands unless a live fight has plainly
+      // resumed: both sides on their feet again (reinforcements
+      // after a victory, the party back up after a defeat).
+      return !(enemies > enemiesDown && partyUp > 0);
+    }
+    if (enemies > 0) return enemiesDown === enemies;
+    // No enemies left in the tracker: decided only if this battle
+    // ever had any (they were killed or removed). A tracker that
+    // never held enemies is not a decided battle.
+    return (enemySeenCount || 0) > 0;
+  }
+  function battleDecided() {
+    return battleDecidedFrom(battleState, combatants,
+      battleTrack ? Object.keys(battleTrack.enemySeen).length : 0);
+  }
+  // True while an undecided battle should be driving the music.
+  function battleDrivesMood() {
+    if (typeof battleActive === "undefined" || !battleActive) return false;
+    if (typeof combatants === "undefined" || !combatants) return false;
+    return !battleDecided();
+  }
+  // The last moment the battle itself did anything: the newest
+  // turn/round save on battle_state, or the newest fighter added.
+  // (Combatants has no updated_at column; HP edits land between
+  // turn saves, and created_at covers fighters added after the
+  // last save.)
+  function battleLastActivityFrom(state, rows) {
+    var t = 0;
+    if (state && state.updated_at) t = new Date(state.updated_at).getTime() || 0;
+    (rows || []).forEach(function (c) {
+      var ct = c.created_at ? new Date(c.created_at).getTime() : 0;
+      if (ct && ct > t) t = ct;
+    });
+    return t ? new Date(t).toISOString() : null;
+  }
+  function battleLastActivity() {
+    return battleLastActivityFrom(battleState, combatants);
+  }
+  // The write-back guard (see writeBackOne): true when the tracker
+  // must NOT write its HP over this card. Two witnessed ways a card
+  // moves on: (A) this session's baseline shows the card was
+  // re-based — max HP or level changed since the battle started;
+  // (B) the battle is decided and a logged HP/level change that
+  // landed on the card's current HP postdates the battle's last
+  // activity (a level-up or rest applied after the fight, by the
+  // app or by a server-side writer — the change log is what makes
+  // this visible to a device that was not even open at the time).
+  // Card updated_at alone is NOT a skip signal: non-HP writes
+  // (spell slots, XP, inventory) move it too, so it cannot tell a
+  // rest from a spell cast.
+  function writeBackGuardSkip(card, combatant, ctx) {
+    if (!card || !combatant) return false;
+    if (card.hp === combatant.hp) return false;
+    var base = ctx ? ctx.baseline : null;
+    if (base && (card.max_hp !== base.max_hp || card.level !== base.level)) return true;
+    if (ctx && ctx.decided && ctx.postBattleChange) return true;
+    return false;
   }
 
   // Deadlock retry (Phase B): on 40P01 re-read current state and
@@ -19858,34 +20003,50 @@ function noteAchievements() {
     }
     if (battleActive !== wasActive) {
       loadCurrentArea();
-      // A fight starting flips the music to combat; when the last fighter
-      // leaves, it goes back to the mood from before the fight, unless the
-      // DM picked a different mood by hand during the fight.
       // Step 3: snapshot the fighters' HP when the battle starts, so
       // the write-back at the end can tell an unrelated edit from an
       // HP conflict. The snapshot clears when the battle ends.
       if (!wasActive && battleActive) {
         await snapshotBattleBaseline();
-        // Only remember a pre-fight mood worth returning to. If the
-        // mood is already combat (stuck from an earlier fight, or the
-        // DM picked it), there is nothing to remember; the fight-end
-        // fallback (or the manual pick, which wins explicitly below)
-        // covers it.
-        musicPreCombatMood = (musicMood === "combat") ? null : musicMood;
-        setMusicMood("combat");
       } else if (wasActive && !battleActive) {
         battleBaseline = {};
-        // The DM's manual pick wins outright (even if the pick is
-        // combat itself). Otherwise go back to the mood from before
-        // the fight, or opening if nothing was remembered.
-        if (musicMoodManual) {
-          setMusicMood(musicMoodManual);
-        } else if (musicMood === "combat") {
-          setMusicMood(deriveAutoMood());
-        }
-        musicPreCombatMood = null;
       }
     }
+    // Music: a battle drives the mood only while it is UNDECIDED.
+    // This used to key off battleActive alone (rows exist), so a
+    // fight that ended in narration and was never cleared stranded
+    // the table on combat music for the rest of the night — its
+    // rows sat in the tracker through a long rest in town, and even
+    // Auto re-derived "combat" from them (2026-12-10, the mimic
+    // fight). Now the transitions run on battleDrivesMood(): the
+    // moment a battle is decided, the mood falls back, rows or no
+    // rows, and lingering rows can never pull it back to combat.
+    var drivesMoodNow = battleDrivesMood();
+    if (drivesMoodNow && !battleMoodLive) {
+      // Only remember a pre-fight mood worth returning to. If the
+      // mood is already combat (stuck from an earlier fight, or the
+      // DM picked it), there is nothing to remember; the fight-end
+      // fallback (or the manual pick, which wins explicitly below)
+      // covers it.
+      musicPreCombatMood = (musicMood === "combat") ? null : musicMood;
+      setMusicMood("combat");
+    } else if (!drivesMoodNow && (battleMoodLive || (battleActive && canControlMusic()))) {
+      // The battle stopped driving the mood: it ended (rows
+      // cleared), it was decided with rows lingering, or this
+      // device just loaded into a decided battle's leftovers (only
+      // a music-controlling device un-strands the shared mood on
+      // first sight; the rest follow music_state as always).
+      // The DM's manual pick wins outright (even if the pick is
+      // combat itself). Otherwise go back to the mood from before
+      // the fight, or the derived scene mood.
+      if (musicMoodManual) {
+        setMusicMood(musicMoodManual);
+      } else if (musicMood === "combat") {
+        setMusicMood(deriveAutoMood());
+      }
+      if (!battleActive) musicPreCombatMood = null;
+    }
+    battleMoodLive = drivesMoodNow;
     applyBackground();
     updateMapView();
     // DM controls (v225): the green turn highlight fires here, once
@@ -19970,6 +20131,7 @@ function noteAchievements() {
         }
         await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).eq("id", id); });
         loadCombatants();
+        noteWriteBackSkips();
       });
     });
     document.querySelectorAll("[data-combat-place]").forEach(function (btn) {
@@ -20300,6 +20462,7 @@ function noteAchievements() {
     battleState = { round: 1, current_combatant_id: null };
     await combatRetry(function () { return saveBattleState(); });
     loadCombatants();
+    noteWriteBackSkips();
   }
 
   // ---------- Music ----------
@@ -21847,7 +22010,7 @@ function noteAchievements() {
     if (rows.length && rows[0].mood) {
       var tagged = rows[0].mood;
       musicLogMood = tagged;
-      if (!musicMoodManual && typeof battleActive !== "undefined" && !battleActive && tagged !== musicMood && canControlMusic()) setMusicMood(tagged);
+      if (!musicMoodManual && !battleDrivesMood() && tagged !== musicMood && canControlMusic()) setMusicMood(tagged);
       return;
     }
     maybeAutoMoodFromLogs(rows);
@@ -21887,14 +22050,14 @@ function noteAchievements() {
     var mood = classifyLogMood(rows);
     if (mood) musicLogMood = mood;
     if (!mood || musicMoodManual) return;
-    if (typeof battleActive !== "undefined" && battleActive) return;
+    if (battleDrivesMood()) return;
     if (mood === musicMood) return;
     // Only DM/owner/host writes the shared mood; players follow music_state.
     if (!canControlMusic()) return;
     setMusicMood(mood);
   }
   function deriveAutoMood() {
-    if (typeof battleActive !== "undefined" && battleActive) return "combat";
+    if (battleDrivesMood()) return "combat";
     if (musicMoodManual) return musicMoodManual;
     if (musicLogMood) return musicLogMood;
     if (musicPreCombatMood) return musicPreCombatMood;
