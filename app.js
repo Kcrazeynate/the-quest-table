@@ -20047,6 +20047,19 @@ function noteAchievements() {
   // landed mid-song or at the beginning instead of where it paused.
   var musicPausedFile = null;
   var musicPausedPos = 0;
+  // v421: wedged-element recovery state (see musicResumeIfInterrupted
+  // and musicReloadCurrentTrack below). An element can die or stall
+  // mid-session without pausing and without firing any event the old
+  // code listened to, leaving the button reading Pause over silence
+  // until a page reload made fresh elements (Nathan, 2026-12-10
+  // ~19:47 PT: "had to refresh the page to be able to play the music
+  // again"). These track the active element's clock so the watchdog
+  // can spot a frozen one, and rate-limit the reload recovery.
+  var musicLastCurrentTime = -1;
+  var musicStallTicks = 0;
+  var musicLastReloadAt = 0;
+  var musicLastTrackStartAt = 0;
+  var musicWedgedDrops = 0;
   // Shared track sync: the music_state row names the track currently
   // playing and when it started, so both phones play the same song
   // together instead of each shuffling its own track within the mood.
@@ -20185,6 +20198,53 @@ function noteAchievements() {
   // silent, and the sound only returns once the context is running.
   // Only runs when musicPlaying is true, so a deliberate pause (hub
   // button or lock screen) is never resumed.
+  function musicActiveEl() {
+    return musicActive === "A" ? musicAudioA : musicAudioB;
+  }
+  function musicTrackByFile(file) {
+    if (!file) return null;
+    for (var mood in MUSIC_TRACKS) {
+      var list = MUSIC_TRACKS[mood] || [];
+      for (var i = 0; i < list.length; i++) if (list[i].file === file) return list[i];
+    }
+    return null;
+  }
+  // v421: reload the track this phone is supposed to be playing, at
+  // the position it had reached, onto the OTHER element with a fresh
+  // src (the musicPlayTrack cut path). This is the in-app equivalent
+  // of the page reload Nathan had to do: a wedged or errored element
+  // is abandoned instead of being asked to play again, which it
+  // cannot do — a bare play() neither re-fetches a dead resource nor
+  // un-stalls a frozen one. Rate-limited so a genuinely unreachable
+  // file cannot spin a reload loop; returns false when it refuses.
+  function musicReloadCurrentTrack() {
+    if (!musicCurrentFile) return false;
+    var track = musicTrackByFile(musicCurrentFile);
+    if (!track) return false;
+    var el = musicActiveEl();
+    var pos = (el && typeof el.currentTime === "number" && isFinite(el.currentTime)) ? el.currentTime : 0;
+    var now = Date.now();
+    if (musicLastReloadAt && now - musicLastReloadAt < 20000) return false;
+    musicLastReloadAt = now;
+    if (el && el.duration && isFinite(el.duration) && pos >= el.duration - 0.5) {
+      // Frozen at the very end: that is a track that finished without
+      // its ended event, not a wedge — advance like the event would.
+      musicAdvance();
+      return true;
+    }
+    musicPlayTrack(track, pos, true, true);
+    return true;
+  }
+  // v421: the active element's resource died (network, decode, iOS
+  // eviction). Nothing listened for this before, so the element sat
+  // dead while the button read Pause. An error on the idle element is
+  // ignored: its src is replaced before it is ever used again.
+  function musicOnElError(ev) {
+    if (!musicPlaying) return;
+    var el = ev && ev.target;
+    if (!el || el !== musicActiveEl()) return;
+    if (!musicReloadCurrentTrack()) musicPause();
+  }
   function musicResumeIfInterrupted() {
     if (!musicPlaying) return;
     var el = musicActive === "A" ? musicAudioA : musicAudioB;
@@ -20195,9 +20255,53 @@ function noteAchievements() {
         if (rp && rp.catch) rp.catch(function () {});
       } catch (e) {}
     }
+    if (el.error) {
+      // v421: an errored element cannot be revived by play() alone
+      // (it never re-fetches); reload the track onto the other
+      // element, or stop claiming we are playing.
+      musicLastCurrentTime = -1;
+      musicStallTicks = 0;
+      if (!musicReloadCurrentTrack()) musicPause();
+      return;
+    }
     if (el.paused) {
       var p = el.play();
       if (p && p.catch) p.catch(function () {});
+      musicLastCurrentTime = -1;
+      musicStallTicks = 0;
+      return;
+    }
+    // v421: the element can also wedge WITHOUT pausing: iOS leaves it
+    // "playing" (paused false) with its fetch stalled, so currentTime
+    // never advances and no event fires. The old watchdog only ever
+    // replayed a paused element, so this state sat silent forever
+    // with the button reading Pause, and only a page reload (fresh
+    // elements) cleared it. Watch the clock instead: a baseline tick
+    // plus two further ticks with no advance, outside the grace
+    // window after a track start, means the element is wedged —
+    // reload the track.
+    if (!musicLastTrackStartAt || Date.now() - musicLastTrackStartAt > 8000) {
+      var t = (typeof el.currentTime === "number" && isFinite(el.currentTime)) ? el.currentTime : 0;
+      if (musicLastCurrentTime >= 0 && Math.abs(t - musicLastCurrentTime) < 0.05 && !el.seeking && !el.ended) {
+        musicStallTicks++;
+        if (musicStallTicks >= 2) {
+          musicStallTicks = 0;
+          musicLastCurrentTime = -1;
+          if (!musicReloadCurrentTrack()) {
+            musicWedgedDrops++;
+            if (musicWedgedDrops >= 2) {
+              // Reloading is not working either: drop to an honest
+              // pause (musicPause keeps the bookmark) so the button
+              // stops lying and the next Play tap retries from here.
+              musicWedgedDrops = 0;
+              musicPause();
+            }
+          }
+        }
+      } else {
+        musicStallTicks = 0;
+        musicLastCurrentTime = t;
+      }
     }
   }
   function musicEnsureAudio() {
@@ -20210,6 +20314,11 @@ function noteAchievements() {
       musicAudioB.addEventListener("ended", musicOnTrackEnded);
       musicAudioA.addEventListener("timeupdate", musicMaybeAdvance);
       musicAudioB.addEventListener("timeupdate", musicMaybeAdvance);
+      // v421: a dead element (failed fetch, decode error, iOS
+      // eviction) fires error and then sits silent forever; recover
+      // from it instead of stranding the player until a reload.
+      musicAudioA.addEventListener("error", musicOnElError);
+      musicAudioB.addEventListener("error", musicOnElError);
       // Route each element through its own GainNode so the volume can be
       // controlled on iPhone, which ignores the element volume. One
       // MediaElementSource per element, created once here. If Web Audio
@@ -20708,6 +20817,12 @@ function noteAchievements() {
     musicCurrentGain = (typeof track.gain === "number" && track.gain > 0) ? track.gain : 1;
     musicCurrentFile = track.file;
     musicAdvancing = false;
+    // v421: a fresh track start resets the wedged-element watchdog:
+    // new baseline, new grace window, no inherited drop count.
+    musicLastCurrentTime = -1;
+    musicStallTicks = 0;
+    musicLastTrackStartAt = Date.now();
+    musicWedgedDrops = 0;
     // v405: a fresh track start invalidates any pause bookmark.
     musicPausedFile = null;
     musicPausedPos = 0;
@@ -20935,7 +21050,7 @@ function noteAchievements() {
       var resumeTrack = null;
       var resumeList = MUSIC_TRACKS[musicMood] || [];
       for (var ri = 0; ri < resumeList.length; ri++) if (resumeList[ri].file === musicPausedFile) resumeTrack = resumeList[ri];
-      if (resumeEl && resumeTrack && resumeEl.paused) {
+      if (resumeEl && resumeTrack) {
         if (unlockEl && unlockEl !== resumeEl) {
           musicClearFade(unlockEl);
           try { unlockEl.pause(); } catch (e) {}
@@ -20948,6 +21063,18 @@ function noteAchievements() {
         musicCurrentTitle = resumeTrack.title || resumeTrack.file;
         musicCurrentGain = (typeof resumeTrack.gain === "number" && resumeTrack.gain > 0) ? resumeTrack.gain : 1;
         musicUpdateMediaSession();
+        // v421: this path used to require resumeEl.paused, so a
+        // wedged element (still "playing", clock frozen) skipped the
+        // resume entirely and fell through to the shared follow,
+        // which could hand the same dead element the same track.
+        // Take the element whatever state it is in: pause it first,
+        // and if its resource died while paused (error, or nothing
+        // loaded), re-point it at the file and load afresh — a bare
+        // play() on an errored element never re-fetches.
+        if (!resumeEl.paused) { try { resumeEl.pause(); } catch (e) {} }
+        if (resumeEl.error || resumeEl.readyState === 0) {
+          try { resumeEl.src = resumeFile; resumeEl.load(); } catch (e) {}
+        }
         try { resumeEl.currentTime = resumePos; } catch (e) {}
         musicClearFade(resumeEl);
         var resumePlay = resumeEl.play();
@@ -20961,6 +21088,11 @@ function noteAchievements() {
           musicPausedPos = resumePos;
           musicUpdateUI();
         });
+        // v421: the wedged-element watchdog starts fresh from a
+        // deliberate resume, same as from a fresh track start.
+        musicLastCurrentTime = -1;
+        musicStallTicks = 0;
+        musicLastTrackStartAt = Date.now();
         musicFade(resumeEl, musicTargetVolume(), 800);
         var resumeAt = new Date(Date.now() - resumePos * 1000).toISOString();
         musicSharedStartedAt = Date.parse(resumeAt);
@@ -21027,7 +21159,58 @@ function noteAchievements() {
     if (musicAudioB) musicAudioB.pause();
     musicUpdateUI();
   }
+  // v421: is the active element genuinely making its way through a
+  // track right now — not paused, not errored, and the shared context
+  // actually running? The toggle used to branch on the musicPlaying
+  // flag alone, so when the flag and the element disagreed (an iOS
+  // interruption paused the element, or the context was left
+  // "interrupted", while the flag still said playing) the tap was
+  // spent "pausing" a silent element instead of reviving it — and a
+  // non-gesture resume from the watchdog cannot take on iOS, so the
+  // tap was the only gesture available and it did the wrong thing.
+  function musicActiveHealthy() {
+    var el = musicActiveEl();
+    if (!el) return false;
+    if (el.error || el.paused) return false;
+    if (musicAudioCtx && musicAudioCtx.state !== "running") return false;
+    return true;
+  }
+  // v421: spend this tap (a real user gesture, the one thing iOS
+  // honours) on reviving playback: resume the shared context, replay
+  // the element, or reload the track if the element is dead. If the
+  // revival has not taken shortly after, drop to an honest pause —
+  // musicPause keeps the bookmark, so the button stops reading Pause
+  // over silence and the next tap retries the resume from here.
+  function musicRevive() {
+    musicEnsureAudio();
+    musicSetAudioSession();
+    try {
+      if (musicAudioCtx && musicAudioCtx.state !== "running") {
+        var rp = musicAudioCtx.resume();
+        if (rp && rp.catch) rp.catch(function () {});
+      }
+    } catch (e) {}
+    var el = musicActiveEl();
+    if (el && el.error) {
+      if (!musicReloadCurrentTrack()) {
+        try { el.src = musicCurrentFile || el.src; el.load(); } catch (e) {}
+        var ep = el.play();
+        if (ep && ep.catch) ep.catch(function () {});
+      }
+    } else if (el && el.paused) {
+      var p = el.play();
+      if (p && p.catch) p.catch(function () {});
+    } else if (el && musicStallTicks > 0) {
+      musicReloadCurrentTrack();
+    }
+    musicStallTicks = 0;
+    musicLastCurrentTime = -1;
+    setTimeout(function () {
+      if (musicPlaying && !musicActiveHealthy()) musicPause();
+    }, 1500);
+  }
   function musicToggle() {
+    if (musicPlaying && !musicActiveHealthy()) { musicRevive(); return; }
     if (musicPlaying) musicPause();
     else musicStart();
   }
