@@ -4645,7 +4645,7 @@ function clearRenderedScorecard() {
   goodScorecardAuth = null;
   goodScorecardUser = null;
   viewedProfileId = null;
-  ["achievements", "completed", "levels", "characters"].forEach(function (n) {
+  ["achievements", "completed", "stats", "characters"].forEach(function (n) {
     var box = $("scorecard-" + n);
     if (box) box.innerHTML = "";
   });
@@ -4705,7 +4705,7 @@ async function refreshProfileScorecard(target, gen, auth, myId) {
     // preserve — and it is neutral, not a claim about a database
     // update that may or may not have happened.
     if (goodScorecardTarget === target && goodScorecardAuth === auth && goodScorecardUser === myId) return true;
-    ["achievements", "completed", "levels", "characters"].forEach(function (n) {
+    ["achievements", "completed", "stats", "characters"].forEach(function (n) {
       var box = $("scorecard-" + n);
       if (box) box.innerHTML = '<p class="empty">Could not load the game record. Try again later.</p>';
     });
@@ -4726,7 +4726,7 @@ async function refreshProfileScorecard(target, gen, auth, myId) {
   renderProfileInvite();
   renderScorecardAchievements();
   renderScorecardCompleted();
-  renderScorecardLevels();
+  renderScorecardStats();
   renderScorecardCharacters();
   return true; // rendered (sixteenth hold review: the success path
   // must return true too, or loadProfileRecord() would treat a
@@ -4945,7 +4945,7 @@ async function loadProfileRecord() {
     var box = $("scorecard-completed");
     if (!box || !scorecardData) return;
     var rows = scorecardData.completed_campaigns || [];
-    if (!rows.length) { box.innerHTML = '<p class="empty">No completed campaigns yet.</p>'; return; }
+    if (!rows.length) { box.innerHTML = '<p class="empty">No completed stories yet.</p>'; return; }
     box.innerHTML = rows.map(function (c) {
       var when = c.completed_at ? new Date(c.completed_at).toLocaleDateString() : "";
       return '<div class="card"><p class="title">' + escapeHtml(c.name || "Unnamed campaign") + '</p>' +
@@ -4953,18 +4953,39 @@ async function loadProfileRecord() {
     }).join("");
   }
 
-  function renderScorecardLevels() {
-    var box = $("scorecard-levels");
+  // Stats tab (Nathan, 2026-12-11): replaces the old Highest
+  // levels tab, which just re-listed the roster the Characters
+  // tab already shows. One tile per lifetime number, all computed
+  // by get_profile_scorecard into scorecardData.stats (the same
+  // live-table formulas and event aggregates the achievement
+  // badges use, so a tile and its badge never disagree about the
+  // source). The highest-level tile names only the single top
+  // character, never a list.
+  function renderScorecardStats() {
+    var box = $("scorecard-stats");
     if (!box || !scorecardData) return;
-    var chars = (scorecardData.characters || []).slice().sort(function (a, b) { return (b.level || 0) - (a.level || 0); });
-    var top = scorecardData.highest_level;
-    var html = '<div class="card"><p><strong>Highest level:</strong> ' + (top === null || top === undefined ? "-" : top) + '</p></div>';
-    if (!chars.length) { box.innerHTML = html + '<p class="empty">No characters yet.</p>'; return; }
-    html += chars.map(function (c) {
-      return '<div class="card"><p class="title">' + escapeHtml(c.name || "Unnamed") + '</p>' +
-        '<p class="meta">' + escapeHtml([c.race, c.class].filter(Boolean).join(" ")) + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</p></div>';
-    }).join("");
-    box.innerHTML = html;
+    var s = scorecardData.stats;
+    if (!s) { box.innerHTML = '<p class="empty">Stats are not available yet.</p>'; return; }
+    function num(v) { return (v === null || v === undefined) ? "-" : Number(v).toLocaleString("en-US"); }
+    function tile(label, value, sub) {
+      return '<div class="stat-tile"><p class="stat-value">' + value + '</p>' +
+        '<p class="stat-label">' + label + '</p>' +
+        (sub ? '<p class="stat-sub">' + sub + '</p>' : '') + '</div>';
+    }
+    var tiles = [];
+    tiles.push(tile("Highest level reached", num(s.highest_level),
+      s.highest_character_name ? escapeHtml(s.highest_character_name) : ""));
+    tiles.push(tile("Characters created", num(s.characters_created)));
+    tiles.push(tile("Classes played", num(s.classes_played)));
+    tiles.push(tile("Stories completed", num(s.stories_completed)));
+    tiles.push(tile("Stories published", num(s.stories_published)));
+    tiles.push(tile("Stories DM'd", num(s.stories_dm)));
+    tiles.push(tile("Stories hosted", num(s.stories_hosted)));
+    tiles.push(tile("Quests completed", num(s.quests_completed)));
+    tiles.push(tile("Friends", num(s.friends)));
+    tiles.push(tile("Lifetime gold earned", num(s.gold_earned)));
+    tiles.push(tile("Lifetime HP healed", num(s.hp_healed)));
+    box.innerHTML = '<div class="stat-grid">' + tiles.join("") + '</div>';
   }
 
   function renderScorecardCharacters() {
