@@ -1,7 +1,7 @@
 {
   "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae",
   "campaign_name": "Dragon of Icespire Peak",
-  "current_goal": "Decide who carries the Gnomengarde gifts, then report back to Riverton and the guard captain; two jobs remain on the board: Dwarven Excavation (east) and Umbrage Hill (Adabra Gwynn).",
+  "current_goal": "Give the guard captain the party's report on Gnomengarde (the gnomes, the kings, and the mimic that took Orryn and Warryn); two jobs remain on the board: Dwarven Excavation (east) and Umbrage Hill (Adabra Gwynn).",
   "key_facts": [
     "Dragon of Icespire Peak is the active story on the Nathan & Angela table; the Couples Campaign (Frozen Sick) was completed 2026-12-05.",
     "A trader reports a white dragon, Cryovain, over the ridge at dusk, sheep missing from the high pastures, seen settling on Icespire Peak north of Riverton.",
@@ -20,9 +20,7 @@
     "The Frozen Sick facts still stand: both carved stones are back in the ring and the ring is whole; the dead rest again. Ferol and Emric are back in Riverton, warm by a fire. Verla Pelc is sick with the blue lines; the warming tonic holds but does not cure.",
     "Ferol is the healer, Dain is the guard; they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign.",
     "The shapechanger in the wine room was a mimic, disguised as a barrel in the north alcove. Milo killed it in Round 2 with a hidden silvered dagger strike (attack 23, 12 damage, including Sneak Attack) after it dropped to 4 health; the mimic is dead, its barrel shape sagged apart in the alcove.",
-    "Battle is over in the wine room. Final health: Milo 21, Sylvie 17, Liora 18, Finn 14, Bram 21 of 24. Bram is free of the mimic's grapple, its pseudopod gone slack.",
     "XP: the mimic was CR 2, 450 XP split five ways, 90 XP each. Everyone went from 711 to 801 XP.",
-    "Liora still has blue skin and butterfly wings for a while yet (wild magic in Gnomengarde).",
     "Proof collected: Milo worked a big tooth loose (as long as his hand) and cut a piece of thick grey flesh with barrel wood fused into it; Liora wrapped the tooth and piece in cloth. That is proof for the kings that the shapechanger is dead.",
     "Search of the mimic's remains and wine room is complete (Milo Investigation 13, Sylvie 15, Finn 23): nothing of value, and nothing at all of Orryn and Warryn \u2014 no bones, clothes, or tools; whatever the mimic ate is dissolved completely. The two gnomes are not coming back and there is nothing of them left to carry home.",
     "The other eleven barrels are real: four in the south tapped (two half full, two nearly empty), seven in the north and east untapped and full of mushroom wine. No chest, hoard, or magic item in the wine room; the mimic kept no treasure.",
@@ -33,17 +31,18 @@
     "There is no treasure and nothing hidden in the pantry \u2014 only bread, flour, and the shape of where the thing waited. Both the pantry and the wine room are now searched.",
     "Gnomengarde quest is complete: Milo showed Korboz the proof at the kings' bedroom door in the throne room; Korboz unchained and opened the door, himself again, and Orryn and Warryn are avenged in the gnomes' eyes.",
     "King Gnerkli was stuck fast to a chair with the mimic's glue the whole time; Korboz freed him with a flask of the gnomes' solvent for sticky work. The kings are reunited.",
-    "Gnomengarde gifts laid out by Fibblestib and Dabbledob from the treasury, not yet assigned to carriers: a clockwork amulet, a pole of collapsing, a wand of pyrotechnics (from Gnerkli), and a hat of wizardry (from Korboz). The party still has to decide who carries what.",
-    "Milo's first poking wand was freed from the mimic remains with the solvent and returned; Milo holds both wooden wands again, to return to Fibblestib.",
-    "XP for ending the shapechanger's hold on Gnomengarde and bringing the kings back: 90 XP each, the same weight as the mimic fight itself. Everyone went from 801 to 891 XP. Level 3 is at 900; nine XP to go."
+    "XP for ending the shapechanger's hold on Gnomengarde and bringing the kings back: 90 XP each, the same weight as the mimic fight itself. Everyone went from 801 to 891 XP. Level 3 is at 900; nine XP to go.",
+    "Gnomengarde gifts are all carried now: Finn has the hat of wizardry (attuned during the short rest at Gnomengarde, serves as his focus and can lend him a cantrip he does not know once a day) and the pole of collapsing; Sylvie wears the clockwork amulet (no attunement, once a day she can take a clean 10 on an attack roll die); Milo has the wand of pyrotechnics (7 charges).",
+    "Milo handed both thin wooden poking wands back to Fibblestib at Gnomengarde; he no longer carries them.",
+    "Short rest at Gnomengarde: Bram spent a hit die (rolled 2 + 3 = 5 healing) and is back to full, 24 of 24, with one hit die left of his two. Liora's wild-magic hour ran out as she rested: the butterfly wings faded and the blue left her skin, she is herself again. Spell slots did not return: Liora has 1 of 3 first-level slots left, Sylvie has all 3 of hers.",
+    "The party travelled a full day northwest from Gnomengarde to Riverton with no trouble on the road, cart and horse with them, and arrived by late light through the north gate."
   ],
-  "last_scene": "Back at the kings' door",
-  "location": "Gnomengarde, in the caves, throne room / kings' bedroom",
+  "last_scene": "A short rest at Gnomengarde, then the road home.",
+  "location": "Riverton, market square by the guard captain's job board",
   "open_threads": [
+    "Give the guard captain the full Gnomengarde report in Riverton market square.",
     "Dwarven Excavation (east): dwarves not heard from in days.",
     "Umbrage Hill (southwest): healer Adabra Gwynn not heard from, something large circling her house.",
-    "Report back to Riverton and the guard captain that Gnomengarde is resolved.",
-    "Decide who carries the four Gnomengarde gifts: clockwork amulet, pole of collapsing, wand of pyrotechnics, hat of wizardry.",
     "White dragon Cryovain settling on Icespire Peak north of Riverton; sheep missing from the high pastures.",
     "Verla Pelc is sick with the blue lines in Riverton; the warming tonic holds but does not cure, and what was drunk does not come back."
   ],
@@ -75,7 +74,7 @@
       "xp": 891
     },
     {
-      "hp": "21/24",
+      "hp": "24/24",
       "level": 2,
       "name": "Bram",
       "xp": 891
@@ -83,7 +82,7 @@
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "Gnomengarde is resolved. Milo showed Korboz the proof (mimic tooth and grey flesh with barrel wood fused in, held to the door crack); Korboz unchained and opened the door, himself again. King Gnerkli was stuck fast to a chair with the mimic's glue; Korboz freed him with the gnomes' solvent. The kings are reunited and the throne room celebrated. Fibblestib and Dabbledob opened the treasury and laid out four gifts, not yet assigned to carriers: a clockwork amulet, a pole of collapsing, a wand of pyrotechnics (from Gnerkli), and a hat of wizardry (from Korboz). Milo's first poking wand was freed with solvent and returned; Milo holds both wands again, to return to Fibblestib. XP award: 90 each, everyone from 801 to 891; Level 3 is at 900, nine XP to go.",
-  "updated_at": "2026-12-11T03:47:01Z",
-  "waiting_on": "Nathan & Angela: decide who carries what (clockwork amulet, pole of collapsing, wand of pyrotechnics, hat of wizardry), then what the party does next \u2014 Riverton and the guard captain, the dwarves to the east, or Adabra Gwynn at Umbrage Hill."
+  "situation": "The party is back in Riverton after a full day's travel from Gnomengarde. All five are standing in the market square before the guard captain, who has been sent for and has come out to his job board. Milo holds the gnome tooth wrapped in cloth (proof the shapechanger is dead). New magic shows on the party: the clockwork amulet ticking at Sylvie's throat and Finn's pointed hat of wizardry, now attuned. The captain has asked for the whole report: the gnomes, the kings, and what took their people. The report is the party's to give; who tells it and what they make sure he hears is still to be decided.",
+  "updated_at": "2026-12-11T04:02:47Z",
+  "waiting_on": "Nathan & Angela: give the captain the Gnomengarde report \u2014 who tells it, and what the party makes sure he hears."
 }
