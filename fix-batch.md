@@ -801,3 +801,64 @@ Two map marker drag fixes from a Copilot review of onMarkerPointerUp (Nathan sha
 
 ## 86 DONE in v261 (2026-12-04)
 Leave-party confirm named the wrong campaign. Nathan (live on his phone ~09:00 PT): tapping "Leave party" on the "new test" card in Profile > Campaigns showed "Leave Nathan & Angela? Your characters in its campaigns go back to your vault." Cause: the card button passed only the party id to leavePartyFlow, which asked about party.name; "new test" and "Nathan & Angela" share the same party (a84ec9c9, named "Nathan & Angela"), so the dialog named the party, not the campaign tapped, and OK would have left the whole party (both campaigns), not just "new test". Fix: leavePartyFlow takes an optional second argument, the campaign name; when provided the confirm names both and states the scope plainly ("Leave new test? It is part of the party Nathan & Angela, so leaving the party removes you from all of its campaigns, and your characters in them go back to your vault."); when absent the existing single-name confirm is kept. Only the Profile > Campaigns card path passes the campaign name (looked up from myCampaigns by the card's campaign id). Unchanged: the party-level buttons (Home party view and the party list) call it with no campaign argument and keep the single-name confirm; what leaving does is unchanged (it still leaves the whole party); leaveCampaignFlow and the leave_party / leave_campaign RPCs are untouched. No SQL: app-side only. Live-verified: app.js 839,891 bytes, index.html 104,134 bytes, styles.css 130,389 bytes, all byte-identical to local; index app.js?v=260. The dialog text on Nathan's phone is the real test.
+
+## 87. Header profile pill: picture tap zooms instead of going to profile — OPEN
+
+Added 2026-12-11 ~09:48 PT. Nathan (screenshot of the header): the fixed
+top-left profile pill (avatar + gamer tag) — tapping the picture opens the
+image lightbox (zoom) instead of going to the profile. Nathan's rule for
+this pill: a tap ANYWHERE on the pill, picture included, goes to your
+profile; the picture never zooms there. Cause (code-traced 2026-12-11):
+the delegated capture-phase IMG handler (~app.js line 26048) opens the
+lightbox for any image tap not on its exemption list; the pill's avatar
+is not exempt, so the handler stopPropagation()s and swallows the tap
+before the pill's own profile navigation sees it. The name half of the
+pill works because it is not an IMG. Fix, following the established
+exemption pattern (v356 vault cards, v396 table cards, v397 party bars):
+add the header profile pill to the handler's exemption list so the tap
+falls through to the pill's profile navigation. Scope: this pill only —
+portrait enlarge inside character cards and elsewhere stays as is.
+No SQL: app-side only.
+
+## 88. Music: static click every second or so while playing — OPEN (investigating)
+
+Added 2026-12-11 ~10:25 PT. Nathan, on the v437 phone check: music plays
+from the bucket, but there is a static click roughly every second. He
+notes it also happened the night before (2026-12-10, pre-flip, GitHub
+hosting), so it is NOT the Cloudflare move — it is the player or a track
+file. First code pass (Rick, 2026-12-11): no ~1s timer in the music code
+touches the audio — the watchdog runs every 3s, fades run only at track
+changes (50ms steps), the resync tick is 15s and only seeks when drift
+exceeds 5s. Open questions for Nathan: does it click on every song or
+only the one playing, and does skipping change it? If one track: analyse
+the file for periodic transients. If every track: suspect the iOS Web
+Audio path (both elements route through MediaElementSource + GainNode
+on the shared hub context) and test a bypass.
+
+## 89. Vote to skip never skips — root cause FOUND (2026-12-11)
+
+Nathan reported 2026-12-11 ~10:32 PT: vote to skip does nothing in the
+solo Frozen Sick campaign (9defe64d, just him, Cassian). Verified against
+live data: the campaign's skip-votes row exists and started_by is "[]"
+while the song never changed — his vote was eaten, not ignored.
+Root cause in musicClaimSkip (app.js): the claim is a conditional
+UPDATE checked via res.data.length, but the update is not chained with
+.select(), and Supabase returns data: null for a bare update — so the
+claim ALWAYS reads as "lost" even though the update itself succeeded
+and cleared the votes. The phone then re-reads, sees the votes gone,
+assumes the other phone won, and waits to follow a skip nobody performs.
+In a solo campaign the majority is reached (1 of 1), the claim misfires,
+votes vanish, song plays on. Likely broken since the v259 claim change
+for every campaign; solo is just where it is visible. The fix is one
+word: chain .select() on the claim update so the affected-row count is
+real (house style elsewhere, e.g. stories update at app.js:10599).
+Pool/voter naming checked out fine for the solo campaign.
+
+## 88 update (2026-12-11 ~10:32 PT): static is in EVERY song, worse at high volume
+
+Nathan: low static in every song when the volume is turned up, plus the
+~1s click from the first report. Every-song + volume-linked points at
+the playback path (iOS Web Audio graph: both elements through
+MediaElementSource + GainNode on the shared hub context) or at the
+source files' encode quality. Library bitrate survey running
+2026-12-11 to separate the two.
