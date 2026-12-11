@@ -45,9 +45,10 @@ new test (3602345e) and Frozen Sick solo (90f0dc2c): zero NPC rows — nothing t
   generated file).
 - All 15 NPC rows read back with `image_url` set; a full re-scan of both
   tables shows **zero NPCs without an image** (33/33).
-- Live HTTP check: PENDING at first writing — GitHub Pages was still building
-  (new files 404 while older assets serve 200, the same flaky-Pages pattern
-  seen all evening). Status updated below once the build lands.
+- Live HTTP check: **15/15 serve HTTP 200** (verified 2026-12-10 ~21:33 PT).
+  GitHub Pages errored several builds in a row first — tonight's degraded
+  Pages pattern — then the build from the manifest commit (05:28:14Z) landed
+  as "built" and every new portrait went live.
 
 ## Notes
 
