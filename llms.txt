@@ -52,8 +52,7 @@ sheets need sign-in — the State and Archive files above do not). Tabs, in orde
 
 ## Current story
 
-The Nathan & Angela table is playing Dragon of Icespire Peak. Everything
-current — where the party is, what they are doing, what is waiting on
-whom — lives in the Campaign State file linked at the top of this file.
-Read that; it is the live source. This file does not restate story state,
-because anything written here goes stale.
+Read the Campaign State file linked at the top: it names its own table
+and story, and holds everything current — where the party is, what they
+are doing, what is waiting on whom. It is the live source. This file
+does not restate story state, because anything written here goes stale.
