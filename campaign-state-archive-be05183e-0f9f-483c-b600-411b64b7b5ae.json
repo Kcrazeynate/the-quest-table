@@ -136,5 +136,15 @@
     "changes": {
       "xp": "40 each to Milo, Sylvie, Liora, Finn, Bram (Gnomengarde turn-in, Sylvie's report sung in the square, Performance 17). Milo and Sylvie went from 891 to 931 on their sheets and everyone leveled to 3: Milo HP 30, Sylvie HP 24, Liora HP 25, Finn HP 20, Bram HP 33."
     }
+  },
+  {
+    "scene": "Long rest at the Lantern Inn",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was in Riverton market square after the Gnomengarde turn-in, still needing a long rest before the next job.",
+      "Sylvie's three College of Lore proficiencies and two Expertise skills were all still unpicked.",
+      "Spell slots and daily resources spent at Gnomengarde had not yet been restored by a long rest."
+    ],
+    "changes": {}
   }
 ]
