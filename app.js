@@ -18840,7 +18840,7 @@ function noteAchievements() {
       (c.notes ? '<p><strong>Notes</strong></p><p>' + escapeHtml(c.notes) + '</p>' : '') + '</div>' +
       '<div class="char-tab-panel hidden" data-char-sheet-panel="spells">' +
       (spellsHtml || '<p class="empty">No spells yet.</p>') + '</div>' +
-      (canEdit ? '<div class="actions"><button type="button" data-mode="interact" data-edit="' + p.player + '">Edit</button>' + (!isNpc && c.user_id && currentUser && c.user_id === currentUser.id && c.party_id ? ' <button type="button" data-mode="interact" data-leave-table="' + c.id + '" data-leave-name="' + escapeHtml(c.name || "this character") + '">Leave the table</button>' : '') + (isActingDm() && !isNpc ? ' <button type="button" data-mode="interact" data-kick-character="' + c.id + '" data-kick-name="' + escapeHtml(c.name || "this character") + '">Kick out</button>' : '') + '</div>' : '');
+      (canEdit ? '<div class="actions"><button type="button" data-mode="interact" data-edit="' + p.player + '">Edit</button>' + (!isNpc && c.user_id && currentUser && c.user_id === currentUser.id && c.party_id ? ' <button type="button" data-mode="interact" data-leave-table="' + c.id + '" data-leave-name="' + escapeHtml(c.name || "this character") + '">Leave the table</button>' : '') + (isActingDm() && !isNpc && !(c.user_id && currentUser && c.user_id === currentUser.id) ? ' <button type="button" data-mode="interact" data-kick-character="' + c.id + '" data-kick-name="' + escapeHtml(c.name || "this character") + '">Kick out</button>' : '') + '</div>' : '');
     if (!isNpc) {
       var picHtml = c.image_url
         ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
