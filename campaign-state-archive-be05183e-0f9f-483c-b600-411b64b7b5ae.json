@@ -75,5 +75,17 @@
       "The pantry was still unsearched at a first look, with no sign of a struggle by the door and the flour scoop hanging by the flour bin \u2014 superseded by the proper search, which found the scoop on the floor behind a crate and the pressed-flat patch and empty crate space at the back."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Back at the kings' door",
+    "date": "2026-12-10",
+    "facts": [
+      "The kings' door in the throne room was still locked and chained, with King Gnerkli shut in with King Korboz, before Milo showed Korboz the proof and Korboz opened it.",
+      "Milo's first poking wand was still stuck fast in the dead mimic in the wine room before Korboz sent solvent to free it.",
+      "The Gnomengarde quest was still Active before the kings were freed and the treasury gifts were laid out."
+    ],
+    "changes": {
+      "xp": "90 each to Milo, Sylvie, Liora, Finn, Bram (ending the shapechanger's hold on Gnomengarde and bringing the kings back, the same weight as the mimic fight itself). Milo and Sylvie went from 801 to 891 XP on their sheets; Level 3 is at 900, nine XP to go."
+    }
   }
 ]
