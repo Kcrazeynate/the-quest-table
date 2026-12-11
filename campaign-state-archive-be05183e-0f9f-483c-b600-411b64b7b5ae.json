@@ -125,5 +125,16 @@
       "The party was still at Gnomengarde, with the road back to Riverton and the captain's report ahead of them."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Gnomengarde turn-in: LEVEL 3",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was still to give the guard captain the Gnomengarde report in Riverton market square, and Milo still held the wrapped gnome tooth.",
+      "The party was level 2 at 891 XP, nine XP from level 3."
+    ],
+    "changes": {
+      "xp": "40 each to Milo, Sylvie, Liora, Finn, Bram (Gnomengarde turn-in, Sylvie's report sung in the square, Performance 17). Milo and Sylvie went from 891 to 931 on their sheets and everyone leveled to 3: Milo HP 30, Sylvie HP 24, Liora HP 25, Finn HP 20, Bram HP 33."
+    }
   }
 ]
