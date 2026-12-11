@@ -9,5 +9,14 @@
       "The party chose Gnomengarde first and left Riverton southeast with the cart and horse."
     ],
     "scene": "Dragon of Icespire Peak opens in Riverton"
+  },
+  {
+    "scene": "The Mimic Attacks",
+    "date": "2026-12-11",
+    "facts": [
+      "The suspect barrel in the north alcove was untested; the poke with the wand was still the test and nothing had fought back yet.",
+      "The party was waiting on its own call: who pokes the suspect barrel and who stands ready."
+    ],
+    "changes": {}
   }
 ]
