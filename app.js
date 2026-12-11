@@ -21551,7 +21551,14 @@ function noteAchievements() {
     musicSharedTrack = track.file;
     musicSharedStartedAt = Date.parse(now);
     try {
-      await db.from("music_state").update({ track: track.file, started_at: now, updated_at: now }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+      // The mood rides along in the same write (tap-to-play can pick
+      // a track from another mood, and the other phone must never see
+      // the mood change land a beat before the track that belongs to
+      // it — its mood-change advance would pick and share a random
+      // track of the new mood first). In every existing flow the
+      // value written is the mood already in force, so the extra
+      // field changes nothing for them.
+      await db.from("music_state").update({ track: track.file, started_at: now, mood: musicMood, updated_at: now }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
     } catch (e) { /* offline: the other phone just picks its own track */ }
   }
   // Which phone this is, for the music-start notification (Milo is
@@ -21857,6 +21864,63 @@ function noteAchievements() {
     if (musicPlaying) musicAdvance();
   }
 
+  // Tap-to-play (Music tab): tapping a track's title plays that song
+  // right now, for the whole table. The pick goes through the exact
+  // path an advance pick uses — musicPlayTrack with isFollow false,
+  // which shares the pick through musicWriteTrackState (track,
+  // started_at, and the mood in one write) — so the other phone
+  // follows it like any other track change. The details:
+  // - Cut, not crossfade: the tap abandons the current song on
+  //   purpose, so there is no four-second fade out of it (the same
+  //   cut musicStart uses when it restarts a stale shared track).
+  // - A track from another mood switches the mood as part of the
+  //   play: musicMood moves first, so the single share write above
+  //   already carries the new mood, and the shuffle is rebuilt for
+  //   it. The queue is then aligned so the next advance continues
+  //   after the picked track instead of replaying whatever the
+  //   queue happened to hold next.
+  // - An explicit tap outranks this device's Off switch: Off governs
+  //   the shuffle, not a deliberate pick, so a turned-off track
+  //   still plays when tapped. (Another phone that has the same
+  //   track off will not follow it — that is the follow rule every
+  //   shared pick already lives under.)
+  // - A paused phone starts playing: the tap is a play command.
+  //   musicPlayTrack clears the old pause bookmark itself (v405:
+  //   a fresh track start invalidates it), so Play later resumes
+  //   THIS track, not the abandoned one.
+  // - Tapping the song already playing restarts it from the top,
+  //   re-shared with a fresh started_at, so both phones restart
+  //   together.
+  // - With no campaign open there is nothing to share to, so the
+  //   tap does nothing. If the shared state has not loaded yet the
+  //   pick still plays on this phone; musicWriteTrackState already
+  //   no-ops until musicReady, so it simply is not shared.
+  // - A second tap inside the guard window is ignored: two picks
+  //   racing would leave the shared row naming whichever write
+  //   landed last, which need not be the song this phone ended on.
+  var musicPickGuardAt = 0;
+  function musicPlayPickedTrack(moodId, track) {
+    if (!track || !campaignId()) return;
+    var nowMs = Date.now();
+    if (nowMs - musicPickGuardAt < 400) return;
+    musicPickGuardAt = nowMs;
+    if (moodId && MUSIC_TRACKS.hasOwnProperty(moodId) && moodId !== musicMood) {
+      musicMood = moodId;
+      musicShuffleQueue(moodId);
+      applyBackground();
+    }
+    var tracks = MUSIC_TRACKS[musicMood] || [];
+    var ti = tracks.indexOf(track);
+    if (ti !== -1) {
+      var qi = musicQueue.indexOf(ti);
+      if (qi !== -1) musicQueuePos = qi + 1;
+      musicLastFile = track.file;
+    }
+    musicPlaying = true;
+    musicPlayTrack(track, 0, false, true);
+    musicUpdateUI();
+    renderMusicTab();
+  }
   // Move to the next track: follow the shared one if the other phone
   // already moved on, otherwise pick the next track ourselves (which
   // shares it). Used by the natural advance paths and mood changes.
@@ -22666,7 +22730,16 @@ function noteAchievements() {
       var trackHtml = tracks.length
         ? '<ul class="music-tracks">' + tracks.map(function (t) {
             var off = musicIsDisabled(t.file);
-            return '<li class="' + (off ? 'music-track-off' : '') + '"><span>' + escapeHtml(t.title || t.file) + '</span>' +
+            // Tap-to-play: the title is an action button (plays the
+            // song now, shared); the On/Off pill stays a switch. The
+            // row for the song currently playing on this phone says
+            // so with a plain meta tag, refreshed whenever this list
+            // renders (the status line above the player is the live
+            // one; this tag is a browsing aid).
+            var playing = musicPlaying && musicCurrentFile === t.file;
+            return '<li class="' + (off ? 'music-track-off' : '') + '">' +
+              '<button type="button" class="music-track-play" data-mode="interact" data-music-track-play="' + escapeHtml(t.file) + '" data-music-track-mood="' + m.id + '">' + escapeHtml(t.title || t.file) + '</button>' +
+              (playing ? '<span class="meta music-now-tag">Playing</span>' : '') +
               '<button type="button" class="music-track-toggle" data-mode="interact" data-music-track-toggle="' + escapeHtml(t.file) + '" aria-pressed="' + (off ? 'false' : 'true') + '">' + (off ? 'Off' : 'On') + '</button></li>';
           }).join("") + '</ul>'
         : '<p class="empty">No tracks yet. Nathan will add MP3s for this mood.</p>';
@@ -22684,6 +22757,15 @@ function noteAchievements() {
           musicSetDisabled(file, off);
           if (off && musicPlaying && musicCurrentFile === file) musicAdvance();
           renderMusicTab();
+        });
+      });
+      list.querySelectorAll("[data-music-track-play]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var moodId = btn.dataset.musicTrackMood;
+          var pool = MUSIC_TRACKS[moodId] || [];
+          var track = null;
+          for (var i = 0; i < pool.length; i++) if (pool[i].file === btn.dataset.musicTrackPlay) track = pool[i];
+          musicPlayPickedTrack(moodId, track);
         });
       });
     }
