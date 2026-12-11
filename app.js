@@ -21764,9 +21764,14 @@ function noteAchievements() {
   async function musicClaimSkip(track, voters) {
     try {
       var now = new Date().toISOString();
+      // The claim check needs the affected rows back: a bare update
+      // returns data: null in supabase-js, which read as "claim lost"
+      // every time even when the update had succeeded and cleared the
+      // votes — so no phone ever advanced the track (fix-batch 89,
+      // 2026-12-11). .select("id") makes the row count real.
       var res = await db.from("music_state").update(
         { track: track, started_by: "[]", updated_at: now }
-      ).eq("campaign_id", campaignId()).eq("id", musicSkipRowId()).eq("started_by", JSON.stringify(voters));
+      ).eq("campaign_id", campaignId()).eq("id", musicSkipRowId()).eq("started_by", JSON.stringify(voters)).select("id");
       return !!(res.data && res.data.length);
     } catch (e) { return false; }
   }
