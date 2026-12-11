@@ -6858,6 +6858,58 @@ body.light .profile-panel {
   line-height: 1.25;
 }
 
+/* Game record Stats tab (2026-12-11): one tile per lifetime
+   number, same card language as the rest of the scorecard. */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 0.75rem;
+}
+
+.stat-tile {
+  background: #342f27;
+  border: 1px solid #57503f;
+  border-radius: 12px;
+  padding: 0.75rem 0.5rem;
+  text-align: center;
+}
+
+.stat-value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #d9a441;
+  margin: 0;
+}
+
+.stat-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f2e9d5;
+  margin: 0.3rem 0 0;
+}
+
+.stat-sub {
+  font-size: 0.85rem;
+  line-height: 1.25;
+  color: #b3a284;
+  margin: 0.2rem 0 0;
+}
+
+body.light .stat-tile {
+  background: #fffdf6;
+  border-color: #e3d6b8;
+}
+
+body.light .stat-label {
+  color: #2b2113;
+}
+
+body.light .stat-sub {
+  color: #7a6a4d;
+}
+
 .app-dialog-image {
   display: block;
   width: min(240px, 72vw);
