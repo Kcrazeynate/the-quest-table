@@ -4746,6 +4746,7 @@ async function loadProfileRecord() {
     { key: "boss_slayer", name: "Boss Slayer", image: "boss-slayer", how: "Defeat a boss." },
     { key: "treasure_hunter", name: "Treasure Hunter", image: "treasure-hunter", unit: "gold", how: "Save up 500 gold on one character. Higher tiers land every 500 gold, up to 10,000 gold." },
     { key: "lifesaver", name: "Lifesaver", image: "lifesaver", how: "Heal or revive a downed party member." },
+    { key: "healing_hands", name: "Healing Hands", image: "healing-hands", unit: "HP healed", how: "Heal other party members. Higher tiers land as your total healing of others grows: 25, 50, 100, 200, 350, 500, 750, 1000, 1500, 2000, 3000, and 5000 HP healed." },
     { key: "flawless_victory", name: "Flawless Victory", image: "flawless-victory", how: "Win a combat without anyone dropping to 0 HP." },
     { key: "first_review", name: "First Review", image: "first-review", how: "Rate a story or campaign you played." },
     { key: "five_star_story", name: "Five-Star Story", image: "five-star-story", how: "Receive a five-star rating on a story you published." },
@@ -4777,6 +4778,10 @@ async function loadProfileRecord() {
   }
 
   function achievementTierLabel(def, tier) {
+    // Healing Hands tiers ARE the amounts (Nathan, 2026-12-10): the
+    // label is the amount itself, "50 HP healed" — never a Roman
+    // numeral. Same rule the badge push and the pop fallback use.
+    if (def.key === "healing_hands") return tier + " HP healed";
     if (def.key === "seasoned_adventurer") return "Level " + toRoman(tier);
     if (tier === 1) {
       if (def.key === "campaign_created") return "First campaign created";
