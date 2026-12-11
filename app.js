@@ -1059,6 +1059,11 @@
     // Character-change poll (v230): same reset as the dm_events poll.
     charChangeSeenIds = {};
     charChangeLastSeen = null;
+    // Achievement pop poll (v424): awards are account-wide, not
+    // per-campaign, so only the clock restarts on a switch (the new
+    // watermark starts at the switch, like a fresh load); the seen
+    // set is kept, so nothing already popped can pop again.
+    achvLastSeen = null;
     // Battle-state poll (v231): a new campaign has its own turn, so
     // forget the old key and let the next poll record the new one
     // silently instead of flashing for it.
@@ -16261,6 +16266,22 @@ function noteAchievements() {
   // to the other poll state.
   var battleStatePollKey = null;
 
+  // Achievement pop poll (v424, Nathan 2026-12-10 ~21:35 PT:
+  // "achievements should pop up on your screen like the DM button
+  // effects with the pic of the achievement earned"). A new award
+  // for the SIGNED-IN user plays through the same overlay and queue
+  // as a DM animation — badge picture, name, and tier — but only on
+  // the earner's own screens: the poll below only ever reads the
+  // current user's rows, so nobody else's badge pops here. Same
+  // watermark discipline as pollDmEvents: lastSeen starts at app
+  // load, so a badge earned while the app was closed never replays
+  // as a pop on the next open (the badge push covers that case);
+  // played awards are remembered by key+tier (award rows carry no
+  // id) so a row the poll sees twice pops once.
+  var achvSeenKeys = {};
+  var achvLastSeen = null;
+  var achvDefsCache = null;
+
   // Sound effects (v227, fix-batch item 52; playback reworked in v234,
   // fix-batch item 60). One short sound per animation effect, in
   // assets/sfx/<effect>.mp3. v399: the code-generated sounds were
@@ -16503,8 +16524,31 @@ function noteAchievements() {
     // its own 3.6s against a 6s banner, Nathan 2026-12-10: the edge
     // highlight should stay as long as the banner).
     var ms = (next.effect === "levelup" || next.effect === "down" || next.effect === "turn") ? 6000 : 5000;
-    inner.textContent = next.text;
     inner.className = "dm-anim-inner dm-anim-" + (next.effect || "gold");
+    if (next.image) {
+      // v424: an achievement pop carries its badge picture above
+      // the words. Built with DOM calls, not an HTML string, and a
+      // badge whose artwork file is missing removes itself instead
+      // of leaving a broken-image box in the banner.
+      inner.innerHTML = "";
+      var badgeImg = document.createElement("img");
+      badgeImg.className = "dm-anim-badge-img";
+      badgeImg.src = next.image;
+      badgeImg.alt = "";
+      badgeImg.addEventListener("error", function () { badgeImg.remove(); });
+      inner.appendChild(badgeImg);
+      var badgeText = document.createElement("div");
+      badgeText.textContent = next.text;
+      inner.appendChild(badgeText);
+      if (next.sub) {
+        var badgeSub = document.createElement("div");
+        badgeSub.className = "dm-anim-badge-sub";
+        badgeSub.textContent = next.sub;
+        inner.appendChild(badgeSub);
+      }
+    } else {
+      inner.textContent = next.text;
+    }
     inner.style.animationDuration = ms + "ms";
     overlay.classList.remove("hidden");
     // v227: the visual is the event. Particles per effect, a red edge
@@ -16691,6 +16735,86 @@ function noteAchievements() {
     res.data.forEach(function (row) {
       if (row.created_at && row.created_at > dmEventLastSeen) dmEventLastSeen = row.created_at;
       playDmEventRow(row);
+    });
+  }
+
+  // The app-side def for a badge key, or null. ACHIEVEMENT_DEFS is
+  // the badge list's own table (name, image, unit); a few badges
+  // live only in the database definitions (healing_hands is one),
+  // which loadAchvDefs below fetches once per session.
+  function achvAppDef(key) {
+    for (var i = 0; i < ACHIEVEMENT_DEFS.length; i++) {
+      if (ACHIEVEMENT_DEFS[i].key === key) return ACHIEVEMENT_DEFS[i];
+    }
+    return null;
+  }
+
+  // Tier label for a badge the app def list does not carry: Nathan's
+  // rule for Healing Hands is the amount itself ("50 HP healed");
+  // anything else falls back to the badge list's convention for a
+  // tier with no unit word, "Level <Roman>".
+  function achvFallbackTierLabel(key, tier, name) {
+    if (key === "healing_hands") return tier + " HP healed";
+    if (tier === 1) return name;
+    return "Level " + toRoman(tier);
+  }
+
+  async function loadAchvDefs() {
+    if (achvDefsCache) return achvDefsCache;
+    achvDefsCache = {};
+    try {
+      var res = await db.from("achievement_definitions").select("key,name,image,tier_steps");
+      if (!res.error && res.data) {
+        res.data.forEach(function (d) { achvDefsCache[d.key] = d; });
+      }
+    } catch (e) { /* the app def list still covers most badges */ }
+    return achvDefsCache;
+  }
+
+  // Play one of the signed-in user's own award rows as a DM-style
+  // pop (v424): badge picture, badge name, and the tier label under
+  // it, queued through showDmAnimation like every other overlay, so
+  // two awards landing together play one after the other instead of
+  // stacking. The sparkle effect is Victory's: gold border, twinkle
+  // particles, the sparkle sound.
+  function playAchievementRow(row, dbDefs) {
+    var seenKey = row.key + "|" + row.tier;
+    if (achvSeenKeys[seenKey]) return;
+    achvSeenKeys[seenKey] = true;
+    var appDef = achvAppDef(row.key);
+    var dbDef = dbDefs ? dbDefs[row.key] : null;
+    var name = (dbDef && dbDef.name) || (appDef && appDef.name) || row.key;
+    var image = (dbDef && dbDef.image) || (appDef && appDef.image) || null;
+    var label = appDef ? achievementTierLabel(appDef, row.tier)
+      : achvFallbackTierLabel(row.key, row.tier, name);
+    showDmAnimation({
+      text: name,
+      sub: label !== name ? label : "Achievement earned",
+      image: image ? "assets/achievements/" + image + ".webp?v=267" : null,
+      effect: "sparkle"
+    });
+  }
+
+  // Achievement pop poll (v424). Mirrors pollDmEvents exactly: runs
+  // every few seconds, never consumes while the tab is hidden, and
+  // only awards earned after this client loaded can pop — older
+  // ones are never replayed. The query is scoped to the signed-in
+  // user's own rows, so the pop is personal, never table-wide.
+  async function pollMyAchievements() {
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (!configured || !db || !currentUser) return;
+    if (!achvLastSeen) achvLastSeen = new Date().toISOString();
+    var res = await db.from("user_achievements")
+      .select("user_id,key,tier,earned_at")
+      .eq("user_id", currentUser.id)
+      .gte("earned_at", achvLastSeen)
+      .order("earned_at", { ascending: true })
+      .limit(10);
+    if (res.error || !res.data || !res.data.length) return;
+    var dbDefs = await loadAchvDefs();
+    res.data.forEach(function (row) {
+      if (row.earned_at && row.earned_at > achvLastSeen) achvLastSeen = row.earned_at;
+      playAchievementRow(row, dbDefs);
     });
   }
 
@@ -26464,6 +26588,11 @@ function noteAchievements() {
     // character_changes on some clients too, so the automatic
     // animations need the same 3-second fallback.
     setInterval(pollCharacterChanges, 3000);
+    // Achievement pop poll (v424): a badge the signed-in user earns
+    // while this client is open pops as a DM-style overlay. There is
+    // no Realtime feed for awards; the poll is the only path, on the
+    // same 3-second cadence as the other animation polls.
+    setInterval(pollMyAchievements, 3000);
     // Battle-state poll (v231): the turn highlight needs the same
     // fallback. Without it, a turn advanced on one screen never
     // reaches the others, because the live feed stays silent.
@@ -26476,9 +26605,9 @@ function noteAchievements() {
     // polls at once so it catches up immediately instead of waiting
     // for the throttled interval.
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) { pollDmEvents(); pollCharacterChanges(); pollBattleState(); }
+      if (!document.hidden) { pollDmEvents(); pollCharacterChanges(); pollBattleState(); pollMyAchievements(); }
     });
-    window.addEventListener("focus", function () { pollDmEvents(); pollCharacterChanges(); pollBattleState(); });
+    window.addEventListener("focus", function () { pollDmEvents(); pollCharacterChanges(); pollBattleState(); pollMyAchievements(); });
     loadCombatants();
     loadMusicState();
     document.querySelectorAll("[data-music-toggle]").forEach(function (btn) {
