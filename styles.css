@@ -3982,6 +3982,26 @@ body.light .dm-anim-inner {
   border-color: #e3d6b8;
 }
 
+/* v424: an achievement pop's badge picture and tier line inside
+   the shared DM-animation banner. The picture sits above the badge
+   name; a missing artwork file removes itself in app.js, leaving
+   the words on their own. */
+.dm-anim-badge-img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  margin: 0 auto 0.35rem;
+  filter: drop-shadow(0 0 14px rgba(240, 201, 106, 0.55));
+}
+
+.dm-anim-badge-sub {
+  font-size: 1rem;
+  font-weight: 600;
+  opacity: 0.85;
+  margin-top: 0.2rem;
+}
+
 .dm-anim-inner.dm-anim-gold {
   border-color: #f0c96a;
   animation: dm-anim-gold 5s ease-out forwards;
