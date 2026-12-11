@@ -4689,11 +4689,14 @@ async function loadProfileRecord() {
     }
     if (res.error) {
       list.innerHTML = '<p class="empty">' + escapeHtml(PROFILE_UNAVAILABLE) + '</p>';
+      var seatedWrapErr = $("vault-seated");
+      if (seatedWrapErr) seatedWrapErr.classList.add("hidden");
       return;
     }
     var rows = res.data || [];
     if (!rows.length) {
       list.innerHTML = '<p class="empty">No characters in your vault yet. Build one above.</p>';
+      await renderVaultSeated();
       return;
     }
     var campaignOptions = myParties.map(function (c) {
@@ -4767,6 +4770,126 @@ async function loadProfileRecord() {
         if (sel) bringVaultCharacter(btn.dataset.vaultBring, sel.value);
       });
     });
+    await renderVaultSeated();
+  }
+
+  // Questing Characters (v417, Nathan 2026-12-10): the vault only
+  // ever listed unseated characters, so a character out at a table
+  // (Milo, Borg, Cassian) could not be seen or reached from here.
+  // Below the vault list, the signed-in player's own seated
+  // characters (party_id set) get a section of their own: portrait,
+  // name, race/class/level like the vault cards, plus the table
+  // they are at and its current story. The section is navigation
+  // only — no Bring in / Edit / Delete here; a tap goes to the
+  // table (goToSeatedCharacter). Pending characters are included
+  // and say so. No seated characters: the section never appears.
+  async function renderVaultSeated() {
+    var wrap = $("vault-seated");
+    var list = $("vault-seated-list");
+    if (!wrap || !list || !currentUser) return;
+    var res;
+    try {
+      res = await db.from("characters").select("*").eq("user_id", currentUser.id).not("party_id", "is", null).order("name", { ascending: true });
+    } catch (e) {
+      res = { error: e };
+    }
+    if (res.error) {
+      wrap.classList.add("hidden");
+      list.innerHTML = "";
+      return;
+    }
+    // Dismissed rows are gone from their table, and NPC companions
+    // (player keys npc_*) are the DM's roster, not the player's own
+    // characters, even when the DM owns the rows.
+    var rows = (res.data || []).filter(function (c) { return !c.dismissed && !isNpcPlayer(c.player); });
+    if (!rows.length) {
+      wrap.classList.add("hidden");
+      list.innerHTML = "";
+      return;
+    }
+    wrap.classList.remove("hidden");
+    list.innerHTML = rows.map(function (c) {
+      var pic = c.image_url
+        ? '<img class="npc-pic" src="' + escapeHtml(c.image_url) + '" alt="">'
+        : '<div class="npc-pic npc-pic-fallback">' + escapeHtml((c.class || "?").charAt(0)) + '</div>';
+      var party = partyById(c.party_id);
+      var storyName = "";
+      if (party && party.active_campaign_id) {
+        myCampaigns.forEach(function (x) { if (x.id === party.active_campaign_id) storyName = x.name || ""; });
+      }
+      var where = "At " + (party ? party.name : "a table") + (storyName ? " · " + storyName : "");
+      var pending = c.join_mode === "pending"
+        ? '<span class="meta">Waiting for DM approval</span>'
+        : "";
+      return '<div class="card"><div class="npc-summary vault-card-summary" data-vault-seated="' + escapeHtml(c.id) + '" data-haptic-tap title="Go to this table">' + pic +
+        '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
+        '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
+        '<span class="meta">' + escapeHtml(where) + '</span>' + pending +
+        '</div></div></div>';
+    }).join("");
+    // The whole summary bar is the tap (same pattern as the vault
+    // cards): stopPropagation keeps the delegated portrait-lightbox
+    // handler out of it, so the tap navigates instead of zooming.
+    list.querySelectorAll("[data-vault-seated]").forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var row = null;
+        rows.forEach(function (r) { if (r.id === el.dataset.vaultSeated) row = r; });
+        if (row) goToSeatedCharacter(row);
+      });
+    });
+  }
+
+  // Go to the table a seated character belongs to, landing with
+  // that character in view. The table switch is the Tables tab's
+  // own path (openCampaignFromCard on the table's current story —
+  // the same pick loadProfileCampaigns makes for its cards: the
+  // party's active campaign, else its first unfinished story, else
+  // its first story). A seated character then deep-links through
+  // goToCharacter ("Tap Bram, get Bram"); a pending one has no
+  // sheet yet, so the Characters tab's own "waiting for the DM"
+  // seat card is scrolled into view instead.
+  async function goToSeatedCharacter(c) {
+    var focus = function () {
+      if (c.join_mode === "pending") {
+        switchTab("characters");
+        focusPendingSeatCard(c.id);
+      } else {
+        goToCharacter(c.player);
+      }
+    };
+    if (tableId() === c.party_id) { focus(); return; }
+    var party = partyById(c.party_id);
+    var target = null;
+    if (party && party.active_campaign_id) {
+      myCampaigns.forEach(function (x) { if (x.id === party.active_campaign_id) target = x; });
+    }
+    if (!target) myCampaigns.forEach(function (x) { if (!target && x.party_id === c.party_id && !x.completed_at) target = x; });
+    if (!target) myCampaigns.forEach(function (x) { if (!target && x.party_id === c.party_id) target = x; });
+    if (!target) {
+      appAlert((c.name || "That character") + " is at a table with no story yet, so there is nothing to open. Start one from the Tables tab.");
+      return;
+    }
+    await openCampaignFromCard(target.id);
+    focus();
+  }
+
+  // The pending seat card is appended by renderMoveCharacterButton
+  // once the Characters tab has loaded, so poll briefly for it
+  // rather than assuming it is there on the first frame.
+  function focusPendingSeatCard(charId) {
+    var tries = 0;
+    var tick = function () {
+      var list = $("characters-list");
+      var card = list ? list.querySelector('[data-my-pending-seat="' + charId + '"]') : null;
+      if (card) {
+        if (card.scrollIntoView) card.scrollIntoView({ block: "start" });
+        return;
+      }
+      tries++;
+      if (tries < 40) setTimeout(tick, 250);
+    };
+    tick();
   }
 
   // Vault sheet (v257): read-only full sheet for a vault character.
