@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=256">
+<link rel="stylesheet" href="styles.css?v=257">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -320,6 +320,11 @@
           <p class="hint">Characters in your vault belong to no campaign yet. Build one here, then bring it into a campaign when you join one.</p>
           <div class="row"><button type="button" id="vault-new-btn" data-mode="interact">New character</button></div>
           <div id="vault-list" class="list"></div>
+          <div id="vault-seated" class="hidden">
+            <h3>Questing Characters</h3>
+            <p class="hint">Your characters who are out at a table. Tap one to go to that table.</p>
+            <div id="vault-seated-list" class="list"></div>
+          </div>
         </div>
         <div id="profile-panel-campaigns" class="profile-panel hidden">
           <div id="profile-campaigns-list" class="list"></div>
@@ -2078,6 +2083,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=416"></script>
+<script src="app.js?v=417"></script>
 </body>
 </html>
