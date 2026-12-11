@@ -1,0 +1,56 @@
+--- pristine/styles.css	2026-12-11 19:13:57.513495937 +0000
++++ work/styles.css	2026-12-11 19:14:15.144045605 +0000
+@@ -5438,11 +5438,42 @@
+   min-width: 0;
+ }
+ 
+-.music-track-off span {
++.music-track-off span,
++.music-track-off .music-track-play {
+   color: #b3a284;
+   text-decoration: line-through;
+ }
+ 
++/* Tap-to-play: the track title is an action button that plays the
++   song now. It keeps the row's plain-text look (the global button
++   rule would otherwise paint it gold and bold); the shared button
++   wiring supplies the press sink and tap tick, and the hover wash
++   is the only new paint. The row layout is unchanged: the title
++   flexes, the toggle stays fixed, so nothing overflows. */
++.music-track-play {
++  flex: 1;
++  min-width: 0;
++  background: none;
++  border: none;
++  border-radius: 6px;
++  color: inherit;
++  font: inherit;
++  font-weight: 400;
++  text-align: left;
++  padding: 2px 4px;
++  margin: 0;
++  cursor: pointer;
++}
++
++.music-track-play:hover {
++  background: rgba(217, 164, 65, 0.14);
++}
++
++.music-tracks li .music-now-tag {
++  flex: none;
++  margin: 0;
++}
++
+ /* Music credits: titles one per line in two columns (movie-credits
+    style), one column on narrow screens so titles never squeeze. */
+ .music-credits-tracks {
+@@ -7406,7 +7437,8 @@
+ body.light .char-head .level { color: #4a3413; }
+ body.light .dice-result .detail { color: #4a3413; }
+ body.light .campaign-facts dt { color: #4a3413; }
+-body.light .music-track-off span { color: #4a3413; }
++body.light .music-track-off span,
++body.light .music-track-off .music-track-play { color: #4a3413; }
+ body.light .music-panel-mood { color: #7a5c1e; }
+ body.light .area-key .key-title { color: #4a3413; }
+ body.light .zoom-label { color: #4a3413; }
