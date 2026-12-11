@@ -1,0 +1,43 @@
+{
+ "head_failures": [],
+ "range": {
+  "opening": {
+   "file": "opening-adventures-in-adventureland.mp3",
+   "status": "206",
+   "bytes": 1000
+  },
+  "travel": {
+   "file": "travel-brawl-at-the-castle-gates-walking-road-music.mp3",
+   "status": "206",
+   "bytes": 1000
+  },
+  "combat": {
+   "file": "combat-battle-against-unrivaled-combatants.mp3",
+   "status": "206",
+   "bytes": 1000
+  },
+  "dungeon": {
+   "file": "dungeon-as-they-settle-in.mp3",
+   "status": "206",
+   "bytes": 1000
+  },
+  "town": {
+   "file": "town-ave-marimba.mp3",
+   "status": "206",
+   "bytes": 1000
+  },
+  "rest": {
+   "file": "rest-a-moments-rest-on-the-road.mp3",
+   "status": "206",
+   "bytes": 1000
+  }
+ },
+ "cors": {
+  "file": "combat-battle-against-unrivaled-combatants.mp3",
+  "status": 200,
+  "access_control_allow_origin": "https://kcrazeynate.github.io",
+  "access_control_expose_headers": "Content-Length,Content-Range,Accept-Ranges,ETag",
+  "accept_ranges": "bytes"
+ },
+ "content_type_bad": []
+}
