@@ -3136,6 +3136,46 @@
     }
   }
 
+  // The "Completed campaigns" section (v358): one card per finished
+  // story — name, finish date, and a View button that opens the
+  // campaign in place. One shared renderer so both Homes show
+  // identical cards and identical View behaviour; they differ only
+  // in which campaigns they pass in. The player Home passes every
+  // completed campaign the player is in (the section's original
+  // scope); the DM screen, since v430, passes only the current
+  // table's completed campaigns, because the DM screen is about one
+  // table — and a table with none shows no section at all.
+  function renderCompletedCampaigns(box, campaigns) {
+    if (!box) return;
+    if (!campaigns.length) {
+      box.innerHTML = "";
+      return;
+    }
+    box.innerHTML = '<h3>Completed campaigns</h3><div class="list">' +
+      campaigns.map(function (c) {
+        var when = c.completed_at ? new Date(c.completed_at).toLocaleDateString() : "";
+        return '<div class="card"><p class="title">' + escapeHtml(c.name) + '</p>' +
+          '<p class="meta">Finished' + (when ? ' ' + escapeHtml(when) : '') + (currentCampaign && c.id === currentCampaign.id ? ' · Viewing now' : '') + '</p>' +
+          '<div class="row"><button type="button" data-completed-view="' + escapeHtml(c.id) + '">View</button></div></div>';
+      }).join("") + '</div>';
+    box.querySelectorAll("[data-completed-view]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.dataset.completedView;
+        if (!id || id === campaignId()) return;
+        setActiveCampaign(id);
+        switchCampaignInPlace(id);
+      });
+    });
+  }
+
+  // The completed campaigns that belong to the table currently on
+  // screen (the DM screen's Completed campaigns list).
+  function tableCompletedCampaigns() {
+    var tid = tableId();
+    if (!tid) return [];
+    return myCampaigns.filter(function (c) { return !!c.completed_at && c.party_id === tid; });
+  }
+
   async function loadHomeOverview() {
     var nameEl = $("home-campaign-name");
     var picker = $("home-campaign-picker");
@@ -3181,6 +3221,13 @@
       // rendered into the DM view's own picker container. Without
       // it a DM in several tables had no dropdown on Home at all.
       renderHomeStoryPicker($("dm-campaign-picker"), "dm-campaign-select");
+      // v430: the Completed campaigns section players have had
+      // since v358, scoped to this table (see
+      // renderCompletedCampaigns). Without it a DM had no front
+      // door to a finished story at their own table — only the
+      // "Ended" tag in the Campaigns lists (Nathan, 2026-12-10:
+      // as DM of new test, "Neither does mine").
+      renderCompletedCampaigns($("dm-completed-campaigns"), tableCompletedCampaigns());
       loadDmScreen();
       return;
     }
@@ -3205,28 +3252,7 @@
       // shared with the DM screen so both Homes switch the same way.
       renderHomeStoryPicker(picker, "home-campaign-select");
       var completedOptions = myCampaigns.filter(function (c) { return !!c.completed_at; });
-      var completedBox = $("home-completed-campaigns");
-      if (completedBox) {
-        if (completedOptions.length) {
-          completedBox.innerHTML = '<h3>Completed campaigns</h3><div class="list">' +
-            completedOptions.map(function (c) {
-              var when = c.completed_at ? new Date(c.completed_at).toLocaleDateString() : "";
-              return '<div class="card"><p class="title">' + escapeHtml(c.name) + '</p>' +
-                '<p class="meta">Finished' + (when ? ' ' + escapeHtml(when) : '') + (currentCampaign && c.id === currentCampaign.id ? ' · Viewing now' : '') + '</p>' +
-                '<div class="row"><button type="button" data-completed-view="' + escapeHtml(c.id) + '">View</button></div></div>';
-            }).join("") + '</div>';
-          completedBox.querySelectorAll("[data-completed-view]").forEach(function (btn) {
-            btn.addEventListener("click", function () {
-              var id = btn.dataset.completedView;
-              if (!id || id === campaignId()) return;
-              setActiveCampaign(id);
-              switchCampaignInPlace(id);
-            });
-          });
-        } else {
-          completedBox.innerHTML = "";
-        }
-      }
+      renderCompletedCampaigns($("home-completed-campaigns"), completedOptions);
     }
     // Next story (v257, renamed Phase B): once this campaign is complete, the DM
     // gets a button to start the next one with the same party. The
