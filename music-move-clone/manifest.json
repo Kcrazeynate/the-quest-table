@@ -1,0 +1,1031 @@
+{
+ "generated_from": "published tree of Kcrazeynate/the-quest-table @ main 35f41d51ed6f8b964a212fb483215063533a051b",
+ "count": 128,
+ "total_bytes": 822118554,
+ "files": [
+  {
+   "name": "combat-battle-against-unrivaled-combatants.mp3",
+   "size": 6215323,
+   "git_blob_sha": "cbbb622215f3a92e4f546b377f952415234977fd",
+   "sha256": "303601d0dbd65fb4eb9a996e4fd8a8f86ecf3060b4e0473efd1be36dd97bd049",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-black-shadow.mp3",
+   "size": 4962566,
+   "git_blob_sha": "fea29a1f3223c4401d0825c4c00bbe35419865b2",
+   "sha256": "d16e3b076170fc5d5629ba82c508b0c704ec2ef1a0b8ee8c46f6c4fe363ecbf5",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-brawl-at-the-castle-gates-danger-lurks-on-the-path.mp3",
+   "size": 6678872,
+   "git_blob_sha": "cc22c9ab782c99c208a769ab07a6315e2ac19df2",
+   "sha256": "013f160d43d712c26480e30d95330a2c12873c0e7b34fb50dbdce6249f8684c6",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-brawl-at-the-castle-gates-the-endless-path.mp3",
+   "size": 7134864,
+   "git_blob_sha": "fd61c15c371645b7a593ea4788ae439c06eea20e",
+   "sha256": "f20a4c11126ea965c0f8b931bdb7dcc6073623f42230ddb35d28cf24cb3edc0e",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-brawl-at-the-castle-gates-the-tipsy-tankard.mp3",
+   "size": 6230545,
+   "git_blob_sha": "e982a1b2b78f56ff5fe9aa242e2fee3e3a949c04",
+   "sha256": "22a22d89171c164f527ed90b7ded37b7a83ccbe0d8235bae8590e93272497a32",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-brawl-at-the-castle-gates-trial-of-the-undead-sentinels.mp3",
+   "size": 7310557,
+   "git_blob_sha": "efd41d2b2a6421e8bd65de5cefc8b28d6bff4896",
+   "sha256": "be4bf833e7c675ef5e4e644bb2fbd04155a1378fd335fd7aed00d48d2982706d",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-chase.mp3",
+   "size": 5308670,
+   "git_blob_sha": "8c90b037452858c3fa4f1dcf22a7cf5041efcb7f",
+   "sha256": "a1afc29844f3bc23fb5ae7a7ccb58e9432db44bdfdac93ae50f69048fbfc7605",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-egmont-overture-finale.mp3",
+   "size": 3998911,
+   "git_blob_sha": "3983ac99cafeb88e59b0c70c92cbc2b6cb2adf3b",
+   "sha256": "78993abd76bcb5e1c977779462fea913114f3a97f73542d0d78c17c2501fbf57",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-march-of-the-heroes.mp3",
+   "size": 6166032,
+   "git_blob_sha": "1b94bff238c065ccf0bca4e49030c42610052a24",
+   "sha256": "c75785825d7d1c362ee4b7ce146b71d2f96d169705f9f5b1671631dc90aba5e4",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-mistake-the-getaway.mp3",
+   "size": 4831225,
+   "git_blob_sha": "61e7a8c1ddd7a76fdfa3cefd1bb1ed9c4f3771fd",
+   "sha256": "2b432731e07535ce504ef41e6c318ce9cd952acf57b819a89ebd6a7ab36a8ea8",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-protecting-neverwinter.mp3",
+   "size": 5291456,
+   "git_blob_sha": "a25258c0cb0a84c8d5aa96336438d68730c997f7",
+   "sha256": "819e3fe80fc333bd71b559becb9a0225ade61709b5865c6df740af1f6da1c18f",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-quasi-motion.mp3",
+   "size": 5970734,
+   "git_blob_sha": "a4dcfa5d69fee60580e264b37859bdd87e000f27",
+   "sha256": "e73fc6659a1b61f60a5add651d8c00d510e8540c76bf93621672ba68c44697cc",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-riverton.mp3",
+   "size": 5102665,
+   "git_blob_sha": "831d8adbc8b8124fddabf5c36033fe54eb24c68f",
+   "sha256": "99c5744ad9168fe50d3e5ab297e9c956916c29b63604d86c011eacf9c7629e25",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-stoneworld-battle.mp3",
+   "size": 9466685,
+   "git_blob_sha": "70d9758c320948d7d7a994402dad51802cd22152",
+   "sha256": "d780bb855c7e1f66f10f86eeb0ea9e3263a20f64b34cdc640e0b2d8d8fa68056",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-the-siege-of-night-battle-at-the-gates.mp3",
+   "size": 5706387,
+   "git_blob_sha": "6e368121487435ebae5da090da4003995f1354f4",
+   "sha256": "35fd48fc56ad58f91a04f084b254317d2726ad11b7951c9586fd70182f5eaf9c",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-the-siege-of-night-shadows-over-the-erdtree.mp3",
+   "size": 1782872,
+   "git_blob_sha": "bdc1f5679c29afd0c9a1b58c14dfbce3fb2d9e67",
+   "sha256": "f5f81dbc28c65ef1aa83b22d27713e3cecdd29cb403bf4088b02f56403b2be90",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-the-siege-of-night-siege-of-the-undead.mp3",
+   "size": 4498707,
+   "git_blob_sha": "ab25a71601b08aba56cc3cf4e064572bd022a5bb",
+   "sha256": "6c73ae1db110409d8c86ff055581e568dd5ed8bfc3c29c6dffc98d36cb5befe2",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-the-skirmish-in-the-keep.mp3",
+   "size": 7159001,
+   "git_blob_sha": "62f82ce124bff967ead613d100a4848862316121",
+   "sha256": "72a055b39452897d33ca907d7f1bf4487b680254b1863980b754c3c5009ee8fa",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-to-crush-your-enemies.mp3",
+   "size": 2133058,
+   "git_blob_sha": "57a9c9d610cc24666dafd43957fde0cc06604400",
+   "sha256": "173d082c4fb85306da06885c8bb7b87bb9c2486325bed68dea05e7531fa42c9a",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-trollocs.mp3",
+   "size": 2675268,
+   "git_blob_sha": "49d22cb2d9bf1a3d9e46e72fd89628078223f1b7",
+   "sha256": "896b46c532441d71660400a34e24ac93d27802ba4289758eafc70da97daddd8e",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "combat-volatile-reaction.mp3",
+   "size": 6570819,
+   "git_blob_sha": "be4098ba2cc4d34a35bc928cfc9338e04270c06b",
+   "sha256": "6d3b66be89da4e7605f91b00edc66d14cc14cdb32650228eb49c83523262bdbe",
+   "mood": "combat",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-as-they-settle-in.mp3",
+   "size": 7653394,
+   "git_blob_sha": "732cc12a51c0e20fa3506ac7df79ff630eff5824",
+   "sha256": "ce7d3329b3da80b8c73507469b233a938f32b61d9592c4f7aac1054351756208",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-blood-magic.mp3",
+   "size": 8453666,
+   "git_blob_sha": "b34db739332be1b7a59c1c99564d23f05e2a930b",
+   "sha256": "b8e62f6b7206fb62a7e1a90e1c3b5ac98cc53dda6f029cf64dced76c65878389",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-brawl-at-the-castle-gates-gather-round-the-table.mp3",
+   "size": 9634710,
+   "git_blob_sha": "56a26089aa510842c0648689ab7396b7f9bbbe03",
+   "sha256": "31e5d58c3f6292e26d350c5c75b863bf2cd6d107df1831bf0ec620606325c774",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-dream-culture.mp3",
+   "size": 8450589,
+   "git_blob_sha": "d5b116eb3513d7e09974341c331404ecf62913be",
+   "sha256": "b1762ddf6b7580afaec7b475c99671527873d9ffb89ec1fee851682c425386ae",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-dripping-through-the-catacombs.mp3",
+   "size": 9943967,
+   "git_blob_sha": "44c561484c706c781b5fa44048a61e34e0bdaeae",
+   "sha256": "72e361dfad53d2513120b4c6c3d9879039378be922177e1466220c6f0cf7a9c6",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-movement-proposition.mp3",
+   "size": 5518610,
+   "git_blob_sha": "f9436cd204cbf964ad5fd1d532d5c99b96ac0d32",
+   "sha256": "319a6eaedb72cbeeb7327a89a748293c8242325597f91c2a1dded79932d139d7",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-oppressive-gloom.mp3",
+   "size": 7911423,
+   "git_blob_sha": "67288bf84c32b523b4cf7919cfad3b934c3e0a90",
+   "sha256": "4b84430d5a63c2c4292119fe52dd0238c8399c465152619b0925dd4384690ea1",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-oubliette-echoes.mp3",
+   "size": 9533073,
+   "git_blob_sha": "96fdf0f14dff90f47d5522f05d0d4e5de4b93a2b",
+   "sha256": "e75b92db3de4b8d471bcc2f150d3da861b813b5f843f7d9f128adac509f6a1f0",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-relentless.mp3",
+   "size": 7422987,
+   "git_blob_sha": "f78dd1a5ec3ac419655e567f03cc010c4c2889ce",
+   "sha256": "b1da4e58fd915d9ff86cfa15afac10b85f93efc8f387b9ca2d84d1d4d85d5ebd",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-riverton-hearth.mp3",
+   "size": 9022352,
+   "git_blob_sha": "1bccb83ed2f39ed5b29ed3a380f21ea4b3ae4bec",
+   "sha256": "057dad424cd79a8980d7c5756daaae157165f77a4901e72a7b6d0d4871fedf49",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-spiralling-down.mp3",
+   "size": 5423346,
+   "git_blob_sha": "4df873436b18c7afef7a226f69fd13e035f92677",
+   "sha256": "d544d1a25c06415035ebcc90a47b0f1504ff1dc5fdf965329db6d24c33b2f3e8",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-the-damp-halls-of-durnholm.mp3",
+   "size": 4617883,
+   "git_blob_sha": "f4b46afb340fedd27c4ab2f815c90e42fd21dcf2",
+   "sha256": "a5bd1032aa4573a7f4bb92d88bc130bb19dc8f902bfcfd391568315c1fabef5c",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-the-dungeon.mp3",
+   "size": 5442508,
+   "git_blob_sha": "378b57c45094c0269ff92d24987f6b35fdc50353",
+   "sha256": "8ab69add3caecfb26ae92e635b9c1dbc93348f7048a06856d0e4d5d84c02db86",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-the-gatekeepers-halls.mp3",
+   "size": 5114199,
+   "git_blob_sha": "740ff2b9e1867f0f576e18609602448bed094085",
+   "sha256": "67766aecd736508156cb4e0e37eebd885c7d17499d7ac754a61b43c62f4bab5d",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-the-hearth-of-riverton.mp3",
+   "size": 11400279,
+   "git_blob_sha": "b83131f95797b26c5441caaa8548c029cbf087dd",
+   "sha256": "873999b46e9d74e4725b85c96fb2a014520625f589f189c9094d7270ac5c180a",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-the-house-of-pleasures.mp3",
+   "size": 5462132,
+   "git_blob_sha": "d07564c30228f9d7d65aed93711faec3dbfefe3f",
+   "sha256": "1f0f40ed0bf3f1f3a4964ad099690354397ecb2df815e1fefd3637fc86586447",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-the-siege-of-night-desolate-battlefield.mp3",
+   "size": 6018517,
+   "git_blob_sha": "b6a43a9dcb5c0dd541031747a6aff44f52b3d180",
+   "sha256": "d11d9abaffa3825d63e327420b3b9e050d9bc9c0dbdcc5ac219bda0f6be5a489",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-the-siege-of-night-ominous-presence.mp3",
+   "size": 5929233,
+   "git_blob_sha": "2c75399bf1244bf675d5d47f10fc458204c849bc",
+   "sha256": "c68f25fe142297bbba65f3f0ab7bb567ec89389822333eaa383cf0ef32fdec72",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-the-siege-of-night-the-witch.mp3",
+   "size": 6858377,
+   "git_blob_sha": "87d10c91db18ef3d3212c0ba846ea26fc0cb0c4a",
+   "sha256": "6cabe1b58616bacd332a1a94a81ce49b7a8ee419b0f3cff5884e2c2451584189",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "dungeon-underworld.mp3",
+   "size": 3591833,
+   "git_blob_sha": "342c1c2062bc55391575e4787de025c16690763d",
+   "sha256": "0ae94e96234b4cb7b7833f011ee67afe957f585f78c2f8ee635c40ba0ad8d92a",
+   "mood": "dungeon",
+   "source": "local"
+  },
+  {
+   "name": "opening-adventures-in-adventureland.mp3",
+   "size": 10355460,
+   "git_blob_sha": "1df42a3a180a1bd273f0226a0079e3ab724a370c",
+   "sha256": "96a4e7c0b11c08f376a7c8631e33b4486bf960711af468f76dfb4ca061ee7806",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-americana.mp3",
+   "size": 7946944,
+   "git_blob_sha": "7fb89307826f9a80c6213b523dd62201f1ad9a00",
+   "sha256": "643980224e2750fd2454778f2f24c74810d4f7aaaf7abc6da2ea0c1b161ec3df",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-at-launch.mp3",
+   "size": 7438342,
+   "git_blob_sha": "5ccfd7d70a15e42d36af43f62487ac497f0d1369",
+   "sha256": "f4023b2f128e5e3c9d57150a9abb07a91464611dd5ef6ebfa0a05a4faec5b279",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-bathed-in-the-light.mp3",
+   "size": 6805846,
+   "git_blob_sha": "2260e071033ffc8773befad77c8737efd4d45a7e",
+   "sha256": "a539079739b7b2516338129a45c40a13ddd74225e35432301a5b89f2a8ed2bcb",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-brawl-at-the-castle-gates-the-inn-at-dawn.mp3",
+   "size": 10562063,
+   "git_blob_sha": "8be1624d4794cb846d864a7855e53908f14c8ed0",
+   "sha256": "4b1d662b1be7c2568788c3a37e44121201c14322ac01082ef9ce5e20c953252f",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-call-to-adventure.mp3",
+   "size": 9683585,
+   "git_blob_sha": "53ee71cc1de7e89a504dd019f7690a746052c1c2",
+   "sha256": "8dc62601c642bd613bc6722535cd409b8d6b76b04f1ac6402eec96fbd9170739",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-dark-star.mp3",
+   "size": 2254603,
+   "git_blob_sha": "57ff04aebace0eac9708369688527c4c0b1a46fb",
+   "sha256": "7b36595abe6e09ff4253ffb47613167765186f48678a2a2bbb37de04d51df6cc",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-fanfare-for-space.mp3",
+   "size": 2338964,
+   "git_blob_sha": "3bbf0155123ae7863b4cc56858b0af9668f1d87b",
+   "sha256": "bd47e75d826d1dd4ea7b221a1ece11dc5250a752113ba3a29de372e8790d17b2",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-louis.mp3",
+   "size": 1082095,
+   "git_blob_sha": "34d616398db2f4c06d0f08bc60bd89d4a0fd58f7",
+   "sha256": "becbbd469db14ae011f5914d61fd10cdbb8238d493ea654d22306959e770c195",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-mighty-and-meek.mp3",
+   "size": 3996288,
+   "git_blob_sha": "be1fa843e74455726bd196d12164d8cfeaaa19a5",
+   "sha256": "7e83e4ed562a2f8d6e9644a22e736861a5bbbcb615dcfdfc7f05329aca4b1757",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-out-of-the-nest.mp3",
+   "size": 7553251,
+   "git_blob_sha": "23b8544b68054804df13714e2ede6a17dec5dc26",
+   "sha256": "21ff30ef7cf7a846b431e7da1f6e97988da379307e957722cb7216705b0526c3",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-procession-of-the-king.mp3",
+   "size": 7174720,
+   "git_blob_sha": "2d4bd00b7f5ae1b1d24a24904bb6f25a89e67508",
+   "sha256": "2c4813f4e32526eaa24531a1626b0c95d51d1be1428037b40fe4860059ac327b",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-royal-coupling.mp3",
+   "size": 5565712,
+   "git_blob_sha": "5079194247d389b6e8510642b7b81f743e128395",
+   "sha256": "ffb4657ef02e73560eddb9626e3a7229ef2db391f4b91e1f871cd7acc453422a",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-second-coming-no-percussion.mp3",
+   "size": 5150802,
+   "git_blob_sha": "3991fc4355623302e6a9236192843b7acc23a718",
+   "sha256": "eb1a57cfb1c7ff47f690aa4ebad16400dcee66aaa22cbb54468cc18cef80815c",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-thaxted.mp3",
+   "size": 5920793,
+   "git_blob_sha": "ef06f6487b53513e83490cec322b3d7c80e3c0b7",
+   "sha256": "680d666f6513bac944b31c69cf1359e14c7614684fc9d0b836d6ac2d36167528",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-the-gathering-light.mp3",
+   "size": 8221723,
+   "git_blob_sha": "e962bcc1b338ae4066061e46458650ad9b619b34",
+   "sha256": "0818fe3f9972a0e626d3b62b13b3b56fe0bdc360f4ce303b7c999749b1a75378",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-the-gathering-of-heroes.mp3",
+   "size": 5633560,
+   "git_blob_sha": "d1d1e9f2ca0a0485f2950f94c4b54934091b4383",
+   "sha256": "1e05f8e47f718670b599fd803e67f89f4182fee669fc905cb262db49bbeae880",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-the-snow-queen.mp3",
+   "size": 8806317,
+   "git_blob_sha": "b9c4c92ee5d9adf34c85caf73420efbf2e3fff97",
+   "sha256": "398cce8918f0951874cbee2cba0fffb2e818169b2fd6a903b2cfa893d3f3ed6a",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-virtutes-instrumenti.mp3",
+   "size": 10294804,
+   "git_blob_sha": "ee915b1d12468fc52a0dc84a007eee29307da672",
+   "sha256": "a776c18b2888250b347dcb01ba539f59cab42bf32f3e9705ee0a30aac7bf0938",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-voyages-of-the-valiant.mp3",
+   "size": 2676452,
+   "git_blob_sha": "0ab694bc4e3b3d69ec872517ec597b05a047dc16",
+   "sha256": "3ca1a3520765e946097102c810e9e5ed483674ff4f0c578e0c1b0808a1d9c37a",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "opening-while-you-settle-in.mp3",
+   "size": 6737566,
+   "git_blob_sha": "b04e7cc4e01a155e6443fa4b7c2ae2cec035b635",
+   "sha256": "ce665201f65fc8d0d62ec95ecb8f8d55fae13f67cb27ae559d925dca2c4e4623",
+   "mood": "opening",
+   "source": "local"
+  },
+  {
+   "name": "rest-a-moments-rest-on-the-road.mp3",
+   "size": 10850204,
+   "git_blob_sha": "a14f03c034e9164d260afe6b597fc442581616cc",
+   "sha256": "a8b94a65a944a976bca9eb004cc1c56697ba9559098c1de472585f3e87c504f5",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-by-the-campfire.mp3",
+   "size": 4486352,
+   "git_blob_sha": "79c777bc265d7f6ab7b3c6d727c26f181d47c37e",
+   "sha256": "8ebffb9eed9ab6f11cb9503ac3ae0121e470fabb3bd83ab7771b85d6a4791009",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-cattails.mp3",
+   "size": 6255213,
+   "git_blob_sha": "a4b9bc5d21e54bfe237308557a7398102343b2e6",
+   "sha256": "6e5e681cf63697f7f00f1dc642655b214cb589c15db61f8f4d4cebc6a981be45",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-danse-morialta.mp3",
+   "size": 9427570,
+   "git_blob_sha": "43a327bf8225687c99bbb8acf67588b4d31a9f21",
+   "sha256": "0fd7819522ac502e7c8039635e329fbeb74ed4646bb30d2f38339225c74d77c5",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-descent-into-the-forgotten-crypt.mp3",
+   "size": 8520289,
+   "git_blob_sha": "9a6622f3069b41b22c38a7d4d9cc9ae0231758a6",
+   "sha256": "f5e9ab424bb23482fe1868ef9edacc72459698d8875260dd204a67f116da600d",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-dreamer.mp3",
+   "size": 8091156,
+   "git_blob_sha": "64f2380d83d909a845131c07bb33cc13bfaa670e",
+   "sha256": "92d4b7897893e2aa30738ef4f943d811bd73034d09c4078657339c7e337aef95",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-evening.mp3",
+   "size": 7382704,
+   "git_blob_sha": "cc39d2dd136b9482aa5262921982ce4f43aead0d",
+   "sha256": "3ecd502ca173170930456bcbb7ebd96f156c19caeca8570aefc30483ec455820",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-gymnopedie-no-1.mp3",
+   "size": 7423440,
+   "git_blob_sha": "09b818bdefc0c6082e3f769ceee481dd74b98ef9",
+   "sha256": "e8c6b0aaf01f5e62e5342f9e678bb0d25df9479a82a8f578f773f74640b4cc11",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-gymnopedie-no-2.mp3",
+   "size": 6194640,
+   "git_blob_sha": "5a74bbe07d2e5ca8e8115681ac32eae887333faf",
+   "sha256": "3045aed2ed6918b8e65a9cdfac9856fa5c954cb9d6ffc8c24cd394663a041863",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-immersed.mp3",
+   "size": 9859140,
+   "git_blob_sha": "5f39118de92760875e3ab653c7b575777bbae07b",
+   "sha256": "c4ce7e16a6da21e97a96ed1b75494624a9c6cc792bf07d480a18b65efe262729",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-longing-and-concern.mp3",
+   "size": 3006998,
+   "git_blob_sha": "6c8641ef36219c7a4587b62a22b9d7f9c6f4fa44",
+   "sha256": "000043929ac3ab42cf40f51b9398ba58890c8f4bc211673efeadf81053d6eecf",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-magical-forest.mp3",
+   "size": 3829918,
+   "git_blob_sha": "2128f01eaf41dbe626f07c0096a912210f1670ed",
+   "sha256": "852d36a9122227120262c4e0793320ab51b44c52d3d775e51889db36eafaaff0",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-memory-lane.mp3",
+   "size": 4540304,
+   "git_blob_sha": "b7e562c5d30f05309b7a42836ed3153175429eee",
+   "sha256": "bbfc10819b9d9e7e32b0d48167b26ac8ad35f6a778f12b24e91c4b7091212ef3",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-midnight-tale.mp3",
+   "size": 6194481,
+   "git_blob_sha": "462175ceaaf88cd8a84af5bf5a36e8a5040f43fa",
+   "sha256": "f58ed21e189633d623da72434f5aa6c6bd3a66f9736a40cf39c7102dbe2fed5b",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-morning.mp3",
+   "size": 5903128,
+   "git_blob_sha": "bce128dbee36ba2b96763631415203d0c81a3063",
+   "sha256": "c623018b65ee66a9fdd1d8274e43e1448db88e4d4cb8e113a11c9768de7d561e",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-old-creek-grove.mp3",
+   "size": 6882579,
+   "git_blob_sha": "88b0130a341556e651aa127049e5a7b775ffb8dd",
+   "sha256": "1a5c832bc15f51d6e065453a824aed7573903b5fc7a2e568d206786620a0e215",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-overture.mp3",
+   "size": 9041244,
+   "git_blob_sha": "108ad27ef4076cfa15f40a5428b836b51df54aba",
+   "sha256": "7f63cdc965ed0d852a09ae0dc7774e009a360dae49435174e814165fcf6063d1",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-prelude-in-c-bwv-846.mp3",
+   "size": 7054608,
+   "git_blob_sha": "c731d20a85a4be67b7080cd9d311a1bf81d68f38",
+   "sha256": "3e6b7b16fa18c352a4615c619ff5a321266b6b812299d6898819170f3dd98bb0",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-ranz-des-vaches.mp3",
+   "size": 3323045,
+   "git_blob_sha": "848d15b1c5b05a737e3200d7c6cfdef789045d99",
+   "sha256": "91bd87ea41d78296b51ee599bd98ff8c7c57e0bc36ce3193a84f6d593d2847a7",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-reunited.mp3",
+   "size": 2811260,
+   "git_blob_sha": "f12d6ecb31b4016a2345a60c40334771b72c2970",
+   "sha256": "d7512d0e479347f92ac1faab83eb507a5603738b38a51c0465e1735c1dd5cf07",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-serene.mp3",
+   "size": 5238590,
+   "git_blob_sha": "db2840ed584e81ceec43053d29eb2300ec261cca",
+   "sha256": "dc6f641b31fa1c9ca17f057237d879691afedd97cfd3bfd15a3301cc43cd343f",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-stoic-morning.mp3",
+   "size": 6308044,
+   "git_blob_sha": "6b3a202063b562e703bb032d8c83be27b7538ae5",
+   "sha256": "27b3e0d93612280e33f4f597567dc8a28ec1939988caaf1d64425d64dc72adcb",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-summer-day.mp3",
+   "size": 7854971,
+   "git_blob_sha": "0ba5ced92dea44c9bc42e7275503837c258cb149",
+   "sha256": "eac9d981427521db1ea4c94a209a0444f01aae23dd191263963faa543f16c371",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "rest-the-parting.mp3",
+   "size": 7231156,
+   "git_blob_sha": "a0912aff18d443de023a55720355605d127d928e",
+   "sha256": "f7ad16282df719278cb92b0375af6f772bb6ae5be524b23e9c63647b0e199cdd",
+   "mood": "rest",
+   "source": "local"
+  },
+  {
+   "name": "town-ave-marimba.mp3",
+   "size": 6642923,
+   "git_blob_sha": "61f789d10bfd8cf2cf6ee2e0b125c1bf75fe5c36",
+   "sha256": "b4a11cc5fa363263f4b61c86a1404487879e53b950ae5fa88b6c2ce818a7c8b7",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-brawl-at-the-castle-gates-the-deepest-dungeons.mp3",
+   "size": 7194388,
+   "git_blob_sha": "2b6a6a564e65164755811ec9ae0f40b8ab84143b",
+   "sha256": "fe924ae9824d0f85d1cc9607b53643da9141c3f88eefad61c6805cb748fcc8fe",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-by-the-fire-in-riverton.mp3",
+   "size": 7729240,
+   "git_blob_sha": "54565159febb65aa3e0ad28ba93069d0982e8464",
+   "sha256": "57a51b4ee8f0e6b82c6ba4cbb71b8f2b3940a66633163a219fd95523581e7c3b",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-eldemmors-market.mp3",
+   "size": 4333909,
+   "git_blob_sha": "a40be6b9ff64bfe7affb27ab90a1d790c58453d7",
+   "sha256": "958f97b27a1fda39305a998f1272a2f6725f626710b1aabf8923b1e614b9405b",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-fiddles-mcginty.mp3",
+   "size": 8178914,
+   "git_blob_sha": "f0122efc879b1b13f7fdd44464e8a657765a5fe4",
+   "sha256": "20e99bebd0dc36c5bfb3edbee2707c7f7a0ad0a8ae647bbda81bf3d6df5d6bfd",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-galway.mp3",
+   "size": 8723311,
+   "git_blob_sha": "476017d2fc35133d8aa328847d57d757fa125cc6",
+   "sha256": "3429e1f1602a37a7a33f2ab9854e504d460d75aada7891ff5b1cff235acdc9d8",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-lockwood.mp3",
+   "size": 2566424,
+   "git_blob_sha": "63fb1aca05ec577c7b73e11d08910c9d4a910c31",
+   "sha256": "bb2370f4d31e28edf3f42bbd31ea2b71164b26379b48366abf3b13ffe6a518d3",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-lord-of-the-land.mp3",
+   "size": 7367072,
+   "git_blob_sha": "97e045cc22fade05c7f3fa21b1efdd89cda5f414",
+   "sha256": "73eb18175b86cfac8c79dfbb04de7cbf84ad849d119918548f06a85e3bfedb08",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-master-of-the-feast.mp3",
+   "size": 8927108,
+   "git_blob_sha": "a61f4e99ea45b4d048c05e346c584768abbda4bf",
+   "sha256": "8cf9543c8ee3d429ded8580a5856a6bf9f403665b8a0d46649b6d6efe7a0e4f5",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-medieval-kitchen.mp3",
+   "size": 1982706,
+   "git_blob_sha": "309420a055189935a0fc83ba0ef4d6346b692be5",
+   "sha256": "d5318fd56f91099b6f51f61011978a021ff80e9493468dc69c70de6fd72643cc",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-monkeys-spinning-monkeys.mp3",
+   "size": 5005207,
+   "git_blob_sha": "b85cc7c99eb472e3e345f715158ddc4051255e10",
+   "sha256": "a5bb345c23849ad0786aa0bc5157a9f2d4039660fe00282e55754d475f36dc14",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-oarsmarket.mp3",
+   "size": 2965504,
+   "git_blob_sha": "d9c2c7270e0ab6268f6a5cdb17f2770e2761a1dc",
+   "sha256": "957f5c1496a9a33b8e20428a77cd20a0fda37a9b4e3bfc69318ab7e4bfc97c30",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-rainbows.mp3",
+   "size": 8574943,
+   "git_blob_sha": "1fc25879adbf3536a0e8cf68efd57e8c78d66288",
+   "sha256": "9441551eb6b0c677ee7c4b3cb732650954b7a50a835cedacc353b1fdd40c1155",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-riverton-celebration.mp3",
+   "size": 7164757,
+   "git_blob_sha": "60820aa1fb04c71967659b456b8ff4cbb4924130",
+   "sha256": "6d8ef4883d1a7ea334fe442882904d6aad47583fc23ca61e3ebd3b910189d5cb",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-riverton-revelry.mp3",
+   "size": 5938833,
+   "git_blob_sha": "25bc03d239d7e23cc02af5cdbb1d698267d59cea",
+   "sha256": "04ce933401df48d58e0cde2dba8f230c8ea4cb1fec116d9d62bb8c394f6f16c3",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-thatched-villagers.mp3",
+   "size": 9808523,
+   "git_blob_sha": "4107c94f9ad0a7655cb43e2fed9e0c77ab70b5d3",
+   "sha256": "148094b997a55e6ff8506d063720bc852830d9761f6c9c1d6ab7aea284754ca0",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-the-ascendancy-festival.mp3",
+   "size": 934063,
+   "git_blob_sha": "829cdd83b24bf478beb35f4a4e1509ae14652fdd",
+   "sha256": "9d7f44b94a938694d852fa028846e29f6a187163a488ebf0a5f367be7178527b",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-the-hearth-at-riverton.mp3",
+   "size": 10491159,
+   "git_blob_sha": "f632b7613ebaabbd7cc49a6bed5ebc82d23cb7e8",
+   "sha256": "9c6e61aa309f43a9fd05bd2daa1c947b8cb3f1fd3f2a46a8bae1d309799a3cd0",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-the-ogier.mp3",
+   "size": 2626993,
+   "git_blob_sha": "e1d3a56c464629df6362ffa033694e9406369fc4",
+   "sha256": "3c881b4bf3aca42a8a368505d0f42817c6e3e1e5915dac2a87da7a4551b82397",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-town-of-riverton-alt.mp3",
+   "size": 4486353,
+   "git_blob_sha": "9cea97eea6b26b0b727a8af849361c4ec9c302b4",
+   "sha256": "2dd03c36dabad6d0377a010a19dcd9f87e41d68048bd6668f23cc9ae0a9005bc",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-town-of-riverton.mp3",
+   "size": 10556433,
+   "git_blob_sha": "29b7b2f525a82c6b55398bf5227a8e2e755547b0",
+   "sha256": "6e281c3ece3a6ba034dd94f7e52ac9da246c1c4895ca88b5a2644e21a0afc851",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "town-village-consort.mp3",
+   "size": 6876000,
+   "git_blob_sha": "b3530cf93ac7ebe2aa5d5bd495fb47c69892a44e",
+   "sha256": "53861c78cb4c788f83b563d47fb4fa73bf4c66a8786d61215750738d856a8fd2",
+   "mood": "town",
+   "source": "local"
+  },
+  {
+   "name": "travel-brawl-at-the-castle-gates-walking-road-music.mp3",
+   "size": 9270866,
+   "git_blob_sha": "3e665cc49a760bd7c26cd3d9607f3006b54ec970",
+   "sha256": "4e8e758adb84d445a6586a43db2122907b817fcc5f4c5ebe43b333c65806c28c",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-cello-suite-1-in-g-prelude.mp3",
+   "size": 5268687,
+   "git_blob_sha": "c19c1d68c2c6cb195ae817d52b9d79b4f1ea76d5",
+   "sha256": "05d9b78f48bcec8f3c6395967441d402e31ccc92ea34d720d5d8ead8676e21b3",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-emerald-spear.mp3",
+   "size": 2965071,
+   "git_blob_sha": "7194d8cedae7b9ce57cdf494cae086cbe224e903",
+   "sha256": "2d355c7d88fdb729622695b27a0a8e0749e55371cca8b6283df064c4d7c4e045",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-enchanted-journey.mp3",
+   "size": 10655286,
+   "git_blob_sha": "0566d355309b60301bfc428f71ee1080b4b38aab",
+   "sha256": "b409d8f0c6b93ed8d6bab78217e1fe5badd90605fccbc36f0e37e500b69c128e",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-enchanted-valley.mp3",
+   "size": 7535261,
+   "git_blob_sha": "adf256ec997756f268b21f678d86354822d2010b",
+   "sha256": "dfb33e83cb75f3ba64caf2b23e8c4a3270c2cdf4af68d47ee54f29e19d9b2d35",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-journey-to-ascend.mp3",
+   "size": 8638669,
+   "git_blob_sha": "5de30b0851cc8e463a0895b4e996b122c5e2b746",
+   "sha256": "2d5aa6d830c3f4d493bd7855ece4d7a86803225972182aa07d5e683c49806bef",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-old-road.mp3",
+   "size": 4560203,
+   "git_blob_sha": "e38ef0cf9fb40cd8729e91178921ec7754cf5cb7",
+   "sha256": "692047950e642f30a040098aed551eee53a12dd96ec51a7b38e31d72dd2068b4",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-on-my-way.mp3",
+   "size": 9999140,
+   "git_blob_sha": "8b8a6f87607f80be3817722ef67a18bab11b63c9",
+   "sha256": "1fdbb90cab8d39b4859f54139b6d601cb0b44ae104c6bf1ab7cedf36fd6608f5",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-pennsylvania-rose.mp3",
+   "size": 3182194,
+   "git_blob_sha": "14ca07feb977302591529f03d359e1fb48418627",
+   "sha256": "d85eb0a58b947ad56671d12a2f24fd34e65dc9d0aeba83ee71629ba42211bed5",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-pine-forests-in-the-morning-sun.mp3",
+   "size": 9904608,
+   "git_blob_sha": "5e4ed6fbd04b97bf9c8dc11dab50bb3a76ff0d21",
+   "sha256": "a24e8550ff1ac9fd1023f46d0229dfb47ea904b1a3de4565e0213dacc35ff52c",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-scholars-of-mysterious-arts.mp3",
+   "size": 4057810,
+   "git_blob_sha": "dfbb77081042ca09aca67fa2e5c82aace8e9631c",
+   "sha256": "8f73a1edd9e31bc65fab8e3d28abfad29e00c2072ee991ed7f966f56021a8db5",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-the-herd.mp3",
+   "size": 7090945,
+   "git_blob_sha": "44bfb761c033fbd9bb8de243a0db555bbe171c6d",
+   "sha256": "9c81937b6f759005da2389cbf6e08b96e719fce1ae1a0cd73194f19307b5d640",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-the-north-wind.mp3",
+   "size": 5635853,
+   "git_blob_sha": "a4f606395035e9a44603c659c0b02f380e1c815c",
+   "sha256": "b9b95d7a0dbdd3e03a3dcf7212a7f24f2b9d18dfcc7e1858ec74e5ff8b27fc13",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-the-path-of-the-goblin-king.mp3",
+   "size": 8258790,
+   "git_blob_sha": "7e9d1600f2c1854bf7a7e31fcc4a60ff248c550a",
+   "sha256": "f8a30fac2528bb0a630cd2d7500daf10b64860ec7e91823390cc6e1cb545175a",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-the-road-goes-ever-on-north-by-foot.mp3",
+   "size": 8132430,
+   "git_blob_sha": "5d559efe191e03964ada6812b4a8475730614d28",
+   "sha256": "3f823adf9940c944ac9c9d3e8cd946959f615318661f26e16cbd6bfcc7f77166",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-the-road-goes-ever-on.mp3",
+   "size": 7883798,
+   "git_blob_sha": "6685cfcfaaba9ffb4b4098d449ac5d0d5be1ae81",
+   "sha256": "40de0b10df5e05488dbe729c8b897943e5ca3aabd3e910890077de81045288f2",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-the-valleys-of-death.mp3",
+   "size": 3556958,
+   "git_blob_sha": "190bf882b28bfa7b7bc975e007c43654e1f74c8f",
+   "sha256": "fe336b318efd0f8e7581949db076904553c22ddeff10fe80191d0ac38a15461d",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-troubles-theme.mp3",
+   "size": 3014656,
+   "git_blob_sha": "2c290a606e46bd7903bd2edfbbb45109fbb5e555",
+   "sha256": "26598c52a0a444423e566b2071404635e52b21c35b09cb1e68457db33c5cd89a",
+   "mood": "travel",
+   "source": "local"
+  },
+  {
+   "name": "travel-voyages-of-the-valiant.mp3",
+   "size": 2676452,
+   "git_blob_sha": "0ab694bc4e3b3d69ec872517ec597b05a047dc16",
+   "sha256": "3ca1a3520765e946097102c810e9e5ed483674ff4f0c578e0c1b0808a1d9c37a",
+   "mood": "travel",
+   "source": "downloaded-from-pages"
+  },
+  {
+   "name": "travel-windswept.mp3",
+   "size": 8246895,
+   "git_blob_sha": "fcb5fdf9887b89b37aa4dff3a53ca9916325c795",
+   "sha256": "8c73851634dd2fd6a2ce8442a0a48415bf44f9e0f9a2b04e527fe643319a29d4",
+   "mood": "travel",
+   "source": "local"
+  }
+ ]
+}
