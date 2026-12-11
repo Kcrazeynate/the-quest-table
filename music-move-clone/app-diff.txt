@@ -1,0 +1,98 @@
+--- app.js	2026-12-11 10:06:48.985253705 +0000
++++ music-move-clone/test-app/app.js	2026-12-11 10:24:08.455250456 +0000
+@@ -21049,6 +21049,19 @@
+       { file: "assets/music/rest-serene.mp3", title: "Serene", gain: 0.85 },
+     ]
+   };
++  // Music host move (R2, clone test): the library now streams from the
++  // public R2 bucket instead of GitHub Pages. One constant is the only
++  // place the host lives; every track's basename, title and gain are
++  // unchanged, and every downstream consumer (src assignment, state
++  // writes, string-equality matching) already treats `file` as opaque.
++  var MUSIC_BASE_URL = "https://pub-bb3758ec51924f839933b4f58fc6b523.r2.dev/";
++  Object.keys(MUSIC_TRACKS).forEach(function (mood) {
++    MUSIC_TRACKS[mood].forEach(function (t) {
++      if (t && typeof t.file === "string" && t.file.indexOf("assets/music/") === 0) {
++        t.file = MUSIC_BASE_URL + t.file.split("/").pop();
++      }
++    });
++  });
+   var MUSIC_FADE_MS = 4000;
+   var musicMood = "opening";
+   // DM mode override: the music pop-out's mode selector lets the DM
+@@ -21125,6 +21138,22 @@
+     var savedDisabled = JSON.parse(localStorage.getItem("hub-music-disabled") || "[]");
+     if (Array.isArray(savedDisabled)) musicDisabled = savedDisabled.filter(function (f) { return typeof f === "string"; });
+   } catch (e) { musicDisabled = []; }
++  // Music host move: one-time rewrite of disabled-track entries saved
++  // under the old relative paths, so a track turned off before the move
++  // stays off. Entries already in URL form pass through unchanged.
++  (function () {
++    var changed = false;
++    musicDisabled = musicDisabled.map(function (f) {
++      if (f.indexOf("assets/music/") === 0) {
++        changed = true;
++        return MUSIC_BASE_URL + f.split("/").pop();
++      }
++      return f;
++    });
++    if (changed) {
++      try { localStorage.setItem("hub-music-disabled", JSON.stringify(musicDisabled)); } catch (e) { /* ignore */ }
++    }
++  })();
+   function musicIsDisabled(file) { return musicDisabled.indexOf(file) !== -1; }
+   function musicSetDisabled(file, off) {
+     var i = musicDisabled.indexOf(file);
+@@ -21344,8 +21373,14 @@
+   function musicEnsureAudio() {
+     if (!musicAudioA) {
+       musicAudioA = new Audio();
++      // Music host move: the tracks are cross-origin now (R2) and both
++      // elements feed Web Audio, so CORS mode must be set at creation,
++      // before any src is ever assigned. Without this the player goes
++      // silent while looking like it is playing (plan §4 Risk 1).
++      musicAudioA.crossOrigin = "anonymous";
+       musicAudioA.preload = "auto";
+       musicAudioB = new Audio();
++      musicAudioB.crossOrigin = "anonymous";
+       musicAudioB.preload = "auto";
+       musicAudioA.addEventListener("ended", musicOnTrackEnded);
+       musicAudioB.addEventListener("ended", musicOnTrackEnded);
+@@ -26951,6 +26986,37 @@
+     if (tab && document.getElementById("tab-" + tab)) switchTab(tab, false);
+   });
+ 
++  // CLONE-TEST ONLY (not part of the production move): expose the music
++  // internals so the headless clone test can drive the real player
++  // functions. This lives only in the isolated test copy and is never
++  // shipped. It changes no player behaviour.
++  window.__musicTest = {
++    MUSIC_TRACKS: MUSIC_TRACKS, MUSIC_BASE_URL: MUSIC_BASE_URL,
++    musicEnsureAudio: musicEnsureAudio, musicPlayTrack: musicPlayTrack,
++    musicFollowShared: musicFollowShared, musicTrackByFile: musicTrackByFile,
++    musicReloadCurrentTrack: musicReloadCurrentTrack,
++    musicShuffleQueue: musicShuffleQueue, musicIsDisabled: musicIsDisabled,
++    get musicAudioA() { return musicAudioA; },
++    get musicAudioB() { return musicAudioB; },
++    get musicAudioCtx() { return musicAudioCtx; },
++    get musicGainA() { return musicGainA; },
++    get musicGainB() { return musicGainB; },
++    get musicActive() { return musicActive; },
++    get musicCurrentFile() { return musicCurrentFile; },
++    get musicCurrentGain() { return musicCurrentGain; },
++    get musicDisabled() { return musicDisabled; },
++    get musicReady() { return musicReady; },
++    get musicQueue() { return musicQueue; },
++    get musicMood() { return musicMood; },
++    set musicMood(v) { musicMood = v; },
++    get musicPlaying() { return musicPlaying; },
++    set musicPlaying(v) { musicPlaying = v; },
++    set musicSharedTrack(v) { musicSharedTrack = v; },
++    set musicSharedStartedAt(v) { musicSharedStartedAt = v; },
++    set musicPausedFile(v) { musicPausedFile = v; },
++    set musicPausedPos(v) { musicPausedPos = v; }
++  };
++
+   initGate();
+ })();
+ // ==== New-version notice (v404, Nathan 2026-12-09 ~20:03 PT) ====
