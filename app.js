@@ -15606,7 +15606,7 @@ function noteAchievements() {
       '<span class="card-chevron" aria-hidden="true">' + (open ? '▴' : '▾') + '</span></div>' +
       '<div class="sheet-scores" data-pending-toggle="' + escapeHtml(c.id) + '">' + scores + '</div>' +
       '<div class="npc-details pending-details' + (open ? '' : ' hidden') + '" data-pending-details="' + escapeHtml(c.id) + '">' +
-      (c.inventory ? '<p><strong>Inventory</strong></p>' + listHtml(textLines(c.inventory)) : '') +
+      (c.inventory ? '<p><strong>Inventory</strong></p>' + groupedInventoryHtml(textLines(c.inventory), plainInvRow, "inventory") : '') +
       flagsHtml + '</div>' +
       actions + '</div>';
   }
@@ -15738,7 +15738,7 @@ function noteAchievements() {
     var featLines = textLines(entry.features);
     var featuresHtml = featLines.length ? '<p><strong>Features &amp; Traits</strong></p>' + listHtml(featLines) : "";
     var invLines = textLines(entry.inventory);
-    var invHtml = invLines.length ? listHtml(invLines) : '<p class="empty">No items yet.</p>';
+    var invHtml = invLines.length ? groupedInventoryHtml(invLines, plainInvRow, "inventory") : '<p class="empty">No items yet.</p>';
     return '<div class="sheet-scores">' + scoresHtml + '</div>' +
       '<p><strong>Saving Throws</strong></p><div class="sheet-list">' + savesHtml + '</div>' +
       '<p><strong>Skills</strong></p><div class="sheet-list">' + skillsHtml + '</div>' +
@@ -17484,6 +17484,91 @@ function noteAchievements() {
     var name = parseInventoryLine(line).name.toLowerCase();
     return CONSUMABLE_WORDS.some(function (w) { return name.indexOf(w) !== -1; });
   }
+
+  // Inventory display grouping (v427, Nathan 2026-12-10 ~22:04 PT):
+  // the sheet renders items under four headed, collapsible
+  // sections instead of one long list. Display only — the stored
+  // inventory lines are never rewritten or reordered; grouping is
+  // computed from the line text at render time, and anything the
+  // heuristics do not recognise lands in Gear, never dropped.
+  var INV_SECTIONS = [
+    { key: "consumables", label: "Potions & consumables" },
+    { key: "weapons", label: "Weapons & armor" },
+    { key: "gear", label: "Gear" },
+    { key: "notes", label: "Notes & keepsakes" }
+  ];
+  // Extra consumable words for DISPLAY grouping only (the Use
+  // button keeps its own conservative list above): drinks, salves
+  // and food read as consumables in a list even though the app
+  // does not consume them.
+  var INV_CONSUMABLE_WORDS = /\b(vial|phial|draught|tonic|salve|ointment|bread|jerky|cheese|honey|ale|wine|mead)\b/;
+  var INV_NOTE_WORDS = /\b(note|notes|letter|letters|page|pages|map|maps|book|books|journal|diary|parchment|scroll|scrolls|locket|portrait|painting|drawing|photograph|doll|token|keepsake|memento)\b/;
+  var INV_WEAPON_WORDS = /\b(shortsword|longsword|greatsword|broadsword|swords?|daggers?|dirk|rapier|scimitar|axes?|battleaxe|handaxe|mace|maul|hammers?|warhammer|spears?|pike|halberd|glaive|lance|javelin|darts?|sling|whip|flail|trident|sickle|club|staff|stave|quarterstaff|knives|bows?|longbow|shortbow|crossbow|arrows?|bolts?|quiver|sheath|scabbard|armor|armour|shield|buckler|helmet|helm|breastplate|mail|cloak|gauntlets?|bracers?|greaves)\b/;
+  function inventoryCategoryFor(line) {
+    if (isConsumableLine(line)) return "consumables";
+    var name = parseInventoryLine(line).name.toLowerCase();
+    if (INV_CONSUMABLE_WORDS.test(name)) return "consumables";
+    if (INV_NOTE_WORDS.test(name)) return "notes";
+    // A skinning knife is a tool, not a weapon.
+    if (!/\bskinning\b/.test(name) && INV_WEAPON_WORDS.test(name)) return "weapons";
+    return "gear";
+  }
+
+  // Collapsed inventory sections, remembered per device (the
+  // dock-layout pattern: a localStorage key, never server-side).
+  // Global to the device, not per character: a player who always
+  // collapses Notes & keepsakes keeps it collapsed on every card.
+  var INV_COLLAPSED_KEY = "hub-inv-collapsed";
+  var invCollapsedCache = null;
+  function invCollapsedMap() {
+    if (invCollapsedCache) return invCollapsedCache;
+    var map = {};
+    try {
+      var arr = JSON.parse(localStorage.getItem(INV_COLLAPSED_KEY) || "[]");
+      if (Array.isArray(arr)) arr.forEach(function (k) { map[k] = true; });
+    } catch (e) {}
+    invCollapsedCache = map;
+    return map;
+  }
+  function invSectionCollapsed(key) {
+    return !!invCollapsedMap()[key];
+  }
+  function setInvSectionCollapsed(key, collapsed) {
+    var map = invCollapsedMap();
+    if (collapsed) map[key] = true;
+    else delete map[key];
+    try { localStorage.setItem(INV_COLLAPSED_KEY, JSON.stringify(Object.keys(map))); } catch (e) {}
+  }
+
+  // Render inventory lines grouped under the four section
+  // headers. renderRow(line) returns one <li>; listClass is the
+  // <ul> class the surface already used ("inventory inventory-use"
+  // on the full sheet, "inventory" on the plain lists). A section
+  // holding a very long line is marked wide, so in the two-column
+  // layout it spans both columns instead of squeezing the name.
+  var INV_WIDE_LINE = 48;
+  function groupedInventoryHtml(lines, renderRow, listClass) {
+    var groups = { consumables: [], weapons: [], gear: [], notes: [] };
+    lines.forEach(function (l) { groups[inventoryCategoryFor(l)].push(l); });
+    var html = '<div class="inv-groups">';
+    INV_SECTIONS.forEach(function (sec) {
+      var items = groups[sec.key];
+      if (!items.length) return;
+      var collapsed = invSectionCollapsed(sec.key);
+      var wide = items.some(function (l) { return l.length >= INV_WIDE_LINE; });
+      html += '<div class="inv-section' + (collapsed ? " inv-collapsed" : "") + (wide ? " inv-sec-wide" : "") + '" data-inv-section="' + sec.key + '">' +
+        '<button type="button" class="inv-sec-head" data-inv-toggle="' + sec.key + '" aria-expanded="' + (collapsed ? "false" : "true") + '">' +
+        '<span class="inv-sec-title">' + sec.label + '</span>' +
+        '<span class="inv-sec-count">' + items.length + '</span>' +
+        '<span class="inv-sec-chevron" aria-hidden="true">' + (collapsed ? "▾" : "▴") + '</span></button>' +
+        '<div class="inv-sec-body"><div class="inv-sec-inner"><ul class="' + listClass + '">' +
+        items.map(renderRow).join("") + '</ul></div></div></div>';
+    });
+    return html + '</div>';
+  }
+  function plainInvRow(l) {
+    return "<li>" + escapeHtml(l) + "</li>";
+  }
   function rollDiceExpr(spec) {
     var total = spec.bonus || 0;
     var rolls = [];
@@ -18484,7 +18569,7 @@ function noteAchievements() {
     var items = textLines(c.inventory);
     var canUseItem = (isActingDm() || p.player === myPlayerKey()) && !isNpc;
     var invHtml = items.length
-      ? '<ul class="inventory inventory-use">' + items.map(function (l) {
+      ? groupedInventoryHtml(items, function (l) {
           // Use only where it means something (healing potions
           // and other consumables, isConsumableLine); gear keeps
           // an empty slot so the item column stays aligned.
@@ -18493,7 +18578,7 @@ function noteAchievements() {
             (usable ? '<button type="button" class="small" data-mode="interact" data-use-item="' + escapeHtml(l) + '" data-player="' + p.player + '">Use</button>'
               : (canUseItem ? '<span class="inv-use-gap" aria-hidden="true"></span>' : '')) +
             '<span>' + escapeHtml(l) + '</span></li>';
-        }).join("") + "</ul>"
+        }, "inventory inventory-use")
       : '<p class="empty">No items yet.</p>';
     var saveProfs = SAVE_PROFS[classKey(c.class)] || [];
     var saveNames = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
@@ -24884,10 +24969,35 @@ function noteAchievements() {
     }
   }
 
+  // Inventory section collapse toggles (v427): one delegated
+  // listener for every surface the grouped inventory renders on.
+  // The tap flips the persisted per-device state, then updates
+  // every rendered section with that key in place (the same
+  // character can be on Home and the Characters tab at once, and
+  // the preference belongs to the device, not the card), so the
+  // open/close animates instead of snapping through a re-render.
+  function initInvSectionToggles() {
+    document.addEventListener("click", function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest("[data-inv-toggle]") : null;
+      if (!btn) return;
+      var key = btn.getAttribute("data-inv-toggle");
+      var nowCollapsed = !invSectionCollapsed(key);
+      setInvSectionCollapsed(key, nowCollapsed);
+      document.querySelectorAll('.inv-section[data-inv-section="' + key + '"]').forEach(function (sec) {
+        sec.classList.toggle("inv-collapsed", nowCollapsed);
+        var b = sec.querySelector("[data-inv-toggle]");
+        if (b) b.setAttribute("aria-expanded", nowCollapsed ? "false" : "true");
+        var ch = sec.querySelector(".inv-sec-chevron");
+        if (ch) ch.textContent = nowCollapsed ? "▾" : "▴";
+      });
+    });
+  }
+
   // ---------- init ----------
 
   function initApp() {
     initHaptics();
+    initInvSectionToggles();
     initDb();
     subscribeLive();
     preloadBackgrounds();
