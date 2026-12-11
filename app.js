@@ -3779,7 +3779,7 @@
   var profileEditing = false;
   var profileLoadFailed = false;
   var profileSaveExitToken = 0;
-  var myProfileViewData = { display_name: "", bio: "", looking_for: [] };
+  var myProfileViewData = { display_name: "", bio: "", looking_for: [], avatar_crop: null };
 
   function renderProfileViewMode() {
     var viewing = !!viewedProfileId;
@@ -3832,19 +3832,33 @@
         lfEl.classList.add("profile-view-empty");
       }
     }
+    var frame = $("profile-view-frame");
     var img = $("profile-view-avatar");
     var fb = $("profile-view-avatar-fallback");
-    if (img && fb) {
+    if (frame && img && fb) {
       if (myAvatarUrl) {
-        img.src = myAvatarUrl;
-        img.classList.remove("hidden");
+        frame.classList.remove("hidden");
         fb.classList.add("hidden");
+        if (img.getAttribute("src") !== myAvatarUrl) { clearAvatarCropLayout(img); img.src = myAvatarUrl; }
+        applyProfileViewCrop(img);
       } else {
-        img.classList.add("hidden");
+        frame.classList.add("hidden");
         fb.textContent = name.charAt(0).toUpperCase();
         fb.classList.remove("hidden");
       }
     }
+  }
+
+  // The view portrait with a saved self-crop wears the framing the
+  // player chose in the editor; without one it is the plain centred
+  // cover it has always been. The layout needs the natural size, so
+  // it applies on load when the photo is not ready yet.
+  function applyProfileViewCrop(img) {
+    var crop = myProfileViewData.avatar_crop || null;
+    if (!crop) { img.onload = null; clearAvatarCropLayout(img); return; }
+    var apply = function () { applyAvatarCropLayout(img, crop); };
+    if (img.complete && img.naturalWidth) apply();
+    else img.onload = apply;
   }
 
   function enterProfileEdit() {
@@ -3858,6 +3872,7 @@
     if (status) status.textContent = "";
     profileEditing = true;
     renderProfileViewMode();
+    initProfileCropEditor();
   }
 
   function cancelProfileEdit() {
@@ -3871,6 +3886,12 @@
     setLookingFor(myProfileViewData.looking_for || []);
     var fileInput = $("profile-avatar-input");
     if (fileInput) fileInput.value = "";
+    // The crop editor's working copy goes back to the saved framing:
+    // a framing that was dragged but not saved never reaches the
+    // profile (the only writer is saveProfile).
+    profileCropEdit = myProfileViewData.avatar_crop
+      ? { s: myProfileViewData.avatar_crop.s, x: myProfileViewData.avatar_crop.x, y: myProfileViewData.avatar_crop.y }
+      : { s: 1, x: 0.5, y: 0.5 };
     var avatarStatus = $("profile-avatar-status");
     if (avatarStatus) avatarStatus.textContent = "";
     var status = $("profile-save-status");
@@ -4052,6 +4073,7 @@
     if (initEl && myAvatarUrl) initEl.classList.add("hidden");
     var viewBox = $("profile-view");
     if (viewBox && !viewBox.classList.contains("hidden")) renderProfileView();
+    if (profileEditing) syncProfileCropEditor();
   }
   async function uploadMyAvatar(file) {
     var status = $("profile-avatar-status");
@@ -4064,8 +4086,163 @@
     if (up.error) { if (status) status.textContent = "Could not upload: " + up.error.message; return; }
     var pub = db.storage.from("story-images").getPublicUrl(path);
     myAvatarUrl = pub && pub.data ? pub.data.publicUrl : null;
-    if (status) status.textContent = "Profile picture saved.";
+    // A new photo starts unframed (v419): the saved crop described
+    // the old photo, and the newest file is now the picture. The
+    // upload itself already saves immediately (the standing quirk),
+    // so the framing reset is written with it — a later Cancel in
+    // the form cannot resurrect a crop belonging to a photo that is
+    // no longer current. Framing chosen in the editor afterwards
+    // still waits for Save profile, like every other field.
+    myProfileViewData.avatar_crop = null;
+    profileCropEdit = { s: 1, x: 0.5, y: 0.5 };
+    if (profileCropSupported) {
+      try { await db.from("profiles").update({ avatar_crop: null }).eq("user_id", currentUser.id); } catch (e) {}
+    }
+    if (status) status.textContent = "Profile picture saved. Frame it below, then Save profile.";
+    syncProfileCropEditor();
     refreshMyAvatar();
+  }
+
+  // Profile picture self-crop (v419, Nathan 2026-12-10: "put in the
+  // edit menu a self cropping where you can choose to crop just like
+  // some apps have where you put the box around the section that you
+  // want and zoom your picture in and out to make it fit however you
+  // want"). The framing is data, not a new photo: { s, x, y } on the
+  // profiles row (avatar_crop, JSON text like looking_for), where s
+  // is the zoom over the centred cover fit (1..3) and x/y are the
+  // focal point — the point of the natural image, as fractions of
+  // its size, that sits at the centre of the square frame. NULL (or
+  // the default values) renders as the plain centred cover, so an
+  // uncropped profile is pixel-for-pixel what it was before. The
+  // layout is computed in percentages of the frame, so the same
+  // framing renders identically at any frame size, and the editor
+  // viewport and the profile frame share this one function — what
+  // sits inside the editor's square is what shows on the profile.
+  var profileCropEdit = { s: 1, x: 0.5, y: 0.5 };
+  var profileCropSupported = true;
+
+  function parseAvatarCrop(text) {
+    if (!text) return null;
+    try {
+      var c = JSON.parse(text);
+      if (!c || typeof c !== "object") return null;
+      var s = Number(c.s), x = Number(c.x), y = Number(c.y);
+      if (!isFinite(s) || !isFinite(x) || !isFinite(y)) return null;
+      var out = {
+        s: Math.min(3, Math.max(1, s)),
+        x: Math.min(1, Math.max(0, x)),
+        y: Math.min(1, Math.max(0, y))
+      };
+      return avatarCropIsDefault(out) ? null : out;
+    } catch (e) { return null; }
+  }
+
+  function avatarCropIsDefault(c) {
+    return !c || (c.s === 1 && c.x === 0.5 && c.y === 0.5);
+  }
+
+  // The layout of the photo inside a square frame, as fractions of
+  // the frame: the photo is scaled so it covers the frame at zoom 1
+  // (its smaller side equals the frame), scaled again by the crop
+  // zoom, and offset so the focal point sits at the centre — with
+  // the offset clamped so the photo always covers the whole frame.
+  function avatarCropLayout(crop, nw, nh) {
+    var z = crop ? crop.s : 1;
+    var fx = crop ? crop.x : 0.5;
+    var fy = crop ? crop.y : 0.5;
+    var base = Math.min(nw, nh);
+    var w = z * nw / base, h = z * nh / base;
+    var l = 0.5 - fx * w, t = 0.5 - fy * h;
+    l = Math.min(0, Math.max(1 - w, l));
+    t = Math.min(0, Math.max(1 - h, t));
+    return { w: w, h: h, l: l, t: t };
+  }
+
+  function applyAvatarCropLayout(img, crop) {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+    var lay = avatarCropLayout(crop, img.naturalWidth, img.naturalHeight);
+    img.classList.add("cropped");
+    img.style.width = (lay.w * 100) + "%";
+    img.style.height = (lay.h * 100) + "%";
+    img.style.left = (lay.l * 100) + "%";
+    img.style.top = (lay.t * 100) + "%";
+  }
+
+  function clearAvatarCropLayout(img) {
+    if (!img) return;
+    img.classList.remove("cropped");
+    img.style.width = "";
+    img.style.height = "";
+    img.style.left = "";
+    img.style.top = "";
+  }
+
+  // Entering edit mode starts the crop editor from the SAVED
+  // framing, so re-cropping begins where the profile already is.
+  function initProfileCropEditor() {
+    profileCropEdit = myProfileViewData.avatar_crop
+      ? { s: myProfileViewData.avatar_crop.s, x: myProfileViewData.avatar_crop.x, y: myProfileViewData.avatar_crop.y }
+      : { s: 1, x: 0.5, y: 0.5 };
+    syncProfileCropEditor();
+  }
+
+  function syncProfileCropEditor() {
+    var box = $("profile-crop-box");
+    var img = $("profile-crop-img");
+    if (!box || !img) return;
+    if (!myAvatarUrl) { box.classList.add("hidden"); return; }
+    box.classList.remove("hidden");
+    if (img.getAttribute("src") !== myAvatarUrl) { clearAvatarCropLayout(img); img.src = myAvatarUrl; }
+    var zoom = $("profile-crop-zoom");
+    if (zoom) zoom.value = String(profileCropEdit.s);
+    var apply = function () { applyAvatarCropLayout(img, profileCropEdit); };
+    if (img.complete && img.naturalWidth) apply();
+    else img.onload = apply;
+  }
+
+  function refreshProfileCropImg() {
+    var img = $("profile-crop-img");
+    if (img && img.naturalWidth) applyAvatarCropLayout(img, profileCropEdit);
+    var zoom = $("profile-crop-zoom");
+    if (zoom) zoom.value = String(profileCropEdit.s);
+  }
+
+  // Dragging moves the photo with the pointer: the offset shifts by
+  // the drag distance and the focal point is recomputed from the
+  // clamped offset, so the stored framing never describes a photo
+  // that leaves a gap at the frame's edge.
+  function profileCropPan(dxPx, dyPx) {
+    var img = $("profile-crop-img");
+    var vp = $("profile-crop-viewport");
+    if (!img || !vp || !img.naturalWidth) return;
+    var v = vp.clientWidth || 1;
+    var lay = avatarCropLayout(profileCropEdit, img.naturalWidth, img.naturalHeight);
+    var l = Math.min(0, Math.max(1 - lay.w, lay.l + dxPx / v));
+    var t = Math.min(0, Math.max(1 - lay.h, lay.t + dyPx / v));
+    profileCropEdit.x = (0.5 - l) / lay.w;
+    profileCropEdit.y = (0.5 - t) / lay.h;
+    applyAvatarCropLayout(img, profileCropEdit);
+  }
+
+  // Zoom keeping the image point under (px, py) — viewport pixels —
+  // in place, so pinch and wheel zoom grow around the fingers/cursor
+  // instead of jumping to the centre.
+  function profileCropZoomAt(px, py, factor) {
+    var img = $("profile-crop-img");
+    var vp = $("profile-crop-viewport");
+    if (!img || !vp || !img.naturalWidth) return;
+    var v = vp.clientWidth || 1;
+    var nw = img.naturalWidth, nh = img.naturalHeight;
+    var lay = avatarCropLayout(profileCropEdit, nw, nh);
+    var imgFx = (px / v - lay.l) / lay.w;
+    var imgFy = (py / v - lay.t) / lay.h;
+    profileCropEdit.s = Math.min(3, Math.max(1, profileCropEdit.s * factor));
+    var lay2 = avatarCropLayout(profileCropEdit, nw, nh);
+    var l = Math.min(0, Math.max(1 - lay2.w, px / v - imgFx * lay2.w));
+    var t = Math.min(0, Math.max(1 - lay2.h, py / v - imgFy * lay2.h));
+    profileCropEdit.x = (0.5 - l) / lay2.w;
+    profileCropEdit.y = (0.5 - t) / lay2.h;
+    refreshProfileCropImg();
   }
 
   async function loadProfileForm() {
@@ -4075,9 +4252,20 @@
     if (!form || !currentUser) return;
     var res;
     try {
-      res = await db.from("profiles").select("display_name, bio, looking_for").eq("user_id", currentUser.id).single();
+      res = await db.from("profiles").select("display_name, bio, looking_for, avatar_crop").eq("user_id", currentUser.id).single();
     } catch (e) {
       res = { error: e };
+    }
+    if (res.error && res.error.message && res.error.message.indexOf("avatar_crop") >= 0) {
+      // The avatar_crop column is not on this database yet (the
+      // v419 migration has not run): load without it and leave the
+      // crop editor inert rather than failing the whole profile.
+      profileCropSupported = false;
+      try {
+        res = await db.from("profiles").select("display_name, bio, looking_for").eq("user_id", currentUser.id).single();
+      } catch (e) {
+        res = { error: e };
+      }
     }
     if (res.error && res.error.code !== "PGRST116") {
       // No profiles table yet (the Phase 2 migration has not run), or
@@ -4097,7 +4285,8 @@
     myProfileViewData = {
       display_name: $("profile-display-name").value,
       bio: $("profile-bio").value,
-      looking_for: parseLookingFor(row && row.looking_for ? row.looking_for : "")
+      looking_for: parseLookingFor(row && row.looking_for ? row.looking_for : ""),
+      avatar_crop: parseAvatarCrop(row && row.avatar_crop ? row.avatar_crop : null)
     };
     var nameEl = $("home-profile-name");
     if (nameEl) nameEl.textContent = $("profile-display-name").value || "Your profile";
@@ -4126,6 +4315,15 @@
       }
     }
     var looking = lookingForValues();
+    // Self-crop framing (v419): the editor's working copy is written
+    // ONLY here, on Save — Cancel never reaches this code, so a
+    // framing that was dragged but not saved cannot leak onto the
+    // profile. A default framing stores as NULL (no crop).
+    var cropForSave = avatarCropIsDefault(profileCropEdit) ? null : {
+      s: Math.round(profileCropEdit.s * 100) / 100,
+      x: Math.round(profileCropEdit.x * 10000) / 10000,
+      y: Math.round(profileCropEdit.y * 10000) / 10000
+    };
     var row = {
       user_id: currentUser.id,
       display_name: name,
@@ -4133,7 +4331,16 @@
       looking_for: looking.length ? JSON.stringify(looking) : null,
       updated_at: new Date().toISOString()
     };
+    if (profileCropSupported) row.avatar_crop = cropForSave ? JSON.stringify(cropForSave) : null;
     var res = await db.from("profiles").upsert(row, { onConflict: "user_id" });
+    if (res.error && profileCropSupported && res.error.message && res.error.message.indexOf("avatar_crop") >= 0) {
+      // Column missing (the v419 migration has not run on this
+      // database): save the rest of the profile without the framing
+      // instead of failing the whole save.
+      profileCropSupported = false;
+      delete row.avatar_crop;
+      res = await db.from("profiles").upsert(row, { onConflict: "user_id" });
+    }
     if (res.error) {
       // Item 68: the unique index is the backstop for the pre-check
       // race. A 23505 here means another account took the tag after
@@ -4157,7 +4364,8 @@
     myProfileViewData = {
       display_name: row.display_name || "",
       bio: row.bio || "",
-      looking_for: looking.slice()
+      looking_for: looking.slice(),
+      avatar_crop: cropForSave
     };
     var form = $("profile-form");
     var submitBtn = form ? form.querySelector('button[type="submit"]') : null;
@@ -24815,6 +25023,71 @@ function noteAchievements() {
     if (avatarBtn) avatarBtn.addEventListener("click", function () { avatarBtn.blur(); switchTab("home", false); viewOwnProfile(); showProfilePanel("profile"); });
     var avatarInput = $("profile-avatar-input");
     if (avatarInput) avatarInput.addEventListener("change", function () { if (avatarInput.files && avatarInput.files[0]) uploadMyAvatar(avatarInput.files[0]); });
+    // Self-crop editor gestures (v419): one pointer drags the photo,
+    // two pointers pinch to zoom (and drag together to pan), the
+    // wheel zooms under the cursor, and the slider zooms on centre
+    // for mouse/fine control. Pointer capture keeps a drag alive
+    // outside the viewport; touch-action:none (CSS) keeps the page
+    // itself out of the gesture.
+    var cropViewport = $("profile-crop-viewport");
+    if (cropViewport) {
+      var cropPointers = {};
+      var cropPinch = null;
+      var cropPointerList = function () { return Object.keys(cropPointers).map(function (k) { return cropPointers[k]; }); };
+      cropViewport.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        try { cropViewport.setPointerCapture(e.pointerId); } catch (err) {}
+        cropPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+        var ps = cropPointerList();
+        if (ps.length === 2) {
+          cropPinch = {
+            d: Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y),
+            cx: (ps[0].x + ps[1].x) / 2, cy: (ps[0].y + ps[1].y) / 2
+          };
+        }
+      });
+      cropViewport.addEventListener("pointermove", function (e) {
+        var p = cropPointers[e.pointerId];
+        if (!p) return;
+        var dx = e.clientX - p.x, dy = e.clientY - p.y;
+        p.x = e.clientX; p.y = e.clientY;
+        var ps = cropPointerList();
+        if (ps.length === 2 && cropPinch) {
+          var rect = cropViewport.getBoundingClientRect();
+          var nd = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
+          var ncx = (ps[0].x + ps[1].x) / 2, ncy = (ps[0].y + ps[1].y) / 2;
+          profileCropPan(ncx - cropPinch.cx, ncy - cropPinch.cy);
+          if (cropPinch.d > 0 && nd > 0) profileCropZoomAt(ncx - rect.left, ncy - rect.top, nd / cropPinch.d);
+          cropPinch = { d: nd, cx: ncx, cy: ncy };
+        } else if (ps.length === 1) {
+          profileCropPan(dx, dy);
+        }
+      });
+      var cropPointerEnd = function (e) {
+        delete cropPointers[e.pointerId];
+        if (cropPointerList().length < 2) cropPinch = null;
+      };
+      cropViewport.addEventListener("pointerup", cropPointerEnd);
+      cropViewport.addEventListener("pointercancel", cropPointerEnd);
+      cropViewport.addEventListener("wheel", function (e) {
+        e.preventDefault();
+        var rect = cropViewport.getBoundingClientRect();
+        profileCropZoomAt(e.clientX - rect.left, e.clientY - rect.top, e.deltaY < 0 ? 1.1 : 1 / 1.1);
+      }, { passive: false });
+    }
+    var cropZoomInput = $("profile-crop-zoom");
+    if (cropZoomInput) cropZoomInput.addEventListener("input", function () {
+      var img = $("profile-crop-img");
+      var vp = $("profile-crop-viewport");
+      if (!img || !vp || !img.naturalWidth) { profileCropEdit.s = Number(cropZoomInput.value) || 1; return; }
+      var v = vp.clientWidth || 1;
+      profileCropZoomAt(v / 2, v / 2, (Number(cropZoomInput.value) || 1) / (profileCropEdit.s || 1));
+    });
+    var cropResetBtn = $("profile-crop-reset");
+    if (cropResetBtn) cropResetBtn.addEventListener("click", function () {
+      profileCropEdit = { s: 1, x: 0.5, y: 0.5 };
+      syncProfileCropEditor();
+    });
     document.querySelectorAll("[data-char-editor-tab]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         document.querySelectorAll("[data-char-editor-tab]").forEach(function (b) { b.classList.toggle("active", b === btn); });
