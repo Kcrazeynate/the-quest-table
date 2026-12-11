@@ -40,5 +40,23 @@
     "changes": {
       "xp": "90 each to Milo, Sylvie, Liora, Finn, Bram (mimic CR 2, 450 total split 5 ways). Milo and Sylvie went from 711 to 801 on their sheets."
     }
+  },
+  {
+    "scene": "Gathering Mimic Proof",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was still to take proof of the dead mimic; Ulla had only said a tooth or piece would be proof enough for Korboz.",
+      "The mimic's remains had not yet been searched, and Milo's first wand was stuck with no known way to free it yet."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Searching the Mimic and Wine Room",
+    "date": "2026-12-11",
+    "facts": [
+      "Whether anything of Orryn and Warryn or any treasure remained in the wine room was unknown before the search.",
+      "The wine bottle was only an offer from Ulla, not yet taken, and the kings' door was the stated next stop."
+    ],
+    "changes": {}
   }
 ]
