@@ -20,15 +20,15 @@
     "Sylvie's Investigation 10 misses the suspect barrel; to her the barrels all look alike. Milo's Perception 15 hears the faintest creak, like wood settling, but cannot tell which barrel it came from. Sylvie's second roll was Perception, confirmed by Nathan: die 15 + 2 = 17, not 20. Her Perception 17 pinpoints the sound to the same north alcove barrel Milo spotted: a slow, soft creak and, under it, a faint wet shifting, like something inside moving very slowly and trying not to be heard.",
     "The Frozen Sick facts still stand: both carved stones are back in the ring and the ring is whole; the dead rest again. Ferol and Emric are back in Riverton, warm by a fire. Verla Pelc is sick with the blue lines; the warming tonic holds but does not cure.",
     "Ferol is the healer, Dain is the guard; they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign.",
-    "Level 3 is at 900 XP; the party is at 711, so 189 to go.",
-    "The suspect barrel in the north alcove is the shapechanger: a mimic. Milo poked it hard with a wand; the wand stuck fast like glue, Milo let go and jumped back, and the barrel warped into a wide toothed mouth. Its pseudopod lashed out where Milo had been standing and missed, slapping the stone floor.",
-    "Battle is on in the wine room: the mimic (AC 12) is in the north alcove, awake and angry. Bram stands ready to defend in front of the others; Liora and Sylvie are back ready to heal and fight, Finn back with them. The gnomes scattered back and Ulla pulled the others clear.",
-    "One wooden wand is stuck fast to the mimic; Milo let go of it when he jumped back. The party is at full health: Milo 21, Sylvie 17, Liora 18, Finn 14, Bram 24.",
-    "Initiative is set for the mimic fight: Liora 21, Finn 19, Milo 12 (die 7 +5, corrected from +0 in the log), Bram 5, Mimic 5, Sylvie 3 (die 1 +2, corrected from +0). Bram goes before the Mimic on the tie because he was set to defend.",
-    "Round 1: Liora's Guiding Bolt hit (22) for 16 radiant and left the mimic shimmering; casting a leveled spell in Gnomengarde triggered wild magic and Liora's skin turned a vibrant shade of blue for an hour. Finn's Fire Bolt hit (13) for 3 fire, riding the guiding glow, which then faded.",
-    "The mimic is at 39 of 58 health, still in the north alcove, mouth open, with the wooden wand still stuck to it. No one in the party is hurt."
+    "Level 3 is at 900 XP; the party is at 801, so 99 to go.",
+    "The shapechanger in the wine room was a mimic, disguised as a barrel in the north alcove. Milo killed it in Round 2 with a hidden silvered dagger strike (attack 23, 12 damage, including Sneak Attack) after it dropped to 4 health; the mimic is dead, its barrel shape sagged apart in the alcove.",
+    "Battle is over in the wine room. Final health: Milo 21, Sylvie 17, Liora 18, Finn 14, Bram 21 of 24. Bram is free of the mimic's grapple, its pseudopod gone slack.",
+    "XP: the mimic was CR 2, 450 XP split five ways, 90 XP each. Everyone went from 711 to 801 XP.",
+    "Liora still has blue skin and butterfly wings for a while yet (wild magic in Gnomengarde).",
+    "One wooden wand is still stuck to what is left of the mimic; Milo's second wand is still in his hand.",
+    "The gnomes at the door are shouting and cheering. Ulla says the dead mimic is proof enough for King Korboz if the party takes something of it to the door: a big tooth, a piece of the thing, whatever they want to carry as proof."
   ],
-  "last_scene": "Combat in Gnomengarde",
+  "last_scene": "Defeating the Mimic",
   "location": "Gnomengarde, in the caves, wine room",
   "open_threads": [
     "Find what took Orryn and Warryn in Gnomengarde and stop it; Korboz wants proof it is dead before he opens the door.",
@@ -43,37 +43,37 @@
       "hp": "21/21",
       "level": 2,
       "name": "Milo",
-      "xp": 711
+      "xp": 801
     },
     {
       "gold": "19 GP",
       "hp": "17/17",
       "level": 2,
       "name": "Sylvie",
-      "xp": 711
+      "xp": 801
     },
     {
       "hp": "18/18",
       "level": 2,
       "name": "Liora",
-      "xp": 711
+      "xp": 801
     },
     {
       "hp": "14/14",
       "level": 2,
       "name": "Finn",
-      "xp": 711
+      "xp": 801
     },
     {
-      "hp": "24/24",
+      "hp": "21/24",
       "level": 2,
       "name": "Bram",
-      "xp": 711
+      "xp": 801
     }
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "Round 1 of the fight in the Gnomengarde wine room. Initiative: Liora 21, Finn 19, Milo 12, Bram 5, Mimic 5, Sylvie 3. Liora's Guiding Bolt (16 radiant) triggered wild magic and turned her skin blue for an hour; Finn's Fire Bolt added 3 fire. The mimic is at 39 of 58 health in the north alcove, wand still stuck to it. It is Milo's turn. Korboz and King Gnerkli stay locked in their bedroom until the thing is dead and Korboz has proof.",
-  "updated_at": "2026-12-11T02:46:45Z",
-  "waiting_on": "Nathan: it is Milo's turn in Round 1 against the mimic in the wine room."
+  "situation": "Battle over in the Gnomengarde wine room: Milo killed the mimic (CR 2) with a hidden dagger strike in Round 2. The mimic is dead in the north alcove, Bram is free of its grapple at 21 of 24, and everyone else is unhurt. XP 90 each took the party from 711 to 801 (99 to level 3). Liora still has blue skin and butterfly wings for a while. Ulla says a piece of the mimic — a big tooth or similar — taken to Korboz's door is proof enough for him. Korboz and King Gnerkli stay locked in their bedroom until the thing is dead and Korboz has proof.",
+  "updated_at": "2026-12-11T03:12:19Z",
+  "waiting_on": "Nathan & Angela: the party's call in the wine room — take proof of the dead mimic to Korboz's door, or do something else first."
 }
