@@ -4877,6 +4877,11 @@ async function loadProfileRecord() {
     // label is the amount itself, "50 HP healed" — never a Roman
     // numeral. Same rule the badge push and the pop fallback use.
     if (def.key === "healing_hands") return tier + " HP healed";
+    // Character for Every Occasion has ONE step (3 classes) and no
+    // unit word; the bare-tier rule below would call it "Level III",
+    // which reads as if there were Levels I and II (Nathan,
+    // 2026-12-11). It shows its name alone, like a tier-1 badge.
+    if (def.key === "character_for_every_occasion") return def.name;
     if (def.key === "seasoned_adventurer") return "Level " + toRoman(tier);
     if (tier === 1) {
       if (def.key === "campaign_created") return "First campaign created";
@@ -16855,6 +16860,7 @@ function noteAchievements() {
   // tier with no unit word, "Level <Roman>".
   function achvFallbackTierLabel(key, tier, name) {
     if (key === "healing_hands") return tier + " HP healed";
+    if (key === "character_for_every_occasion") return name;
     if (tier === 1) return name;
     return "Level " + toRoman(tier);
   }
