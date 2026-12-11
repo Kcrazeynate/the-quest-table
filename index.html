@@ -1996,6 +1996,20 @@
   </div>
 </div>
 
+<!-- Heal picker (healing phase): the one list sheet the healing
+     flows share — cast targets, potion givers, helpers, and the
+     residue path's last-resort actor pick. -->
+<div id="heal-picker-modal" class="modal story-modal hidden" role="dialog" aria-modal="true" aria-labelledby="heal-picker-title">
+  <div class="modal-box">
+    <h2 id="heal-picker-title">Choose</h2>
+    <p id="heal-picker-text"></p>
+    <div id="heal-picker-list" class="heal-picker-list"></div>
+    <div class="row">
+      <button type="button" id="heal-picker-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <!-- Board filter: the same four category groups as the profile
      checklist, so a player filters by the same options they picked
      in their profile. No selection in a group means any option in
@@ -2097,6 +2111,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=421"></script>
+<script src="app.js?v=422"></script>
 </body>
 </html>
