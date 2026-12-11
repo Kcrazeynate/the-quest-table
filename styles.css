@@ -7339,34 +7339,48 @@ body.light .story-page {
 .profile-avatar-row{align-items:center;gap:10px}
 
 /* Profile view mode (v414): your own profile reads as a profile,
-   not a form. The picture is a large portrait at the top — 240px
-   square on desktop, capped at 68vw so it never crowds out the
-   rest of the profile on a phone — rounded corners, cover-cropped
-   like the app's other portraits. Edit profile swaps in the form. */
+   not a form. The picture is a large portrait at the top — a square
+   frame (256px cap, 76vw on a phone) the photo fills edge to edge,
+   rounded corners, cover-cropped like the app's other portraits —
+   or framed by the player's own saved crop (v419, see below).
+   Edit profile swaps in the form. */
 .profile-view{text-align:center;padding:0.25rem 0 0.5rem}
 .profile-view-photo{display:flex;justify-content:center;margin:0.25rem 0 0.75rem}
-/* Profile view portrait framing (Nathan, 2026-12-10): the photo used to
-   fill its frame edge to edge (photo content 238px in a 240px frame,
-   only the 1px border around it), so the subject crowded the edges and
-   the pic read as not quite fitting its frame. The frame is now a
-   matted frame: the outer box grows slightly (256px cap) and the img
-   carries 10px of padding as a mat (background shows through as the
-   mat colour), so the photo itself sits inside the frame with
-   breathing room on every side while staying large. border-box keeps
-   the stated width the outer frame size. object-position biases the
-   cover crop toward the top of the source, so on a non-square photo
-   the crop keeps the head/hair instead of clipping it. */
-.profile-view-avatar{width:min(256px,76vw);aspect-ratio:1/1;object-fit:cover;object-position:50% 30%;border-radius:20px;border:1px solid #57503f;display:block;box-sizing:border-box;padding:10px;background:#241d13}
-.profile-view-avatar-fallback{width:min(256px,76vw);aspect-ratio:1/1;border-radius:20px;border:1px solid #57503f;background:#57452a;color:#f0c96a;display:flex;align-items:center;justify-content:center;font-size:6rem;font-weight:700;line-height:1;box-sizing:border-box;padding:10px}
+/* Profile view portrait framing (v419, Nathan 2026-12-10): the v417
+   matted frame (10px padding as a mat) was rejected — "It's worse now
+   than it was before" — so the mat is GONE and the photo fills its
+   frame edge to edge again, the v414/v416 look. The frame is now a
+   clipping box (border + radius + overflow hidden) around the img.
+   With no saved crop the img is a plain centred cover, exactly the
+   old rendering. With a saved self-crop (Edit profile → Frame your
+   picture) the img gets .cropped and JS positions it by percentage
+   layout inside the frame — same photo file, framing at display. */
+.profile-view-frame{position:relative;width:min(256px,76vw);aspect-ratio:1/1;border-radius:20px;border:1px solid #57503f;overflow:hidden;background:#241d13;box-sizing:border-box;flex:0 0 auto}
+.profile-view-avatar{width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+.profile-view-avatar.cropped{position:absolute;object-fit:fill;max-width:none}
+.profile-view-avatar-fallback{width:min(256px,76vw);aspect-ratio:1/1;border-radius:20px;border:1px solid #57503f;background:#57452a;color:#f0c96a;display:flex;align-items:center;justify-content:center;font-size:6rem;font-weight:700;line-height:1;box-sizing:border-box}
 .profile-view-name{font-size:1.45rem;font-weight:700;margin:0 0 0.35rem}
 .profile-view-bio{white-space:pre-line;max-width:34rem;margin:0 auto 1rem}
 .profile-view-label{font-weight:600;margin:0 0 0.25rem}
 .profile-view-tags{justify-content:center;max-width:34rem;margin-left:auto;margin-right:auto}
 .profile-view-actions{justify-content:center;margin-top:0.75rem}
 .profile-view-empty{opacity:0.55;font-style:italic}
-body.light .profile-view-avatar,body.light .profile-view-avatar-fallback{border-color:#cbb98e}
-body.light .profile-view-avatar{background:#e8dcc0}
+body.light .profile-view-frame,body.light .profile-view-avatar-fallback{border-color:#cbb98e}
+body.light .profile-view-frame{background:#e8dcc0}
 body.light .profile-view-avatar-fallback{background:#e8dcc0;color:#4a3413}
+/* Profile self-crop editor (v419): a square viewport in the edit
+   form. The photo inside is positioned by the same percentage layout
+   as the profile frame, so what sits inside the square here is
+   exactly what shows on the profile. Drag to pan, pinch / wheel /
+   slider to zoom; touch-action none keeps the page from scrolling
+   or zooming under the gesture. */
+.profile-crop-box{margin:0.25rem 0 0.75rem}
+.profile-crop-viewport{position:relative;width:min(300px,78vw);aspect-ratio:1/1;border-radius:16px;border:1px solid #57503f;overflow:hidden;background:#241d13;box-sizing:border-box;touch-action:none;cursor:grab;margin:0.3rem 0}
+.profile-crop-viewport:active{cursor:grabbing}
+.profile-crop-viewport img{position:absolute;max-width:none;user-select:none;-webkit-user-select:none;pointer-events:none;display:block}
+.profile-crop-controls{align-items:center;gap:10px}
+.profile-crop-controls input[type="range"]{flex:1;min-width:90px}
+body.light .profile-crop-viewport{border-color:#cbb98e;background:#e8dcc0}
 /* Edit mode: the current-picture preview is a real look at the
    photo (104px), not the old 38px thumbnail. */
 #profile-form .profile-avatar-preview{width:104px;height:104px;border-radius:16px}
