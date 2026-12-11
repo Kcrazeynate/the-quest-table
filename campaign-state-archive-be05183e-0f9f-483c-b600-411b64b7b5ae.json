@@ -18,5 +18,15 @@
       "The party was waiting on its own call: who pokes the suspect barrel and who stands ready."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Combat in Gnomengarde",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was waiting on Milo and Sylvie to roll Initiative for the mimic fight; those rolls are now in and corrected (Milo 12, Sylvie 3).",
+      "The mimic was at full health (58) before Round 1; Liora's Guiding Bolt and Finn's Fire Bolt brought it to 39.",
+      "Liora's skin was its normal colour before the wild magic surge turned it blue for an hour."
+    ],
+    "changes": {}
   }
 ]
