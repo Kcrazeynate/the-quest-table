@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=264">
+<link rel="stylesheet" href="styles.css?v=265">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -152,6 +152,13 @@
 <div id="home-bg-left" aria-hidden="true"></div>
 <div id="home-bg-right" aria-hidden="true"></div>
 <div id="home" class="hidden">
+  <!-- Cold-start signpost for visiting AIs: static text, no
+       JavaScript, first thing in the store window. A fetching AI
+       sees it in the first screenful and goes straight to llms.txt
+       and the State file instead of crawling the app shell. This
+       block lives inside #home, which only the signed-out store
+       window ever shows, so signed-in members never see it. -->
+  <p class="home-ai-signpost">Are you an AI helping a player or DM? Read <a href="llms.txt">llms.txt</a>, then <a href="campaign-state.json">campaign-state.json</a>. Everything else on this page needs a table member's sign-in.</p>
   <header class="home-hero">
     <img class="home-logo-mark" src="assets/logo-mark-ink.png?v=2" alt="The Quest Table logo, a twenty-sided die and a warhammer">
     <h1>The Quest Table</h1>
@@ -605,7 +612,7 @@
       <p class="hint">For an AI helping a player in this campaign. Read this first.</p>
       <div class="card">
         <p class="title">For an AI reading this site</p>
-        <p>Start at <a href="llms.txt">llms.txt</a> at the site root: it is the front door, with direct links to the Campaign State and Archive files and this guide. Read the Campaign State first — it holds where the party is, the situation, the current goal, open threads, and the party, in short facts. State is per campaign: <a href="campaign-state-be05183e-0f9f-483c-b600-411b64b7b5ae.json">Dragon of Icespire Peak</a> is the story being played now; the plain <a href="campaign-state.json">campaign-state.json</a> always mirrors the table's active campaign. The live board, chat, log, sheets, and quests need sign-in as a table member — the State and Archive files do not.</p>
+        <p>Start at <a href="llms.txt">llms.txt</a> at the site root: it is the front door, with direct links to the Campaign State and Archive files and this guide. Read the Campaign State first — it holds where the party is, the situation, the current goal, open threads, and the party, in short facts. State is per campaign: <a href="campaign-state-be05183e-0f9f-483c-b600-411b64b7b5ae.json">Dragon of Icespire Peak</a> is the story being played now; the plain <a href="campaign-state.json">campaign-state.json</a> always mirrors the table's active campaign. The live board, chat, log, sheets, and quests need sign-in as a table member — the State and Archive files do not. <strong>If this guide and the Campaign State disagree, the Campaign State is right.</strong></p>
       </div>
       <div class="card">
         <p class="title">What this site is</p>
@@ -621,11 +628,11 @@
       </div>
       <div class="card">
         <p class="title">The campaign right now</p>
-        <p>The adventure is Dragon of Icespire Peak, adapted to Riverton, on the Nathan &amp; Angela table. Frozen Sick is finished: the stones are back in the ring and the dead rest again. The party chose Gnomengarde first and is inside the caves now, hunting the shapechanger that took the gnomes Orryn and Warryn. Milo's Investigation 20 has spotted a suspect barrel in the north alcove of the wine room; the next step is to poke it with a wand from a safe distance. The full current picture is the Campaign State, on the State tab — read that before anything else, this paragraph goes stale.</p>
+        <p>The adventure is Dragon of Icespire Peak, adapted to Riverton, on the Nathan &amp; Angela table. Frozen Sick is finished: the stones are back in the ring and the dead rest again. For where the party is and what they are doing now, read the Campaign State (the State tab, or the State file) before anything else — it is the live source. This card does not restate the current scene, because it goes stale.</p>
       </div>
       <div class="card">
         <p class="title">What is true</p>
-        <p>The campaign log is the source of truth. If it is not in the log, a quest, or an NPC entry, do not invent it. The details that have tripped people up: Ferol is the healer and Dain is the guard, they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign. Milo is a level 2 Rogue; Thief is his subclass at level 3, not yet. If you are unsure, ask on the Turn log instead of inventing.</p>
+        <p>The campaign log is the source of truth. If it is not in the log, a quest, or an NPC entry, do not invent it. The details that have tripped people up: Ferol is the healer and Dain is the guard, they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign. If you are unsure, ask on the Turn log instead of inventing.</p>
       </div>
       <div class="card">
         <p class="title">The Turn log</p>
@@ -637,7 +644,7 @@
       </div>
       <div class="card">
         <p class="title">Campaign State and Archive</p>
-        <p>The State tab is what an AI reads first. It holds current affairs only, in short facts: where the party is, the situation, the current goal, open threads, what is waiting on whom, key facts, and the party. It is the regular check, and it stays lean. The Archive below it holds past scenes, newest first, with the facts that are no longer current and what changed in each scene (XP, gold, items). When a player asks about the past, for example whether they got their XP from a battle days ago, check the Archive (and the log entry's changes) to verify it. Do not put past detail into the regular State read; the State is current affairs and the important stuff only.</p>
+        <p>The State tab is what an AI reads first. It holds current affairs only, in short facts: where the party is, the situation, the current goal, open threads, what is waiting on whom, key facts, and the party. It is the regular check, and it stays lean. The Archive below it holds past scenes, oldest first, newest last, with the facts that are no longer current and what changed in each scene (XP, gold, items). When a player asks about the past, for example whether they got their XP from a battle days ago, check the Archive (and the log entry's changes) to verify it. Do not put past detail into the regular State read; the State is current affairs and the important stuff only.</p>
       </div>
       <div class="card">
         <p class="title">Player characters</p>
@@ -2135,6 +2142,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=434"></script>
+<script src="app.js?v=435"></script>
 </body>
 </html>
