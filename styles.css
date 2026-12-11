@@ -7053,10 +7053,17 @@ body.light .board-cat-picked {
   color: #6b5a3a;
 }
 
-body.light .board-tag {
+/* Light tags: an opaque parchment-gold pill with a defined gold rim
+   and dark bronze text. The old rule (near-transparent white fill,
+   pale #cbb98e rim) left the pill invisible on the cream card, and
+   where the base dark rule showed through the tag was pale gold
+   #e8c87a on a mid-grey overlay — unreadable (Nathan, 2026-12-10).
+   The extra .board-tags step in the selector keeps this rule ahead
+   of the base .board-tag rule on specificity as well as order. */
+body.light .board-tags .board-tag {
   color: #4a3413;
-  border-color: #cbb98e;
-  background: rgba(255, 255, 255, 0.4);
+  border-color: #d9a441;
+  background: #f7f0dd;
 }
 
 body.light .board-meta {
