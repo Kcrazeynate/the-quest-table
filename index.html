@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=257">
+<link rel="stylesheet" href="styles.css?v=258">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -259,7 +259,9 @@
           </div>
           <div id="profile-view" class="profile-view hidden">
             <div class="profile-view-photo">
-              <img id="profile-view-avatar" class="profile-view-avatar hidden" alt="Your profile picture">
+              <div id="profile-view-frame" class="profile-view-frame hidden">
+                <img id="profile-view-avatar" class="profile-view-avatar" alt="Your profile picture">
+              </div>
               <div id="profile-view-avatar-fallback" class="profile-view-avatar-fallback hidden" aria-hidden="true"></div>
             </div>
             <p class="profile-view-name" id="profile-view-name"></p>
@@ -274,6 +276,18 @@
             <label>Profile picture</label>
             <div class="row profile-avatar-row"><img id="profile-avatar-preview" class="profile-avatar-preview hidden" alt="Your profile picture"><input type="file" id="profile-avatar-input" accept="image/*"></div>
             <p class="hint" id="profile-avatar-status"></p>
+            <div id="profile-crop-box" class="profile-crop-box hidden">
+              <label>Frame your picture</label>
+              <div id="profile-crop-viewport" class="profile-crop-viewport">
+                <img id="profile-crop-img" alt="" draggable="false">
+              </div>
+              <div class="row profile-crop-controls">
+                <label for="profile-crop-zoom">Zoom</label>
+                <input type="range" id="profile-crop-zoom" min="1" max="3" step="0.01" value="1">
+                <button type="button" id="profile-crop-reset">Reset framing</button>
+              </div>
+              <p class="hint">Drag the picture to move it. Pinch, scroll, or use the slider to zoom. What sits inside the square is what shows on your profile.</p>
+            </div>
             <label for="profile-display-name">Display name</label>
             <input type="text" id="profile-display-name" placeholder="How other players see you">
             <label for="profile-bio">Bio</label>
@@ -2083,6 +2097,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=418"></script>
+<script src="app.js?v=419"></script>
 </body>
 </html>
