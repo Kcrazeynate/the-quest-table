@@ -1,0 +1,18 @@
+-- Profile picture self-crop (Nathan, 2026-12-10 ~17:56 PT: "put in
+-- the edit menu a self cropping where you can choose to crop just
+-- like some apps have where you put the box around the section that
+-- you want and zoom your picture in and out to make it fit however
+-- you want").
+--
+-- The framing a player chooses for their profile portrait is stored
+-- on the profiles row as JSON text, the same pattern as looking_for:
+--   {"s": <zoom, 1..3>, "x": <focal x, 0..1>, "y": <focal y, 0..1>}
+-- Zoom is relative to the centred cover fit; the focal point is the
+-- point of the natural image (as fractions of its width/height)
+-- that sits at the centre of the square profile frame. The photo
+-- file itself is never touched: the framing is applied at display,
+-- so re-cropping later starts from the full original.
+-- NULL = never cropped = the default centred cover rendering.
+-- Profiles are readable by any signed-in user (the existing
+-- "Profiles read" policy), so the framing travels with the profile.
+alter table public.profiles add column if not exists avatar_crop text;
