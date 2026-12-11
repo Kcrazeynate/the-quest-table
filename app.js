@@ -1587,6 +1587,19 @@
             return escapeHtml(c.name) + (state ? " (" + state + ")" : "");
           }).join(", ") + '</p>'
         : '<p class="meta">No campaigns yet.</p>';
+      // Table rename is a DM privilege too, and it only renders
+      // for the current DM, the same as Transfer DM below. The
+      // field is prefilled with the current name and the note
+      // carries the feedback, mirroring the campaign rename
+      // (Campaign Settings -> Campaign name). Players see no
+      // trace of it on the card.
+      var renameHtml = "";
+      if (dm) {
+        renameHtml = '<div class="party-rename"><label>Table name</label>' +
+          '<input type="text" data-party-rename-name="' + p.id + '" value="' + escapeHtml(p.name) + '" maxlength="60" autocomplete="off">' +
+          '<div class="actions"><button type="button" data-party-rename="' + p.id + '">Rename table</button></div>' +
+          '<p class="hint" data-party-rename-note="' + p.id + '"></p></div>';
+      }
       // Transfer DM is a privilege, and it only renders for the
       // current DM. Anyone else sees no button, no select, and no
       // mention of it on the card at all.
@@ -1604,6 +1617,7 @@
         '<p class="meta">Your role: ' + (dm ? "DM" : "Player") + (active ? ' · Active campaign: ' + escapeHtml(active.name) : ' · No active campaign yet') + '</p>' +
         memberHtml + campHtml +
         (dm && p.join_code ? '<p class="meta">Join code: ' + escapeHtml(p.join_code) + '</p>' : '') +
+        renameHtml +
         (dm ? '<div class="actions"><button type="button" data-party-invite="' + p.id + '">Copy invite link</button></div>' : '') +
         (dm ? '<div><label>Start a new campaign for this party</label><input type="text" data-party-new-name="' + p.id + '" placeholder="Campaign name" autocomplete="off"><label>Your role <select data-party-new-role="' + p.id + '"><option value="player" selected>Player: the AI runs the game</option><option value="dm">Dungeon Master: you run the game</option></select></label><div class="actions"><button type="button" data-party-new-campaign="' + p.id + '">Start new campaign</button></div></div>' : '') +
         transferHtml +
@@ -1648,6 +1662,47 @@
         if (newDm) transferPartyDmFlow(pid, newDm);
       });
     });
+    list.querySelectorAll("[data-party-rename]").forEach(function (btn) {
+      btn.addEventListener("click", function () { renamePartyFlow(btn.dataset.partyRename); });
+    });
+  }
+
+  // Rename the party (the table) — DM only, enforced server-side
+  // by rename_party (migrations/rename-party.sql). Mirrors
+  // saveCampaignName: the in-memory copy is updated first, because
+  // loadPartiesSection re-renders from it and does not re-fetch,
+  // and the confirmation note is set after that reload, because
+  // re-rendering replaces the note element.
+  async function renamePartyFlow(partyId) {
+    var party = partyById(partyId);
+    if (!party) return;
+    var list = $("parties-list");
+    var input = list ? list.querySelector('[data-party-rename-name="' + partyId + '"]') : null;
+    var note = list ? list.querySelector('[data-party-rename-note="' + partyId + '"]') : null;
+    if (!input) return;
+    var name = (input.value || "").trim();
+    if (!name) {
+      if (note) note.textContent = "Give the party a name.";
+      return;
+    }
+    if (name === party.name) {
+      if (note) note.textContent = "That is already the table name.";
+      return;
+    }
+    var res;
+    try { res = await db.rpc("rename_party", { p_party_id: partyId, p_name: name }); } catch (e) { res = { error: e }; }
+    if (res.error) {
+      var msg = String((res.error && res.error.message) || "");
+      if (note) note.textContent = /could not find the function/i.test(msg)
+        ? "Could not rename the table. Table rename needs the database update. Run migrations/rename-party.sql in the Supabase SQL editor, then reload."
+        : "Could not rename the table: " + msg;
+      return;
+    }
+    party.name = name;
+    await loadPartiesSection();
+    var newList = $("parties-list");
+    var newNote = newList ? newList.querySelector('[data-party-rename-note="' + partyId + '"]') : null;
+    if (newNote) newNote.textContent = "Table name saved.";
   }
 
   async function signOut() {
