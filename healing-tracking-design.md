@@ -1,6 +1,11 @@
 # Healing & Revival Attribution Tracking — Design
 
-Status: **Design only. Nothing built, migrated, or deployed.**
+Status: **LOCKED — Nathan ruled on all decisions 2026-12-10
+~18:22 PT (see Amendment 2 and §6). Clone rehearsal COMPLETE
+2026-12-10 — all fixtures passed; report at
+`achievement-rehearsal/2026-12-10-healing/REPORT.md`. Production
+migration, app deploy, and activation each still need Nathan's
+separate Go.**
 Date: 2026-12-10
 Author: Rick (for Nathan's approval)
 Phase chosen by Nathan 2026-12-10 ~17:41 PT. This phase exists to
@@ -54,6 +59,60 @@ Three changes, applied throughout this doc:
 
 Lifesaver itself is unchanged: attributed, other-character,
 0 → up (or stabilize, per Decision 1), forward-only (§3, §5).
+
+---
+
+## Amendment 2 — LOCKED rulings, 2026-12-10 ~18:22 PT
+
+Nathan answered Decisions 1–10 in full:
+
+- **1A** Stabilizing (hand up / Spare the Dying) **counts**
+  for Lifesaver.
+- **2A** Self-saves do **not** count for Lifesaver.
+- **3A** Companion saves are recorded faithfully as the
+  companion's; **nobody is awarded** (never the DM).
+- **4A** Battle-tracker heals **count**.
+- **5A** Method **is recorded** (`spell` / `potion_given` /
+  `potion_self` / `help_up` / `spare_the_dying` / `other`).
+- **6 + 9 — AUTOMATIC ATTRIBUTION (supersedes the
+  sheet-first design of the original §4/§6).** Nathan's
+  words: "I want it to be auto — if the logs say Sylvie used
+  healing hands on Milo that should log it," and on Q9,
+  "It should be automatic." Attribution is **derived from
+  the action itself**, never a permissions/naming question.
+  The capture model is reworked automatic-first (§4 as
+  amended below):
+  - A healing spell cast **carries its target** — the cast
+    log itself is the attribution. Adding target selection
+    at cast time (healing spells at minimum) is core scope;
+    the tap belongs to the cast, the natural moment.
+  - Potion given / self-used: the item flow knows giver,
+    receiver, and the rolled amount (7A) — automatic.
+  - Battle tracker: heals attribute from the acting
+    combatant (turn context) automatically.
+  - Help up / stabilize: the actor is whoever taps it with
+    their own character — automatic by construction.
+  - The **only residue** is a bare manual HP+ with no logged
+    cause. That path alone keeps the session-default caption
+    mechanism, and the 0 → up sheet survives **only there**,
+    as a last resort. Once casts carry targets, that path is
+    the rare exception — the design says so plainly in §4.
+    Asking is not reintroduced anywhere the action already
+    knows the answer.
+- **7A** Potions are rolled by the app (2d4+2 standard),
+  DM-adjustable before applying.
+- **8A** The editor loophole is **left open**. Nathan: "if
+  they want to cheat to get an achievement I don't care."
+- **10a A** Healing Hands counts healing of **others only**.
+- **10b A** **Effective HP only** (`hp_after − hp_before`).
+- **10c A** Tier label shows the **amount** ("500 HP healed").
+- **10d** Name **"Healing Hands"** and tiers
+  25 / 50 / 100 / 200 / 350 / 500 / 750 / 1,000 / 1,500 /
+  2,000 / 3,000 / 5,000 **approved**.
+
+§6 below is retained as the decision record, with each
+decision marked RULED. §3's lifesave rule is final as
+written (its conditions 1–5 already encode 1A/2A/3A).
 
 ---
 
@@ -238,11 +297,11 @@ people who play support roles**. Shape, following the tiered
 patterns already live (Treasure Hunter's value tiers, Questing's
 tier list, Roman-numeral tier display):
 
-- **Working name: "Healing Hands"** (key `healing_hands`).
-  Alternatives if Nathan wants a different flavour: *The
-  Mender*, *Field Medic*, *Guardian Angel*, *Combat Medic*.
-  (Not *Lifeline* — too close to Lifesaver, and the two badges
-  will sit side by side.)
+- **Name: "Healing Hands"** (key `healing_hands`) —
+  APPROVED by Nathan (10d). (Alternatives *The Mender*,
+  *Field Medic*, *Guardian Angel*, *Combat Medic* were
+  offered and not taken; *Lifeline* was excluded as too
+  close to Lifesaver.)
 - **What it sums:** the `hp_healed` field (§2a) across the
   user's attributed `heal` events where `healed_other` is true
   — healing done **to other characters**, by any method (spell,
@@ -270,7 +329,7 @@ tier list, Roman-numeral tier display):
   Hands pools and higher-level spells push the per-session
   rate up as levels rise); 5,000 is a career number across
   campaigns — a summit, not an expectation.
-- **Tier display** is a genuine sub-decision (10c): the stored
+- **Tier display** (10c, RULED (a): show the amount): the stored
   tier here is an HP total, and the app's bare-number display
   renders "Level ⟨Roman⟩" — fine for 5/10/15/20, nonsense for
   500 ("Level D") or 5,000. Recommendation: this badge shows
@@ -366,234 +425,258 @@ of what happened, and two rules reading it.
 
 ---
 
-## 4. Capture UX, per path
+## 4. Capture UX, per path — AUTOMATIC-FIRST (Amendment 2)
 
 Locked principles applied: program everything that can be a tap;
 one writer per field; every tap gives visible feedback; the
 button rule (a switch shows its state, an action button shows
 its result).
 
-*(Amended — this section was rewritten for Amendment 1.)*
-Original design goal: zero extra taps for an ordinary heal,
-with the attribution question appearing only at a 0 → up
-crossing. Nathan's widening makes *every* heal carry an actor,
-so that goal is now impossible in its literal form — the
-design instead defends the next best thing, stated plainly:
+*(Rewritten by Amendment 2, 2026-12-10 ~18:22 PT. The
+Amendment 1 version of this section — session default
+everywhere, sheet at every 0 → up crossing — is superseded.
+Nathan's ruling: attribution is derived from the action
+itself. "If the logs say Sylvie used healing hands on Milo
+that should log it.")*
 
-> **Steady state: zero extra taps. The cost is paid once per
-> session, not once per heal.**
+> **The rule: the action names the actor. No path asks "who
+> did it?" when the action already knows.**
 
-The mechanism is a **carried default**: the app remembers the
-last actor + method named for a heal at this table (in memory
-only — it dies on reload or table switch, so a stale default
-can never quietly fabricate credit across sessions) and
-applies it to ordinary heals automatically. The default is
-always **visible where the hands are**: a small caption by the
-HP controls — "Heals by Liora · spell — tap to change" — and
-the change log names the actor on every heal ("Healed by
-Liora (spell)"), so a wrong default is seen and corrected,
-not silently banked. Three moments still ask outright,
-because a default is not good enough there:
+Per path:
 
-- **The first heal of a session** (no default yet): the sheet
-  opens, one pick sets the default, every later ordinary heal
-  is one tap again.
-- **Every 0 → up crossing**: the sheet always opens (§4a) —
-  a lifesave is a badge moment, and it never rides a default.
-- **A player acting from their own phone** (Give potion /
-  Help up): no question at all — the actor is locked to
-  their own character (Decision 9), which is not a default
-  but a fact.
+- **Healing spell casts carry a target (§4a).** Casting a
+  healing spell asks *who it lands on* — a question about
+  the spell, asked at the cast, the natural moment — and
+  that pick plus the cast log **is** the attribution:
+  actor = caster, method = `spell`, amount = the rolled
+  healing. There is no second attribution step anywhere.
+- **Potions know their people (§4c).** Drinking your own:
+  actor = drinker, `potion_self`. Giving one: the flow
+  starts from the giver's pack, so actor = giver,
+  `potion_given`. The app rolls the dice (7A). Automatic.
+- **Tracker heals take the acting combatant (§4b).** A heal
+  applied in the tracker attributes to the character whose
+  turn it is (falling back to the session default only when
+  the turn belongs to an enemy or nobody). The Heal popover
+  shows the name it will record. No question.
+- **Help up is its own attribution (§4d).** A player tapping
+  Help up acts with their own character — the actor is the
+  tapper's character by construction. (When the DM taps it
+  while running a companion, the helper pick is part of
+  running that companion, not an attribution prompt aimed
+  at players.)
+- **The residue: a bare manual HP+ (§4e).** A + tap with no
+  cast, no item, no turn context behind it is the one
+  action that genuinely doesn't know. It alone keeps the
+  Amendment 1 machinery: a carried **session default**
+  (in memory only, dies on reload/table switch) shown as a
+  visible caption — "Heals by Liora · spell — tap to
+  change" — and, only when there is no default and the tap
+  takes someone from 0 to above 0, the §4a-of-Amendment-1
+  sheet as a **last resort**. Stated plainly: once casts
+  carry targets, this path is the rare exception — a DM
+  hand-waving HP with no action behind it — not the way
+  heals normally flow. The change log names the actor on
+  every attributed heal, so a wrong default is seen, not
+  silently banked.
 
-Inference where the app genuinely knows: if a healing spell
-was cast at this table in the last minute (the cast is
-logged on the caster, path 5), the sheet and the default
-**pre-select that caster with method `spell`** — a
-pre-selection the human confirms by applying, never a silent
-attribution. Whose *turn* it is in the tracker works the same
-way (§4b). Everything else the app might "guess" — the table's
-usual healer, the highest-Wisdom character — is deliberately
-**not** inferred: a guessed actor is a fabricated badge.
+Nothing else is inferred. The app never guesses "the usual
+healer": a guessed actor is a fabricated badge.
 
 **Tap-cost summary** (HP + is one tap today; that is the
 baseline this design is judged against):
 
 | Path | Today | After | Extra |
 |---|---|---|---|
-| Card heal, ordinary, default set | 1 tap | 1 tap | **0** |
-| Card heal, first of session | 1 tap | sheet + pick + apply | +2, once per session |
-| Card heal, 0 → up | 1 tap | sheet + pick + apply | +2 (the sheet from the original design) |
-| Tracker heal, ordinary | amount + Heal | amount + Heal | **0** (turn/default attribution) |
-| Tracker heal, 0 → up | amount + Heal | sheet + pick + apply | +2 |
-| Give potion (any target) | *(doesn't exist)* | pick giver (pre-picked if one carrier) + confirm | new flow, 1–2 taps |
-| Own potion, standing | 1 tap (Use, no HP) | 1 tap (Use — roll shown, HP applied) | **0** |
-| Help up | *(doesn't exist)* | pick helper (locked for players) + confirm | new flow, 1–2 taps |
+| Healing spell cast | pick slot level | pick target, then slot level (roll + apply automatic) | +1 tap *on the cast* — the attribution itself is free |
+| Own potion | 1 tap (Use, no HP) | 1 tap (Use — rolled, HP applied) | **0** |
+| Give potion | *(doesn't exist)* | pick target + confirm (roll shown) | new flow |
+| Tracker heal | amount + Heal | amount + Heal | **0** (turn attribution) |
+| Help up | *(doesn't exist)* | 1 tap (players) | new flow |
+| Manual card HP+, default set | 1 tap | 1 tap | **0** |
+| Manual card HP+, cold, 0 → up | 1 tap | last-resort sheet | rare residue path only |
 
-The one path that **cannot** attribute without friction is
-the plain card + with no default and no recent cast — a cold
-start. The design's answer is the one-time sheet above, not
-a guess. Every other path either knows, carries, or asks at
-a moment where asking is the point.
+### 4a. Healing spell casts carry a target (path 5) — NEW
 
-### 4a. Character card HP + (path 1) — defaults, and the "Who brought them back?" sheet
+Today `castSpellAtLevel` / `castCantrip` spend the slot (or
+log the cast) on the caster and stop: no target, no amount,
+no HP. Under Amendment 2 the cast itself becomes the heal:
 
-For an ordinary heal (target above 0), **+ applies exactly as
-today, in one tap**, carrying the session default actor +
-method into `apply_character_change`. The caption by the HP
-controls shows who will be credited; tapping the caption
-opens the sheet to change the default without healing.
+- A maintained list of healing spells (Cure Wounds, Healing
+  Word, Mass Cure Wounds, Heal, Prayer of Healing, Aura of
+  Vitality, Goodberry, and Spare the Dying as the stabilize
+  cantrip) is recognised by name in the cast flow.
+- Casting one opens a **target picker** — the table's
+  characters, the same chips pattern as elsewhere — *before*
+  the slot is spent. Picking a target is part of casting the
+  spell, not an attribution form: every targeted spell in
+  the fiction has a recipient, and the app finally records
+  the one fact it was throwing away.
+- On cast: the slot spends exactly as today (tracked, not
+  traded), the app rolls the spell's healing dice for the
+  slot level used (+ the caster's spellcasting modifier,
+  from the ability the app already uses for that class),
+  shows the roll, and applies the HP to the target through
+  `apply_character_change` with `actor = the caster's
+  character, method = spell`. The heal event that falls out
+  of the trigger is therefore attributed **by the cast
+  itself** — if the log says Sylvie cast Cure Wounds on
+  Milo, the attribution is Sylvie → Milo, with no further
+  question asked of anyone, ever. That is Nathan's example,
+  implemented literally.
+- Spare the Dying (cantrip, no slot): target picker, then
+  `stabilize_character(actor = caster, method =
+  spare_the_dying)` instead of an HP change.
+- Non-healing spells cast exactly as today — no picker, no
+  extra tap. The tax lands only where the fiction already
+  has a target.
+- A cast whose target picker is dismissed spends nothing
+  and records nothing — no half-cast state.
 
-When the DM taps **+** (or enters a heal amount) on a character
-whose HP is **0**, and the result would take them above 0, the
-tap opens one small sheet instead of applying silently —
-default or no default:
-
-> **Bring Milo back**
-> HP: [ − ] 4 [ + ]
-> Who did it?
-> [ Liora ] [ Sylvie ] [ Milo himself ] [ Someone else ]
-> How? [ Spell ] [ Potion ] [ Other ] *(method row — Decision 5;
-> pre-selected sensibly per entry path, one tap to change)*
-> [ **Bring him back** ]
-
-One tap on a name, one on the gold button — two taps total for
-the whole revival, and the HP change + attribution go through
-`apply_character_change` in a single call. Tapping away / ✕
-applies nothing (the sheet *is* the heal; there's no
-half-applied state to amend later — this is why the picker is
-pre-apply, not a post-hoc amend bar; see Decision 6).
-
-Defaults in the sheet: HP amount pre-filled with the tapped
-delta. No actor pre-selected — a wrong default is a wrong
-badge, and the carried session default is **not** carried
-into this sheet — with one exception: a healing spell cast at
-this table in the last minute pre-selects its caster with
-method `spell` (the cast is a logged fact, and the gold
-button still has to be tapped by a human who can see the
-pre-selection). The actor chips list every other character
-at the table **including companions** (Liora is a legitimate
-answer — §2c), plus the target themself, plus "Someone else"
-(records `method: other`, `attributed: false` — an off-sheet
-NPC or the DM's narration; honest, and earns nothing).
-Whoever is picked here also becomes the session default for
-ordinary heals — the sheet is how the default gets set.
+Feasibility note (rehearsal, 2026-12-10): the cast flow is
+one function per cast kind with a single call site each in
+the card renderer, and the target's HP write rides the
+existing `callApplyChange` wrapper — this is a staged patch
+of a few hundred lines, not new plumbing. Spell dice come
+from a small per-spell table in the patch (the app's spell
+descriptions are prose today; the dice for the healing list
+are few and fixed by the SRD).
 
 ### 4b. Battle tracker Heal (path 2)
 
 The tracker already has a Heal amount button per combatant.
-*(Amended)* **Every** heal on a party-character combatant now
+*(Amended)* **Every** heal on a party-character combatant
 records an entry in the battle's in-memory attribution list
 (target, actor, method, tracker HP before/after that heal),
 held next to `battleTrack`; at Clear Battle the entries are
 emitted per-heal via `record_heal_attribution` (§2b) — *not*
 through the write-back row.
 
-Attribution in the tracker defaults from the one thing the
-tracker genuinely knows: **whose turn it is.** A heal applied
-while a party character's turn is current defaults to that
-character (heals overwhelmingly happen on the healer's own
-turn), with method carried from the session default; if the
-current turn belongs to an enemy or nobody, the session
-default carries instead. The Heal popover shows the actor it
-will record ("by Sylvie · spell — tap to change") — same
-cost as today: type the amount, tap Heal. When the target
-combatant is a party character at 0 HP and the heal takes
-them up, the full sheet opens instead (actor chips + amount,
-method row) — a mid-fight revival is still a badge moment.
-If the sheet is dismissed, the heal applies unattributed —
-the fight never waits on bookkeeping.
+Attribution is automatic, from the one thing the tracker
+genuinely knows: **whose turn it is.** A heal applied while
+a party character's turn is current attributes to that
+character — heals overwhelmingly happen on the healer's own
+turn. If the current turn belongs to an enemy or nobody, the
+session default (§4e) carries instead. The Heal popover
+shows the actor it will record ("by Sylvie · spell") — same
+cost as today: type the amount, tap Heal. No sheet opens in
+the tracker under Amendment 2, at 0 → up or anywhere else:
+the acting combatant is the answer, and dismissing a dialog
+mid-fight was the Amendment 1 behaviour Nathan's "it should
+be automatic" overruled. Fail-closed on reload, as designed:
+a lost in-memory list means the write-back lands
+unattributed — annoying, never wrong.
 
-### 4c. "Give potion" on a character's card (paths 4 + 1)
+### 4c. Potions (path 4) — the item flow knows
 
-A new action button on a character's card — primary on a
-**downed** character's card, *(amended)* available on any
-card, since potions heal the merely-hurt too and every heal
-now counts toward the totals — visible when at least one
-*other* character at the table is carrying a healing potion
-(inventory line matching the potion names the app already
-displays — healing potions are the ones the party actually
-carries: the 4× Potion of Healing in the current party's
-hands, and their greater/superior kin by name):
+**Drinking your own potion now heals you.** Use on a healing
+potion (owner or DM tapping) rolls the potion's dice (7A:
+2d4+2 standard; greater / superior / supreme by their dice),
+applies the HP through `apply_character_change` with
+`actor = the drinker, method = potion_self`, and consumes
+the item — one tap, exactly today's Use, except the potion
+finally does something. Guards: at full HP the tap warns
+"already at full health" and consumes nothing; a character
+at 0 cannot use their own potion (unconscious in the
+fiction — someone must give it to them, and that someone is
+the actor). A self-heal feeds no lifesave (2A) and no
+Healing Hands total (10a) — both by the computed flags, not
+by special cases.
 
-> **Give potion** → sheet: Who gives it? [ chips of carriers —
-> if only one carrier, pre-selected ] → the potion's healing is
-> rolled for you (2d4+2 for a standard potion, shown on the
-> sheet, DM-adjustable before applying — Decision 7) →
+**Give potion** is a new action on a character's card —
+primary on a **downed** character's card, available on any
+card — visible when at least one *other* character at the
+table carries a healing potion:
+
+> **Give potion** → Who receives is the card you're on; the
+> giver is picked from the carriers (pre-picked when only
+> one carries) → the roll is shown (DM-adjustable, 7A) →
 > [ **Give it** ]
 
-Applying does three things, each through its existing writer:
-removes one potion from the giver's inventory (kind `item`,
-today's `useItem` machinery), applies the HP to the target with
-`actor = giver, method = potion_given`, and shows the result on
-both cards. The giver can be a player tapping on their own
-phone: the action is offered to the giver's owner as well as
-the DM, with the actor locked to *their* character (Decision 9)
-— that's the moment Nathan described, a non-healer helping
-someone up with what's in their pack, and it shouldn't need the
-DM's phone to happen.
-
-*(Amended)* **Drinking your own potion now heals you.** Under
-the widened scope, Use on a healing potion (owner or DM
-tapping) rolls the potion's dice (Decision 7), applies the HP
-through `apply_character_change` with `actor = the drinker,
-method = potion_self`, and consumes the item — the roll and
-the new HP show on the card, same single tap as today's Use.
-Two guards: at full HP the tap warns "already at full health"
-and consumes nothing (a 0-effective heal shouldn't eat a
-potion or pad a total — and `hp_healed` would be 0 anyway);
-and the heal counts toward the drinker's *own* record only
-as a self-heal — it feeds no lifesave (Decision 2) and, per
-the §2d recommendation, no ranking total either (Decision
-10a). A character at 0 still cannot use their own potion —
-in the fiction they're unconscious; someone has to give it
-to them, and that someone is the actor.
+The giver pick is not an attribution question — it is
+*whose pack the potion comes out of*, a fact the flow
+cannot proceed without, and it doubles as the attribution
+(`actor = giver, method = potion_given`) with no extra
+step. Applying removes one potion from the giver's
+inventory (today's `useItem` machinery), applies the HP to
+the target, and shows the result on both cards. A player
+tapping Give potion on their own phone is the giver by
+construction — their character, their potion — which is
+Nathan's founding example: a non-healer helping someone up
+with what's in their pack, no DM phone required.
 
 ### 4d. "Help up" on a downed character's card (path 6)
 
-A second new action button on a downed character's card:
+A new action button on a downed character's card:
 
-> **Help up** → sheet: Who helps? [ chips — for a player, their
-> own character pre-selected and locked; the DM may pick
-> anyone, companions included ] → How? [ By hand (Medicine) ]
-> [ Spare the Dying ] → [ **Help them up** ]
+> **Help up** → [ **Help them up** ] (method: By hand /
+> Spare the Dying is not here — that's the cantrip, §4a)
 
-Calls `stabilize_character` (§2b): the target's card shows
-**Stable**, death-save successes read 3, the helper is recorded.
-Whether it also *earns* Lifesaver is Decision 1 — the record is
-written either way, so the ruling can be applied at activation
-without re-recording anything.
+For a player, the tap *is* the action: the actor is their
+own character, `method = help_up`, recorded by
+`stabilize_character` (§2b) with no picker at all. When the
+DM taps Help up while running the table, a helper pick
+appears (companions included) — that pick is the DM
+recording which character they are running the action
+through, the same way the DM taps a companion's Cast
+button; it is not a prompt aimed at players about their
+own deeds. The target's card shows **Stable**, death-save
+successes read 3, the helper is named in the log. Per 1A,
+the record earns Lifesaver at activation.
 
-### 4e. The DM-applied-on-behalf case
+### 4e. The residue: bare manual HP+ (path 1)
 
-This is the everyday case, not an edge case: the DM runs Liora,
-Liora casts Cure Wounds, the DM taps Milo's +. Under §4a the
-sheet asks "Who did it?" and the DM taps **Liora**. The change
-row records Liora as actor; per §2c/Decision 3 no badge is
-awarded to anyone, and — critically — **the DM is not credited**
-the way today's trigger would credit them. Same flow when the
-DM applies a heal on behalf of a *player* character whose
-player is away from their phone: tap Sylvie, Angela earns it.
-The account that tapped is never the answer to "who did it?" —
-the character is.
+What remains: the DM taps + on a card with no cast, no
+item, and no battle behind it — HP conjured by hand. This
+is the **only** path that keeps asking anything, and the
+design states plainly how rare it is once casts carry
+targets: in a table actually playing through the app's
+spells, potions, and tracker, nearly every heal arrives
+with its actor attached; the manual + is the DM correcting
+or hand-waving, not playing.
+
+For that path alone, the Amendment 1 machinery survives:
+
+- A carried **session default** (last actor + method named
+  at this table; in memory only — dies on reload or table
+  switch) applies to ordinary manual heals automatically,
+  shown in a visible caption by the HP controls ("Heals by
+  Liora · spell — tap to change"). One tap, as today.
+- If there is **no default yet** and the tap takes a
+  character from 0 to above 0, the last-resort sheet opens
+  once — actor chips (companions and the target themself
+  included, plus "Someone else" = unattributed) and a
+  method row — and its pick becomes the session default.
+  With a default set, even a manual 0 → up rides it and
+  stays one tap; the caption and the change log naming the
+  actor are the error-catching layer.
+
+The DM-applied-on-behalf case dissolves under automatic
+attribution: when Liora casts, the DM taps **Liora's** Cast
+button and picks Milo — the cast log names Liora, the event
+records Liora, and per 3A nobody is awarded. The account
+that tapped is never the answer; under Amendment 2 it is
+never even asked.
 
 ### 4f. What deliberately does NOT change
 
-- DM Party panel: stays read-only. It's a status screen; the
-  capture surfaces are the cards and the tracker, where the
-  hands already are.
-- Character editor: typing HP stays a non-event (Decision 8).
-- Spell casting: casting Cure Wounds still just spends the
-  slot. The *healing* is captured where HP moves (§4a/§4b),
-  with `method: spell` — bolting target-picking onto the cast
-  button would tax every cast. The cast does leave one useful
-  trace: a healing-spell cast in the last minute pre-selects
-  its caster in the sheet and the session default (§4) — a
-  fact the app logged, offered for confirmation, never
-  silently applied.
+- DM Party panel: stays read-only. It's a status screen;
+  the capture surfaces are the cards and the tracker, where
+  the hands already are.
+- Character editor: typing HP stays a non-event (8A —
+  left open on Nathan's word).
+- Non-healing spell casting: untouched (see §4a).
 - Death-save dots: unchanged. `Help up` is the attributed
   path; the dots remain the DM's manual override.
 
 ### 4g. The friction risk, named *(Amended)*
+
+*(Amendment 2 note: automatic attribution removes most of
+this risk by construction — casts, potions, tracker heals,
+and Help up carry their actor with zero added friction, so
+there is nothing to route around. What follows is retained
+for the one residue path, the manual HP+ of §4e, where the
+default mechanism still applies.)*
 
 The widened scope's obvious risk: **HP + is one tap today,
 and any design that makes it two is a design the DM will
@@ -638,12 +721,14 @@ counting the day attribution lands.
 
 ---
 
-## 6. Decisions for Nathan
+## 6. Decisions — ALL RULED 2026-12-10 ~18:22 PT
 
-Answer by number. Each has my recommendation; none is decided
-until you say so.
+Nathan answered by number; the ruling is recorded at the
+head of each decision below and in Amendment 2. The
+recommendations are retained as the record of what was
+proposed.
 
-**1. Does stabilizing count for Lifesaver?**
+**1. Does stabilizing count for Lifesaver?** — **RULED (a) Yes** (Amendment 2).
 A hand up / Spare the Dying leaves the target at 0 HP — no HP
 gained, but they were dying and now they're not.
 Options: (a) Yes, counts — "revive a downed party member" is
@@ -654,7 +739,7 @@ own good deed.
 hand up," and a hand up doesn't restore HP. Excluding it would
 hold the badge back from the exact case you named.
 
-**2. Does self-healing count?**
+**2. Does self-healing count?** — **RULED (a) No** (Amendment 2).
 Raising *yourself* from 0 (your own potion handed to you is the
 giver's act — that's covered; this is purely actor = target).
 Options: (a) No — Lifesaver is about saving someone else;
@@ -663,7 +748,7 @@ Options: (a) No — Lifesaver is about saving someone else;
 a party member saving another. Rule 4 in §3 (actor ≠ target)
 stands or falls with this.
 
-**3. When a companion (Liora) is the one who saves them?**
+**3. When a companion (Liora) is the one who saves them?** — **RULED (a) record faithfully, award nobody** (Amendment 2).
 Companions have no player account to award.
 Options: (a) Record it faithfully, award nobody — the DM is
 *not* credited for Liora's save; (b) Credit the DM's account
@@ -673,7 +758,7 @@ picker at all.
 the same unfairness as today, wearing a better costume. The
 record still says Liora did it.
 
-**4. Do battle-tracker heals count?**
+**4. Do battle-tracker heals count?** — **RULED (a) Yes** (Amendment 2).
 Mid-fight revivals are where most lifesaves happen, but today
 the tracker writes back with source `battle`, which the heal
 trigger excludes — counting them means each attributed
@@ -685,7 +770,7 @@ real heals; (b) No — v1 counts card heals only, tracker later.
 in combat is a badge about quiet moments only. The fail-closed
 reload behaviour keeps it honest.
 
-**5. How much "how" do we record?**
+**5. How much "how" do we record?** — **RULED (a) Record it** (Amendment 2).
 The method list (spell / potion given / potion self / hand up
 / Spare the Dying / other) rides along in the record.
 Options: (a) Record it — costs one pre-selected row in the
@@ -697,7 +782,7 @@ sheet, method gone forever.
 reconstruct later — the same argument that built the whole
 event log.
 
-**6. Picker shape: pre-apply sheet, or post-tap amend?**
+**6. Picker shape: pre-apply sheet, or post-tap amend?** — **SUPERSEDED by Amendment 2**: neither as posed — attribution is automatic from the action (cast target, item flow, turn context, tapper). The sheet survives only as the last resort on the bare manual HP+ path (§4e).
 Options: (a) The sheet in §4a — tapping + on a downed character
 opens it, the heal and the attribution land in one call
 (recommended in §4a); (b) + applies instantly as today, then a
@@ -708,7 +793,7 @@ to ignore is a pile of unattributed heals.
 of the act, while the answer is in everyone's head, and only
 ever for a 0 → up crossing.
 
-**7. Potion strength: rolled for you, or typed by the DM?**
+**7. Potion strength: rolled for you, or typed by the DM?** — **RULED (a) rolled by the app, DM-adjustable** (Amendment 2).
 Options: (a) The sheet rolls the potion's dice (2d4+2 standard)
 and shows the roll; the DM can adjust the number before
 applying; (b) The sheet just asks for an HP amount, like
@@ -721,7 +806,7 @@ Amendment 1 brought into scope in §4c. Automating *non-healing*
 inventory items is still a separate, bigger item-automation
 project.)
 
-**8. The editor loophole: leave it, or close it?**
+**8. The editor loophole: leave it, or close it?** — **RULED (a) Leave it** — Nathan: "if they want to cheat to get an achievement I don't care" (Amendment 2).
 Typing HP in the full character editor writes no change row,
 so an editor heal can never earn Lifesaver (same as today).
 Options: (a) Leave it — the editor is sheet maintenance and
@@ -732,7 +817,7 @@ attribution sheet.
 standing posture: an unrecorded moment earns nothing, and
 nobody plays the game through the editor mid-fight.
 
-**9. Who may attribute?**
+**9. Who may attribute?** — **SUPERSEDED by Amendment 2**: attribution is automatic, not a permission. Nobody names anybody; the action records its actor (§4).
 Options: (a) The DM can name any actor (they run the table,
 companions included); a *player* using Give potion / Help up
 on someone else's card is locked to their own character as
@@ -745,7 +830,7 @@ give Milo a potion from her own phone, mid-game, without
 passing a phone around. (c) is a farming hole; (b) makes the
 DM a bottleneck for other people's badges.
 
-**10. A ranking badge for total healing — Healing Hands (§2d).**
+**10. A ranking badge for total healing — Healing Hands (§2d).** — **RULED: badge approved** (10d); sub-rulings below (Amendment 2).
 Added by Amendment 1, on your words: healing totals as "a
 ranking achievement… for people that like to play the support
 roles." The badge itself: tiered on cumulative HP healed,
@@ -753,7 +838,7 @@ Roman-tier pattern, working name **Healing Hands**, tiers
 25 / 50 / 100 / 200 / 350 / 500 / 750 / 1,000 / 1,500 /
 2,000 / 3,000 / 5,000. Four sub-decisions ride with it:
 
-**10a. Whose healing counts — others, or self too?**
+**10a. Whose healing counts — others, or self too?** — **RULED (a) Others only**.
 Options: (a) Others only — the badge is about supporting the
 party; your own Second Wind or self-drunk potion is keeping
 yourself up, not supporting anyone; (b) All healing,
@@ -769,7 +854,7 @@ flag (`healed_other`, §2a) in the badge's filter — the
 self-heal records still exist, they just don't feed this
 ladder.
 
-**10b. Overheal: rolled amount, or HP actually restored?**
+**10b. Overheal: rolled amount, or HP actually restored?** — **RULED (a) Effective only**.
 A 14-point Cure Wounds into an ally missing 3 HP — does the
 healer bank 14 or 3? Options: (a) Effective only — HP
 actually restored (`hp_after − hp_before`); (b) Rolled —
@@ -783,7 +868,7 @@ record, so the effective amount is computed by the trigger
 side benefit: it rewards healing the people who are actually
 hurt, which is the support instinct the badge is for.
 
-**10c. Tier label: the HP amount, or a Roman rank?**
+**10c. Tier label: the HP amount, or a Roman rank?** — **RULED (a) Show the amount**.
 The tiers here are HP totals (25…5,000). The app's
 bare-number display renders "Level ⟨Roman⟩" — right for
 levels and counts, wrong at this size ("Level D" for 500).
@@ -797,7 +882,7 @@ about. (If you'd rather every tiered badge read the same
 way, (b) is a display-only change — the stored tiers are the
 amounts either way.)
 
-**10d. Name and thresholds — as proposed?**
+**10d. Name and thresholds — as proposed?** — **RULED: approved as proposed** ("Healing Hands", 25 → 5,000).
 "Healing Hands," tiers 25 → 5,000 as listed in §2d (tier I
 inside the first real support session, 500 ≈ a campaign of
 steady supporting, 5,000 a career summit). Alternatives on
@@ -810,10 +895,12 @@ by a retune (the standing tier rule).
 
 ---
 
-## 7. Build order (when approved — mirrors Wave 2)
+## 7. Build order (mirrors Wave 2)
 
-Nothing here runs until the decisions above are answered and
-Nathan gives the Go, same as Wave 2.
+Status: decisions answered and LOCKED (Amendment 2);
+clone rehearsal (Steps 0–3) authorised 2026-12-10.
+Activation (Step 4) and the production run (Step 5) each
+still need Nathan's separate Go.
 
 **Step 0 — Clone refresh.** Re-copy production to the clone
 project first (standing rule: the clone cannot prove what it
@@ -861,23 +948,32 @@ and they get the same verbatim-body treatment.
   before the capture path that feeds it is live.
 
 **Step 2 — App changes, staged as patches** (as Wave 2 did
-while other work was in flight):
-- The revival sheet (§4a) on card HP + and tracker Heal (§4b),
-  actor chips from the table roster, method row (Decision 5).
-- *(Amended)* The carried session default (§4): in-memory
-  actor + method per table, the "Heals by …" caption by the
-  card HP controls and in the tracker Heal popover, ordinary
-  heals passing the default through `apply_character_change`,
-  recent-healing-cast pre-selection.
-- *(Amended)* Battle in-memory attribution **list** (one
-  entry per heal), emitted at Clear Battle via
-  `record_heal_attribution` (§2b) — the write-back path
-  itself is untouched.
-- Give potion (§4c) and Help up (§4d) buttons — Give potion
-  on any card, Help up on downed cards — with the
-  player-locked actor rule (Decision 9).
-- *(Amended)* Own-potion Use applies its rolled HP with
-  `method: potion_self` and the full-HP guard (§4c).
+while other work was in flight). *(Rewritten by Amendment 2
+for automatic attribution.)*
+- **Cast-with-target for healing spells (§4a):** the healing
+  spell list + dice table; target picker in
+  `castSpellAtLevel` / `castCantrip` before the slot spends;
+  rolled healing applied to the target via `callApplyChange`
+  with the new actor params (actor = caster, method =
+  `spell`); Spare the Dying routes to `stabilize_character`.
+- `callApplyChange` gains optional actor/method arguments,
+  passed through to the RPC's new params; every existing
+  caller is unchanged without them.
+- **Potions (§4c):** `useItem` on a healing potion rolls and
+  applies (`potion_self`, full-HP guard); the **Give potion**
+  flow (giver pick from carriers, roll shown/adjustable,
+  item consumed from the giver, HP applied with
+  `potion_given`).
+- **Help up (§4d)** on downed cards → `stabilize_character`
+  (player: own character, no picker; DM: helper pick).
+- **Tracker attribution (§4b):** `battleHealLog` list beside
+  `battleTrack` (target, turn-context actor, method, HP
+  before/after per heal), emitted at Clear Battle via
+  `record_heal_attribution` alongside `recordCombatOutcome`
+  — the write-back path itself is untouched.
+- **Residue path (§4e):** the session default + caption on
+  card HP controls, and the last-resort sheet for a cold
+  manual 0 → up only.
 - Change-log rendering picks up the attribution the meta now
   carries ("Brought back by Liora (potion)") — display only,
   the log already reads meta.
@@ -935,5 +1031,6 @@ restored.
 
 ---
 
-*End of design. Awaiting Nathan's answers to §6, Decisions
-1–10 (Decision 10 and §2d/§4 as amended 2026-12-10).*
+*End of design. LOCKED 2026-12-10 (Amendments 1–2, §6
+rulings). Clone rehearsal:
+`achievement-rehearsal/2026-12-10-healing/REPORT.md`.*
