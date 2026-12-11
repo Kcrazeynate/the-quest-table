@@ -3862,6 +3862,14 @@ button.small {
   min-width: 3.5rem;
 }
 
+/* Empty slot where a Use button would sit on a line that has
+   none (gear, weapons, tools), so the item text stays in one
+   aligned column. */
+.inventory-use li .inv-use-gap {
+  flex-shrink: 0;
+  min-width: 3.5rem;
+}
+
 .change-log {
   margin: 0.25rem 0 0.5rem;
 }
