@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="work/styles.css"></head>
+<body class=""><main><section class="tab-panel active"><div class="profile-panel" style="padding:1rem">
+<h3>Game record</h3><div id="scorecard-stats" class="list"><div class="stat-grid"><div class="stat-tile"><p class="stat-value">5</p><p class="stat-label">Highest level reached</p><p class="stat-sub">Borg Wolfmaw</p></div><div class="stat-tile"><p class="stat-value">4</p><p class="stat-label">Characters created</p></div><div class="stat-tile"><p class="stat-value">4</p><p class="stat-label">Classes played</p></div><div class="stat-tile"><p class="stat-value">1</p><p class="stat-label">Stories completed</p></div><div class="stat-tile"><p class="stat-value">1</p><p class="stat-label">Stories published</p></div><div class="stat-tile"><p class="stat-value">1</p><p class="stat-label">Stories DM'd</p></div><div class="stat-tile"><p class="stat-value">1</p><p class="stat-label">Stories hosted</p></div><div class="stat-tile"><p class="stat-value">0</p><p class="stat-label">Quests completed</p></div><div class="stat-tile"><p class="stat-value">1</p><p class="stat-label">Friends</p></div><div class="stat-tile"><p class="stat-value">0</p><p class="stat-label">Lifetime gold earned</p></div><div class="stat-tile"><p class="stat-value">0</p><p class="stat-label">Lifetime HP healed</p></div></div></div>
+</div></section></main><script>window.addEventListener("load", () => {
+  const tile = document.querySelector(".stat-tile"), val = document.querySelector(".stat-value"), grid = document.querySelector(".stat-grid");
+  const cs = getComputedStyle(tile), cv = getComputedStyle(val);
+  const pre = document.createElement("pre"); pre.id = "probe";
+  pre.textContent = JSON.stringify({ tiles: document.querySelectorAll(".stat-tile").length,
+    cols: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+    overflow: grid.scrollWidth > grid.clientWidth,
+    tileBg: cs.backgroundColor, tileBorder: cs.borderColor, valueColor: cv.color });
+  document.body.appendChild(pre);
+});</script></body></html>
