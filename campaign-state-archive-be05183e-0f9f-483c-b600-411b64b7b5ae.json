@@ -146,5 +146,16 @@
       "Spell slots and daily resources spent at Gnomengarde had not yet been restored by a long rest."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Sylvie plays the Lantern common room",
+    "date": "2026-12-11",
+    "facts": [
+      "Sylvie's Performance roll for the common-room tale and hat had not been made yet; the outcome tiers were set (+7 vs DC 12).",
+      "Sylvie had 19 GP before the hat was counted."
+    ],
+    "changes": {
+      "gold": "9 GP to Sylvie (Angela): hat held 8 GP worth in mixed coin, innkeeper added 1 GP. Sylvie went from 19 to 28 GP on her sheet."
+    }
   }
 ]
