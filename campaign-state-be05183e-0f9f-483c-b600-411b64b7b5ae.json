@@ -24,9 +24,11 @@
     "The suspect barrel in the north alcove is the shapechanger: a mimic. Milo poked it hard with a wand; the wand stuck fast like glue, Milo let go and jumped back, and the barrel warped into a wide toothed mouth. Its pseudopod lashed out where Milo had been standing and missed, slapping the stone floor.",
     "Battle is on in the wine room: the mimic (AC 12) is in the north alcove, awake and angry. Bram stands ready to defend in front of the others; Liora and Sylvie are back ready to heal and fight, Finn back with them. The gnomes scattered back and Ulla pulled the others clear.",
     "One wooden wand is stuck fast to the mimic; Milo let go of it when he jumped back. The party is at full health: Milo 21, Sylvie 17, Liora 18, Finn 14, Bram 24.",
-    "Initiative DM rolls are in: Liora 21, Finn 19, Bram 5, Mimic 5. Milo (+5) and Sylvie (+2) still have to roll Initiative on the Dice tab."
+    "Initiative is set for the mimic fight: Liora 21, Finn 19, Milo 12 (die 7 +5, corrected from +0 in the log), Bram 5, Mimic 5, Sylvie 3 (die 1 +2, corrected from +0). Bram goes before the Mimic on the tie because he was set to defend.",
+    "Round 1: Liora's Guiding Bolt hit (22) for 16 radiant and left the mimic shimmering; casting a leveled spell in Gnomengarde triggered wild magic and Liora's skin turned a vibrant shade of blue for an hour. Finn's Fire Bolt hit (13) for 3 fire, riding the guiding glow, which then faded.",
+    "The mimic is at 39 of 58 health, still in the north alcove, mouth open, with the wooden wand still stuck to it. No one in the party is hurt."
   ],
-  "last_scene": "The Mimic Attacks",
+  "last_scene": "Combat in Gnomengarde",
   "location": "Gnomengarde, in the caves, wine room",
   "open_threads": [
     "Find what took Orryn and Warryn in Gnomengarde and stop it; Korboz wants proof it is dead before he opens the door.",
@@ -71,7 +73,7 @@
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "Battle is on in the wine room in Gnomengarde. The suspect barrel in the north alcove is a mimic (AC 12), awake and angry; its pseudopod already missed Milo once. Bram is up front ready to defend the others, Liora and Sylvie are back ready to heal and fight, and Finn is back with them. One wooden wand is stuck fast to the mimic. Korboz and King Gnerkli stay locked in their bedroom until the thing is dead and Korboz has proof.",
-  "updated_at": "2026-12-11T02:42:04Z",
-  "waiting_on": "Nathan and Angela: roll Initiative for Milo (+5) and Sylvie (+2) on the Dice tab."
+  "situation": "Round 1 of the fight in the Gnomengarde wine room. Initiative: Liora 21, Finn 19, Milo 12, Bram 5, Mimic 5, Sylvie 3. Liora's Guiding Bolt (16 radiant) triggered wild magic and turned her skin blue for an hour; Finn's Fire Bolt added 3 fire. The mimic is at 39 of 58 health in the north alcove, wand still stuck to it. It is Milo's turn. Korboz and King Gnerkli stay locked in their bedroom until the thing is dead and Korboz has proof.",
+  "updated_at": "2026-12-11T02:46:45Z",
+  "waiting_on": "Nathan: it is Milo's turn in Round 1 against the mimic in the wine room."
 }
