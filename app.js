@@ -16901,9 +16901,13 @@ function noteAchievements() {
   // turn indicator."): Re-flash turn above stays, but it is tied to
   // the current combatant, while the turn preset flashes "Your
   // turn!" by hand at the whole table or one chosen player.
+  // Defeat! joined the set with the auto Victory/Defeat work
+  // (Nathan 2026-12-10): the DM can send by hand what the battle
+  // tracker can now also send itself (see battleTerminalCheck).
   var DM_PRESETS = [
     { key: "levelup", label: "Level up!" },
     { key: "victory", label: "Victory!" },
+    { key: "defeat", label: "Defeat!" },
     { key: "treasure", label: "Treasure found!" },
     { key: "item", label: "Item found!" },
     { key: "xp", label: "XP gained!" },
@@ -17459,6 +17463,9 @@ function noteAchievements() {
       lastHp: {},        // character_id -> last HP seen in the tracker
       bossSeen: {},      // combatant id -> true
       bossDown: {},      // combatant id -> true (seen at 0 HP)
+      enemySeen: {},     // enemy combatant id -> true (auto Victory/Defeat)
+      partyDownSeen: false, // any party-side combatant seen at 0 HP
+      terminalSent: false,  // this client already asked for Victory/Defeat
       key: null          // earliest combatant created_at = battle key
     };
   }
@@ -17466,6 +17473,8 @@ function noteAchievements() {
     if (!battleTrack) return;
     combatants.forEach(function (c) {
       if (c.side === "party" && c.hp <= 0) battleTrack.anyoneDropped = true;
+      if (c.side === "enemy") battleTrack.enemySeen[c.id] = true;
+      if (c.side === "party" && c.hp <= 0) battleTrack.partyDownSeen = true;
       if (c.is_boss) {
         battleTrack.bossSeen[c.id] = true;
         if (c.hp <= 0) battleTrack.bossDown[c.id] = true;
@@ -17477,6 +17486,53 @@ function noteAchievements() {
       if (!battleTrack.key || (c.created_at && c.created_at < battleTrack.key)) {
         battleTrack.key = c.created_at || battleTrack.key;
       }
+    });
+    battleTerminalCheck();
+  }
+
+  // Auto Victory! / Defeat! (Nathan 2026-12-10 ~19:30 PT). When the
+  // tracker first shows a finished battle, the acting DM's client
+  // asks the server to celebrate it — once. Victory: the battle had
+  // enemies and none stands now (0 HP or gone from the tracker —
+  // kills, flees, surrenders and removals all count: "Victory is
+  // victory even if they run away"), with a party member still up.
+  // Defeat: an enemy still stands and the whole party is down.
+  // A tracker that never had enemies never fires either, and a
+  // mutual wipe fires neither. The server
+  // (fire_battle_terminal_once) re-verifies the live rows and holds
+  // the once-per-battle marker, so reloads and second DM screens
+  // cannot double-fire; the in-memory flag here only keeps this
+  // client from asking again on every combatant load. Manual
+  // Victory!/Defeat! presets stay available and untouched.
+  function battleTerminalCheck() {
+    if (!battleTrack || battleTrack.terminalSent) return;
+    if (!configured || !currentUser || !isActingDm()) return;
+    if (!Object.keys(battleTrack.enemySeen).length) return;
+    var enemyStands = false;
+    var partyStands = false;
+    var partyPresent = 0;
+    combatants.forEach(function (c) {
+      if (c.side === "enemy" && c.hp > 0) enemyStands = true;
+      if (c.side === "party") {
+        partyPresent++;
+        if (c.hp > 0) partyStands = true;
+      }
+    });
+    var result = null;
+    if (!enemyStands && partyStands) result = "victory";
+    else if (enemyStands && !partyStands && (partyPresent > 0 || battleTrack.partyDownSeen)) result = "defeat";
+    if (!result) return;
+    battleTrack.terminalSent = true;
+    db.rpc("fire_battle_terminal_once", {
+      p_campaign_id: campaignId(),
+      p_battle_key: battleTrack.key || ("round-" + (battleState ? battleState.round : 1)),
+      p_result: result,
+      p_enemies_seen: true,
+      p_party_down_seen: battleTrack.partyDownSeen
+    }).then(function (res) {
+      if (res && res.error) console.warn("fire_battle_terminal_once:", res.error.message || res.error);
+    }).catch(function (e) {
+      console.warn("fire_battle_terminal_once:", e);
     });
   }
   // Report the finished battle. Never blocks the clear: a failed
@@ -19421,6 +19477,9 @@ function noteAchievements() {
           // back first; if that cannot be resolved, the fighter stays.
           var ok = await writeBackSingle(target);
           if (!ok) return;
+          // Auto Victory/Defeat: judge the battle before its last
+          // row goes (same late-screen catch as Clear Battle).
+          battleTerminalCheck();
           // Wave 2: removing the last fighter also ends the battle;
           // report it for combat achievements before the delete.
           await recordCombatOutcome();
@@ -19723,6 +19782,11 @@ function noteAchievements() {
     // a write-back cannot be resolved, the combatants stay put.
     var ok = await writeBackBattle();
     if (!ok) return;
+    // Auto Victory/Defeat: one last look at the finished battle
+    // before the rows go (the observation loads during the fight
+    // have normally fired it already; this catches a DM screen
+    // that loaded late). Never blocks the clear.
+    battleTerminalCheck();
     // Wave 2: report the finished battle for combat achievements
     // BEFORE the combatants are deleted (the RPC re-checks the
     // still-standing rows). Never blocks the clear.
