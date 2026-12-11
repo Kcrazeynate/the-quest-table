@@ -2569,6 +2569,20 @@
     [$("home-signin-link"), $("home-signin-link-bottom")].forEach(function (b) {
       if (b) b.addEventListener("click", function () { showGate("signin"); });
     });
+    // v434: the store window's Bring Your Own AI card carries the
+    // site's first Read more — a plain in-place disclosure toggle,
+    // the same pattern as the dice options toggle (v390). The
+    // label and chevron flip with the state and aria-expanded
+    // carries it; the state lives in the DOM only, so a fresh
+    // page load starts collapsed.
+    var aiMoreBtn = $("home-ai-readmore-btn");
+    if (aiMoreBtn) aiMoreBtn.addEventListener("click", function () {
+      var box = $("home-ai-readmore");
+      if (!box) return;
+      var open = box.classList.toggle("hidden") === false;
+      aiMoreBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      aiMoreBtn.textContent = open ? "Read less ▾" : "Read more ▸";
+    });
     var backBtn = $("gate-back-btn");
     if (backBtn) backBtn.addEventListener("click", showStore);
 
@@ -18753,7 +18767,7 @@ function noteAchievements() {
             }
           }
           spellGroupHtml += '<div class="spell-row">' + castBtn +
-            ' <button type="button" class="small spell-help" data-spell-desc>?</button>' +
+            ' <button type="button" class="story-help-btn spell-help" data-spell-desc>?</button>' +
             ' <span>' + escapeHtml(name) + '</span>' + picker +
             '<div class="spell-desc hidden" data-spell-desc-text>' + escapeHtml(desc) + '</div></div>';
         });
@@ -25413,7 +25427,7 @@ function noteAchievements() {
               ' data-equip-spell data-equip="' + (isEq ? 'false' : 'true') + '" data-spell-group="' + escapeHtml(g.label) + '" data-spell-name="' + escapeHtml(name) + '" data-player="' + p.player + '">' + (isEq ? 'Unequip' : 'Equip') + '</button>';
           }
           rows += '<div class="spell-row">' + equipBtn +
-            ' <button type="button" class="small spell-help" data-spell-desc>?</button>' +
+            ' <button type="button" class="story-help-btn spell-help" data-spell-desc>?</button>' +
             ' <span>' + escapeHtml(name) + (isEq ? ' <span class="meta">(equipped)</span>' : '') + '</span>' +
             '<div class="spell-desc hidden" data-spell-desc-text>' + escapeHtml(desc) + '</div></div>';
         });
