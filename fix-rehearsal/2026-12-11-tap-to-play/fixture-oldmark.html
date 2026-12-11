@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="pristine/styles.css">
+<style>body { margin: 0; } #wrap { max-width: 480px; margin: 0 auto; padding: 8px; }</style>
+</head>
+<body class="">
+<div id="wrap">
+<div class="card"><p class="title">Opening</p>
+<p class="meta">Where the story begins.</p>
+<button type="button" class="mood-btn" data-mode="interact" data-music-mood-btn="opening">Play Opening</button>
+<ul class="music-tracks"><li class=""><span>Royal Coupling</span><button type="button" class="music-track-toggle" data-mode="interact" aria-pressed="true">On</button></li></ul></div>
+</div>
+<pre id="results">PENDING</pre>
+<script>
+window.addEventListener("load", function () {
+  var out = {};
+  out.pageOverflow = document.documentElement.scrollWidth > window.innerWidth;
+  out.rows = [];
+  document.querySelectorAll(".music-tracks li").forEach(function (li) {
+    var play = li.querySelector("span");
+    var tog = li.querySelector(".music-track-toggle");
+    var cs = getComputedStyle(play);
+    out.rows.push({
+      sameLine: Math.abs(play.offsetTop - tog.offsetTop) <= 2, delta: tog.offsetTop - play.offsetTop,
+      rowOverflow: li.scrollWidth > li.clientWidth + 1,
+      playBg: cs.backgroundColor, playWeight: cs.fontWeight, playColor: cs.color,
+      playDeco: cs.textDecorationLine, playMarginTop: cs.marginTop
+    });
+  });
+  var tag = document.querySelector(".music-now-tag");
+  if (tag) { var tc = getComputedStyle(tag); out.tagFlex = tc.flexGrow + "/" + tc.flexShrink; out.tagColor = tc.color; }
+  var offPlay = document.querySelector(".music-track-off .music-track-play");
+  if (offPlay) { var oc = getComputedStyle(offPlay); out.offColor = oc.color; out.offDeco = oc.textDecorationLine; }
+  document.getElementById("results").textContent = JSON.stringify(out);
+});
+</script>
+</body>
+</html>
