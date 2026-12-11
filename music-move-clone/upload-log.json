@@ -1,0 +1,770 @@
+{
+ "opening-adventures-in-adventureland.mp3": {
+  "status": "uploaded",
+  "size": "10355460",
+  "etag": "eada0c3c4050df2ef08c8fdeef077ff5",
+  "via": "put"
+ },
+ "opening-americana.mp3": {
+  "status": "uploaded",
+  "size": "7946944",
+  "etag": "74418d5fbe1c97f5fca8db4917c4154d",
+  "via": "put"
+ },
+ "opening-at-launch.mp3": {
+  "status": "uploaded",
+  "size": "7438342",
+  "etag": "d73c1faae20200b2f5c13f4c20652c67",
+  "via": "put"
+ },
+ "opening-bathed-in-the-light.mp3": {
+  "status": "uploaded",
+  "size": "6805846",
+  "etag": "26f0449e10424daa7e06889014d9a82b",
+  "via": "put"
+ },
+ "opening-brawl-at-the-castle-gates-the-inn-at-dawn.mp3": {
+  "status": "uploaded",
+  "size": "10562063",
+  "etag": "3a42dad7ea73a1d96feb8cbb30cc28d8",
+  "via": "put"
+ },
+ "opening-call-to-adventure.mp3": {
+  "status": "uploaded",
+  "size": "9683585",
+  "etag": "61ffdbfc1b8d7f99b5d593033215eec4",
+  "via": "put"
+ },
+ "opening-dark-star.mp3": {
+  "status": "uploaded",
+  "size": "2254603",
+  "etag": "b61630f237bda3c264d83ff80dcb8c62",
+  "via": "put"
+ },
+ "opening-fanfare-for-space.mp3": {
+  "status": "uploaded",
+  "size": "2338964",
+  "etag": "881e8ffc7a781d40f04be9a403ae7d9f",
+  "via": "put"
+ },
+ "opening-louis.mp3": {
+  "status": "uploaded",
+  "size": "1082095",
+  "etag": "8b39bd88f1aa0e36eb5099720b64e493",
+  "via": "put"
+ },
+ "opening-mighty-and-meek.mp3": {
+  "status": "uploaded",
+  "size": "3996288",
+  "etag": "69e85554202d0387809084a400bd29ac",
+  "via": "put"
+ },
+ "opening-out-of-the-nest.mp3": {
+  "status": "uploaded",
+  "size": "7553251",
+  "etag": "07e5789212a01b3ea25ce668c44f9c84",
+  "via": "put"
+ },
+ "opening-procession-of-the-king.mp3": {
+  "status": "uploaded",
+  "size": "7174720",
+  "etag": "ed8b823dabb5feeb91764276123c47f9",
+  "via": "put"
+ },
+ "opening-royal-coupling.mp3": {
+  "status": "uploaded",
+  "size": "5565712",
+  "etag": "2a68c9d824fd7ac3eb6e9c3b0479b87c",
+  "via": "put"
+ },
+ "opening-second-coming-no-percussion.mp3": {
+  "status": "uploaded",
+  "size": "5150802",
+  "etag": "91e6aaf025afb84d742228d2c68e5117",
+  "via": "put"
+ },
+ "opening-thaxted.mp3": {
+  "status": "uploaded",
+  "size": "5920793",
+  "etag": "fbd85d4a3e9c0ee911265057e0732ba4",
+  "via": "put"
+ },
+ "opening-the-gathering-light.mp3": {
+  "status": "uploaded",
+  "size": "8221723",
+  "etag": "be318eb52318b10edd38b550847b459a",
+  "via": "put"
+ },
+ "opening-the-gathering-of-heroes.mp3": {
+  "status": "uploaded",
+  "size": "5633560",
+  "etag": "5f2daf62a83fd2ddfd09ec11ce80fb96",
+  "via": "put"
+ },
+ "opening-the-snow-queen.mp3": {
+  "status": "uploaded",
+  "size": "8806317",
+  "etag": "e220388907fca85d34df183adc4a5006",
+  "via": "put"
+ },
+ "opening-virtutes-instrumenti.mp3": {
+  "status": "uploaded",
+  "size": "10294804",
+  "etag": "3803e17ef44abb276da8cae2812d1bd2",
+  "via": "put"
+ },
+ "opening-voyages-of-the-valiant.mp3": {
+  "status": "uploaded",
+  "size": "2676452",
+  "etag": "d184c0ca6bfbae55b6151ba63887f303",
+  "via": "put"
+ },
+ "opening-while-you-settle-in.mp3": {
+  "status": "uploaded",
+  "size": "6737566",
+  "etag": "8b6d3a2d3bd0ff15cdf4a9a1bda9bd1e",
+  "via": "put"
+ },
+ "travel-brawl-at-the-castle-gates-walking-road-music.mp3": {
+  "status": "uploaded",
+  "size": "9270866",
+  "etag": "7599f795d1440b963bc366dddb0abf1b",
+  "via": "put"
+ },
+ "travel-cello-suite-1-in-g-prelude.mp3": {
+  "status": "uploaded",
+  "size": "5268687",
+  "etag": "3d94c73cfcb26b2da15b0e5d6a026b2f",
+  "via": "put"
+ },
+ "travel-emerald-spear.mp3": {
+  "status": "uploaded",
+  "size": "2965071",
+  "etag": "422f8e6050700f8345c09decabaeed2d",
+  "via": "put"
+ },
+ "travel-enchanted-journey.mp3": {
+  "status": "uploaded",
+  "size": "10655286",
+  "etag": "82b2b9fcdb01c508e0e9724ff6e10f91",
+  "via": "put"
+ },
+ "travel-enchanted-valley.mp3": {
+  "status": "uploaded",
+  "size": "7535261",
+  "etag": "e8a995c84177d11e512560cd41f43a3f",
+  "via": "put"
+ },
+ "travel-journey-to-ascend.mp3": {
+  "status": "uploaded",
+  "size": "8638669",
+  "etag": "d78841c2373dd5324fb355cd2f5b570e",
+  "via": "put"
+ },
+ "travel-old-road.mp3": {
+  "status": "uploaded",
+  "size": "4560203",
+  "etag": "228f28c7eb9410c0238e17b27f02a915",
+  "via": "put"
+ },
+ "travel-on-my-way.mp3": {
+  "status": "uploaded",
+  "size": "9999140",
+  "etag": "15727cebb5abdd4f8bfa28af019b8a16",
+  "via": "put"
+ },
+ "travel-pennsylvania-rose.mp3": {
+  "status": "uploaded",
+  "size": "3182194",
+  "etag": "f580663e0e565322f74dd22c5e32ff81",
+  "via": "put"
+ },
+ "travel-pine-forests-in-the-morning-sun.mp3": {
+  "status": "uploaded",
+  "size": "9904608",
+  "etag": "141a205bca20eaf94cb1d623da83f89c",
+  "via": "put"
+ },
+ "travel-scholars-of-mysterious-arts.mp3": {
+  "status": "uploaded",
+  "size": "4057810",
+  "etag": "29fad4598291fee3ee868599a84805b0",
+  "via": "put"
+ },
+ "travel-the-herd.mp3": {
+  "status": "uploaded",
+  "size": "7090945",
+  "etag": "a4ad2c082cc1849e60e793949c037ad1",
+  "via": "put"
+ },
+ "travel-the-north-wind.mp3": {
+  "status": "uploaded",
+  "size": "5635853",
+  "etag": "1f223e60766d200c297228ca64bc92d1",
+  "via": "put"
+ },
+ "travel-the-path-of-the-goblin-king.mp3": {
+  "status": "uploaded",
+  "size": "8258790",
+  "etag": "60604379f34aaabf770def1caf8f9b35",
+  "via": "put"
+ },
+ "travel-the-road-goes-ever-on-north-by-foot.mp3": {
+  "status": "uploaded",
+  "size": "8132430",
+  "etag": "1d2aa44ed01f0430b13ec42992a59089",
+  "via": "put"
+ },
+ "travel-the-road-goes-ever-on.mp3": {
+  "status": "uploaded",
+  "size": "7883798",
+  "etag": "b12eae280e0e9e102d56192b78a62e79",
+  "via": "put"
+ },
+ "travel-the-valleys-of-death.mp3": {
+  "status": "uploaded",
+  "size": "3556958",
+  "etag": "68ef5d6738cd80e12a2a0ac4f2bc38cf",
+  "via": "put"
+ },
+ "travel-troubles-theme.mp3": {
+  "status": "uploaded",
+  "size": "3014656",
+  "etag": "01094c846ff30b8fa44aebbb48b5badd",
+  "via": "put"
+ },
+ "travel-voyages-of-the-valiant.mp3": {
+  "status": "uploaded",
+  "size": "2676452",
+  "etag": "d184c0ca6bfbae55b6151ba63887f303",
+  "via": "put"
+ },
+ "travel-windswept.mp3": {
+  "status": "uploaded",
+  "size": "8246895",
+  "etag": "40fd2d2374e54f2c9229df3548222f3d",
+  "via": "put"
+ },
+ "combat-battle-against-unrivaled-combatants.mp3": {
+  "status": "uploaded",
+  "size": "6215323",
+  "etag": "bfc27af05aee9c7088a8b20958a799d3",
+  "via": "put"
+ },
+ "combat-black-shadow.mp3": {
+  "status": "uploaded",
+  "size": "4962566",
+  "etag": "3a5e49f4e81e744088cd118c1e08321a",
+  "via": "put"
+ },
+ "combat-brawl-at-the-castle-gates-danger-lurks-on-the-path.mp3": {
+  "status": "uploaded",
+  "size": "6678872",
+  "etag": "c3064399e93306dccb143a6ab3a68753",
+  "via": "put"
+ },
+ "combat-brawl-at-the-castle-gates-the-endless-path.mp3": {
+  "status": "uploaded",
+  "size": "7134864",
+  "etag": "c4295be35f06438451d0b7cb0edd2b18",
+  "via": "put"
+ },
+ "combat-brawl-at-the-castle-gates-the-tipsy-tankard.mp3": {
+  "status": "uploaded",
+  "size": "6230545",
+  "etag": "ba84541d66d00a27eddf5d05d65da077",
+  "via": "put"
+ },
+ "combat-brawl-at-the-castle-gates-trial-of-the-undead-sentinels.mp3": {
+  "status": "uploaded",
+  "size": "7310557",
+  "etag": "d197de48dd7684023c195ae89716b279",
+  "via": "put"
+ },
+ "combat-chase.mp3": {
+  "status": "uploaded",
+  "size": "5308670",
+  "etag": "0898215ddbe080873fa947643575eca0",
+  "via": "put"
+ },
+ "combat-egmont-overture-finale.mp3": {
+  "status": "uploaded",
+  "size": "3998911",
+  "etag": "a9932edfb85eac0abd451c4554ce990d",
+  "via": "put"
+ },
+ "combat-march-of-the-heroes.mp3": {
+  "status": "uploaded",
+  "size": "6166032",
+  "etag": "28a74c1cc1b951b52b40f22f1461fff2",
+  "via": "put"
+ },
+ "combat-mistake-the-getaway.mp3": {
+  "status": "uploaded",
+  "size": "4831225",
+  "etag": "dea74da1400c0eae5bd185c5a7e3f884",
+  "via": "put"
+ },
+ "combat-protecting-neverwinter.mp3": {
+  "status": "uploaded",
+  "size": "5291456",
+  "etag": "810920eef83606a7a6222b1ffa51e7c7",
+  "via": "put"
+ },
+ "combat-quasi-motion.mp3": {
+  "status": "uploaded",
+  "size": "5970734",
+  "etag": "291643ffb075c54813e2afd2b4915558",
+  "via": "put"
+ },
+ "combat-riverton.mp3": {
+  "status": "uploaded",
+  "size": "5102665",
+  "etag": "1bcbbfcab03f84091562677185603645",
+  "via": "put"
+ },
+ "combat-stoneworld-battle.mp3": {
+  "status": "uploaded",
+  "size": "9466685",
+  "etag": "b80e3892d609d32c959852ab0afec2ad",
+  "via": "put"
+ },
+ "combat-the-siege-of-night-battle-at-the-gates.mp3": {
+  "status": "uploaded",
+  "size": "5706387",
+  "etag": "f3b2ca878d850ae9a9102e83ccabb352",
+  "via": "put"
+ },
+ "combat-the-siege-of-night-shadows-over-the-erdtree.mp3": {
+  "status": "uploaded",
+  "size": "1782872",
+  "etag": "7c265fba5d1c1cb5f36029b61e71b0e8",
+  "via": "put"
+ },
+ "combat-the-siege-of-night-siege-of-the-undead.mp3": {
+  "status": "uploaded",
+  "size": "4498707",
+  "etag": "ce43c9661d3aa439b47c760d35c7edbd",
+  "via": "put"
+ },
+ "combat-the-skirmish-in-the-keep.mp3": {
+  "status": "uploaded",
+  "size": "7159001",
+  "etag": "7c6474f0afb5136201d5b5ed4fa37ae2",
+  "via": "put"
+ },
+ "combat-to-crush-your-enemies.mp3": {
+  "status": "uploaded",
+  "size": "2133058",
+  "etag": "3e6b26e9668acfcf2fd987889da63d78",
+  "via": "put"
+ },
+ "combat-trollocs.mp3": {
+  "status": "uploaded",
+  "size": "2675268",
+  "etag": "96d864d8fb4f851047c9e5ea5af6755e",
+  "via": "put"
+ },
+ "combat-volatile-reaction.mp3": {
+  "status": "uploaded",
+  "size": "6570819",
+  "etag": "1ff0d22df0f4922ac9f11e5cca8b77a5",
+  "via": "put"
+ },
+ "dungeon-as-they-settle-in.mp3": {
+  "status": "uploaded",
+  "size": "7653394",
+  "etag": "f9918b9d1466430d19c6bf9e9b0c337c",
+  "via": "put"
+ },
+ "dungeon-blood-magic.mp3": {
+  "status": "uploaded",
+  "size": "8453666",
+  "etag": "f537640f3852bdde9fd323b6f0b7584f",
+  "via": "put"
+ },
+ "dungeon-brawl-at-the-castle-gates-gather-round-the-table.mp3": {
+  "status": "uploaded",
+  "size": "9634710",
+  "etag": "04d134337eb3000dc3f547a656c38d6a",
+  "via": "put"
+ },
+ "dungeon-dream-culture.mp3": {
+  "status": "uploaded",
+  "size": "8450589",
+  "etag": "e42c91d6d04f0986867ef6649a41c053",
+  "via": "put"
+ },
+ "dungeon-dripping-through-the-catacombs.mp3": {
+  "status": "uploaded",
+  "size": "9943967",
+  "etag": "91a2493e6743be21d9f863175582212a",
+  "via": "put"
+ },
+ "dungeon-movement-proposition.mp3": {
+  "status": "uploaded",
+  "size": "5518610",
+  "etag": "2df6edd8b0c8edacbeeaa316dcc2d132",
+  "via": "put"
+ },
+ "dungeon-oppressive-gloom.mp3": {
+  "status": "uploaded",
+  "size": "7911423",
+  "etag": "0361e1622f1c22c32547bf6bdf43b08d",
+  "via": "put"
+ },
+ "dungeon-oubliette-echoes.mp3": {
+  "status": "uploaded",
+  "size": "9533073",
+  "etag": "54f74f9bfdd8ff63a573174e74b450fe",
+  "via": "put"
+ },
+ "dungeon-relentless.mp3": {
+  "status": "uploaded",
+  "size": "7422987",
+  "etag": "903d9b7aa7c95244480b08552fbddd85",
+  "via": "put"
+ },
+ "dungeon-riverton-hearth.mp3": {
+  "status": "uploaded",
+  "size": "9022352",
+  "etag": "0c64f38ab7abd4a5e5709d3cad30ef65",
+  "via": "put"
+ },
+ "dungeon-spiralling-down.mp3": {
+  "status": "uploaded",
+  "size": "5423346",
+  "etag": "1f9f7bac5f3745481150cb0f210dbee4",
+  "via": "put"
+ },
+ "dungeon-the-damp-halls-of-durnholm.mp3": {
+  "status": "uploaded",
+  "size": "4617883",
+  "etag": "f4e718da913623f3a284caa63e532945",
+  "via": "put"
+ },
+ "dungeon-the-dungeon.mp3": {
+  "status": "uploaded",
+  "size": "5442508",
+  "etag": "b2758a4008d5840607ac2433bf9ff085",
+  "via": "put"
+ },
+ "dungeon-the-gatekeepers-halls.mp3": {
+  "status": "uploaded",
+  "size": "5114199",
+  "etag": "4ebf91d1811c12c9ec35eb6e0e8d4ff8",
+  "via": "put"
+ },
+ "dungeon-the-hearth-of-riverton.mp3": {
+  "status": "uploaded",
+  "size": "11400279",
+  "etag": "b2d666bab1ac09e7ca18da610b61ffcb",
+  "via": "put"
+ },
+ "dungeon-the-house-of-pleasures.mp3": {
+  "status": "uploaded",
+  "size": "5462132",
+  "etag": "12788ae2cddcc0db054bc4e017686664",
+  "via": "put"
+ },
+ "dungeon-the-siege-of-night-desolate-battlefield.mp3": {
+  "status": "uploaded",
+  "size": "6018517",
+  "etag": "bbd7d72133028c4c6de13d095d7d9363",
+  "via": "put"
+ },
+ "dungeon-the-siege-of-night-ominous-presence.mp3": {
+  "status": "uploaded",
+  "size": "5929233",
+  "etag": "8979a0fb92234b7e961022d564e8f926",
+  "via": "put"
+ },
+ "dungeon-the-siege-of-night-the-witch.mp3": {
+  "status": "uploaded",
+  "size": "6858377",
+  "etag": "99821e0d37faca8592dc657664403394",
+  "via": "put"
+ },
+ "dungeon-underworld.mp3": {
+  "status": "uploaded",
+  "size": "3591833",
+  "etag": "bbc8541834f56fa1c0dcc791ead6497e",
+  "via": "put"
+ },
+ "town-ave-marimba.mp3": {
+  "status": "uploaded",
+  "size": "6642923",
+  "etag": "ce71a94df4e268e66f93d00a1a9745d6",
+  "via": "put"
+ },
+ "town-brawl-at-the-castle-gates-the-deepest-dungeons.mp3": {
+  "status": "uploaded",
+  "size": "7194388",
+  "etag": "241931acd44e96eefe03e7f2d8db7d4e",
+  "via": "put"
+ },
+ "town-by-the-fire-in-riverton.mp3": {
+  "status": "uploaded",
+  "size": "7729240",
+  "etag": "b520a47587be354ecbfcd2b80e5dbaa3",
+  "via": "put"
+ },
+ "town-eldemmors-market.mp3": {
+  "status": "uploaded",
+  "size": "4333909",
+  "etag": "01027253c8defb95acfacbc52fa002c2",
+  "via": "put"
+ },
+ "town-fiddles-mcginty.mp3": {
+  "status": "uploaded",
+  "size": "8178914",
+  "etag": "9989758ac1c3e7ac7ca42ff07263a491",
+  "via": "put"
+ },
+ "town-galway.mp3": {
+  "status": "uploaded",
+  "size": "8723311",
+  "etag": "d0191cf69ee880cf057a9144696ccf00",
+  "via": "put"
+ },
+ "town-lockwood.mp3": {
+  "status": "uploaded",
+  "size": "2566424",
+  "etag": "d8d58bc8bec61c8fde575d7fa4c7daac",
+  "via": "put"
+ },
+ "town-lord-of-the-land.mp3": {
+  "status": "uploaded",
+  "size": "7367072",
+  "etag": "33ffc14e2c6ca216cedcfe5f3ce1088d",
+  "via": "put"
+ },
+ "town-master-of-the-feast.mp3": {
+  "status": "uploaded",
+  "size": "8927108",
+  "etag": "6afbaff9a31c886ac149ac37792dadef",
+  "via": "put"
+ },
+ "town-medieval-kitchen.mp3": {
+  "status": "uploaded",
+  "size": "1982706",
+  "etag": "4f086ba30f604f4279bdfdef5b0d9fbe",
+  "via": "put"
+ },
+ "town-monkeys-spinning-monkeys.mp3": {
+  "status": "uploaded",
+  "size": "5005207",
+  "etag": "a7c21348a70f24bd44d2fb5589308ed2",
+  "via": "put"
+ },
+ "town-oarsmarket.mp3": {
+  "status": "uploaded",
+  "size": "2965504",
+  "etag": "d1c5a8dcc480a88cd177aea697e5987d",
+  "via": "put"
+ },
+ "town-rainbows.mp3": {
+  "status": "uploaded",
+  "size": "8574943",
+  "etag": "b9e78df3a0868b88808afe5c5ecfa295",
+  "via": "put"
+ },
+ "town-riverton-celebration.mp3": {
+  "status": "uploaded",
+  "size": "7164757",
+  "etag": "32539415bae64eefa232f37673758d4e",
+  "via": "put"
+ },
+ "town-riverton-revelry.mp3": {
+  "status": "uploaded",
+  "size": "5938833",
+  "etag": "12f0b17c9e3a87986c6b46a269171141",
+  "via": "put"
+ },
+ "town-thatched-villagers.mp3": {
+  "status": "uploaded",
+  "size": "9808523",
+  "etag": "e4ba6c1137d3db6b7d81e10fa35057e0",
+  "via": "put"
+ },
+ "town-the-ascendancy-festival.mp3": {
+  "status": "uploaded",
+  "size": "934063",
+  "etag": "2e58bf0b52745fde19769646e964e005",
+  "via": "put"
+ },
+ "town-the-hearth-at-riverton.mp3": {
+  "status": "uploaded",
+  "size": "10491159",
+  "etag": "3f379e7e73c55da182042f56ac9c6e45",
+  "via": "put"
+ },
+ "town-the-ogier.mp3": {
+  "status": "uploaded",
+  "size": "2626993",
+  "etag": "c8ae58eb451dd1e6cf2bc8c2b350296f",
+  "via": "put"
+ },
+ "town-town-of-riverton-alt.mp3": {
+  "status": "uploaded",
+  "size": "4486353",
+  "etag": "7abe5618e2a715a4079dbef25118d3f0",
+  "via": "put"
+ },
+ "town-town-of-riverton.mp3": {
+  "status": "uploaded",
+  "size": "10556433",
+  "etag": "3d0ff75366587a1e7d5d95aa81c5881f",
+  "via": "put"
+ },
+ "town-village-consort.mp3": {
+  "status": "uploaded",
+  "size": "6876000",
+  "etag": "cce8c11e60d076d1cec75db7b03b85d4",
+  "via": "put"
+ },
+ "rest-a-moments-rest-on-the-road.mp3": {
+  "status": "uploaded",
+  "size": "10850204",
+  "etag": "0209df14d55603101a48a12f322a09a2",
+  "via": "put"
+ },
+ "rest-by-the-campfire.mp3": {
+  "status": "uploaded",
+  "size": "4486352",
+  "etag": "b1db294fb039e7c96d31b4f89d7d8c11",
+  "via": "put"
+ },
+ "rest-cattails.mp3": {
+  "status": "uploaded",
+  "size": "6255213",
+  "etag": "a6337fc6e9de25e17a7e7659681bf54f",
+  "via": "put"
+ },
+ "rest-danse-morialta.mp3": {
+  "status": "uploaded",
+  "size": "9427570",
+  "etag": "55d26370a6140c5c8d45ef9b70ae5999",
+  "via": "put"
+ },
+ "rest-descent-into-the-forgotten-crypt.mp3": {
+  "status": "uploaded",
+  "size": "8520289",
+  "etag": "08940cb0e9dab3b4a012edcd6c506ec6",
+  "via": "put"
+ },
+ "rest-dreamer.mp3": {
+  "status": "uploaded",
+  "size": "8091156",
+  "etag": "833a5e7f0751f1fdd5feb7548f992353",
+  "via": "put"
+ },
+ "rest-evening.mp3": {
+  "status": "uploaded",
+  "size": "7382704",
+  "etag": "476b0f8a71a953039c3ca07490593c16",
+  "via": "put"
+ },
+ "rest-gymnopedie-no-1.mp3": {
+  "status": "uploaded",
+  "size": "7423440",
+  "etag": "3f4e73d570062ca438666d821d6220f8",
+  "via": "put"
+ },
+ "rest-gymnopedie-no-2.mp3": {
+  "status": "uploaded",
+  "size": "6194640",
+  "etag": "74766706558fd4abfbf445134c23b7ae",
+  "via": "put"
+ },
+ "rest-immersed.mp3": {
+  "status": "uploaded",
+  "size": "9859140",
+  "etag": "7a36e6f5b8b80048147f07d1dc848bf6",
+  "via": "put"
+ },
+ "rest-longing-and-concern.mp3": {
+  "status": "uploaded",
+  "size": "3006998",
+  "etag": "15c56146ddcda238c090b393c7aaab8f",
+  "via": "put"
+ },
+ "rest-magical-forest.mp3": {
+  "status": "uploaded",
+  "size": "3829918",
+  "etag": "02274a131490d1ecadc34d9039742970",
+  "via": "put"
+ },
+ "rest-memory-lane.mp3": {
+  "status": "uploaded",
+  "size": "4540304",
+  "etag": "e5362d6c2e84083de4bc3b2b87611eb4",
+  "via": "put"
+ },
+ "rest-midnight-tale.mp3": {
+  "status": "uploaded",
+  "size": "6194481",
+  "etag": "48cf903bdb1d3a56dc325041f1885532",
+  "via": "put"
+ },
+ "rest-morning.mp3": {
+  "status": "uploaded",
+  "size": "5903128",
+  "etag": "50a7ec88291620277ffefb90c85c08ec",
+  "via": "put"
+ },
+ "rest-old-creek-grove.mp3": {
+  "status": "uploaded",
+  "size": "6882579",
+  "etag": "81dc6b18f9a2d4e747d5f149541044b9",
+  "via": "put"
+ },
+ "rest-overture.mp3": {
+  "status": "uploaded",
+  "size": "9041244",
+  "etag": "e689f86dda31642b3fec948d04ef28c3",
+  "via": "put"
+ },
+ "rest-prelude-in-c-bwv-846.mp3": {
+  "status": "uploaded",
+  "size": "7054608",
+  "etag": "e55460a67ce71aaa5897060762f02168",
+  "via": "put"
+ },
+ "rest-ranz-des-vaches.mp3": {
+  "status": "uploaded",
+  "size": "3323045",
+  "etag": "034abde3bd30f7cb7faa7b1f46b48f54",
+  "via": "put"
+ },
+ "rest-reunited.mp3": {
+  "status": "uploaded",
+  "size": "2811260",
+  "etag": "db5c9b8efa04d05138c2a85a7cedfda4",
+  "via": "put"
+ },
+ "rest-serene.mp3": {
+  "status": "uploaded",
+  "size": "5238590",
+  "etag": "4ddeadcbad9e43f936385e424488e35e",
+  "via": "put"
+ },
+ "rest-stoic-morning.mp3": {
+  "status": "uploaded",
+  "size": "6308044",
+  "etag": "a3cbb786c43fe261ab0968cbf143e961",
+  "via": "put"
+ },
+ "rest-summer-day.mp3": {
+  "status": "uploaded",
+  "size": "7854971",
+  "etag": "2d1c2f8ea6121512081d4172c2379d08",
+  "via": "put"
+ },
+ "rest-the-parting.mp3": {
+  "status": "uploaded",
+  "size": "7231156",
+  "etag": "68461c980b7c920550dd6cd0ec6689fd",
+  "via": "put"
+ }
+}
