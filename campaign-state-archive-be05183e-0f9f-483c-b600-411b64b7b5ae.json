@@ -67,5 +67,13 @@
       "Whether the furniture between the wine room and the pantry was safe was untested before Milo poked it all with his remaining wand."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Searching the Pantry",
+    "date": "2026-12-10",
+    "facts": [
+      "The pantry was still unsearched at a first look, with no sign of a struggle by the door and the flour scoop hanging by the flour bin \u2014 superseded by the proper search, which found the scoop on the floor behind a crate and the pressed-flat patch and empty crate space at the back."
+    ],
+    "changes": {}
   }
 ]
