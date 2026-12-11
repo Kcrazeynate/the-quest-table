@@ -1,7 +1,7 @@
 {
   "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae",
   "campaign_name": "Dragon of Icespire Peak",
-  "current_goal": "Sylvie's Performance roll for her Gnomengarde tale in the Lantern Inn common room (the tale and the hat's take ride on it); then choose between the two remaining board jobs: Dwarven Excavation (east) and Umbrage Hill (Adabra Gwynn, southwest). One College of Lore proficiency and one Expertise pick remain for Sylvie.",
+  "current_goal": "Choose between the two remaining board jobs: Dwarven Excavation (east) and Umbrage Hill (Adabra Gwynn, southwest). One College of Lore proficiency and one Expertise pick remain for Sylvie.",
   "key_facts": [
     "Dragon of Icespire Peak is the active story on the Nathan & Angela table; the Couples Campaign (Frozen Sick) was completed 2026-12-05.",
     "A trader reports a white dragon, Cryovain, over the ridge at dusk, sheep missing from the high pastures, seen settling on Icespire Peak north of Riverton.",
@@ -42,12 +42,13 @@
     "Sylvie's Hold Person is on her card as her 2nd-level spell pick: one humanoid within 60 feet makes a Wisdom save against her DC 13 or is paralyzed, and a paralyzed target means Milo's hits against it are critical hits. Her proficient skills before the College of Lore picks are Arcana, History, Investigation, Medicine, Perception, Performance, and Persuasion.",
     "Sylvie's College of Lore proficiencies now include Acrobatics (+4) and Intimidation (+5), added from Angela's picks; her Expertise is Performance (+7). One Lore proficiency and one Expertise remain for Angela to pick (Lore options include Athletics, Deception, Insight, Nature, Religion, Sleight of Hand, Stealth, Survival).",
     "Long rest at the Lantern Inn completed: the party woke fully healed (Milo 30, Sylvie 24, Liora 25, Finn 20, Bram 33), all spell slots restored (4 first-level and 2 second-level each for Liora, Sylvie, and Finn), Sylvie's Bardic Inspiration full again, Bram's hit dice back to full, and the clockwork amulet's daily use reset at dawn.",
-    "That night in the Lantern Inn common room, Sylvie stopped a man retelling the Gnomengarde tale wrongly, took the floor, and set her hat out for coin before retelling it correctly. Her Performance roll (+7 vs DC 12) decides the tale and the take together: under 12 a thin hat, 12-16 a working night's coin, 17-21 a good hat with silver showing, 22+ the room pays like it means it and the innkeeper may have something to say. The roll has not been made yet."
+    "Sylvie's Lantern Inn common-room Performance was 24 (die 17 + 7 with Expertise in Performance; the roll log's +5 / 22 is the old bonus): top of the room. The false teller was forgotten, the room went quiet over Warryn, and Milo's entrance out of Bram's shadow drew a tourney shout. The hat held 8 gold worth in mixed coin and the innkeeper added 1 gold of his own, 9 gold total; Sylvie's gold went from 19 to 28 GP.",
+    "The innkeeper says the middle chair in his common room is Sylvie's any night she is in Riverton, and the house will match the room's mood with full cups \u2014 the tale is good for business. The true shape of the Gnomengarde tale is the one Riverton will tell now: a barrel with its spigot turned wrong, a blue cleric with butterfly wings, and a halfling out of a big man's shadow with a silver dagger, twice.",
+    "That night closed at the Lantern Inn: the party sleeps there, level 3, Gnomengarde done, with Dwarven Excavation and Umbrage Hill waiting."
   ],
-  "last_scene": "Sylvie's tale at the Lantern Inn",
+  "last_scene": "Sylvie plays the Lantern common room",
   "location": "The Lantern Inn, Riverton \u2014 common room",
   "open_threads": [
-    "Angela to roll Sylvie's Performance (+7 vs DC 12) in the Lantern Inn common room: it decides the tale's reception and the hat's coin together.",
     "Angela to pick Sylvie's one remaining College of Lore skill proficiency and one remaining Expertise skill.",
     "Dwarven Excavation (east): dwarves not heard from in days.",
     "Umbrage Hill (southwest): healer Adabra Gwynn not heard from, something large circling her house.",
@@ -67,7 +68,7 @@
       "xp": 931,
       "level": 3,
       "hp": "24/24",
-      "gold": "19 GP"
+      "gold": "28 GP"
     },
     {
       "name": "Liora",
@@ -90,7 +91,7 @@
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "The party took a long rest at the Lantern Inn in Riverton and woke fully healed with all spell slots and daily resources restored. That night in the common room, a man who was not at Gnomengarde was retelling the tale badly (a ten-foot mimic, Milo killing it with a spoon); Sylvie corrected him, took the floor, set her hat out for coin, and is retelling the tale the way she told the captain. Her Performance roll (+7 with Expertise, vs DC 12) will decide both the crowd's reception and the hat's take, with better coin at 17+ and 22+. The board still holds two jobs, Dwarven Excavation and Umbrage Hill.",
-  "updated_at": "2026-12-11T04:37:07Z",
-  "waiting_on": "Angela: Sylvie's Performance roll (+7 vs DC 12) for the common-room tale and hat, and her remaining picks \u2014 one College of Lore proficiency and one Expertise. Then Nathan & Angela: which job next \u2014 Dwarven Excavation or Umbrage Hill."
+  "situation": "Sylvie's common-room retelling landed at the top of the room (Performance 24 with Expertise): the false teller was forgotten, the hat filled with 8 gold worth of mixed coin, and the innkeeper added 1 gold of his own and offered her the middle chair any night she is in Riverton. Her gold is now 28 GP. The true shape of the Gnomengarde tale is the one Riverton will tell now. That is the night: the party sleeps at the Lantern Inn, level 3, Gnomengarde done, with two jobs waiting on the board \u2014 Dwarven Excavation and Umbrage Hill.",
+  "updated_at": "2026-12-11T04:41:56Z",
+  "waiting_on": "Angela: Sylvie's remaining picks \u2014 one College of Lore proficiency and one Expertise. Then Nathan & Angela: which job next \u2014 Dwarven Excavation or Umbrage Hill."
 }
