@@ -87,5 +87,43 @@
     "changes": {
       "xp": "90 each to Milo, Sylvie, Liora, Finn, Bram (ending the shapechanger's hold on Gnomengarde and bringing the kings back, the same weight as the mimic fight itself). Milo and Sylvie went from 801 to 891 XP on their sheets; Level 3 is at 900, nine XP to go."
     }
+  },
+  {
+    "scene": "Gnomengarde rewards split",
+    "date": "2026-12-11",
+    "facts": [
+      "The four Gnomengarde gifts were laid out in the treasury unassigned, and who would carry each was undecided.",
+      "Milo still held both thin wooden poking wands, to return to Fibblestib."
+    ],
+    "changes": {
+      "items": [
+        "Milo gained the Wand of Pyrotechnics (7 charges) and returned the Wooden wands x2 to Fibblestib.",
+        "Sylvie gained and wears the Clockwork Amulet.",
+        "Finn (NPC companion) received the hat of wizardry."
+      ]
+    }
+  },
+  {
+    "scene": "The pole of collapsing goes to Finn too",
+    "date": "2026-12-11",
+    "facts": [
+      "The pole of collapsing was unclaimed on the treasury table, with Bram or the cart as the suggested carriers."
+    ],
+    "changes": {
+      "items": [
+        "Finn (NPC companion) took the pole of collapsing; all four gifts are now carried."
+      ]
+    }
+  },
+  {
+    "scene": "A short rest at Gnomengarde, then the road home",
+    "date": "2026-12-11",
+    "facts": [
+      "Bram was at 21 of 24 HP after the mimic fight.",
+      "Liora still had blue skin and butterfly wings from Gnomengarde's wild magic.",
+      "Finn's hat of wizardry was not yet attuned.",
+      "The party was still at Gnomengarde, with the road back to Riverton and the captain's report ahead of them."
+    ],
+    "changes": {}
   }
 ]
