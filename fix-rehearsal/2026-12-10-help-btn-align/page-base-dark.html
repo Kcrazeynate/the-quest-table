@@ -1,0 +1,24 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../styles.css"></head>
+<body class="">
+<div id="app"><div class="card">
+<h3>Locations / scenes</h3>
+<!-- story scalar field head (storyScalarFieldHtml) -->
+<div class="story-field-head"><span class="story-field-head-label"><label for="story-f-name">Name</label><button type="button" class="story-help-btn" data-story-help="locations.name" aria-label="What is this field?">?</button></span><span class="story-field-head-vis"><select aria-label="Who can see this field"><option>Player-facing</option><option>DM-only</option></select><button type="button" class="story-help-btn" data-story-help="visibility" aria-label="What is this field?">?</button></span></div>
+<input type="text" value="The Shattered Workshop">
+<!-- story list fields (storyListFieldHtml) -->
+<span style="display:flex;align-items:center;gap:6px;"><label style="margin:0;">Description</label><button type="button" class="story-help-btn" data-story-help="locations.description" aria-label="What is this field?">?</button></span>
+<textarea rows="2">The smoke-filled ruins of Master Vane's primary laboratory.</textarea>
+<span style="display:flex;align-items:center;gap:6px;"><label style="margin:0;">Read-aloud text</label><button type="button" class="story-help-btn" data-story-help="locations.readaloud" aria-label="What is this field?">?</button></span>
+<textarea rows="2">Smoldering debris and scattered brass gears litter the stone floor.</textarea>
+<span style="display:flex;align-items:center;gap:6px;"><label style="margin:0;">Map</label><button type="button" class="story-help-btn" data-story-help="locations.map_id" aria-label="What is this field?">?</button></span>
+<select><option>Valenor — Quest Table map</option></select>
+<!-- story check row (storyChecklistHtml) -->
+<div class="story-check-row"><div class="story-check-top"><label><input type="checkbox"><span>Three leads</span></label><button type="button" class="story-help-btn" data-story-help="check.three_leads" aria-label="What is this field?">?</button></div></div>
+<!-- character card spell rows (equipped + spellbook) -->
+<p class="spell-group">1st Level</p>
+<div class="spell-row"><button type="button" class="small" data-mode="interact">Cast</button> <button type="button" class="small spell-help" data-spell-desc>?</button> <span>Cure Wounds</span><div class="spell-desc hidden" data-spell-desc-text>A creature you touch regains hit points.</div></div>
+<div class="spell-row"><button type="button" class="small" data-mode="interact">Equip</button> <button type="button" class="small spell-help active" data-spell-desc>?</button> <span>Guiding Bolt</span><div class="spell-desc" data-spell-desc-text>A flash of light streaks toward a creature.</div></div>
+</div></div>
+</body></html>
