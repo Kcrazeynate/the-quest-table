@@ -3826,15 +3826,11 @@ body.light .spell-desc {
   color: #4a3413;
 }
 
-.spell-help {
-  min-width: 2rem;
-  padding-left: 0.4rem;
-  padding-right: 0.4rem;
-}
-
-.spell-help.active {
-  background: #e8b957;
-}
+/* The spell "?" buttons on character cards carry the shared
+   .story-help-btn circle (defined with the Story Creator field
+   help, below) so the two can never drift apart again; .spell-help
+   only marks the button for its description toggle, and its open
+   state lives beside .story-help-btn as .spell-help.active. */
 
 /* Small action buttons (v221): compact, no top margin, so a row of
    them (Cast, Use) stays tight. */
@@ -6029,6 +6025,48 @@ body.light .home-tabs {
   margin-bottom: 0;
 }
 
+/* v434: the Bring Your Own AI card's Read more toggle. A link-style
+   disclosure button in the link-btn palette (deep gold on the store
+   window's cream cards, bright gold on the dark base card), with
+   the expanded text stacked under it. */
+.home-readmore-btn {
+  background: none;
+  border: none;
+  color: #f0c96a;
+  padding: 0;
+  margin: 0.35rem 0 0;
+  width: auto;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-readmore-btn:hover {
+  color: #d9a441;
+}
+
+body.store #home .home-readmore-btn,
+body.light .home-readmore-btn {
+  color: #7a5c1e;
+}
+
+body.store #home .home-readmore-btn:hover,
+body.light .home-readmore-btn:hover {
+  color: #5a4312;
+}
+
+.home-readmore {
+  margin-top: 0.6rem;
+}
+
+.home-readmore p {
+  margin: 0 0 0.6rem;
+}
+
+.home-readmore p:last-child {
+  margin-bottom: 0;
+}
+
 .home-cta {
   text-align: center;
   margin-top: 2.5rem;
@@ -7080,6 +7118,14 @@ body.light .board-meta {
   width: 20px;
   height: 20px;
   padding: 0;
+  /* The global button rule's margin-top (0.75rem, with no matching
+     bottom margin) unbalances the circle inside the centred label
+     rows: flex centring centres the margin box, so the visible
+     circle sat ~6px below the label word (v434, Nathan: the "?"
+     buttons need to be lined up on the word, not sitting on the
+     text box). Zero margin puts the circle on the word in every
+     row that uses it. */
+  margin: 0;
   border-radius: 50%;
   border: 1px solid #7a6238;
   background: #342f27;
@@ -7154,6 +7200,18 @@ body.light .story-help-pop {
 
 body.light .story-help-close {
   color: #7a5c1e;
+}
+
+/* The spell "?" open state (character cards, v434): while a
+   spell's description is showing, its circle fills gold so the
+   open row reads at a glance. The button element in the selector
+   keeps it ahead of the light theme's .story-help-btn colours,
+   and it sits after the hover rules so the open state holds
+   while the button is hovered too. */
+button.spell-help.active {
+  background: #d9a441;
+  border-color: #d9a441;
+  color: #211910;
 }
 
 /* Story Creator field header (fix-batch #23): label + "?" on the
