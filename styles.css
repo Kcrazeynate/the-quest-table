@@ -3870,6 +3870,108 @@ button.small {
   min-width: 3.5rem;
 }
 
+/* Grouped inventory (v427): items sit under four headed,
+   collapsible sections instead of one long list. One column on
+   phones; from the app's desktop widths the sections flow into
+   two columns, and a section holding a very long line spans
+   both rather than squeezing the name (names wrap, never clip).
+   The header is a switch-kind control: the count and chevron
+   state open/closed before the tap, the global button :active
+   sink covers the tap press, and the body eases open/closed. */
+.inv-groups {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.15rem 1.25rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+@media (min-width: 761px) {
+  .inv-groups {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .inv-section.inv-sec-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.inv-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0.35rem 0 0;
+  padding: 0.25rem 0.1rem;
+  background: none;
+  color: inherit;
+  border: none;
+  border-bottom: 1px solid #3a3125;
+  border-radius: 0;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.inv-sec-head:hover {
+  background: none;
+}
+
+.inv-sec-title {
+  font-weight: 700;
+  color: #b3a284;
+}
+
+.inv-sec-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #b3a284;
+  border: 1px solid #3a3125;
+  border-radius: 999px;
+  padding: 0 0.45rem;
+}
+
+.inv-sec-chevron {
+  margin-left: auto;
+  color: #b3a284;
+  font-size: 0.8rem;
+}
+
+body.light .inv-sec-title,
+body.light .inv-sec-count,
+body.light .inv-sec-chevron {
+  color: #4a3413;
+}
+
+body.light .inv-sec-head {
+  border-bottom-color: #cbb98e;
+}
+
+body.light .inv-sec-count {
+  border-color: #cbb98e;
+}
+
+/* Collapse animation: the body is a one-row grid easing to
+   zero; the inner wrapper clips. Items stay in the DOM under
+   their visible header while a section is collapsed. */
+.inv-sec-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.25s ease;
+}
+
+.inv-section.inv-collapsed .inv-sec-body {
+  grid-template-rows: 0fr;
+}
+
+.inv-sec-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.inv-sec-inner .inventory {
+  margin-bottom: 0.25rem;
+}
+
 .change-log {
   margin: 0.25rem 0 0.5rem;
 }
