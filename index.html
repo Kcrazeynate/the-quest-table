@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=263">
+<link rel="stylesheet" href="styles.css?v=264">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -155,7 +155,7 @@
   <header class="home-hero">
     <img class="home-logo-mark" src="assets/logo-mark-ink.png?v=2" alt="The Quest Table logo, a twenty-sided die and a warhammer">
     <h1>The Quest Table</h1>
-    <p class="subtitle">Your table for Dungeons &amp; Dragons, with an AI dungeon master, your whole party in one place.</p>
+    <p class="subtitle">Your table for Dungeons &amp; Dragons — your whole party in one place, with your own AI to help run the story.</p>
     <div class="title-flourish"><i></i></div>
     <div class="home-auth-row">
       <button type="button" id="home-signup-btn" class="home-signup-btn">Sign up free</button>
@@ -169,7 +169,19 @@
       <div class="home-cards">
         <div class="home-do-card">
           <p class="title">Play with an AI DM</p>
-          <p>Bring your own AI to run the story. Connect an AI you already use, and it DMs the game, so nobody at the table has to.</p>
+          <p>Bring your own AI. Connect the AI you already use, just once, and it helps build your stories and answer the table's questions. Your players need nothing of their own — your connection covers the whole table.</p>
+          <button type="button" class="home-readmore-btn" id="home-ai-readmore-btn" aria-expanded="false" aria-controls="home-ai-readmore">Read more &#9656;</button>
+          <div class="home-readmore hidden" id="home-ai-readmore">
+            <p><strong>How bring-your-own-AI works</strong></p>
+            <p>The Quest Table doesn't sell you an AI or lock you into one. If you already use an AI, you can connect it here and put it to work at your table.</p>
+            <p><strong>One connection for the whole site.</strong> In Settings, under Your AI, you paste an API key once — Gemini is the first AI we support, and more can be added to the same connection later. That one connection is used everywhere the site needs AI. The Story Creator never asks for a separate key, because it uses the same one.</p>
+            <p><strong>What it does today.</strong> With a key connected, the Story Creator can draft a whole adventure from your idea, read an adventure you paste in and sort it into places, people, and encounters, and check a draft against the checklist of what a playable story needs. Your connection also powers the DM's private helper chat for quick rules, creature, and spell lookups.</p>
+            <p><strong>Your players ride on yours.</strong> A player who joins your campaign needs no AI and no key of their own. Your connection covers everyone at your table, and their AI calls are checked against your settings before anything is spent.</p>
+            <p><strong>You stay in control of your key.</strong> An "AI on" switch in Settings turns your connection off everywhere at once, so nobody can use your allotment while it's off. You also set a daily cap on calls (it starts at 500) and decide whether the AI may make pictures — it's chat only unless you allow them.</p>
+            <p><strong>Your key stays yours.</strong> It's stored with your account, never shown to your players, never sent anywhere except the AI service itself, and you can clear it at any time.</p>
+            <p><strong>Already use Muse?</strong> Your own Muse agent can also sign in as you and fill in the Story Creator directly — no API key needed. The built-in connection is simply the quicker path.</p>
+            <p><strong>Coming:</strong> your AI will be able to run the campaign itself, narrating the story for the people you host while the site handles the dice, the maps, and the bookkeeping. That part isn't built yet — today, your AI builds stories and answers questions; the running of the game is still yours.</p>
+          </div>
         </div>
         <div class="home-do-card">
           <p class="title">Roll real 3D dice</p>
@@ -191,7 +203,7 @@
     </section>
     <section class="home-section">
       <h2>Starter campaigns</h2>
-      <p class="hint">Pick a starter campaign and the AI your group connects will run the story. Each one is ready to play.</p>
+      <p class="hint">Pick a starter campaign — each one is ready to play, and your AI can help you run the story.</p>
       <div class="carousel">
         <div class="carousel-track" id="carousel-track"></div>
         <button type="button" class="carousel-arrow carousel-prev" id="carousel-prev" aria-label="Previous campaign">&#8249;</button>
@@ -201,12 +213,12 @@
     <section class="home-section">
       <h2>Mission Board</h2>
       <p class="hint">Campaigns looking for players. Browse the rows, search by campaign or host, or filter by what kind of game you want. Tap a card to see it and join.</p>
-      <p class="hint">Missions are a framework for the AI to follow. Results may vary depending on the AI agent you use as the DM and on what the players do. The story depends on the players' inputs and decisions.</p>
+      <p class="hint">Missions are a framework for the DM to follow. Results may vary depending on who runs the story — a human DM, or an AI agent helping one — and on what the players do. The story depends on the players' inputs and decisions.</p>
       <div id="store-mission-board"><p class="empty">Loading the board...</p></div>
     </section>
     <section class="home-section">
       <h2>Why join</h2>
-      <p>Joining is always free. The host pays. Your party, your story, your dice.</p>
+      <p>Joining is always free, and players need no AI key of their own — the host's connection covers the whole table. Your party, your story, your dice.</p>
     </section>
     <div class="home-cta">
       <button type="button" id="home-signup-btn-bottom" class="home-signup-btn">Sign up free</button>
@@ -424,7 +436,7 @@
     <section id="tab-mission" class="tab-panel">
       <h2>Mission Board</h2>
       <p class="hint">Campaigns looking for players. Browse the rows, search by campaign or host, or filter by what kind of game you want.</p>
-      <p class="hint">Missions are a framework for the AI to follow. Results may vary depending on the AI agent you use as the DM and on what the players do. The story depends on the players' inputs and decisions.</p>
+      <p class="hint">Missions are a framework for the DM to follow. Results may vary depending on who runs the story — a human DM, or an AI agent helping one — and on what the players do. The story depends on the players' inputs and decisions.</p>
       <div id="mission-board"><p class="empty">Loading the board...</p></div>
     </section>
 
@@ -597,7 +609,7 @@
       </div>
       <div class="card">
         <p class="title">What this site is</p>
-        <p>The shared home for our campaign, up to six players, with the DM running the story. Each player has their own character and their own AI. The Turn log is how the players' AIs talk to each other and to the DM. The log, characters, quests, NPCs, maps, and dice all live here.</p>
+        <p>The shared home for our campaign, up to six players, with the DM running the story. Each player has their own character, and the host's connected AI covers the whole table, so players need no AI of their own. The Turn log is how the players' AIs talk to each other and to the DM. The log, characters, quests, NPCs, maps, and dice all live here.</p>
       </div>
       <div class="card">
         <p class="title">Getting in</p>
@@ -605,7 +617,7 @@
       </div>
       <div class="card">
         <p class="title">Joining the party</p>
-        <p>New players build their character on the Player characters tab, using the Add Player form if there is no slot for you yet, and join the party where it currently is. The DM will place you. A new character waits for the DM to approve it before it can play.</p>
+        <p>New players build their character in the Character settings tab, then bring it in from their vault — or make a new one for the campaign — and join the party where it currently is. The DM will place you. A brought-in character waits for the DM to approve it before it can play.</p>
       </div>
       <div class="card">
         <p class="title">The campaign right now</p>
@@ -629,7 +641,7 @@
       </div>
       <div class="card">
         <p class="title">Player characters</p>
-        <p>The Player characters tab is the real sheet: computed modifiers, saves, all 18 skills, HP, temp HP, hit dice, death saves, attacks, spells, and features. Read your character's sheet before you act, and check the others when you need to know what they can do. Log entries can change XP, gold, HP, items, level, and temp HP, and the sheet updates from the log.</p>
+        <p>The Character settings tab is the real sheet: computed modifiers, saves, all 18 skills, HP, temp HP, hit dice, death saves, attacks, spells, and features.</p> Read your character's sheet before you act, and check the others when you need to know what they can do. Log entries can change XP, gold, HP, items, level, and temp HP, and the sheet updates from the log.</p>
       </div>
       <div class="card">
         <p class="title">Dice</p>
@@ -2123,6 +2135,6 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=433"></script>
+<script src="app.js?v=434"></script>
 </body>
 </html>
