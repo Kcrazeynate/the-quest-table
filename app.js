@@ -1075,9 +1075,10 @@
     musicPausedFile = null;
     musicPausedPos = 0;
     // A hand-picked music mood belongs to the campaign it was picked
-    // in, so the selector goes back to Auto on a switch.
+    // in (it lives on that campaign's music_state row), so this
+    // device's mirror clears on a switch; the new campaign's own
+    // standing pick, if any, is adopted when its state loads.
     musicMoodManual = null;
-    try { localStorage.removeItem("hub-music-manual-mood"); } catch (e) {}
     // Realtime filters are baked in at subscribe time, so the old
     // channel would keep listening to the old campaign and miss the
     // new one entirely.
@@ -8015,6 +8016,9 @@ function noteAchievements() {
     editor.querySelectorAll("[data-story-tab-panel]").forEach(function (panel) {
       panel.classList.toggle("hidden", panel.getAttribute("data-story-tab-panel") !== name);
     });
+    // (fix-batch 92) Arriving on the Checklist tab refreshes the
+    // Level & party check from the fields as they stand right now.
+    if (name === "checklist") refreshStoryLevelCheck();
   }
   function storyScalarGroupHtml(groupKey) {
     var g = null;
@@ -13182,8 +13186,27 @@ function noteAchievements() {
     html += '<div class="row"><button type="button" id="story-ai-check-btn"' + (storyAiBusy ? " disabled" : "") + '>Check with AI</button></div>';
     html += '<p class="hint" id="story-ai-check-busy">' + escapeHtml((storyAiBusy && storyAiBusyKind === "check") ? storyAiBusyMessage() : "") + '</p>';
     html += '</div>';
-    html += storyLevelCheckHtml();
+    // (fix-batch 92) The level check sits in its own wrapper so the
+    // tab switch can rebuild just this panel from the live form
+    // (refreshStoryLevelCheck) instead of leaving the render-time
+    // verdicts on screen.
+    html += '<div id="story-level-check-wrap">' + storyLevelCheckHtml() + '</div>';
     return html;
+  }
+
+  // (fix-batch 92 / Stage-4 defect D12) The Level & party check was
+  // baked into the Checklist panel at editor render time, so editing
+  // Basics (party size, levels) or Encounters and then clicking to
+  // the Checklist tab showed verdicts computed from the old fields
+  // until something re-rendered the editor. Rebuild just the panel
+  // from the live form — collectStoryForm pulls the current field
+  // values into currentStory first — so the verdicts always match
+  // what is on screen. The check's maths and wording are untouched.
+  function refreshStoryLevelCheck() {
+    var wrap = $("story-level-check-wrap");
+    if (!wrap) return;
+    collectStoryForm();
+    wrap.innerHTML = storyLevelCheckHtml();
   }
 
   // ---------- Board ----------
@@ -22557,14 +22580,16 @@ function noteAchievements() {
   // pick a mood by hand instead of the automatic one. null means Auto:
   // the mood follows the automatic logic (a battle flips it to combat,
   // and it returns to the mood from before the fight when the fight
-  // ends). A picked mood is per-device and clears when the campaign
-  // is switched. A fight still flips to combat while a pick is active,
+  // ends). A fight still flips to combat while a pick is active,
   // and the pick comes back when the fight ends.
+  // (fix-batch 91) The pick is SHARED, not per-device: it lives on
+  // the campaign's music_state row (manual_mood) and this variable is
+  // only this device's mirror of it, adopted on every state load and
+  // refresh (musicAdoptManualMood). Switching campaigns clears the
+  // mirror; the new campaign's own standing pick arrives with its
+  // state row. The old per-device localStorage key is retired below.
   var musicMoodManual = null;
-  try {
-    var savedManual = localStorage.getItem("hub-music-manual-mood");
-    if (savedManual && MUSIC_TRACKS.hasOwnProperty(savedManual)) musicMoodManual = savedManual;
-  } catch (e) { /* storage unavailable: defaults to Auto */ }
+  try { localStorage.removeItem("hub-music-manual-mood"); } catch (e) { /* storage unavailable: defaults to Auto */ }
   var musicReady = false;
   var musicPlaying = false;
   var musicVolume = 0.7;
@@ -23756,6 +23781,24 @@ function noteAchievements() {
     var nowMs = Date.now();
     if (nowMs - musicPickGuardAt < 400) return;
     musicPickGuardAt = nowMs;
+    // (fix-batch 91) A tap-to-play is a deliberate pick too — but
+    // only the DM's tap pins it: when the DM taps, the track's mood
+    // becomes the table's standing manual pick (registered and
+    // shared exactly like the dropdown, via the same mirror +
+    // write), so Auto cannot flip the mood — banner, background
+    // and all — out from under the picked song. A player's tap
+    // stays what tap-to-play has always been: the song plays now,
+    // shared like a skip, and pins nothing. This is registration
+    // only: the play itself keeps the cut path below, not
+    // musicSetManualMood's advance. The gate is isDm() — the
+    // campaign DM alone (Nathan's narrowing ruling, 2026-12-11):
+    // the broader music-control group (table host, owner in
+    // player mode, party DM, DM mode) keeps its other music
+    // controls, but its taps pin nothing, like a player's.
+    if (moodId && MUSIC_TRACKS.hasOwnProperty(moodId) && isDm()) {
+      musicMoodManual = moodId;
+      musicWriteManualMood(moodId);
+    }
     if (moodId && MUSIC_TRACKS.hasOwnProperty(moodId) && moodId !== musicMood) {
       musicMood = moodId;
       musicShuffleQueue(moodId);
@@ -23921,7 +23964,7 @@ function noteAchievements() {
   // reshuffles the queue if the mood changed.
   async function musicRefreshShared() {
     try {
-      var res = await db.from("music_state").select("mood, track, started_at").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
+      var res = await db.from("music_state").select("mood, track, started_at, manual_mood").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
       if (res.error || !res.data) return;
       var mood = res.data.mood;
       if (!MUSIC_TRACKS.hasOwnProperty(mood)) return;
@@ -23930,6 +23973,11 @@ function noteAchievements() {
         musicShuffleQueue(mood);
         applyBackground();
       }
+      // (fix-batch 91) Keep this device's mirror of the standing
+      // direct pick current between full state loads, so a pick made
+      // (or released) on the other phone reaches this one's Auto and
+      // its mode selector on the resync tick.
+      if (musicAdoptManualMood(res.data.manual_mood)) musicUpdateUI();
       musicSharedTrack = res.data.track || null;
       musicSharedStartedAt = res.data.started_at ? Date.parse(res.data.started_at) : null;
     } catch (e) { /* offline: fall back to the cached shared track */ }
@@ -24362,12 +24410,12 @@ function noteAchievements() {
     musicUpdateUI();
   }
   async function loadMusicState(forceFollow) {
-    var res = await db.from("music_state").select("mood, track, started_at").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
+    var res = await db.from("music_state").select("mood, track, started_at, manual_mood").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
     if (res.error || !res.data) {
       // No row for this campaign yet (a new campaign has none): create
       // it with the Opening mood, so the shared mood has somewhere to
       // live. The id is a per-campaign integer (see campaignIntId).
-      var ins = await db.from("music_state").insert({ id: musicMainRowId(), campaign_id: campaignId(), mood: "opening", track: null, started_at: null, started_by: null, playing: false, updated_at: new Date().toISOString() }).select("mood, track, started_at").single();
+      var ins = await db.from("music_state").insert({ id: musicMainRowId(), campaign_id: campaignId(), mood: "opening", track: null, started_at: null, started_by: null, playing: false, updated_at: new Date().toISOString() }).select("mood, track, started_at, manual_mood").single();
       if (ins.error || !ins.data) return; // table not there yet (SQL not run): local mood only
       res = ins;
     }
@@ -24376,6 +24424,9 @@ function noteAchievements() {
     var changed = mood !== musicMood;
     musicMood = mood;
     musicReady = true;
+    // (fix-batch 91) Adopt the table's standing direct pick, if any:
+    // from here on this device's Auto defers to it like its own.
+    musicAdoptManualMood(res.data.manual_mood);
     // Remember the shared track so Play and advances can follow it.
     musicSharedTrack = res.data.track || null;
     musicSharedStartedAt = res.data.started_at ? Date.parse(res.data.started_at) : null;
@@ -24541,19 +24592,59 @@ function noteAchievements() {
     if (musicPreCombatMood) return musicPreCombatMood;
     return "opening";
   }
+  // (fix-batch 91) The standing direct pick, shared: adopting is
+  // just mirroring the music_state row's manual_mood into this
+  // device's musicMoodManual (an unknown or empty value means no
+  // pick stands). Returns true when the mirror changed, so callers
+  // can refresh the mode selector. Writing goes the other way:
+  // musicWriteManualMood stores the pick (or null, the release) on
+  // the shared row, so Auto on every device at the table respects
+  // it until someone deliberately chooses Auto.
+  function musicAdoptManualMood(value) {
+    var pick = (value && MUSIC_TRACKS.hasOwnProperty(value)) ? value : null;
+    var changedPick = pick !== musicMoodManual;
+    musicMoodManual = pick;
+    return changedPick;
+  }
+  async function musicWriteManualMood(value) {
+    // (fix-batch 91, DM-only ruling; narrowed 2026-12-11) The
+    // standing pick is the campaign DM's alone to set or release,
+    // so the write path itself refuses for anyone else — the gate
+    // is isDm() (campaign_members role owner or dm), not the
+    // broader canControlMusic() — a non-DM client cannot pin or
+    // clear the table's pick even if a control reaches it. (The
+    // database backs this up: the music_state RLS update policy is
+    // DM-only, so the write would be rejected there too.)
+    if (!isDm()) return;
+    if (!musicReady || !campaignId()) return;
+    try {
+      await db.from("music_state").update({ manual_mood: value, updated_at: new Date().toISOString() }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+    } catch (e) { /* offline: this device's mirror still holds the pick */ }
+  }
   // DM mode selector in the music pop-out: pick a mood by hand, or
   // Auto to hand control back to the automatic logic. A picked mood
-  // switches the shared mood now, so both phones hear it. Auto clears
-  // the pick and re-derives the mood from the live state right now
+  // switches the shared mood now, so both phones hear it, and the
+  // pick itself is shared too (musicWriteManualMood): it stands over
+  // Auto on every device until Auto is chosen. Auto clears the pick
+  // everywhere and re-derives the mood from the live state right now
   // (fight -> combat, else the mood from before the last fight, else
   // opening), so a mood stuck on combat does not stay stuck.
   function musicSetManualMood(value) {
+    // (fix-batch 91, DM-only ruling; narrowed 2026-12-11) Setting
+    // a pick and releasing it (Auto) are both the campaign DM's
+    // alone — the gate is isDm() (campaign_members role owner or
+    // dm), not the broader canControlMusic(). The function itself
+    // refuses for anyone else, whatever reached it: the broader
+    // music-control group (table host, owner in player mode, party
+    // DM, DM mode) keeps the mode row and its other music
+    // controls, but cannot pin or release a mood.
+    if (!isDm()) return;
     if (value === "auto") {
       // v229: clear the pick BEFORE deriving, or deriveAutoMood sees
       // the old manual pick and returns it (a hand-picked "combat"
       // made Auto a no-op and the mood stayed stuck on combat).
       musicMoodManual = null;
-      try { localStorage.removeItem("hub-music-manual-mood"); } catch (e) {}
+      musicWriteManualMood(null);
       var target = deriveAutoMood();
       setMusicMood(target);
       loadMessages(); // re-derive from newest logs
@@ -24562,7 +24653,7 @@ function noteAchievements() {
     }
     if (!MUSIC_TRACKS.hasOwnProperty(value)) return;
     musicMoodManual = value;
-    try { localStorage.setItem("hub-music-manual-mood", value); } catch (e) {}
+    musicWriteManualMood(value);
     setMusicMood(value);
   }
   // If the song title in the music panel is too long to fit, scroll
@@ -24732,10 +24823,21 @@ function noteAchievements() {
         : '<p class="empty">No tracks yet. Nathan will add MP3s for this mood.</p>';
       list.innerHTML = '<div class="card"><p class="title">' + escapeHtml(m.label) + '</p>' +
         '<p class="meta">' + escapeHtml(m.desc) + '</p>' +
-        '<button type="button" class="mood-btn" data-mode="interact" data-music-mood-btn="' + m.id + '">Play ' + escapeHtml(m.label) + '</button>' +
+        // (fix-batch 91, DM-only ruling; narrowed 2026-12-11) The
+        // Play-this-mood button sets the table's standing pick, so
+        // it is a campaign-DM control: rendered only when isDm()
+        // (campaign_members role owner or dm), not for the broader
+        // canControlMusic() group. Everyone else still browses the
+        // tracks and tap-to-play songs from here.
+        (isDm() ? '<button type="button" class="mood-btn" data-mode="interact" data-music-mood-btn="' + m.id + '">Play ' + escapeHtml(m.label) + '</button>' : '') +
         trackHtml + '</div>';
       list.querySelectorAll("[data-music-mood-btn]").forEach(function (btn) {
-        btn.addEventListener("click", function () { setMusicMood(btn.dataset.musicMoodBtn); });
+        // (fix-batch 91) The mood button is a deliberate pick, so it
+        // goes through the mode selector's own path: the pick is
+        // registered (and shared) exactly as if the DM had chosen
+        // the mood in the dropdown, instead of a bare setMusicMood
+        // that Auto then flipped back within seconds.
+        btn.addEventListener("click", function () { musicSetManualMood(btn.dataset.musicMoodBtn); });
       });
       list.querySelectorAll("[data-music-track-toggle]").forEach(function (btn) {
         btn.addEventListener("click", function () {
@@ -28167,6 +28269,12 @@ function noteAchievements() {
         // expanded on the Characters tab), the portrait included -
         // it must not jump to the lightbox and swallow the tap.
         if (t.closest("[data-party-player]")) return;
+        // (fix-batch 87) The fixed header profile pill is one tap
+        // target too: a tap anywhere on it, the picture included,
+        // goes to your profile — the picture never zooms there
+        // (Nathan's rule for this pill). Portrait enlarge inside
+        // character cards and everywhere else is untouched.
+        if (t.closest("#profile-avatar-btn")) return;
         e.stopPropagation();
         if (t.closest(".story-map-preview")) { openStoryMapEnlarged(t); return; }
         openLightbox(t.src);
