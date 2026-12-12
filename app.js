@@ -25739,6 +25739,12 @@ function noteAchievements() {
     // for submit buttons through the delegated capture-phase
     // listener, which does not need the overlay.
     if (btn.type === "submit" || btn.type === "reset") return false;
+    // The level-up choice buttons too (2026-12-11, Angela's launch-
+    // night taps): the same iOS failure as v384 — the overlay's
+    // forwarded switch click is stopped at the input, so the
+    // button's own listener never sees the tap and "Make this
+    // choice" did nothing at all. A working button beats a tick.
+    if (btn.hasAttribute("data-levelup-apply") || btn.hasAttribute("data-levelup-already")) return false;
     return true;
   }
 
