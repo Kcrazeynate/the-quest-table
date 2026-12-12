@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player A/B/C test — fix-batch 88</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 16px; line-height: 1.45; }
+  button { font-size: 17px; padding: 12px 16px; margin: 6px 4px; border-radius: 10px; }
+  .row { border: 1px solid #8884; border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  .on { outline: 3px solid #2a7; }
+  small { opacity: .75; }
+  #verdict { white-space: pre-wrap; font-size: 15px; }
+</style>
+</head>
+<body>
+<h2>Music player A/B/C test</h2>
+<p>Same song fragment three ways. Play each for ~30 seconds and note
+which ones click or have static. Use the volume you normally listen at.</p>
+<p><small>Deploy note: this page must be served from the site's own origin
+(kcrazeynate.github.io) for modes A and C to work with the real track —
+the bucket only allows that origin to feed Web Audio. The test tone
+works from anywhere.</small></p>
+
+<div class="row" id="rowA">
+  <b>A — As the site plays it today</b><br>
+  <small>Audio element routed through Web Audio (MediaElementSource → gain), exactly like the hub player.</small><br>
+  <button data-play="A">Play A</button>
+</div>
+<div class="row" id="rowB">
+  <b>B — Plain element</b><br>
+  <small>Same element, no Web Audio routing (like the Track Audit page). Volume is fixed in this mode.</small><br>
+  <button data-play="B">Play B</button>
+</div>
+<div class="row" id="rowC">
+  <b>C — Decoded buffer</b><br>
+  <small>The song is downloaded and decoded, then played from memory through the same Web Audio gains — no media-element routing.</small><br>
+  <button data-play="C">Play C</button>
+</div>
+<div class="row">
+  <b>Sound:</b>
+  <button id="useTrack">Real track (Galway)</button>
+  <button id="useTone">Test tone (1 kHz)</button>
+  <span id="which">Real track (Galway)</span><br>
+  <button id="stop">Stop</button>
+  <label>Volume <input id="vol" type="range" min="5" max="100" value="70"></label>
+</div>
+<p id="verdict"></p>
+
+<script>
+"use strict";
+// Real bucket track (same file the hub plays) + an in-page generated
+// 44.1 kHz WAV test tone (blob URL = same-origin, so every mode works).
+const TRACK_URL = "https://pub-bb3758ec51924f839933b4f58fc6b523.r2.dev/town-galway.mp3";
+let sound = "track";
+let ctx = null, master = null;
+let elA = null, srcA = null, gainA = null;   // mode A chain
+let elB = null;                              // mode B
+let bufSrc = null, gainC = null, buffer = null; // mode C
+let playing = null;
+
+function toneBlob() {
+  const rate = 44100, secs = 60, n = rate * secs;
+  const data = new Int16Array(n);
+  for (let i = 0; i < n; i++) data[i] = Math.round(Math.sin(2 * Math.PI * 1000 * i / rate) * 0.4 * 32767);
+  const ab = new ArrayBuffer(44 + n * 2), v = new DataView(ab);
+  const wstr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  wstr(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); wstr(8, "WAVEfmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true); wstr(36, "data"); v.setUint32(40, n * 2, true);
+  new Int16Array(ab, 44).set(data);
+  return URL.createObjectURL(new Blob([ab], { type: "audio/wav" }));
+}
+let toneURL = null;
+function currentURL() {
+  if (sound === "track") return TRACK_URL;
+  if (!toneURL) toneURL = toneBlob();
+  return toneURL;
+}
+function vol() { const v = document.getElementById("vol").value / 100; return 0.05 + 0.95 * v * v; } // the app's slider curve
+
+function ensureCtx() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 1; master.connect(ctx.destination);
+  }
+  if (ctx.state !== "running") ctx.resume();
+  return ctx;
+}
+function stopAll() {
+  playing = null;
+  for (const id of ["rowA", "rowB", "rowC"]) document.getElementById(id).classList.remove("on");
+  if (elA) { try { elA.pause(); } catch (e) {} }
+  if (elB) { try { elB.pause(); } catch (e) {} }
+  if (bufSrc) { try { bufSrc.stop(); } catch (e) {} bufSrc = null; }
+}
+async function playA() {
+  stopAll(); ensureCtx();
+  if (!elA) {
+    elA = new Audio(); elA.crossOrigin = "anonymous"; elA.preload = "auto";
+    srcA = ctx.createMediaElementSource(elA);
+    gainA = ctx.createGain(); srcA.connect(gainA); gainA.connect(master);
+  }
+  gainA.gain.value = vol();
+  if (elA.dataset.u !== currentURL()) { elA.src = currentURL(); elA.dataset.u = currentURL(); }
+  elA.currentTime = 20;
+  await elA.play();
+  playing = "A"; document.getElementById("rowA").classList.add("on");
+}
+async function playB() {
+  stopAll();
+  if (!elB) { elB = new Audio(); elB.preload = "auto"; }
+  if (elB.dataset.u !== currentURL()) { elB.src = currentURL(); elB.dataset.u = currentURL(); }
+  elB.currentTime = 20;
+  await elB.play();
+  playing = "B"; document.getElementById("rowB").classList.add("on");
+}
+async function playC() {
+  stopAll(); ensureCtx();
+  if (!buffer || buffer._u !== currentURL()) {
+    document.getElementById("verdict").textContent = "Downloading + decoding…";
+    const bytes = await (await fetch(currentURL())).arrayBuffer();
+    buffer = await ctx.decodeAudioData(bytes);
+    buffer._u = currentURL();
+    document.getElementById("verdict").textContent = "";
+  }
+  gainC = ctx.createGain(); gainC.gain.value = vol(); gainC.connect(master);
+  bufSrc = ctx.createBufferSource(); bufSrc.buffer = buffer; bufSrc.connect(gainC);
+  bufSrc.start(0, 20);
+  playing = "C"; document.getElementById("rowC").classList.add("on");
+}
+document.querySelectorAll("[data-play]").forEach(b => {
+  b.addEventListener("click", () => {
+    const m = b.dataset.play;
+    (m === "A" ? playA : m === "B" ? playB : playC)().catch(e => {
+      document.getElementById("verdict").textContent = "Mode " + m + " failed: " + e.message;
+    });
+  });
+});
+document.getElementById("stop").addEventListener("click", stopAll);
+document.getElementById("useTrack").addEventListener("click", () => { sound = "track"; buffer = null; stopAll(); document.getElementById("which").textContent = "Real track (Galway)"; });
+document.getElementById("useTone").addEventListener("click", () => { sound = "tone"; buffer = null; stopAll(); document.getElementById("which").textContent = "Test tone (1 kHz)"; });
+document.getElementById("vol").addEventListener("input", () => {
+  if (gainA && playing === "A") gainA.gain.value = vol();
+  if (gainC && playing === "C") gainC.gain.value = vol();
+});
+</script>
+</body>
+</html>
