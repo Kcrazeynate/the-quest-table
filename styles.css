@@ -3289,7 +3289,13 @@ body.hand-left .back-to-top {
    control that would change something or open the edit form. The
    sheet is read-only: no Edit, Kick out, HP or hit-dice buttons,
    no Cast or Use, no Spellbook, no change-log Undo, no slot
-   pickers, and no Full sheet toggle (the sheet is already open). */
+   pickers, and no Full sheet toggle (the sheet is already open).
+   The heal actions (Help up, Give potion, the heal-default
+   caption) and the card chevron joined the list with the level-up
+   choice fix: they render on a sheet but were never bound in this
+   modal, so they showed as live controls that did nothing. The
+   level-up choice buttons are the one exception to read-only —
+   they are bound in openVaultSheet, so they stay visible. */
 #vault-sheet-modal .actions,
 #vault-sheet-modal [data-hp-delta],
 #vault-sheet-modal [data-hit-dice-delta],
@@ -3298,8 +3304,12 @@ body.hand-left .back-to-top {
 #vault-sheet-modal [data-use-item],
 #vault-sheet-modal [data-spellbook-open],
 #vault-sheet-modal [data-undo-change],
+#vault-sheet-modal [data-help-up],
+#vault-sheet-modal [data-give-potion],
+#vault-sheet-modal [data-heal-default],
 #vault-sheet-modal .slot-picker,
-#vault-sheet-modal .npc-toggle {
+#vault-sheet-modal .npc-toggle,
+#vault-sheet-modal .card-chevron {
   display: none !important;
 }
 
