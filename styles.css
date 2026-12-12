@@ -8854,3 +8854,33 @@ body.light .panel-dock-btn[aria-pressed="true"] {
 .heal-picker-row .meta { opacity: .75; font-size: .9em; }
 .heal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
 .heal-default-caption { margin: 6px 0; padding: 6px 10px; border: 1px dashed var(--gold, #c9a227); border-radius: 8px; cursor: pointer; font-size: .9em; }
+
+/* Level-up system (Stage 2, staged): owed-choices badge, the card's
+   choices box, and the story creator's level check + enemies editor. */
+.levelup-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold, #c9a227);
+  color: #1c1710;
+  font-size: 0.78em;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.levelup-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #444);
+  border-radius: 8px;
+}
+.levelup-choice { margin: 10px 0; }
+.levelup-choice .lu-input { margin: 3px 4px 3px 0; max-width: 100%; }
+.lu-checks label { display: inline-block; margin: 2px 10px 2px 0; }
+.lu-asi span { display: inline-block; margin-right: 10px; }
+.lu-spell-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.story-level-check ul { margin: 6px 0 6px 18px; }
+.enemy-rows { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.enemy-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.enemy-row input[type="number"] { width: 64px; }
+.enemy-row input[type="text"] { flex: 1 1 140px; }
