@@ -2155,6 +2155,39 @@ body.light .push-card {
   text-transform: uppercase;
 }
 
+/* Battle tracker clarity: the live header and the decided banner */
+
+.battle-now {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #f0c96a;
+}
+
+.battle-last {
+  display: block;
+  margin-top: 0.15rem;
+}
+
+.battle-banner {
+  border: 2px solid #d9a441;
+  background: #3a3125;
+  color: #f2e9d5;
+}
+
+.hp-word {
+  font-weight: 600;
+  color: #d8c9a3;
+}
+
+.battle-detail-btn {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.battle-detail .combatant {
+  opacity: 0.85;
+}
+
 .live-on {
   color: #a8d5a8;
   font-weight: 600;
