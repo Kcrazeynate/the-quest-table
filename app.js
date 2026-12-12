@@ -5261,6 +5261,7 @@ async function loadProfileRecord() {
         btn.classList.toggle("active", !desc.classList.contains("hidden"));
       });
     });
+    bindLuHelp(body);
     body.querySelectorAll("[data-levelup-apply]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         var ok = await submitLevelupChoice(btn.dataset.player, btn.dataset.levelupApply, null,
@@ -19012,6 +19013,156 @@ function noteAchievements() {
     return max;
   }
 
+  // ---------- "?" help on the pickers ----------
+  // Nathan (2026-12-11 ~22:31 PT): "For the pick screen there
+  // should be the '?' that tell what it would affect." Every "?"
+  // answers in the same shape: what the option is used for at the
+  // table, in plain words, and what it does to THIS character's
+  // numbers, before -> after, computed from the character's real
+  // scores. The buttons and texts mirror the spell "?" on the
+  // sheet (story-help-btn spell-help circle, spell-desc text under
+  // the row, toggled by bindLuHelp); the "?" only reveals text, so
+  // it has no data-mode and shows in View mode too. Skill one-
+  // liners are written from the 2024 PHB Skills table's example
+  // uses, in our own words, like SPELL_DESCRIPTIONS.
+  var LU_SKILL_DESCRIPTIONS = {
+    "Acrobatics": "Keeping your balance in tricky spots and pulling off stunts — tightropes, tumbles, and landing on your feet.",
+    "Animal Handling": "Calming, training, or steering animals — settling a spooked horse or getting a beast to do what you need.",
+    "Arcana": "What you know about spells, magic items, and the planes of existence.",
+    "Athletics": "Feats of strength — jumping farther than normal, swimming rough water, climbing, and breaking things open.",
+    "Deception": "Telling a convincing lie, or wearing a disguise convincing enough to pass.",
+    "History": "What you remember about historical events, people, nations, and cultures.",
+    "Insight": "Reading a person's mood and intentions — what they're really feeling and what they're after.",
+    "Intimidation": "Awing or threatening someone into doing what you want.",
+    "Investigation": "Deducing how things work and finding what's tucked away in books, records, and clues.",
+    "Medicine": "Diagnosing an illness, or working out what killed the recently slain.",
+    "Nature": "What you know about terrain, plants, animals, and the weather.",
+    "Perception": "Noticing things that are easy to miss, using a combination of your senses.",
+    "Performance": "Acting, telling a story, performing music, or dancing — holding a crowd's attention.",
+    "Persuasion": "Honestly and graciously convincing someone of something — winning people over without trickery.",
+    "Religion": "What you know about gods, religious rituals, and holy symbols.",
+    "Sleight of Hand": "Picking a pocket, concealing a small object in your hand, and other feats of legerdemain.",
+    "Stealth": "Escaping notice — moving quietly and hiding behind things.",
+    "Survival": "Following tracks, navigating the wilds, foraging, and spotting natural hazards."
+  };
+
+  var LU_ABILITY_NAMES = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
+
+  var LU_ABILITY_DESCRIPTIONS = {
+    str: "Strength is physical power. It feeds your Athletics checks, melee attack and damage rolls, and how much you can lift and carry.",
+    dex: "Dexterity is agility and reflexes. It feeds Acrobatics, Sleight of Hand, and Stealth checks, your initiative, ranged and finesse attacks, and usually your Armor Class.",
+    con: "Constitution is health and stamina. It feeds no skill checks; instead your Constitution modifier is added to your hit points at every level, and it backs your Constitution saves, including keeping a spell going when you take damage.",
+    int: "Intelligence is memory and reasoning. It feeds Arcana, History, Investigation, Nature, and Religion checks.",
+    wis: "Wisdom is awareness and intuition. It feeds Animal Handling, Insight, Medicine, Perception, and Survival checks.",
+    cha: "Charisma is force of personality. It feeds Deception, Intimidation, Performance, and Persuasion checks."
+  };
+
+  function luSkillAbility(skillName) {
+    for (var i = 0; i < SKILLS.length; i++) if (SKILLS[i][0] === skillName) return SKILLS[i][1];
+    return null;
+  }
+
+  function luHelpBtn() {
+    return ' <button type="button" class="story-help-btn spell-help" data-lu-help>?</button>';
+  }
+
+  function luHelpDiv(text, forKey) {
+    return '<div class="spell-desc hidden" data-lu-help-text' +
+      (forKey ? ' data-lu-help-for="' + escapeHtml(forKey) + '"' : '') + '>' +
+      escapeHtml(text) + '</div>';
+  }
+
+  // The skill "?" text: what the skill is for, then this
+  // character's before -> after. Proficiency adds the proficiency
+  // bonus once; Expertise adds it a second time (the proficiency
+  // part doubles), which is exactly how skillBonus computes it.
+  function luSkillHelpText(c, kind, skillName) {
+    var ab = luSkillAbility(skillName);
+    var pb = profBonus(c.level);
+    var cur = ab ? skillBonus(c, skillName, ab).bonus : 0;
+    var text = skillName + (ab ? " is a " + LU_ABILITY_NAMES[ab] + " check. " : ". ");
+    if (LU_SKILL_DESCRIPTIONS[skillName]) text += LU_SKILL_DESCRIPTIONS[skillName] + " ";
+    if (kind === "expertise") {
+      text += "Yours is " + fmtMod(cur) + " now. Expertise doubles the proficiency part — +" +
+        (2 * pb) + " from proficiency instead of +" + pb + " — making it " + fmtMod(cur + pb) + ".";
+    } else {
+      text += "Yours is " + fmtMod(cur) + " now. Proficiency adds your proficiency bonus (+" +
+        pb + "), making it " + fmtMod(cur + pb) + ".";
+    }
+    return text;
+  }
+
+  // The subclass "?" text, from the class data only: what the
+  // character gains at the level this choice is granted (the
+  // data's own grants text), then the later features by name and
+  // level. Nothing is summarised into invented features.
+  function luSubclassHelpText(cd, sub, choiceLevel) {
+    var anchor = choiceLevel || (cd && cd.subclassLevel) || 1;
+    var text = sub.name + " — at level " + anchor + " you gain: ";
+    var now = [], later = [];
+    (sub.features || []).forEach(function (f) {
+      if (f.level <= anchor) now.push(f);
+      else later.push(f);
+    });
+    if (now.length) {
+      text += now.map(function (f) { return f.name + " — " + (f.grants || ""); }).join(" ");
+    } else {
+      text += "the features in the rulebook.";
+    }
+    if (later.length) {
+      text += " Later: " + later.map(function (f) { return f.name + " (level " + f.level + ")"; }).join(", ") + ".";
+    }
+    return text;
+  }
+
+  // The ASI "?" text for one ability: what the score feeds, then
+  // this character's numbers for +1 and +2 — modifier at each step,
+  // and, where the score is the character's spellcasting score or
+  // a proficient save, what those become.
+  function luAbilityHelpText(c, a) {
+    var name = LU_ABILITY_NAMES[a];
+    var text = name + " — " + LU_ABILITY_DESCRIPTIONS[a];
+    var score = c[a];
+    if (score === null || score === undefined || isNaN(score)) return text;
+    var pb = profBonus(c.level);
+    var m = abilityMod(score), m1 = abilityMod(score + 1), m2 = abilityMod(score + 2);
+    text += " Your " + name + " is " + score + " (modifier " + fmtMod(m) + ")." +
+      " +1 makes it " + (score + 1) + " (modifier " + fmtMod(m1) + ");" +
+      " +2 makes it " + (score + 2) + " (modifier " + fmtMod(m2) + ").";
+    var saveProfs = SAVE_PROFS[classKey(c.class)] || [];
+    if (saveProfs.indexOf(a) !== -1) {
+      text += " You're proficient in " + name + " saves, so those are " + fmtMod(m + pb) +
+        " now and rise with your modifier.";
+    }
+    if (CASTER_ABILITY[classKey(c.class)] === a) {
+      var st = spellStats(c);
+      if (st) {
+        text += " It's your spellcasting score: your spell attack is " + fmtMod(st.attack) +
+          " and your spell save DC is " + st.dc + " now.";
+        var bumps = [];
+        if (m1 !== m) bumps.push("at " + (score + 1) + " they'd be " + fmtMod(pb + m1) + " and " + (8 + pb + m1));
+        if (m2 !== m && m2 !== m1) bumps.push("at " + (score + 2) + " they'd be " + fmtMod(pb + m2) + " and " + (8 + pb + m2));
+        if (bumps.length) text += " Raising it — " + bumps.join("; ") + ".";
+      }
+    }
+    if (a === "con" && m2 !== m) {
+      text += " Each step your Constitution modifier rises also adds 1 hit point per level you have, for every level.";
+    }
+    return text;
+  }
+
+  var LU_FEAT_HELP = "A feat is a special talent or training. Taking one uses this whole choice instead of the ability increase — you don't also get the +2. Type the feat's name as it appears in the rulebook; it's checked when you make the choice, and the rulebook has what the feat itself does.";
+
+  var LU_SPELL_CUSTOM_HELP = "Pick a spell from the list, or type any spell name instead — typed spells are checked when you make the choice. The level selector is the spell's own level: a 2nd-level spell goes in as level 2. The full spell lists are still being gathered, so higher-level spells can only be typed for now; the rulebook has each spell's full text.";
+
+  var LU_CANTRIP_CUSTOM_HELP = "Pick a cantrip from the list, or type any cantrip name instead — typed cantrips are checked when you make the choice. The rulebook has each cantrip's full text.";
+
+  function luGenericHelpText(row) {
+    var d = row.detail || {};
+    var what = d.feature || levelupKindTitle(row);
+    return "This pick is for " + what + ". Type the name of the option you want; it's checked when you make the choice, and the rulebook has the full text of each option.";
+  }
+
   // The picker controls for one owed row. Owner-only: the caller
   // renders this only on the owner's own view of the card.
   function levelupPickerHtml(c, row) {
@@ -19020,10 +19171,13 @@ function noteAchievements() {
     var h = "";
     if (row.kind === "subclass") {
       var cd = window.QTLevelUp ? QTLevelUp.classData(c.class) : null;
-      var names = cd && cd.subclasses ? cd.subclasses.map(function (s) { return s.name; }) : [];
-      h += '<select class="lu-input" data-lu-field="subclass">' + names.map(function (n) {
-        return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + '</option>';
-      }).join("") + '</select>';
+      var subs = cd && cd.subclasses ? cd.subclasses : [];
+      h += '<div class="lu-pick-row" data-lu-help-row>' +
+        '<select class="lu-input" data-lu-field="subclass" data-lu-help-select>' + subs.map(function (s) {
+          return '<option value="' + escapeHtml(s.name) + '">' + escapeHtml(s.name) + '</option>';
+        }).join("") + '</select>' + luHelpBtn() +
+        subs.map(function (s) { return luHelpDiv(luSubclassHelpText(cd, s, row.level_granted), s.name); }).join("") +
+        '</div>';
     } else if (row.kind === "expertise" || row.kind === "skill-proficiency") {
       var onSheet = skillNamesOnSheet(c);
       var pool;
@@ -19046,7 +19200,10 @@ function noteAchievements() {
         });
       }
       h += '<div class="lu-checks">' + pool.map(function (n) {
-        return '<label><input type="checkbox" data-lu-field="pick" value="' + escapeHtml(n) + '"> ' + escapeHtml(n) + '</label>';
+        // The "?" sits outside the label, so tapping it can never
+        // toggle the checkbox it explains.
+        return '<span class="lu-opt" data-lu-help-row><label><input type="checkbox" data-lu-field="pick" value="' + escapeHtml(n) + '"> ' + escapeHtml(n) + '</label>' +
+          luHelpBtn() + luHelpDiv(luSkillHelpText(c, row.kind, n)) + '</span>';
       }).join("") + '</div>';
     } else if (row.kind === "asi-or-feat") {
       if (d.report_only) {
@@ -19054,12 +19211,17 @@ function noteAchievements() {
       }
       var abs = ["str", "dex", "con", "int", "wis", "cha"];
       h += '<div class="lu-asi">' + [0, 1].map(function (i) {
-        return '<span><select class="lu-input" data-lu-field="asi-ability-' + i + '">' +
+        return '<span data-lu-help-row><select class="lu-input" data-lu-field="asi-ability-' + i + '" data-lu-help-select>' +
           abs.map(function (a) { return '<option value="' + a + '">' + a.toUpperCase() + " (" + (c[a] === null || c[a] === undefined ? "-" : c[a]) + ')</option>'; }).join("") + '</select>' +
-          '<select class="lu-input" data-lu-field="asi-amount-' + i + '"><option value="0">+0</option><option value="1">+1</option><option value="2">+2</option></select></span>';
+          '<select class="lu-input" data-lu-field="asi-amount-' + i + '"><option value="0">+0</option><option value="1">+1</option><option value="2">+2</option></select>' +
+          luHelpBtn() +
+          abs.map(function (a) { return luHelpDiv(luAbilityHelpText(c, a), a); }).join("") +
+          '</span>';
       }).join("") + '</div>' +
       '<p class="meta">…or take a feat instead:</p>' +
+      '<span class="lu-pick-row" data-lu-help-row>' +
       '<input type="text" class="lu-input" data-lu-field="feat" placeholder="Feat name">' +
+      luHelpBtn() + luHelpDiv(LU_FEAT_HELP) + '</span>' +
       (d.report_only ? '<p><button type="button" class="small" data-mode="interact" data-levelup-already="' + row.id + '" data-player="' + escapeHtml(c.player) + '">Already on my sheet</button></p>' : '');
     } else if (row.kind === "spell-pick" || row.kind === "cantrip-pick") {
       var lists = classSpellLists(c);
@@ -19067,23 +19229,87 @@ function noteAchievements() {
       var options = isCantrip ? lists.cantrips : lists.spells1;
       var maxSlot = highestSlotLevel(c);
       for (var i = 0; i < picks; i++) {
-        h += '<div class="lu-spell-row">' +
-          '<select class="lu-input" data-lu-field="spell-name-' + i + '"><option value="">Pick from the list…</option>' +
+        h += '<div class="lu-spell-row" data-lu-help-row>' +
+          '<select class="lu-input" data-lu-field="spell-name-' + i + '" data-lu-help-select><option value="">Pick from the list…</option>' +
           options.map(function (n) { return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + '</option>'; }).join("") + '</select>' +
           '<input type="text" class="lu-input" data-lu-field="spell-custom-' + i + '" placeholder="…or type any spell">' +
           (isCantrip ? '' : '<select class="lu-input" data-lu-field="spell-level-' + i + '">' +
             [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(function (n) { return n <= maxSlot; }).map(function (n) {
               return '<option value="' + n + '"' + (n === 1 ? " selected" : "") + '>Level ' + n + '</option>';
             }).join("") + '</select>') +
+          luHelpBtn() +
+          options.map(function (n) { return luHelpDiv(SPELL_DESCRIPTIONS[n] || "No description yet.", n); }).join("") +
+          luHelpDiv(isCantrip ? LU_CANTRIP_CUSTOM_HELP : LU_SPELL_CUSTOM_HELP, "__custom") +
           '</div>';
       }
       if (!isCantrip) h += '<p class="meta">The pick list holds the cantrips and 1st-level spells on file; higher-level spells can be typed in — the full lists are still being gathered.</p>';
     } else {
       for (var j = 0; j < picks; j++) {
-        h += '<input type="text" class="lu-input" data-lu-field="text-' + j + '" placeholder="Your choice">';
+        h += '<span class="lu-pick-row" data-lu-help-row>' +
+          '<input type="text" class="lu-input" data-lu-field="text-' + j + '" placeholder="Your choice">' +
+          luHelpBtn() + luHelpDiv(luGenericHelpText(row)) + '</span>';
       }
     }
     return h;
+  }
+
+  // Which help text a unit's "?" shows. A unit with one text
+  // always shows it. A unit with several (one per select option)
+  // shows the one for the select's current value; on a spell row,
+  // a typed-in name (or nothing picked yet) shows the "__custom"
+  // text, matching gatherLevelupPayload, which prefers the typed
+  // name over the list.
+  function luHelpTarget(unit) {
+    var divs = Array.prototype.slice.call(unit.querySelectorAll("[data-lu-help-text]"));
+    if (!divs.length) return null;
+    if (divs.length === 1) return divs[0];
+    var sel = unit.querySelector("[data-lu-help-select]");
+    var custom = unit.querySelector('[data-lu-field^="spell-custom-"]');
+    var key = null;
+    if (custom && custom.value.trim()) key = "__custom";
+    else if (sel && sel.value) key = sel.value;
+    else if (custom) key = "__custom";
+    else if (sel) key = sel.value;
+    for (var i = 0; i < divs.length; i++) {
+      if (divs[i].getAttribute("data-lu-help-for") === key) return divs[i];
+    }
+    return divs[0];
+  }
+
+  // Bind the picker "?" buttons under a root, the same way the
+  // spell "?" is bound in bindCharCards and openVaultSheet: the
+  // tap toggles the help text for the tapped button's own unit
+  // and nothing else — no pick state changes, nothing submits,
+  // the picker stays open. Changing a select while its help is
+  // showing swaps the text to the newly picked option.
+  function bindLuHelp(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll("[data-lu-help]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var unit = btn.closest("[data-lu-help-row]");
+        if (!unit) return;
+        var target = luHelpTarget(unit);
+        if (!target) return;
+        var show = target.classList.contains("hidden");
+        unit.querySelectorAll("[data-lu-help-text]").forEach(function (dv) {
+          dv.classList.toggle("hidden", dv !== target || !show);
+        });
+        btn.classList.toggle("active", show);
+      });
+    });
+    root.querySelectorAll("[data-lu-help-select]").forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        var unit = sel.closest("[data-lu-help-row]");
+        if (!unit) return;
+        var open = unit.querySelector("[data-lu-help-text]:not(.hidden)");
+        if (!open) return;
+        var target = luHelpTarget(unit);
+        if (!target || target === open) return;
+        unit.querySelectorAll("[data-lu-help-text]").forEach(function (dv) {
+          dv.classList.toggle("hidden", dv !== target);
+        });
+      });
+    });
   }
 
   function levelupSectionHtml(c, p) {
@@ -19637,6 +19863,8 @@ function noteAchievements() {
         btn.classList.toggle("active", !desc.classList.contains("hidden"));
       });
     });
+    // The level-up picker "?" buttons, same treatment.
+    bindLuHelp(root);
     root.querySelectorAll("[data-cast-level]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         castSpellAtLevel(btn.dataset.player, btn.dataset.castSpell, parseInt(btn.dataset.castLevel, 10));
@@ -25745,6 +25973,10 @@ function noteAchievements() {
     // button's own listener never sees the tap and "Make this
     // choice" did nothing at all. A working button beats a tick.
     if (btn.hasAttribute("data-levelup-apply") || btn.hasAttribute("data-levelup-already")) return false;
+    // The picker "?" buttons too: they sit beside checkboxes and
+    // selects inside the choice blocks, and a swallowed tap there
+    // reads as dead help. A working button beats a tick.
+    if (btn.hasAttribute("data-lu-help")) return false;
     return true;
   }
 
