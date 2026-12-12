@@ -23506,7 +23506,10 @@ function noteAchievements() {
   // phones see the same count: track names the song the votes apply
   // to, and started_by holds the voter names as a JSON list. A vote
   // for a song that already ended is ignored, so votes reset whenever
-  // the track changes. Tapping again removes your vote.
+  // the track changes. Tapping again removes your vote. Writes go
+  // through the cast_skip_vote RPC (fix-batch 93): the row is
+  // DM-writable only under RLS, so a direct write from a player was
+  // always denied; the RPC records just the caller's own vote.
   // The skip voting pool is this campaign's real players (their
   // character short names). The couples campaign keeps Milo and
   // Sylvie; a new campaign uses its own players' names. The DM-run
@@ -23626,14 +23629,31 @@ function noteAchievements() {
     musicCheckSkip();
   }
 
-  async function musicWriteSkipVotes(voters, track) {
-    try {
-      var now = new Date().toISOString();
-      await db.from("music_state").upsert(
-        { id: musicSkipRowId(), campaign_id: campaignId(), mood: "skip-votes", track: track, started_by: JSON.stringify(voters), playing: false, updated_at: now },
-        { onConflict: "id" }
-      );
-    } catch (e) { /* offline: the vote is lost until the next refresh */ }
+  // (fix-batch 93) Cast or withdraw this phone's vote through the
+  // cast_skip_vote RPC. The direct upsert this replaces could only
+  // ever work for the DM: music_state writes are DM-only under RLS,
+  // so a player's vote was denied and the error swallowed here — the
+  // vote silently never landed and a majority could never form. The
+  // RPC is the one narrow door: it records only the caller's own
+  // vote (a toggle, like the button), only for campaign members, and
+  // stamps it with the track the shared row says is playing, so a
+  // stale vote for an ended track cannot be cast. The server toggles
+  // against the stored list, so two phones voting at once cannot
+  // clobber each other the way whole-list writes could. A failure is
+  // surfaced, not swallowed (the kick-vote flow's appAlert shape):
+  // the caller re-reads the row afterwards either way, so the button
+  // can never keep showing a vote that is not really there.
+  async function musicCastSkipVote(voter) {
+    var res;
+    try { res = await db.rpc("cast_skip_vote", { p_campaign_id: campaignId(), p_voter: voter }); }
+    catch (e) { res = { error: e }; }
+    if (res.error) {
+      var msg = String((res.error && res.error.message) || res.error);
+      if (/could not find the function/i.test(msg)) appAlert("Could not vote to skip: the vote service is not available yet.");
+      else appAlert("Could not vote to skip: " + msg);
+      return false;
+    }
+    return true;
   }
 
   // v259: claim the skip advance. The clear is a conditional write
@@ -23688,7 +23708,10 @@ function noteAchievements() {
     if (i !== -1) musicSkipVotes.splice(i, 1);
     else musicSkipVotes.push(voter);
     musicUpdateSkipButton();
-    await musicWriteSkipVotes(musicSkipVotes, track);
+    // The local toggle above is only the button's optimism now: the
+    // RPC toggles the stored vote, and the re-read below reconciles
+    // the button with what the server actually holds.
+    await musicCastSkipVote(voter);
     await musicLoadSkipVotes();
   }
 
@@ -23996,6 +24019,17 @@ function noteAchievements() {
   async function musicResyncTick() {
     if (!musicReady || musicAdvancing) return;
     try { await musicRefreshShared(); } catch (e) { return; }
+    // (fix-batch 93, F2) Run the skip-vote check on the poll too, not
+    // only when someone votes or opens the music panel: a majority
+    // that formed while nobody was looking at the panel still claims
+    // here, within one poll cycle. The claim itself is the existing
+    // conditional clear, unchanged — a client that may write
+    // music_state (the DM's) wins it, the rest re-read and follow the
+    // winner, exactly as in the vote flow. If the claim advanced the
+    // track on this phone, the shared mirror already names the new
+    // track (musicWriteTrackState), so the drift check below sees a
+    // consistent pair and does not follow anything stale.
+    await musicLoadSkipVotes();
     if (!musicPlaying) return;
     if (!musicSharedTrack || !musicSharedStartedAt) return;
     if (musicSharedTrack !== musicCurrentFile) { musicFollowShared(); return; }
