@@ -20913,54 +20913,42 @@ function noteAchievements() {
     opening: [
       { file: "assets/music/opening-voyages-of-the-valiant.mp3", title: "Voyages of the Valiant", gain: 0.55 },
       { file: "assets/music/opening-louis.mp3", title: "Louis", gain: 0.89 },
-      { file: "assets/music/opening-out-of-the-nest.mp3", title: "Out of the Nest", gain: 0.78 },
-
       { file: "assets/music/opening-the-gathering-light.mp3", title: "The Gathering Light", gain: 0.72 },
       { file: "assets/music/opening-while-you-settle-in.mp3", title: "While You Settle In", gain: 0.63 },
-      { file: "assets/music/opening-the-gathering-of-heroes.mp3", title: "The Gathering of Heroes", gain: 0.62 },
       { file: "assets/music/opening-brawl-at-the-castle-gates-the-inn-at-dawn.mp3", title: "Brawl at the Castle Gates - The Inn at Dawn", gain: 0.6 },
-
       { file: "assets/music/opening-royal-coupling.mp3", title: "Royal Coupling", gain: 0.47 },
       { file: "assets/music/opening-adventures-in-adventureland.mp3", title: "Adventures in Adventureland", gain: 0.54 },
       { file: "assets/music/opening-call-to-adventure.mp3", title: "Call to Adventure", gain: 0.5 },
-
       { file: "assets/music/opening-second-coming-no-percussion.mp3", title: "Second Coming - no percussion", gain: 0.55 },
       { file: "assets/music/opening-procession-of-the-king.mp3", title: "Procession of the King", gain: 1.83 },
       { file: "assets/music/opening-mighty-and-meek.mp3", title: "Mighty and Meek", gain: 0.71 },
       { file: "assets/music/opening-americana.mp3", title: "Americana", gain: 0.83 },
-
       { file: "assets/music/opening-thaxted.mp3", title: "Thaxted (Holst)", gain: 0.72 },
       { file: "assets/music/opening-fanfare-for-space.mp3", title: "Fanfare for Space", gain: 0.49 },
       { file: "assets/music/opening-dark-star.mp3", title: "Dark Star", gain: 0.5 },
       { file: "assets/music/opening-at-launch.mp3", title: "At Launch", gain: 0.81 },
       { file: "assets/music/opening-virtutes-instrumenti.mp3", title: "Virtutes Instrumenti", gain: 0.77 },
-      { file: "assets/music/opening-the-snow-queen.mp3", title: "The Snow Queen", gain: 0.85 },
-      { file: "assets/music/opening-bathed-in-the-light.mp3", title: "Bathed in the Light", gain: 0.78 },
+      { file: "assets/music/travel-the-north-wind.mp3", title: "The North Wind", gain: 0.62 },
+      { file: "assets/music/combat-the-siege-of-night-shadows-over-the-erdtree.mp3", title: "The Siege of Night - Shadows over the Erdtree", gain: 0.64 },
+      { file: "assets/music/dungeon-the-damp-halls-of-durnholm.mp3", title: "The Damp Halls of Durnholm", gain: 0.63 }
     ],
     travel: [
-      { file: "assets/music/travel-voyages-of-the-valiant.mp3", title: "Voyages of the Valiant", gain: 0.55 },
-      { file: "assets/music/travel-the-north-wind.mp3", title: "The North Wind", gain: 0.62 },
       { file: "assets/music/travel-troubles-theme.mp3", title: "Trouble's Theme", gain: 0.73 },
       { file: "assets/music/travel-scholars-of-mysterious-arts.mp3", title: "Scholars of Mysterious Arts", gain: 0.91 },
       { file: "assets/music/travel-the-herd.mp3", title: "The Herd", gain: 2.76 },
-      { file: "assets/music/travel-the-valleys-of-death.mp3", title: "The Valleys of Death", gain: 1.64 },
-      { file: "assets/music/travel-emerald-spear.mp3", title: "Emerald Spear", gain: 0.83 },
-
       { file: "assets/music/travel-the-road-goes-ever-on.mp3", title: "The Road Goes Ever On", gain: 0.61 },
       { file: "assets/music/travel-the-road-goes-ever-on-north-by-foot.mp3", title: "The Road Goes Ever On (North by Foot)", gain: 0.61 },
-      { file: "assets/music/travel-pine-forests-in-the-morning-sun.mp3", title: "Pine Forests in the Morning Sun", gain: 0.63 },
       { file: "assets/music/travel-brawl-at-the-castle-gates-walking-road-music.mp3", title: "Brawl at the Castle Gates - Walking Road Music", gain: 0.77 },
-
-      { file: "assets/music/travel-journey-to-ascend.mp3", title: "Journey To Ascend", gain: 0.42 },
       { file: "assets/music/travel-on-my-way.mp3", title: "On My Way", gain: 0.49 },
       { file: "assets/music/travel-windswept.mp3", title: "Windswept", gain: 0.77 },
       { file: "assets/music/travel-enchanted-valley.mp3", title: "Enchanted Valley", gain: 0.85 },
-
       { file: "assets/music/travel-the-path-of-the-goblin-king.mp3", title: "The Path of the Goblin King", gain: 0.85 },
-      { file: "assets/music/travel-enchanted-journey.mp3", title: "Enchanted Journey", gain: 0.83 },
-      { file: "assets/music/travel-old-road.mp3", title: "Old Road", gain: 0.8 },
-      { file: "assets/music/travel-cello-suite-1-in-g-prelude.mp3", title: "Cello Suite #1 in G - Prelude", gain: 0.71 },
       { file: "assets/music/travel-pennsylvania-rose.mp3", title: "Pennsylvania Rose", gain: 1.0 },
+      { file: "assets/music/town-eldemmors-market.mp3", title: "Eldemmor's Market", gain: 0.8 },
+      { file: "assets/music/town-the-ogier.mp3", title: "The Ogier", gain: 0.61 },
+      { file: "assets/music/rest-cattails.mp3", title: "Cattails", gain: 0.49 },
+      { file: "assets/music/rest-dreamer.mp3", title: "Dreamer", gain: 1.0 },
+      { file: "assets/music/rest-evening.mp3", title: "Evening", gain: 0.56 }
     ],
     combat: [
       { file: "assets/music/combat-to-crush-your-enemies.mp3", title: "To Crush Your Enemies", gain: 0.98 },
@@ -20968,107 +20956,73 @@ function noteAchievements() {
       { file: "assets/music/combat-march-of-the-heroes.mp3", title: "March of the Heroes", gain: 0.65 },
       { file: "assets/music/combat-protecting-neverwinter.mp3", title: "Protecting Neverwinter", gain: 0.45 },
       { file: "assets/music/combat-trollocs.mp3", title: "Trollocs", gain: 0.37 },
-
-      { file: "assets/music/combat-riverton.mp3", title: "Riverton", gain: 0.63 },
-      { file: "assets/music/combat-battle-against-unrivaled-combatants.mp3", title: "Battle Against Unrivaled Combatants", gain: 0.62 },
       { file: "assets/music/combat-the-skirmish-in-the-keep.mp3", title: "The Skirmish in the Keep", gain: 0.58 },
       { file: "assets/music/combat-the-siege-of-night-battle-at-the-gates.mp3", title: "The Siege of Night - Battle at the Gates", gain: 0.59 },
       { file: "assets/music/combat-the-siege-of-night-siege-of-the-undead.mp3", title: "The Siege of Night - Siege of the Undead", gain: 0.63 },
-      { file: "assets/music/combat-the-siege-of-night-shadows-over-the-erdtree.mp3", title: "The Siege of Night - Shadows over the Erdtree", gain: 0.64 },
-      { file: "assets/music/combat-brawl-at-the-castle-gates-trial-of-the-undead-sentinels.mp3", title: "Brawl at the Castle Gates - Trial of the Undead Sentinels", gain: 0.89 },
-      { file: "assets/music/combat-brawl-at-the-castle-gates-danger-lurks-on-the-path.mp3", title: "Brawl at the Castle Gates - Danger Lurks on the Path", gain: 0.59 },
       { file: "assets/music/combat-brawl-at-the-castle-gates-the-tipsy-tankard.mp3", title: "Brawl at the Castle Gates - The Tipsy Tankard", gain: 0.62 },
-      { file: "assets/music/combat-brawl-at-the-castle-gates-the-endless-path.mp3", title: "Brawl at the Castle Gates - The Endless Path", gain: 0.71 },
-
-      { file: "assets/music/combat-quasi-motion.mp3", title: "Quasi Motion", gain: 0.38 },
-
       { file: "assets/music/combat-volatile-reaction.mp3", title: "Volatile Reaction", gain: 0.3 },
-      { file: "assets/music/combat-egmont-overture-finale.mp3", title: "Egmont Overture Finale", gain: 0.35 },
-
       { file: "assets/music/combat-stoneworld-battle.mp3", title: "Stoneworld Battle", gain: 0.84 },
-      { file: "assets/music/combat-mistake-the-getaway.mp3", title: "Mistake the Getaway", gain: 0.52 },
       { file: "assets/music/combat-chase.mp3", title: "Chase", gain: 1.0 },
+      { file: "assets/music/travel-old-road.mp3", title: "Old Road", gain: 0.8 },
+      { file: "assets/music/dungeon-movement-proposition.mp3", title: "Movement Proposition", gain: 0.46 }
     ],
     dungeon: [
       { file: "assets/music/dungeon-blood-magic.mp3", title: "Blood Magic", gain: 1.0 },
       { file: "assets/music/dungeon-the-house-of-pleasures.mp3", title: "The House of Pleasures", gain: 0.78 },
       { file: "assets/music/dungeon-underworld.mp3", title: "Underworld", gain: 0.85 },
       { file: "assets/music/dungeon-spiralling-down.mp3", title: "Spiralling Down", gain: 1.48 },
-
-      { file: "assets/music/dungeon-as-they-settle-in.mp3", title: "As They Settle In", gain: 0.6 },
-      { file: "assets/music/dungeon-dripping-through-the-catacombs.mp3", title: "Dripping Through the Catacombs", gain: 0.61 },
-      { file: "assets/music/dungeon-oubliette-echoes.mp3", title: "Oubliette Echoes", gain: 0.64 },
       { file: "assets/music/dungeon-relentless.mp3", title: "Relentless", gain: 0.59 },
-      { file: "assets/music/dungeon-riverton-hearth.mp3", title: "Riverton Hearth", gain: 0.66 },
-      { file: "assets/music/dungeon-the-damp-halls-of-durnholm.mp3", title: "The Damp Halls of Durnholm", gain: 0.63 },
       { file: "assets/music/dungeon-the-dungeon.mp3", title: "The Dungeon", gain: 0.61 },
-      { file: "assets/music/dungeon-the-gatekeepers-halls.mp3", title: "The Gatekeeper's Halls", gain: 0.69 },
-      { file: "assets/music/dungeon-the-hearth-of-riverton.mp3", title: "The Hearth of Riverton", gain: 0.84 },
-      { file: "assets/music/dungeon-the-siege-of-night-desolate-battlefield.mp3", title: "The Siege of Night - Desolate Battlefield", gain: 0.63 },
       { file: "assets/music/dungeon-the-siege-of-night-the-witch.mp3", title: "The Siege of Night - The Witch", gain: 0.61 },
-      { file: "assets/music/dungeon-the-siege-of-night-ominous-presence.mp3", title: "The Siege of Night - Ominous Presence", gain: 0.65 },
-      { file: "assets/music/dungeon-brawl-at-the-castle-gates-gather-round-the-table.mp3", title: "Brawl at the Castle Gates - Gather Round the Table", gain: 0.6 },
-
       { file: "assets/music/dungeon-oppressive-gloom.mp3", title: "Oppressive Gloom", gain: 0.87 },
-      { file: "assets/music/dungeon-dream-culture.mp3", title: "Dream Culture", gain: 0.87 },
-      { file: "assets/music/dungeon-movement-proposition.mp3", title: "Movement Proposition", gain: 0.46 },
+      { file: "assets/music/combat-riverton.mp3", title: "Riverton", gain: 0.63 },
+      { file: "assets/music/combat-battle-against-unrivaled-combatants.mp3", title: "Battle Against Unrivaled Combatants", gain: 0.62 },
+      { file: "assets/music/combat-quasi-motion.mp3", title: "Quasi Motion", gain: 0.38 },
+      { file: "assets/music/town-town-of-riverton.mp3", title: "Town of Riverton", gain: 0.59 },
+      { file: "assets/music/rest-magical-forest.mp3", title: "Magical Forest", gain: 0.66 },
+      { file: "assets/music/rest-longing-and-concern.mp3", title: "Longing and Concern", gain: 0.85 }
     ],
     town: [
       { file: "assets/music/town-medieval-kitchen.mp3", title: "Medieval Kitchen", gain: 0.65 },
       { file: "assets/music/town-the-ascendancy-festival.mp3", title: "The Ascendancy Festival", gain: 1.0 },
-      { file: "assets/music/town-eldemmors-market.mp3", title: "Eldemmor's Market", gain: 0.8 },
-      { file: "assets/music/town-lockwood.mp3", title: "Lockwood", gain: 1.58 },
       { file: "assets/music/town-oarsmarket.mp3", title: "Oarsmarket", gain: 0.95 },
-      { file: "assets/music/town-the-ogier.mp3", title: "The Ogier", gain: 0.61 },
-
       { file: "assets/music/town-by-the-fire-in-riverton.mp3", title: "By the Fire in Riverton", gain: 0.93 },
-      { file: "assets/music/town-riverton-celebration.mp3", title: "Riverton Celebration", gain: 0.58 },
       { file: "assets/music/town-riverton-revelry.mp3", title: "Riverton Revelry", gain: 0.59 },
       { file: "assets/music/town-the-hearth-at-riverton.mp3", title: "The Hearth at Riverton", gain: 0.56 },
-      { file: "assets/music/town-town-of-riverton.mp3", title: "Town of Riverton", gain: 0.59 },
       { file: "assets/music/town-town-of-riverton-alt.mp3", title: "Town of Riverton (Violin)", gain: 0.65 },
       { file: "assets/music/town-brawl-at-the-castle-gates-the-deepest-dungeons.mp3", title: "Brawl at the Castle Gates - The Deepest Dungeons", gain: 0.59 },
-
-      { file: "assets/music/town-monkeys-spinning-monkeys.mp3", title: "Monkeys Spinning Monkeys", gain: 0.87 },
-      { file: "assets/music/town-rainbows.mp3", title: "Rainbows", gain: 0.68 },
-
       { file: "assets/music/town-galway.mp3", title: "Galway", gain: 0.64 },
       { file: "assets/music/town-fiddles-mcginty.mp3", title: "Fiddles McGinty", gain: 0.41 },
       { file: "assets/music/town-village-consort.mp3", title: "Village Consort", gain: 0.35 },
       { file: "assets/music/town-thatched-villagers.mp3", title: "Thatched Villagers", gain: 0.5 },
-      { file: "assets/music/town-master-of-the-feast.mp3", title: "Master of the Feast", gain: 0.73 },
       { file: "assets/music/town-lord-of-the-land.mp3", title: "Lord of the Land", gain: 1.08 },
       { file: "assets/music/town-ave-marimba.mp3", title: "Ave Marimba", gain: 0.65 },
+      { file: "assets/music/opening-the-gathering-of-heroes.mp3", title: "The Gathering of Heroes", gain: 0.62 },
+      { file: "assets/music/combat-brawl-at-the-castle-gates-trial-of-the-undead-sentinels.mp3", title: "Brawl at the Castle Gates - Trial of the Undead Sentinels", gain: 0.89 },
+      { file: "assets/music/combat-brawl-at-the-castle-gates-danger-lurks-on-the-path.mp3", title: "Brawl at the Castle Gates - Danger Lurks on the Path", gain: 0.59 },
+      { file: "assets/music/dungeon-as-they-settle-in.mp3", title: "As They Settle In", gain: 0.6 },
+      { file: "assets/music/dungeon-brawl-at-the-castle-gates-gather-round-the-table.mp3", title: "Brawl at the Castle Gates - Gather Round the Table", gain: 0.6 },
+      { file: "assets/music/rest-midnight-tale.mp3", title: "Midnight Tale", gain: 0.86 }
     ],
     rest: [
-      { file: "assets/music/rest-magical-forest.mp3", title: "Magical Forest", gain: 0.66 },
-      { file: "assets/music/rest-old-creek-grove.mp3", title: "Old Creek Grove", gain: 1.0 },
-
       { file: "assets/music/rest-a-moments-rest-on-the-road.mp3", title: "A Moment's Rest on the Road", gain: 0.74 },
-      { file: "assets/music/rest-by-the-campfire.mp3", title: "By the Campfire", gain: 0.61 },
       { file: "assets/music/rest-descent-into-the-forgotten-crypt.mp3", title: "Descent into the Forgotten Crypt", gain: 0.61 },
-
-      { file: "assets/music/rest-midnight-tale.mp3", title: "Midnight Tale", gain: 0.86 },
       { file: "assets/music/rest-summer-day.mp3", title: "Summer Day", gain: 0.63 },
-      { file: "assets/music/rest-cattails.mp3", title: "Cattails", gain: 0.49 },
-      { file: "assets/music/rest-dreamer.mp3", title: "Dreamer", gain: 1.0 },
-      { file: "assets/music/rest-evening.mp3", title: "Evening", gain: 0.56 },
       { file: "assets/music/rest-morning.mp3", title: "Morning", gain: 0.95 },
-
-      { file: "assets/music/rest-immersed.mp3", title: "Immersed", gain: 1.14 },
       { file: "assets/music/rest-the-parting.mp3", title: "The Parting", gain: 0.85 },
       { file: "assets/music/rest-memory-lane.mp3", title: "Memory Lane", gain: 0.82 },
       { file: "assets/music/rest-overture.mp3", title: "Overture", gain: 1.62 },
-      { file: "assets/music/rest-ranz-des-vaches.mp3", title: "Ranz des Vaches", gain: 0.56 },
       { file: "assets/music/rest-prelude-in-c-bwv-846.mp3", title: "Prelude in C - BWV 846", gain: 0.68 },
-
       { file: "assets/music/rest-gymnopedie-no-1.mp3", title: "Gymnopedie No. 1", gain: 1.0 },
-      { file: "assets/music/rest-gymnopedie-no-2.mp3", title: "Gymnopedie No. 2", gain: 1.0 },
-      { file: "assets/music/rest-longing-and-concern.mp3", title: "Longing and Concern", gain: 0.85 },
       { file: "assets/music/rest-stoic-morning.mp3", title: "Stoic Morning", gain: 1.09 },
-      { file: "assets/music/rest-reunited.mp3", title: "Reunited", gain: 0.46 },
       { file: "assets/music/rest-danse-morialta.mp3", title: "Danse Morialta", gain: 0.56 },
-      { file: "assets/music/rest-serene.mp3", title: "Serene", gain: 0.85 },
+      { file: "assets/music/travel-the-valleys-of-death.mp3", title: "The Valleys of Death", gain: 1.64 },
+      { file: "assets/music/dungeon-dripping-through-the-catacombs.mp3", title: "Dripping Through the Catacombs", gain: 0.61 },
+      { file: "assets/music/dungeon-riverton-hearth.mp3", title: "Riverton Hearth", gain: 0.66 },
+      { file: "assets/music/dungeon-the-hearth-of-riverton.mp3", title: "The Hearth of Riverton", gain: 0.84 },
+      { file: "assets/music/dungeon-the-siege-of-night-desolate-battlefield.mp3", title: "The Siege of Night - Desolate Battlefield", gain: 0.63 },
+      { file: "assets/music/dungeon-the-siege-of-night-ominous-presence.mp3", title: "The Siege of Night - Ominous Presence", gain: 0.65 },
+      { file: "assets/music/town-lockwood.mp3", title: "Lockwood", gain: 1.58 }
     ]
   };
   // Music host move (R2, clone test): the library now streams from the
@@ -22719,7 +22673,7 @@ function noteAchievements() {
     document.querySelectorAll(".music-mode-row").forEach(function (row) { row.classList.toggle("hidden", !canControlMusic()); });
     musicTitleMarquee();
   }
-  // Music credits: the 60 Incompetech tracks (Kevin MacLeod, CC-BY 4.0,
+  // Music credits: the 44 Incompetech tracks (Kevin MacLeod, CC-BY 4.0,
   // rounds 1-3, added 2026-12-06) are named by file; every other
   // credited hub track was generated for The Quest Table with Treblo.
   var MUSIC_INCOMPETECH = {
@@ -22735,33 +22689,22 @@ function noteAchievements() {
     "opening-dark-star.mp3": 1,
     "opening-at-launch.mp3": 1,
     "opening-virtutes-instrumenti.mp3": 1,
-    "opening-the-snow-queen.mp3": 1,
-    "opening-bathed-in-the-light.mp3": 1,
-    "travel-journey-to-ascend.mp3": 1,
     "travel-on-my-way.mp3": 1,
     "travel-windswept.mp3": 1,
     "travel-enchanted-valley.mp3": 1,
     "travel-the-path-of-the-goblin-king.mp3": 1,
-    "travel-enchanted-journey.mp3": 1,
     "travel-old-road.mp3": 1,
-    "travel-cello-suite-1-in-g-prelude.mp3": 1,
     "travel-pennsylvania-rose.mp3": 1,
     "combat-quasi-motion.mp3": 1,
     "combat-volatile-reaction.mp3": 1,
-    "combat-egmont-overture-finale.mp3": 1,
     "combat-stoneworld-battle.mp3": 1,
-    "combat-mistake-the-getaway.mp3": 1,
     "combat-chase.mp3": 1,
     "dungeon-oppressive-gloom.mp3": 1,
-    "dungeon-dream-culture.mp3": 1,
     "dungeon-movement-proposition.mp3": 1,
-    "town-monkeys-spinning-monkeys.mp3": 1,
-    "town-rainbows.mp3": 1,
     "town-galway.mp3": 1,
     "town-fiddles-mcginty.mp3": 1,
     "town-village-consort.mp3": 1,
     "town-thatched-villagers.mp3": 1,
-    "town-master-of-the-feast.mp3": 1,
     "town-lord-of-the-land.mp3": 1,
     "town-ave-marimba.mp3": 1,
     "rest-midnight-tale.mp3": 1,
@@ -22770,19 +22713,14 @@ function noteAchievements() {
     "rest-dreamer.mp3": 1,
     "rest-evening.mp3": 1,
     "rest-morning.mp3": 1,
-    "rest-immersed.mp3": 1,
     "rest-the-parting.mp3": 1,
     "rest-memory-lane.mp3": 1,
     "rest-overture.mp3": 1,
-    "rest-ranz-des-vaches.mp3": 1,
     "rest-prelude-in-c-bwv-846.mp3": 1,
     "rest-gymnopedie-no-1.mp3": 1,
-    "rest-gymnopedie-no-2.mp3": 1,
     "rest-longing-and-concern.mp3": 1,
     "rest-stoic-morning.mp3": 1,
-    "rest-reunited.mp3": 1,
     "rest-danse-morialta.mp3": 1,
-    "rest-serene.mp3": 1
   };
   function musicSourceFor(file) {
     var base = String(file || "").split("/").pop();
@@ -22792,7 +22730,7 @@ function noteAchievements() {
   // (CC-BY 4.0 requires attribution, not a repeated credit line per
   // track), then each title is listed once, one per line, in two
   // columns (movie-credits style). Rendered from MUSIC_TRACKS, so it
-  // lists exactly the 127 live tracks.
+  // lists exactly the 102 live tracks.
   function renderMusicCredits() {
     var box = $("music-credits-list");
     if (!box) return;
