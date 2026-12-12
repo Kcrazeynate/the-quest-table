@@ -8884,6 +8884,24 @@ body.light .panel-dock-btn[aria-pressed="true"] {
   border: 1px solid var(--border, #444);
   border-radius: 8px;
 }
+/* "How <name> works" panel: an inset teaching block under the
+   class line, opened by its small button. Headings echo the
+   pick-help voice; the body is plain sheet text. */
+.how-works-row { margin: 6px 0 2px; }
+.how-works-row button.active { border-color: var(--gold, #c9a227); color: var(--gold, #c9a227); }
+.how-works {
+  margin: 6px 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border, #444);
+  border-radius: 8px;
+}
+.how-works p { margin: 2px 0 8px; }
+.how-works .how-works-head {
+  margin: 8px 0 2px;
+  font-weight: bold;
+  color: var(--gold, #c9a227);
+}
+.how-works .how-works-head:first-child { margin-top: 0; }
 .levelup-choice { margin: 10px 0; }
 .levelup-choice .lu-input { margin: 3px 4px 3px 0; max-width: 100%; }
 .lu-checks label { display: inline-block; margin: 2px 10px 2px 0; }
