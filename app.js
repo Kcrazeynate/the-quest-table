@@ -24670,8 +24670,9 @@ function noteAchievements() {
     // dm), not the broader canControlMusic(). The function itself
     // refuses for anyone else, whatever reached it: the broader
     // music-control group (table host, owner in player mode, party
-    // DM, DM mode) keeps the mode row and its other music
-    // controls, but cannot pin or release a mood.
+    // DM, DM mode) keeps its other music controls, but cannot pin
+    // or release a mood — and since fix-batch 94 (2026-12-12) the
+    // mode row itself no longer renders for them at all.
     if (!isDm()) return;
     if (value === "auto") {
       // v229: clear the pick BEFORE deriving, or deriveAutoMood sees
@@ -24729,7 +24730,12 @@ function noteAchievements() {
       btn.classList.toggle("active", btn.dataset.musicMoodBtn === musicMood);
     });
     document.querySelectorAll("[data-music-mode-select]").forEach(function (sel) { sel.value = musicMoodManual || "auto"; });
-    document.querySelectorAll(".music-mode-row").forEach(function (row) { row.classList.toggle("hidden", !canControlMusic()); });
+    // (fix-batch 94, Nathan's ruling 2026-12-12) The mode row is
+    // the campaign DM's alone to see as well as to use: shown only
+    // when isDm() (campaign_members role owner or dm). The broader
+    // canControlMusic() group keeps its other music controls but
+    // no longer sees a selector that would only refuse them.
+    document.querySelectorAll(".music-mode-row").forEach(function (row) { row.classList.toggle("hidden", !isDm()); });
     musicTitleMarquee();
   }
   // Music credits: the 44 Incompetech tracks (Kevin MacLeod, CC-BY 4.0,
