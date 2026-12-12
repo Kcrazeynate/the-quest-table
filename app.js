@@ -23923,6 +23923,44 @@ function noteAchievements() {
           // and forget the file, so tapping Play again rejoins the shared
           // track instead of skipping to a different song.
           if (token !== musicPlayToken) return;
+          // (fix-batch 95) One cross-vehicle retry first, for
+          // automatic starts only (isFollow: follows, switch-backs,
+          // reloads, re-seeks). This element start was itself the
+          // fallback for a failed fetch/decode, and on iOS its
+          // play() can be rejected for the same reason the start
+          // needed a fallback at all: no gesture behind it. Give
+          // the buffer vehicle one fresh fetch/decode attempt (the
+          // contended first attempt may have been the failure)
+          // before the honest drop to paused below. One retry, no
+          // loop: a null buffer, a superseding start, or a pause
+          // all land on the same drop. The retry holds the
+          // in-flight flag while it fetches, exactly like the start
+          // it retries, so the audibility check defers to it the
+          // same way; a stale retry clears nothing. Starts that
+          // carry their own gesture (musicStart's own pick,
+          // tap-to-play) pass isFollow false and skip the retry:
+          // their tap carries the in-gesture unlock, and musicStart
+          // arms its own audibility check behind them. A follow
+          // issued from inside musicStart still counts as a follow
+          // here — the retry costs it one fetch attempt before the
+          // same honest drop it would have had anyway.
+          if (isFollow) {
+            musicStartInFlight = true;
+            musicGetBuffer(track.file).then(function (retryBuf) {
+              if (token !== musicPlayToken) return;
+              musicStartInFlight = false;
+              if (!musicPlaying) return;
+              if (retryBuf) {
+                musicStartSlotBuffer(next, track, retryBuf, startAtSec);
+                musicUpdateUI();
+                return;
+              }
+              musicPlaying = false;
+              musicCurrentFile = "";
+              musicUpdateUI();
+            });
+            return;
+          }
           musicPlaying = false;
           musicCurrentFile = "";
           musicUpdateUI();
@@ -24032,7 +24070,14 @@ function noteAchievements() {
     await musicLoadSkipVotes();
     if (!musicPlaying) return;
     if (!musicSharedTrack || !musicSharedStartedAt) return;
-    if (musicSharedTrack !== musicCurrentFile) { musicFollowShared(); return; }
+    if (musicSharedTrack !== musicCurrentFile) {
+      // (fix-batch 95) A poll-driven follow is an automatic start
+      // too: arm the audibility check behind it, so a follow that
+      // fails to become audible is caught the same way a
+      // switch-back follow is (see loadMusicState).
+      if (musicFollowShared()) musicVerifyAudible();
+      return;
+    }
     var el = musicActive === "A" ? musicAudioA : musicAudioB;
     if (!el) return;
     var dur = musicSlotDuration(el);
@@ -24049,7 +24094,9 @@ function noteAchievements() {
         // instant; the audible result is the same jump to the
         // shared spot the element seek used to make.
         var track = musicTrackByFile(musicCurrentFile);
-        if (track) musicPlayTrack(track, offset, true, true);
+        // (fix-batch 95) The re-seek is an automatic start as
+        // well: arm the audibility check behind it too.
+        if (track) { musicPlayTrack(track, offset, true, true); musicVerifyAudible(); }
       }
     }
   }
@@ -24487,6 +24534,18 @@ function noteAchievements() {
         // Same mood, but the other phone moved to a new track: follow it.
         musicFollowShared();
       }
+      // (fix-batch 95) Every start above is automatic — no gesture
+      // backs it — so arm the same audibility check the Play tap
+      // arms in musicStart. Before this, a follow whose delivery
+      // failed on iOS (a cold decode failing under memory pressure,
+      // the element fallback's play() rejected, a buffer started
+      // into an interrupted context) stranded the player silent
+      // with no check ever noticing. The check needs no extra
+      // pause guard: it acts only while musicPlaying is true, and
+      // a deliberate pause on this device clears that flag
+      // synchronously, so an armed check can never resurrect music
+      // this device paused. Pause stays per-device, as everywhere.
+      musicVerifyAudible();
     }
     musicUpdateUI();
     musicLoadSkipVotes();
