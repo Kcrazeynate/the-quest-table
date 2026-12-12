@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=267">
+<link rel="stylesheet" href="styles.css?v=268">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1742,6 +1742,7 @@
         <div class="field">
           <label for="char-level">Level</label>
           <input type="number" id="char-level" min="1" step="1">
+          <p class="hint">Level comes from XP now: it fills itself in as XP is awarded. To correct a level, correct the XP.</p>
         </div>
       </div>
       <label for="char-background">Background</label>
@@ -1750,6 +1751,7 @@
         <div class="field">
           <label for="char-xp">Experience points</label>
           <input type="number" id="char-xp" min="0" step="1">
+          <p class="hint">The correction lever: fixing XP here never lowers a level already gained.</p>
         </div>
         <div class="field">
           <label for="char-alignment">Alignment</label>
@@ -2142,6 +2144,8 @@
 
 <script type="module" src="dice3d.js?v=48"></script>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=442"></script>
+<script src="class-data.js?v=1"></script>
+<script src="levelup-logic.js?v=1"></script>
+<script src="app.js?v=443"></script>
 </body>
 </html>
