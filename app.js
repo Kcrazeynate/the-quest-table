@@ -6946,7 +6946,30 @@ function noteAchievements() {
     music: "Music",
     campaigns: "Campaigns",
     story: "Story Creator",
-    settings: "Settings"
+    settings: "Settings",
+    // Help sections (2026-12-12): the header reads "Help" on all of
+    // them; the section's own h2 carries its name.
+    "help-home": "Help",
+    "help-tables": "Help",
+    "help-characters": "Help",
+    "help-sheet": "Help",
+    "help-levelups": "Help",
+    "help-dice": "Help",
+    "help-battle": "Help",
+    "help-moments": "Help",
+    "help-maps": "Help",
+    "help-logs": "Help",
+    "help-quests": "Help",
+    "help-npcs": "Help",
+    "help-companions": "Help",
+    "help-music": "Help",
+    "help-story": "Help",
+    "help-ai": "Help",
+    "help-achievements": "Help",
+    "help-stats": "Help",
+    "help-friends": "Help",
+    "help-notifications": "Help",
+    "help-settings": "Help"
   };
   function updateHeaderSubtitle(tab) {
     if (!tab) {
@@ -27500,7 +27523,7 @@ function noteAchievements() {
     // below; they are not tabs.
     document.querySelectorAll(".tab-btn").forEach(function (btn) {
       if (!btn.dataset.tab) return;
-      btn.addEventListener("click", function () { switchTab(btn.dataset.tab); closeMenu(); closeSpellbookPanel(); closeDmPanel(); closeNotificationsPanel(); });
+      btn.addEventListener("click", function () { switchTab(btn.dataset.tab); if (btn.dataset.helpBack) showSettingsTab("help"); closeMenu(); closeSpellbookPanel(); closeDmPanel(); closeNotificationsPanel(); });
     });
 
     // Home tab quick buttons: Board, Dice, Maps, Campaign Log.
