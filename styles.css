@@ -8889,6 +8889,14 @@ body.light .panel-dock-btn[aria-pressed="true"] {
 .lu-checks label { display: inline-block; margin: 2px 10px 2px 0; }
 .lu-asi span { display: inline-block; margin-right: 10px; }
 .lu-spell-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+/* Picker "?" help: each skill option is a unit (label, "?", help
+   text) so the text opens under its own option; the label keeps
+   no margin of its own inside the unit. Help text reuses
+   .spell-desc, capped so an open answer wraps readably instead
+   of stretching the card. */
+.lu-opt { display: inline-block; vertical-align: top; margin: 2px 10px 2px 0; }
+.lu-checks .lu-opt label { margin: 0; }
+.lu-opt .spell-desc, .lu-pick-row .spell-desc, .lu-asi .spell-desc { max-width: 36em; }
 .story-level-check ul { margin: 6px 0 6px 18px; }
 .enemy-rows { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .enemy-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
