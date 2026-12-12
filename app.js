@@ -22599,6 +22599,35 @@ function noteAchievements() {
   var musicLastReloadAt = 0;
   var musicLastTrackStartAt = 0;
   var musicWedgedDrops = 0;
+  // Buffer playback (fix-batch 88): the two A/B slots keep their
+  // elements and GainNodes, but the vehicle changes. A slot now plays
+  // either a decoded AudioBuffer through an AudioBufferSourceNode
+  // (mode "buf", the normal path — no MediaElementSource bridge, the
+  // component WebKit bug 221334 makes click on iOS) or, only when a
+  // track's fetch/decode failed on this device, its element bridged
+  // in lazily (mode "el", the old path, per-track fallback). A slot's
+  // position/duration come from the slot state, never from the
+  // element, unless the element is the vehicle: for a buffer, position
+  // is offset + (ctx.currentTime - startedAt), and a buffer source is
+  // one-shot — pause/stop throws it away and resume starts a fresh
+  // source at the bookmark, which is exactly the shape the pause
+  // bookmark (v405) already had.
+  function musicFreshSlot() {
+    return { mode: null, src: null, startedAt: 0, offset: 0, dur: 0, file: "" };
+  }
+  var musicSlots = { A: musicFreshSlot(), B: musicFreshSlot() };
+  // Decoded-buffer cache: file -> AudioBuffer. Holds only what the
+  // keep set names (current track, next pick, shared track, pause
+  // bookmark) — a decoded track is ~10 MB/min, so anything else is
+  // released by musicSweepBuffers as soon as it stops being wanted.
+  var musicBufCache = {};
+  var musicBufPending = {};
+  // True while a track start is waiting on its fetch/decode. The
+  // audible-check (musicVerifyAudible) defers while this is set: a
+  // slow first fetch on a phone connection is a slow start, not a
+  // silent one, and dropping to "paused" underneath a start that is
+  // about to land would leave the source playing under a Play button.
+  var musicStartInFlight = false;
   // Shared track sync: the music_state row names the track currently
   // playing and when it started, so both phones play the same song
   // together instead of each shuffling its own track within the mood.
@@ -22653,12 +22682,12 @@ function noteAchievements() {
 
   // Web Audio volume: iPhone ignores an audio element's `volume`
   // property entirely, so the slider cannot change it that way. Routing
-  // each element through its own GainNode does control it, because the
-  // gain is applied inside the audio graph. The elements themselves stay
-  // at full volume and the GainNode does all the levelling (slider,
-  // crossfade, per-track gain). The files are same-origin, so there is no
-  // CORS problem. If Web Audio is unavailable the helpers below fall back
-  // to the element volume, which works on desktop.
+  // each slot through its own GainNode does control it, because the
+  // gain is applied inside the audio graph. The GainNode does all the
+  // levelling (slider, crossfade, per-track gain) for whichever vehicle
+  // the slot is running — a decoded buffer normally, its element only
+  // as a fallback. If Web Audio is unavailable the helpers below fall
+  // back to the element volume, which works on desktop.
   var musicAudioCtx = null;
   var musicGainA = null;
   var musicGainB = null;
@@ -22691,6 +22720,211 @@ function noteAchievements() {
       try { return g.gain.value; } catch (e) { return 0; }
     }
     try { return el.volume; } catch (e) { return 0; }
+  }
+  // --- Buffer playback core (fix-batch 88) ---
+  // The slot helpers below are the one place that knows which vehicle
+  // a slot is running. Everything else in the player asks them for
+  // position/duration and stops/starts slots through them, so the
+  // shared sync, watchdog, and crossfade code reads the same whether
+  // the slot is a buffer or a fallback element.
+  function musicSlotName(el) { return el === musicAudioB ? "B" : "A"; }
+  function musicSlot(el) { return musicSlots[musicSlotName(el)]; }
+  function musicSlotPos(el) {
+    if (!el) return 0;
+    var st = musicSlot(el);
+    if (st.mode === "buf") {
+      if (!st.src || !musicAudioCtx) return st.offset || 0;
+      var p = st.offset + (musicAudioCtx.currentTime - st.startedAt);
+      if (p < 0) return 0;
+      if (st.dur && p > st.dur) return st.dur;
+      return p;
+    }
+    return (typeof el.currentTime === "number" && isFinite(el.currentTime)) ? el.currentTime : 0;
+  }
+  function musicSlotDuration(el) {
+    if (!el) return 0;
+    var st = musicSlot(el);
+    if (st.mode === "buf") return st.dur || 0;
+    return (typeof el.duration === "number" && isFinite(el.duration)) ? el.duration : 0;
+  }
+  // Stop a slot's vehicle, whichever it is. A buffer source is
+  // one-shot: stopping throws it away (its onended is detached first,
+  // so the stop is never mistaken for a natural track end). An
+  // element vehicle is paused, the old behaviour. Safe on an idle
+  // slot and on a null element.
+  function musicStopSlot(el) {
+    if (!el) return;
+    var st = musicSlot(el);
+    if (st.src) {
+      var s = st.src;
+      st.src = null;
+      try { s.onended = null; } catch (e) {}
+      try { s.stop(); } catch (e) {}
+    }
+    if (st.mode === "el") { try { el.pause(); } catch (e) {} }
+  }
+  // A buffer source ended. This fires for intentional stops too, so
+  // the identity check is the whole guard: musicStopSlot nulls the
+  // slot's src before stopping, and a superseded source's src no
+  // longer matches either. What remains is a natural end on the
+  // ACTIVE slot that the pre-roll advance (musicMaybeAdvance) did
+  // not already cover — a track too short to pre-roll, or a missed
+  // tick — which is what the element 'ended' event used to catch.
+  function musicOnBufEnded(el, src) {
+    var st = musicSlot(el);
+    if (st.src !== src) return;
+    st.src = null;
+    if (!musicPlaying) return;
+    if (el !== musicActiveEl()) return; // the faded-out source finished
+    if (!musicAdvancing) { musicAdvancing = true; musicAdvance(); }
+  }
+  function musicDecodeAudio(bytes) {
+    // Promise form, with the callback form folded in for older
+    // Safari, whose decodeAudioData returns undefined and only calls
+    // back. The bytes are consumed either way.
+    return new Promise(function (res, rej) {
+      var dp = null;
+      try { dp = musicAudioCtx.decodeAudioData(bytes, res, rej); }
+      catch (e) { rej(e); return; }
+      if (dp && typeof dp.then === "function") dp.then(res, rej);
+    });
+  }
+  // Fetch + decode a track into the cache. Deduped: a second caller
+  // for the same file shares the in-flight promise, so mood-hopping
+  // never stacks parallel fetches of one file. A failure resolves
+  // null (the caller then falls back to element playback for that
+  // track) and is logged like the player's other recoveries. A
+  // decode that finishes after the user has hopped away is dropped
+  // by the sweep on resolve unless it is still wanted.
+  function musicGetBuffer(file) {
+    if (!file || !musicAudioCtx) return Promise.resolve(null);
+    var hit = musicBufCache[file];
+    if (hit) return Promise.resolve(hit);
+    if (musicBufPending[file]) return musicBufPending[file];
+    var fetched;
+    try { fetched = fetch(file); } catch (e) { return Promise.resolve(null); }
+    var p = fetched.then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.arrayBuffer();
+    }).then(function (bytes) { return musicDecodeAudio(bytes); })
+    .then(function (buf) {
+      delete musicBufPending[file];
+      musicBufCache[file] = buf;
+      musicSweepBuffers();
+      return buf;
+    }).catch(function (err) {
+      delete musicBufPending[file];
+      console.warn("[music] fetch/decode failed for " + file + " — element fallback for this track", err);
+      return null;
+    });
+    musicBufPending[file] = p;
+    return p;
+  }
+  // The files whose decoded buffers are worth holding: the track
+  // playing now, the pause bookmark's track (so resume is instant),
+  // the shared track (so a follow needs no fetch), and the next
+  // non-disabled queue pick (so the crossfade has no gap). Anything
+  // cached outside this set is released.
+  function musicBufKeepFiles() {
+    var keep = {};
+    if (musicCurrentFile) keep[musicCurrentFile] = 1;
+    if (musicPausedFile) keep[musicPausedFile] = 1;
+    if (musicSharedTrack && musicSharedTrack !== musicCurrentFile) keep[musicSharedTrack] = 1;
+    var tracks = MUSIC_TRACKS[musicMood] || [];
+    for (var i = musicQueuePos; i < musicQueue.length; i++) {
+      var t = tracks[musicQueue[i]];
+      if (t && !musicIsDisabled(t.file)) { keep[t.file] = 1; break; }
+    }
+    return keep;
+  }
+  function musicSweepBuffers() {
+    var keep = musicBufKeepFiles();
+    Object.keys(musicBufCache).forEach(function (f) {
+      if (!keep[f]) delete musicBufCache[f];
+    });
+  }
+  // Pre-decode what the keep set wants beyond the current track, so
+  // the next advance (or a follow, or a resume) starts instantly.
+  // The sweep runs here too, not only on fetch resolves, so a start
+  // with nothing new to fetch still releases the track before last.
+  function musicPredecodeNext() {
+    var keep = musicBufKeepFiles();
+    Object.keys(keep).forEach(function (f) {
+      if (f !== musicCurrentFile) musicGetBuffer(f);
+    });
+    musicSweepBuffers();
+  }
+  // Fallback wiring: connect an element into its slot's GainNode
+  // through a MediaElementSource. Lazy on purpose —
+  // createMediaElementSource may only ever be called once per
+  // element, and the bridge it builds is the component the buffer
+  // player exists to avoid, so it is built only for an element that
+  // actually has to carry a track (a fetch/decode failure, or no
+  // Web Audio at all), never eagerly at setup.
+  var musicElBridged = { A: false, B: false };
+  function musicEnsureElBridge(el) {
+    if (!el || !musicAudioCtx) return false;
+    var name = musicSlotName(el);
+    if (musicElBridged[name]) return true;
+    var g = musicGainForEl(el);
+    if (!g) return false;
+    try {
+      var src = musicAudioCtx.createMediaElementSource(el);
+      src.connect(g);
+      musicElBridged[name] = true;
+      return true;
+    } catch (e) { return false; }
+  }
+  // Start a decoded buffer on a slot at an offset. The slot's element
+  // is not the vehicle in this mode: it is paused and left alone (it
+  // may still hold the musicStart unlock play, or a previous fallback
+  // track). An offset at or past the end starts over, matching the
+  // element path's seek guard (which simply never sought there).
+  function musicStartSlotBuffer(el, track, buffer, offsetSec) {
+    var st = musicSlot(el);
+    try { el.pause(); } catch (e) {}
+    var dur = buffer.duration || 0;
+    var off = (typeof offsetSec === "number" && offsetSec > 0) ? offsetSec : 0;
+    if (dur && off >= dur - 0.25) off = 0;
+    var src = musicAudioCtx.createBufferSource();
+    src.buffer = buffer;
+    var g = musicGainForEl(el);
+    if (g) src.connect(g); else src.connect(musicAudioCtx.destination);
+    st.mode = "buf";
+    st.file = track.file;
+    st.dur = dur;
+    st.offset = off;
+    st.startedAt = musicAudioCtx.currentTime;
+    st.src = src;
+    src.onended = function () { musicOnBufEnded(el, src); };
+    src.start(0, off);
+  }
+  // Start a track on a slot's element (the fallback vehicle): the
+  // old musicPlayTrack element body — fresh src, seek to the offset
+  // once metadata is in, play immediately inside the gesture. A
+  // rejected play calls onRejected so the caller can drop back to an
+  // honest pause, as the old doPlay handler did.
+  function musicStartSlotElement(el, track, offsetSec, onRejected) {
+    var st = musicSlot(el);
+    musicEnsureElBridge(el);
+    st.mode = "el";
+    st.file = track.file;
+    st.src = null;
+    st.dur = 0;
+    st.offset = 0;
+    el.src = track.file;
+    if (typeof offsetSec === "number" && offsetSec > 0) {
+      var onMeta = function () {
+        el.removeEventListener("loadedmetadata", onMeta);
+        if (el.duration && offsetSec < el.duration) {
+          try { el.currentTime = offsetSec; } catch (e) {}
+        }
+      };
+      el.addEventListener("loadedmetadata", onMeta);
+      if (el.readyState >= 1) onMeta();
+    }
+    var p = el.play();
+    if (p && p.catch) p.catch(function () { if (onRejected) onRejected(); });
   }
   // Audio session: on iOS, Web Audio is muted by the silent switch and
   // the AudioContext is suspended in the background unless the page opts
@@ -22783,11 +23017,12 @@ function noteAchievements() {
     var track = musicTrackByFile(musicCurrentFile);
     if (!track) return false;
     var el = musicActiveEl();
-    var pos = (el && typeof el.currentTime === "number" && isFinite(el.currentTime)) ? el.currentTime : 0;
+    var pos = el ? musicSlotPos(el) : 0;
+    var dur = el ? musicSlotDuration(el) : 0;
     var now = Date.now();
     if (musicLastReloadAt && now - musicLastReloadAt < 20000) return false;
     musicLastReloadAt = now;
-    if (el && el.duration && isFinite(el.duration) && pos >= el.duration - 0.5) {
+    if (el && dur && pos >= dur - 0.5) {
       // Frozen at the very end: that is a track that finished without
       // its ended event, not a wedge — advance like the event would.
       musicAdvance();
@@ -22804,7 +23039,50 @@ function noteAchievements() {
     if (!musicPlaying) return;
     var el = ev && ev.target;
     if (!el || el !== musicActiveEl()) return;
+    // Buffer mode: the element is not the vehicle (it may be the
+    // musicStart unlock element, whose stream can die unmourned), so
+    // its error says nothing about the track actually playing.
+    if (musicSlot(el).mode !== "el") return;
     if (!musicReloadCurrentTrack()) musicPause();
+  }
+  // Buffer-slot watchdog (fix-batch 88): a buffer source cannot
+  // pause, error, or be replayed, so the element states the watchdog
+  // below keys on do not exist here. Two states need action. The
+  // source is gone while the player claims to be playing (stopped
+  // underneath us): reload the track. Or the context is running —
+  // so this is not an interruption, whose signature is a suspended
+  // context freezing the position clock along with everything else —
+  // and the position still has not moved across two ticks past the
+  // grace window: the buffer-path wedge, recovered exactly like the
+  // element one (reload; if reloads keep failing, drop to an honest
+  // pause that keeps the bookmark).
+  function musicWatchBufferSlot(el, st) {
+    if (!st.src) {
+      musicLastCurrentTime = -1;
+      musicStallTicks = 0;
+      if (!musicReloadCurrentTrack()) musicPause();
+      return;
+    }
+    if (!musicAudioCtx || musicAudioCtx.state !== "running") return;
+    if (musicLastTrackStartAt && Date.now() - musicLastTrackStartAt <= 8000) return;
+    var t = musicSlotPos(el);
+    if (musicLastCurrentTime >= 0 && Math.abs(t - musicLastCurrentTime) < 0.05) {
+      musicStallTicks++;
+      if (musicStallTicks >= 2) {
+        musicStallTicks = 0;
+        musicLastCurrentTime = -1;
+        if (!musicReloadCurrentTrack()) {
+          musicWedgedDrops++;
+          if (musicWedgedDrops >= 2) {
+            musicWedgedDrops = 0;
+            musicPause();
+          }
+        }
+      }
+    } else {
+      musicStallTicks = 0;
+      musicLastCurrentTime = t;
+    }
   }
   function musicResumeIfInterrupted() {
     if (!musicPlaying) return;
@@ -22816,6 +23094,9 @@ function noteAchievements() {
         if (rp && rp.catch) rp.catch(function () {});
       } catch (e) {}
     }
+    var st = musicSlot(el);
+    if (st.mode === "buf") { musicWatchBufferSlot(el, st); return; }
+    if (st.mode !== "el") return;
     if (el.error) {
       // v421: an errored element cannot be revived by play() alone
       // (it never re-fetches); reload the track onto the other
@@ -22886,10 +23167,14 @@ function noteAchievements() {
       // from it instead of stranding the player until a reload.
       musicAudioA.addEventListener("error", musicOnElError);
       musicAudioB.addEventListener("error", musicOnElError);
-      // Route each element through its own GainNode so the volume can be
-      // controlled on iPhone, which ignores the element volume. One
-      // MediaElementSource per element, created once here. If Web Audio
-      // is unavailable, the volume helpers fall back to the element
+      // One GainNode per slot, so the volume can be controlled on
+      // iPhone, which ignores the element volume. Buffer sources feed
+      // the gains directly (musicStartSlotBuffer). NO MediaElementSource
+      // is created here any more (fix-batch 88): that bridge is the
+      // component that clicks on iOS, so an element is wired into its
+      // gain lazily, only if it actually has to carry a track as the
+      // fallback vehicle (musicEnsureElBridge). If Web Audio is
+      // unavailable, the volume helpers fall back to the element
       // volume and the elements play at their own level.
       try {
         var AC = window.AudioContext || window.webkitAudioContext;
@@ -22905,12 +23190,8 @@ function noteAchievements() {
               musicResumeIfInterrupted();
             });
           }
-          var srcA = musicAudioCtx.createMediaElementSource(musicAudioA);
-          var srcB = musicAudioCtx.createMediaElementSource(musicAudioB);
           musicGainA = musicAudioCtx.createGain();
           musicGainB = musicAudioCtx.createGain();
-          srcA.connect(musicGainA);
-          srcB.connect(musicGainB);
           musicGainA.connect(musicAudioCtx.destination);
           musicGainB.connect(musicAudioCtx.destination);
         }
@@ -22940,6 +23221,13 @@ function noteAchievements() {
         // safety net for interruptions whose statechange does not
         // fire.
         setInterval(musicResumeIfInterrupted, 3000);
+        // Advance tick: buffer sources have no timeupdate event (the
+        // element event only fires when an element is the vehicle),
+        // so the crossfade pre-roll check runs on a timer at roughly
+        // the cadence timeupdate used to provide (~4 Hz).
+        // musicMaybeAdvance reads the active slot's position either
+        // way and is guarded, so the two drivers never double-advance.
+        setInterval(musicMaybeAdvance, 250);
         // Resume on return. After an interruption, iOS will not let a
         // timer wake the audio session back up on its own: it needs a
         // user action. So also try whenever the page becomes visible
@@ -22986,7 +23274,7 @@ function noteAchievements() {
   function musicRebuildAudio() {
     var file = musicCurrentFile;
     var el = musicActiveEl();
-    var pos = (el && typeof el.currentTime === "number" && isFinite(el.currentTime)) ? el.currentTime : 0;
+    var pos = el ? musicSlotPos(el) : 0;
     var wasPlaying = musicPlaying;
     console.warn("[music] audio context closed — rebuilding the audio graph");
     try { if (musicAudioA) musicAudioA.pause(); } catch (e) {}
@@ -22996,6 +23284,12 @@ function noteAchievements() {
     musicGainA = null;
     musicGainB = null;
     musicAudioCtx = null;
+    // The old slots' sources belonged to the dead context; the fresh
+    // elements start with fresh slots and no bridges. Decoded buffers
+    // survive: an AudioBuffer is not tied to the context that decoded
+    // it, so the cache is deliberately kept.
+    musicSlots = { A: musicFreshSlot(), B: musicFreshSlot() };
+    musicElBridged = { A: false, B: false };
     musicEnsureAudio();
     if (musicAudioCtx && musicAudioCtx.state === "closed") return false;
     if (wasPlaying && file) {
@@ -23039,14 +23333,16 @@ function noteAchievements() {
         clearInterval(timer);
         if (el._musicFadeTimer === timer) el._musicFadeTimer = null;
         musicSetElVolume(el, target);
-        // v259: only pause if this element is still the inactive one.
-        // If it was reused for a new track mid-fade, pausing it here
+        // v259: only stop if this slot is still the inactive one.
+        // If it was reused for a new track mid-fade, stopping it here
         // would silence the new track. The timer clear above is the
         // main guard; this is the belt and braces for any fade that
         // runs to completion after a reuse without a new fade.
+        // Stopping is vehicle-aware (musicStopSlot): a buffer source
+        // is thrown away, an element is paused, as el.pause() did.
         if (isFadeOut) {
           var activeEl = musicActive === "A" ? musicAudioA : musicAudioB;
-          if (el !== activeEl) { try { el.pause(); } catch (e) {} }
+          if (el !== activeEl) musicStopSlot(el);
         }
       }
     }, 50);
@@ -23508,7 +23804,6 @@ function noteAchievements() {
     // clears it in the crossfade path, but the cut path starts no fade
     // on next, so clear it here up front.
     musicClearFade(next);
-    next.src = track.file;
     musicSetElVolume(next, 0);
     musicCurrentTitle = track.title || track.file;
     musicUpdateMediaSession();
@@ -23525,50 +23820,69 @@ function noteAchievements() {
     musicPausedFile = null;
     musicPausedPos = 0;
     if (!isFollow) musicWriteTrackState(track);
-    var doPlay = function () {
-      var p = next.play();
-      if (p && p.catch) p.catch(function () {
-        // A rejected play must not leave the button lying: it already
-        // flipped to Pause while nothing is heard. Drop back to paused
-        // and forget the file, so tapping Play again rejoins the shared
-        // track instead of skipping to a different song.
-        musicPlaying = false;
-        musicCurrentFile = "";
-        musicUpdateUI();
-      });
+    // Buffer playback (fix-batch 88): the start itself is async now —
+    // the track is fetched and decoded, then started as a buffer
+    // source at the offset. The token is the stale-start guard: a
+    // second musicPlayTrack (a skip during the fetch, a mood hop)
+    // supersedes this one, and when the fetch lands the superseded
+    // start does nothing (its buffer simply stays cached for the
+    // sweep to judge). A cached buffer starts synchronously, so
+    // advances after the first play of a track keep the old timing.
+    // A fetch/decode failure resolves null and the same start runs
+    // on the slot's element instead — the old path, for that track
+    // only — rather than stranding playback.
+    var token = ++musicPlayToken;
+    musicStartInFlight = true;
+    var startWith = function (buffer) {
+      if (token !== musicPlayToken) return;
+      musicStartInFlight = false;
+      // Fix pass (checker defect A): a pause that landed while this
+      // start was fetching must win even on the paths where the
+      // token alone would not say so — never start a source into a
+      // paused player. Every legitimate start runs with musicPlaying
+      // true (Play, advance, follow, reload-while-playing), so this
+      // bail only ever fires on a start the user has paused away
+      // from.
+      if (!musicPlaying) return;
+      // Whatever the incoming slot was still doing (a source fading
+      // out from two tracks ago, an unlock play) ends here; the old
+      // code got this for free by replacing the element's src.
+      musicStopSlot(next);
+      if (buffer) {
+        musicStartSlotBuffer(next, track, buffer, startAtSec);
+      } else {
+        musicStartSlotElement(next, track, startAtSec, function () {
+          // A rejected play must not leave the button lying: it already
+          // flipped to Pause while nothing is heard. Drop back to paused
+          // and forget the file, so tapping Play again rejoins the shared
+          // track instead of skipping to a different song.
+          if (token !== musicPlayToken) return;
+          musicPlaying = false;
+          musicCurrentFile = "";
+          musicUpdateUI();
+        });
+      }
       if (cut) {
         // A resume correction, not a track change: the track this
         // phone just started was stale, so cut it at once instead
         // of fading it out over the right one for four seconds.
         musicSetElVolume(next, musicTargetVolume());
         // v259: clear any fade still running on the outgoing element
-        // before pausing it, or a leftover fade-in would keep setting
+        // before stopping it, or a leftover fade-in would keep setting
         // its volume back up after the cut.
-        if (cur) { musicClearFade(cur); musicSetElVolume(cur, 0); try { cur.pause(); } catch (e) {} }
+        if (cur) { musicClearFade(cur); musicSetElVolume(cur, 0); musicStopSlot(cur); }
       } else {
         musicFade(next, musicTargetVolume(), MUSIC_FADE_MS);
         musicFade(cur, 0, MUSIC_FADE_MS);
       }
       musicActive = musicActive === "A" ? "B" : "A";
       musicUpdateUI();
+      musicPredecodeNext();
     };
-    if (typeof startAtSec === "number" && startAtSec > 0) {
-      // Seek to the shared offset once the metadata is in, so this phone
-      // joins the song where the other phone already is. Play starts
-      // immediately, inside the tap gesture, and the seek follows:
-      // gating play on the metadata left iOS playing silently, with the
-      // button already flipped to Pause.
-      var onMeta = function () {
-        next.removeEventListener("loadedmetadata", onMeta);
-        if (next.duration && startAtSec < next.duration) {
-          try { next.currentTime = startAtSec; } catch (e) {}
-        }
-      };
-      next.addEventListener("loadedmetadata", onMeta);
-      if (next.readyState >= 1) onMeta();
-    }
-    doPlay();
+    if (musicBufCache[track.file]) startWith(musicBufCache[track.file]);
+    else musicGetBuffer(track.file).then(startWith);
   }
+  var musicPlayToken = 0;
   // Start the next track a little before the current one ends, so the
   // outgoing track fades out while the incoming one fades in and there is
   // no silence gap and no hard cut. The ended event below is the fallback
@@ -23576,8 +23890,16 @@ function noteAchievements() {
   function musicMaybeAdvance() {
     if (!musicPlaying || musicAdvancing) return;
     var el = musicActive === "A" ? musicAudioA : musicAudioB;
-    if (!el || !el.duration || isNaN(el.duration)) return;
-    if (el.duration - el.currentTime <= MUSIC_FADE_MS / 1000 + 0.5) {
+    if (!el) return;
+    // Position and duration come from the active slot's vehicle: a
+    // buffer's clock (offset + elapsed context time) or a fallback
+    // element's currentTime/duration. Driven by the element
+    // timeupdate event (fallback path) and by the 250 ms advance
+    // tick installed in musicEnsureAudio (buffer path); the
+    // musicAdvancing guard makes the two drivers interchangeable.
+    var dur = musicSlotDuration(el);
+    if (!dur) return;
+    if (dur - musicSlotPos(el) <= MUSIC_FADE_MS / 1000 + 0.5) {
       musicAdvancing = true;
       musicAdvance();
     }
@@ -23586,6 +23908,9 @@ function noteAchievements() {
     var el = (ev && (ev.target || ev.currentTarget)) || null;
     var activeEl = musicActive === "A" ? musicAudioA : musicAudioB;
     if (el && el !== activeEl) return; // the fading-out element ended; ignore it
+    // Buffer slots report their end through musicOnBufEnded; an
+    // element 'ended' only counts when the element is the vehicle.
+    if (el && musicSlot(el).mode !== "el") return;
     if (!musicPlaying) return;
     musicAdvance();
   }
@@ -23627,11 +23952,23 @@ function noteAchievements() {
     if (!musicSharedTrack || !musicSharedStartedAt) return;
     if (musicSharedTrack !== musicCurrentFile) { musicFollowShared(); return; }
     var el = musicActive === "A" ? musicAudioA : musicAudioB;
-    if (!el || !el.duration || isNaN(el.duration)) return;
+    if (!el) return;
+    var dur = musicSlotDuration(el);
+    if (!dur) return;
     var offset = (Date.now() - musicSharedStartedAt) / 1000;
-    if (offset < 0 || offset >= el.duration) return;
-    if (Math.abs(el.currentTime - offset) > 5) {
-      try { el.currentTime = offset; } catch (e) {}
+    if (offset < 0 || offset >= dur) return;
+    if (Math.abs(musicSlotPos(el) - offset) > 5) {
+      if (musicSlot(el).mode === "el") {
+        try { el.currentTime = offset; } catch (e) {}
+      } else {
+        // A buffer source cannot seek: restart the track at the
+        // shared offset (the cut path, isFollow so nothing is
+        // re-shared). The buffer is cached, so the restart is
+        // instant; the audible result is the same jump to the
+        // shared spot the element seek used to make.
+        var track = musicTrackByFile(musicCurrentFile);
+        if (track) musicPlayTrack(track, offset, true, true);
+      }
     }
   }
   // After a track start, check that this phone is actually making
@@ -23643,30 +23980,49 @@ function noteAchievements() {
   // still resolving, context still resuming) is not mistaken for a
   // failure. The watchdog keeps retrying a resume in the background;
   // this only corrects the flag when the sound is genuinely absent.
+  // Is the active slot silent despite claiming to play? Vehicle-
+  // aware: a buffer slot is silent when its source is gone, an
+  // element slot when its element is paused, and either is silent
+  // while the shared context is not running.
+  function musicSlotSilent(el) {
+    if (!el) return true;
+    if (musicAudioCtx && musicAudioCtx.state !== "running") return true;
+    var st = musicSlot(el);
+    if (st.mode === "buf") return !st.src;
+    if (st.mode === "el") return !!el.paused;
+    return true;
+  }
   function musicVerifyAudible() {
     setTimeout(function () {
       if (!musicPlaying) return;
+      // A start is still fetching/decoding its track: check again
+      // once it has had time to land instead of judging the silence
+      // mid-start.
+      if (musicStartInFlight) { musicVerifyAudible(); return; }
       var el = musicActive === "A" ? musicAudioA : musicAudioB;
-      var ctxSilent = !!(musicAudioCtx && musicAudioCtx.state !== "running");
-      var elPaused = !el || el.paused;
-      if (!elPaused && !ctxSilent) return;
-      // One revival attempt first: resume the context and re-play the
-      // element, in case the startup was just slow.
+      if (!musicSlotSilent(el)) return;
+      // One revival attempt first: resume the context and revive the
+      // vehicle, in case the startup was just slow. An element is
+      // re-played; a buffer slot whose source never started (or was
+      // stopped underneath us) reloads its track.
       try {
         if (musicAudioCtx && musicAudioCtx.state !== "running") {
           var rp = musicAudioCtx.resume();
           if (rp && rp.catch) rp.catch(function () {});
         }
       } catch (e) {}
-      if (el && el.paused) {
+      var st = el ? musicSlot(el) : null;
+      if (st && st.mode === "buf") {
+        if (!st.src) musicReloadCurrentTrack();
+      } else if (el && el.paused) {
         var p = el.play();
         if (p && p.catch) p.catch(function () {});
       }
       setTimeout(function () {
         if (!musicPlaying) return;
+        if (musicStartInFlight) { musicVerifyAudible(); return; }
         var el2 = musicActive === "A" ? musicAudioA : musicAudioB;
-        var stillSilent = !el2 || el2.paused || !!(musicAudioCtx && musicAudioCtx.state !== "running");
-        if (stillSilent) {
+        if (musicSlotSilent(el2)) {
           musicPlaying = false;
           musicCurrentFile = "";
           musicUpdateUI();
@@ -23768,37 +24124,70 @@ function noteAchievements() {
         musicCurrentTitle = resumeTrack.title || resumeTrack.file;
         musicCurrentGain = (typeof resumeTrack.gain === "number" && resumeTrack.gain > 0) ? resumeTrack.gain : 1;
         musicUpdateMediaSession();
-        // v421: this path used to require resumeEl.paused, so a
-        // wedged element (still "playing", clock frozen) skipped the
-        // resume entirely and fell through to the shared follow,
-        // which could hand the same dead element the same track.
-        // Take the element whatever state it is in: pause it first,
-        // and if its resource died while paused (error, or nothing
-        // loaded), re-point it at the file and load afresh — a bare
-        // play() on an errored element never re-fetches.
-        if (!resumeEl.paused) { try { resumeEl.pause(); } catch (e) {} }
-        if (resumeEl.error || resumeEl.readyState === 0) {
-          try { resumeEl.src = resumeFile; resumeEl.load(); } catch (e) {}
-        }
-        try { resumeEl.currentTime = resumePos; } catch (e) {}
-        musicClearFade(resumeEl);
-        var resumePlay = resumeEl.play();
-        if (resumePlay && resumePlay.catch) resumePlay.catch(function () {
-          // The resume was rejected: drop back to paused honestly and
-          // keep the bookmark, so the next Play tap retries the resume
-          // instead of skipping to a different track.
-          musicPlaying = false;
-          musicCurrentFile = "";
-          musicPausedFile = resumeFile;
-          musicPausedPos = resumePos;
-          musicUpdateUI();
-        });
         // v421: the wedged-element watchdog starts fresh from a
         // deliberate resume, same as from a fresh track start.
         musicLastCurrentTime = -1;
         musicStallTicks = 0;
         musicLastTrackStartAt = Date.now();
-        musicFade(resumeEl, musicTargetVolume(), 800);
+        musicWedgedDrops = 0;
+        musicClearFade(resumeEl);
+        // Buffer-first resume (fix-batch 88): the bookmarked track's
+        // buffer is normally still cached (the keep set holds it), so
+        // the resume is a fresh source started at the bookmark on the
+        // SAME slot that paused — the v405 promise, with the buffer
+        // vehicle. Only when no buffer can be had (fetch/decode
+        // failed on this device, or no Web Audio) does the element
+        // resume below run, in its v421 shape.
+        // Fix pass (checker defect B): the same capture-and-recheck
+        // token discipline as musicPlayTrack. A competing start (or
+        // a pause — musicPause bumps the token too) that lands while
+        // the bookmark's buffer is fetching supersedes this resume;
+        // without the recheck, the resume started its buffer on top
+        // of the competing track: two live sources, the app aware
+        // of only one.
+        var resumeToken = musicPlayToken;
+        var resumeBuf = musicBufCache[resumeFile] || (await musicGetBuffer(resumeFile));
+        // Paused or superseded while the buffer was fetching: do
+        // not start anything. musicPause has already re-bookmarked
+        // from the current state, and the next Play tap retries the
+        // resume.
+        if (resumeToken !== musicPlayToken || !musicPlaying) return;
+        if (resumeBuf) {
+          musicStopSlot(resumeEl);
+          musicStartSlotBuffer(resumeEl, resumeTrack, resumeBuf, resumePos);
+          musicFade(resumeEl, musicTargetVolume(), 800);
+        } else {
+          // v421: this path used to require resumeEl.paused, so a
+          // wedged element (still "playing", clock frozen) skipped the
+          // resume entirely and fell through to the shared follow,
+          // which could hand the same dead element the same track.
+          // Take the element whatever state it is in: pause it first,
+          // and if its resource died while paused (error, or nothing
+          // loaded), re-point it at the file and load afresh — a bare
+          // play() on an errored element never re-fetches.
+          musicEnsureElBridge(resumeEl);
+          var resumeSt = musicSlot(resumeEl);
+          resumeSt.mode = "el";
+          resumeSt.file = resumeFile;
+          resumeSt.src = null;
+          if (!resumeEl.paused) { try { resumeEl.pause(); } catch (e) {} }
+          if (resumeEl.error || resumeEl.readyState === 0) {
+            try { resumeEl.src = resumeFile; resumeEl.load(); } catch (e) {}
+          }
+          try { resumeEl.currentTime = resumePos; } catch (e) {}
+          var resumePlay = resumeEl.play();
+          if (resumePlay && resumePlay.catch) resumePlay.catch(function () {
+            // The resume was rejected: drop back to paused honestly and
+            // keep the bookmark, so the next Play tap retries the resume
+            // instead of skipping to a different track.
+            musicPlaying = false;
+            musicCurrentFile = "";
+            musicPausedFile = resumeFile;
+            musicPausedPos = resumePos;
+            musicUpdateUI();
+          });
+          musicFade(resumeEl, musicTargetVolume(), 800);
+        }
         var resumeAt = new Date(Date.now() - resumePos * 1000).toISOString();
         musicSharedStartedAt = Date.parse(resumeAt);
         try {
@@ -23847,21 +24236,44 @@ function noteAchievements() {
   }
   function musicPause() {
     musicPlaying = false;
+    // Fix pass (checker defect A): a pause also retires any start
+    // still waiting on its fetch/decode. Bump the play token so the
+    // pending start's startWith sees a stale token when its buffer
+    // lands and does nothing, and clear the in-flight flag it set —
+    // without this, the "paused" track started sounding a moment
+    // later under a Play button, and the audible-check kept
+    // deferring to a start that was never coming back.
+    musicPlayToken++;
+    musicStartInFlight = false;
     // v405: bookmark where this phone paused before forgetting the
     // file, so Play can resume the same track at the same position
     // (see musicPausedFile above). Pause stays local only: it writes
     // nothing to the shared row, so the other phone keeps playing.
+    // The bookmark names the ACTIVE SLOT's sounding file, not
+    // musicCurrentFile: a start still in flight has already
+    // overwritten musicCurrentFile with the incoming track while
+    // the slot is still sounding the old one, and bookmarking the
+    // variable paired the new track's name with the old track's
+    // position (checker defect A). The position comes from that
+    // same slot's clock — a buffer's offset-plus-elapsed, or a
+    // fallback element's currentTime.
     var pauseEl = musicActive === "A" ? musicAudioA : musicAudioB;
-    if (pauseEl && musicCurrentFile) {
-      musicPausedFile = musicCurrentFile;
-      musicPausedPos = (typeof pauseEl.currentTime === "number" && isFinite(pauseEl.currentTime)) ? pauseEl.currentTime : 0;
+    var pauseSt = pauseEl ? musicSlot(pauseEl) : null;
+    if (pauseEl && pauseSt && pauseSt.file) {
+      musicPausedFile = pauseSt.file;
+      musicPausedPos = musicSlotPos(pauseEl);
     } else {
       musicPausedFile = null;
       musicPausedPos = 0;
     }
     musicCurrentFile = "";
-    if (musicAudioA) musicAudioA.pause();
-    if (musicAudioB) musicAudioB.pause();
+    // Stop both slots' vehicles: a buffer source is thrown away (the
+    // bookmark is its resume point; a fresh source starts there on
+    // Play), an element is paused as before. Both elements are also
+    // paused outright, as they always were, so neither can be left
+    // streaming silently (the unlock element included).
+    if (musicAudioA) { musicStopSlot(musicAudioA); musicAudioA.pause(); }
+    if (musicAudioB) { musicStopSlot(musicAudioB); musicAudioB.pause(); }
     musicUpdateUI();
   }
   // v421: is the active element genuinely making its way through a
@@ -23876,9 +24288,11 @@ function noteAchievements() {
   function musicActiveHealthy() {
     var el = musicActiveEl();
     if (!el) return false;
-    if (el.error || el.paused) return false;
     if (musicAudioCtx && musicAudioCtx.state !== "running") return false;
-    return true;
+    var st = musicSlot(el);
+    if (st.mode === "buf") return !!st.src;
+    if (st.mode === "el") return !(el.error || el.paused);
+    return false;
   }
   // v421: spend this tap (a real user gesture, the one thing iOS
   // honours) on reviving playback: resume the shared context, replay
@@ -23899,7 +24313,7 @@ function noteAchievements() {
       musicStallTicks = 0;
       musicLastCurrentTime = -1;
       setTimeout(function () {
-        if (musicPlaying && !musicActiveHealthy()) musicPause();
+        if (musicPlaying && !musicStartInFlight && !musicActiveHealthy()) musicPause();
       }, 1500);
       return;
     }
@@ -23910,7 +24324,14 @@ function noteAchievements() {
       }
     } catch (e) {}
     var el = musicActiveEl();
-    if (el && el.error) {
+    var st = el ? musicSlot(el) : null;
+    if (st && st.mode === "buf") {
+      // A buffer slot is revived by reloading the track (a fresh
+      // source at the current position) whenever its source is gone
+      // or the watchdog has it marked frozen; a live source on a
+      // just-resumed context needs nothing.
+      if (!st.src || musicStallTicks > 0) musicReloadCurrentTrack();
+    } else if (el && el.error) {
       if (!musicReloadCurrentTrack()) {
         try { el.src = musicCurrentFile || el.src; el.load(); } catch (e) {}
         var ep = el.play();
@@ -23925,7 +24346,7 @@ function noteAchievements() {
     musicStallTicks = 0;
     musicLastCurrentTime = -1;
     setTimeout(function () {
-      if (musicPlaying && !musicActiveHealthy()) musicPause();
+      if (musicPlaying && !musicStartInFlight && !musicActiveHealthy()) musicPause();
     }, 1500);
   }
   function musicToggle() {
