@@ -5238,6 +5238,12 @@ async function loadProfileRecord() {
   // that would change something or open the edit form, and nothing
   // here is bound to a mutating handler, so the sheet can only be
   // read. The spell "?" buttons only reveal text, so those are bound.
+  // One exception since the level-up system: the choice pickers are
+  // the owner's own pending decisions, and a sheet that showed them
+  // but could not submit them left the buttons dead (Angela,
+  // 2026-12-11). The level-up buttons are bound here, scoped to
+  // this modal's own block and character; everything else stays
+  // look-only (hidden by the CSS, unbound here).
   function openVaultSheet(c) {
     var body = $("vault-sheet-body");
     var title = $("vault-sheet-title");
@@ -5255,7 +5261,40 @@ async function loadProfileRecord() {
         btn.classList.toggle("active", !desc.classList.contains("hidden"));
       });
     });
+    body.querySelectorAll("[data-levelup-apply]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        var ok = await submitLevelupChoice(btn.dataset.player, btn.dataset.levelupApply, null,
+          { character: c, block: btn.closest("[data-lu-choice]") });
+        if (ok) refreshVaultSheet(c);
+      });
+    });
+    body.querySelectorAll("[data-levelup-already]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        var ok = await submitLevelupChoice(btn.dataset.player, btn.dataset.levelupAlready,
+          { resolution: "already_applied" }, { character: c, block: btn.closest("[data-lu-choice]") });
+        if (ok) refreshVaultSheet(c);
+      });
+    });
     modal.classList.remove("hidden");
+  }
+
+  // After a level-up choice saves from the full sheet, re-render
+  // the sheet so the made choice (and any new one it unlocked, like
+  // a subclass's follow-on picks) shows as it now stands. The owed
+  // and history maps are refreshed for this character only, from
+  // the database, so a slower full-list reload still in flight
+  // cannot reinstall the pre-choice state over the fresh render.
+  async function refreshVaultSheet(c) {
+    var modal = $("vault-sheet-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    var owedRes = await db.from("character_owed_choices").select("*").eq("character_id", c.id).eq("status", "owed").order("created_at", { ascending: true });
+    if (!owedRes.error && owedRes.data) owedChoicesByChar[c.id] = owedRes.data;
+    var upRes = await db.from("character_level_ups").select("*").eq("character_id", c.id).order("created_at", { ascending: false }).limit(5);
+    if (!upRes.error && upRes.data) levelUpsByChar[c.id] = upRes.data;
+    var res = await db.from("characters").select("*").eq("id", c.id).single();
+    if (res.error || !res.data) return;
+    if (modal.classList.contains("hidden")) return;
+    openVaultSheet(res.data);
   }
 
   function closeVaultSheet() {
@@ -17710,6 +17749,16 @@ function noteAchievements() {
     return res.data;
   }
 
+  // The same fresh re-read by character id, for sheets opened away
+  // from the character's own table (the vault / scorecard full
+  // sheet): readCharRow keys on the current table, so it cannot
+  // find a character seated elsewhere or sitting in the vault.
+  async function readCharRowById(id) {
+    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name").eq("id", id).single();
+    if (res.error || !res.data) return null;
+    return res.data;
+  }
+
   // Call apply_character_change. Returns { ok, data } or
   // { ok: false, error, stale } (stale when the message starts with
   // "stale:"). The caller decides whether to retry or show the error.
@@ -18977,11 +19026,25 @@ function noteAchievements() {
       }).join("") + '</select>';
     } else if (row.kind === "expertise" || row.kind === "skill-proficiency") {
       var onSheet = skillNamesOnSheet(c);
-      var pool = row.kind === "expertise"
-        ? onSheet
-        : SKILLS.map(function (sk) { return sk[0]; }).filter(function (n) {
-            return onSheet.map(function (x) { return x.toLowerCase(); }).indexOf(n.toLowerCase()) === -1;
-          });
+      var pool;
+      if (row.kind === "expertise") {
+        // Skills already holding Expertise are not picks: the
+        // server refuses them as already chosen, so offering them
+        // made a button that could only fail (Sylvie's Performance,
+        // seeded by catch-up, was offered on her own choice). They
+        // are named in a note instead, so the shorter list does not
+        // look like skills went missing.
+        var chosenExp = (Array.isArray(c.expertise) ? c.expertise : []).map(function (x) { return String(x); });
+        var chosenExpLow = chosenExp.map(function (x) { return x.toLowerCase(); });
+        pool = onSheet.filter(function (n) { return chosenExpLow.indexOf(n.toLowerCase()) === -1; });
+        if (chosenExp.length) {
+          h += '<p class="meta">Already chosen: ' + chosenExp.map(escapeHtml).join(", ") + '</p>';
+        }
+      } else {
+        pool = SKILLS.map(function (sk) { return sk[0]; }).filter(function (n) {
+          return onSheet.map(function (x) { return x.toLowerCase(); }).indexOf(n.toLowerCase()) === -1;
+        });
+      }
       h += '<div class="lu-checks">' + pool.map(function (n) {
         return '<label><input type="checkbox" data-lu-field="pick" value="' + escapeHtml(n) + '"> ' + escapeHtml(n) + '</label>';
       }).join("") + '</div>';
@@ -19105,20 +19168,29 @@ function noteAchievements() {
     return { picks: texts };
   }
 
-  async function submitLevelupChoice(player, choiceId, payloadOverride) {
+  // opts carries the choice's own block element from every
+  // binding (the button's closest [data-lu-choice]): the same
+  // character's card can be rendered more than once in the
+  // document, and a document-wide block lookup gathers from the
+  // first copy, not the tapped one. The vault / scorecard full
+  // sheet also passes the character row the sheet was opened for:
+  // that character may not be seated at the table on screen, so
+  // charByPlayer and readCharRow cannot find them. Returns true
+  // when the choice saved.
+  async function submitLevelupChoice(player, choiceId, payloadOverride, opts) {
     if (!configured) return setupNeeded();
-    var c = charByPlayer[player];
+    var c = (opts && opts.character) || charByPlayer[player];
     if (!c) return;
     var row = (owedChoicesByChar[c.id] || []).filter(function (r) { return r.id === choiceId; })[0];
     if (!row) return;
     var payload = payloadOverride || null;
     if (!payload) {
-      var block = document.querySelector('[data-lu-choice="' + choiceId + '"]');
+      var block = (opts && opts.block) || document.querySelector('[data-lu-choice="' + choiceId + '"]');
       if (!block) return;
       payload = gatherLevelupPayload(c, row, block);
       if (!payload) return;
     }
-    var fresh = await readCharRow(player);
+    var fresh = (opts && opts.character) ? await readCharRowById(c.id) : await readCharRow(player);
     if (!fresh) { appAlert("Could not re-read the character. Try again."); return; }
     var res;
     try {
@@ -19130,6 +19202,7 @@ function noteAchievements() {
     if (res.error) { appAlert(res.error.message || "That choice did not save."); return; }
     loadCharacters();
     loadHomeParty();
+    return true;
   }
 
   function charCard(p, c, open) {
@@ -19623,12 +19696,21 @@ function noteAchievements() {
     });
     root.querySelectorAll("[data-levelup-apply]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        submitLevelupChoice(btn.dataset.player, btn.dataset.levelupApply, null);
+        // The choice block that holds THIS button goes along: the
+        // same character's card can be rendered more than once in
+        // the document (Home and the Characters tab, fix-batch
+        // #36), and a document-wide lookup for the block finds the
+        // first copy — whose boxes are the unchecked ones — so the
+        // gather read "you picked 0" on a card where a box was
+        // visibly checked (Angela, 2026-12-11).
+        submitLevelupChoice(btn.dataset.player, btn.dataset.levelupApply, null,
+          { block: btn.closest("[data-lu-choice]") });
       });
     });
     root.querySelectorAll("[data-levelup-already]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        submitLevelupChoice(btn.dataset.player, btn.dataset.levelupAlready, { resolution: "already_applied" });
+        submitLevelupChoice(btn.dataset.player, btn.dataset.levelupAlready, { resolution: "already_applied" },
+          { block: btn.closest("[data-lu-choice]") });
       });
     });
   }
