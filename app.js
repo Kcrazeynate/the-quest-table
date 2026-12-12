@@ -3537,20 +3537,65 @@
     }
     el.innerHTML = html;
   }
+  function dmBattleCardHtml(c, isCurrent) {
+    var hp = (c.hp === null || c.hp === undefined ? "-" : c.hp) + " / " + (c.max_hp === null || c.max_hp === undefined ? "-" : c.max_hp);
+    var word = combatantHealthWord(c);
+    var wordHtml = word === "Down" ? ' · <strong>Down</strong>' : (word ? ' · ' + escapeHtml(word) : '');
+    return '<div class="card"><p class="title">' + escapeHtml(c.name || "Unnamed") + (isCurrent ? ' — current turn' : '') + '</p>' +
+      '<p>Initiative ' + (c.initiative === null || c.initiative === undefined ? "-" : c.initiative) + ' · HP ' + escapeHtml(hp) + wordHtml + '</p>' +
+      (c.note ? '<p class="meta">' + escapeHtml(c.note) + '</p>' : '') +
+      '</div>';
+  }
+  function bindDmBattleDetail(root) {
+    if (!root) return;
+    var btn = root.querySelector("[data-dm-battle-detail]");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      dmBattleDetailOpen = !dmBattleDetailOpen;
+      var body = root.querySelector("[data-dm-battle-detail-body]");
+      if (body) body.classList.toggle("hidden", !dmBattleDetailOpen);
+      btn.setAttribute("aria-expanded", dmBattleDetailOpen ? "true" : "false");
+      btn.textContent = dmBattleDetailOpen ? "Hide how it went" : "See how it went";
+    });
+  }
   function renderDmBattle(combatants, battleState) {
     var el = $("dm-battle");
     if (!el) return;
-    if (!combatants || !combatants.length) { el.innerHTML = '<p class="empty">No battle right now.</p>'; return; }
+    var rows = combatants || [];
+    // The same decided reading as the Battle tab (presentation
+    // only): with rows standing, the pure helper the music mood
+    // and the write-back guard use — this screen has no session
+    // tracker, so the enemies-seen count is 0 and only the
+    // recorded-result and all-enemies-down branches can fire;
+    // with no rows, a recorded result still names the last
+    // fight's ending.
+    var decided = rows.length ? battleDecidedFrom(battleState, rows, 0)
+      : !!(battleState && battleState.terminal_result);
+    if (decided) {
+      var label = battleResultLabel(battleState ? battleState.terminal_result : null);
+      var line = label ? (label + " — that fight is over.") : "That fight is over.";
+      // No rounds claim (fix pass, checker's stale-counter trace):
+      // the saved round is only reset by Clear Battle, so a battle
+      // whose rows were Removed one by one leaves the counter
+      // stale for the NEXT battle to inherit. The terminal record
+      // carries no trustworthy round count, so the banner quotes
+      // none — in any state.
+      var dhtml = '<div class="card battle-banner"><p class="title">' + line + '</p></div>';
+      if (rows.length) {
+        dhtml += '<button type="button" class="battle-detail-btn" data-dm-battle-detail aria-expanded="' + (dmBattleDetailOpen ? "true" : "false") + '">' + (dmBattleDetailOpen ? "Hide how it went" : "See how it went") + '</button>' +
+          '<div class="battle-detail' + (dmBattleDetailOpen ? "" : " hidden") + '" data-dm-battle-detail-body>' +
+          rows.map(function (c) { return dmBattleCardHtml(c, false); }).join("") + '</div>';
+      }
+      el.innerHTML = dhtml;
+      bindDmBattleDetail(el);
+      return;
+    }
+    if (!rows.length) { el.innerHTML = '<p class="empty">No battle right now.</p>'; return; }
     var currentId = battleState ? battleState.current_combatant_id : null;
     var round = battleState && battleState.round ? battleState.round : 1;
-    el.innerHTML = '<p class="meta">Round ' + round + '</p>' + combatants.map(function (c, i) {
+    el.innerHTML = '<p class="meta">Round ' + round + '</p>' + rows.map(function (c, i) {
       var isCurrent = currentId ? c.id === currentId : i === 0;
-      var hp = (c.hp === null || c.hp === undefined ? "-" : c.hp) + " / " + (c.max_hp === null || c.max_hp === undefined ? "-" : c.max_hp);
-      var down = (c.hp !== null && c.hp !== undefined && c.hp <= 0);
-      return '<div class="card"><p class="title">' + escapeHtml(c.name || "Unnamed") + (isCurrent ? ' — current turn' : '') + '</p>' +
-        '<p>Initiative ' + (c.initiative === null || c.initiative === undefined ? "-" : c.initiative) + ' · HP ' + escapeHtml(hp) + (down ? ' · <strong>Down</strong>' : '') + '</p>' +
-        (c.note ? '<p class="meta">' + escapeHtml(c.note) + '</p>' : '') +
-        '</div>';
+      return dmBattleCardHtml(c, isCurrent);
     }).join("");
   }
   function renderDmRecentLog(entries) {
@@ -3595,7 +3640,7 @@
     renderDmQuestState(quests, dmScreenData.latestLog);
     renderDmRecentLog(logs);
     var bRes = await db.from("combatants").select("*").eq("campaign_id", campaignId()).order("initiative", { ascending: false }).order("created_at", { ascending: true }).order("id", { ascending: true });
-    var bsRes = await db.from("battle_state").select("current_combatant_id, round").eq("campaign_id", campaignId()).single();
+    var bsRes = await db.from("battle_state").select("current_combatant_id, round, terminal_battle_key, terminal_result").eq("campaign_id", campaignId()).single();
     renderDmBattle((!bRes.error && bRes.data) ? bRes.data : [], (!bsRes.error && bsRes.data) ? bsRes.data : null);
   }
 
@@ -21621,6 +21666,7 @@ function noteAchievements() {
     } else if (currentTurn >= combatants.length) {
       currentTurn = 0;
     }
+    await loadBattlePosts();
     renderCombatants();
     // Wave 2: keep the per-battle achievement facts current. The
     // tracker only counts as intact when this device saw the battle
@@ -21694,43 +21740,217 @@ function noteAchievements() {
     maybeFlashTurn();
   }
 
+  // ---------- Battle tracker clarity (presentation only) ----------
+  // A fresh reader should be able to tell in seconds whether a
+  // fight is on, whose turn it is, and how everyone is doing — and
+  // a finished fight should read as finished, not as a live battle
+  // still waiting for its next turn (2026-12-11: a decided mimic
+  // fight, rows lingering uncleared, read as "still showing the
+  // old fight"). Everything in this section is presentation: no
+  // battle mechanic, write-back, or RPC changes here.
+
+  // Health in words beside the numbers: a new player reads "Badly
+  // hurt" faster than 15 / 30. Thresholds are fractions of max HP.
+  // The codebase had no earlier convention (the DM screen marked
+  // only "Down"), so Down keeps its word and the rest follow the
+  // usual table reading. Numbers are never replaced, only joined.
+  function combatantHealthWord(c) {
+    if (!c || c.hp === null || c.hp === undefined) return "";
+    var max = c.max_hp;
+    if (!max || max <= 0) return "";
+    if (c.hp <= 0) return "Down";
+    if (c.hp >= max) return "Unhurt";
+    var frac = c.hp / max;
+    if (frac > 0.5) return "Hurt";
+    if (frac > 0.25) return "Badly hurt";
+    return "Near death";
+  }
+
+  // The recorded result in plain words. The data model only ever
+  // writes "victory" or "defeat" (enemies who flee count as a
+  // victory — see battleTerminalCheck); anything else gets the
+  // plain fallback rather than an invented label.
+  function battleResultLabel(result) {
+    if (result === "victory") return "Victory";
+    if (result === "defeat") return "Defeat";
+    return null;
+  }
+
+  // Should the tracker READ as decided? With rows standing it is
+  // exactly battleDecided() — the same call the music mood and the
+  // write-back guard already trust. With no rows left, a recorded
+  // terminal result still names the last fight's ending (the mimic
+  // shape: rows cleared, result on record), so the tracker reports
+  // the ending instead of pretending no battle ever happened.
+  function battlePresentationDecided() {
+    if (combatants && combatants.length) return battleDecided();
+    return !!(battleState && battleState.terminal_result);
+  }
+
+  var battleRecentPosts = [];
+  var battlePostsKey = null;
+  var battleDetailOpen = false;
+  var dmBattleDetailOpen = false;
+  // The newest Turn log posts, cleaned the way the Home moves list
+  // cleans them, for the live header's "last thing that happened"
+  // line and a decided battle's "See how it went" detail.
+  // Presentation only and fail-soft: any error leaves the lines
+  // out. Cached on the battle's own last-activity stamp so the
+  // regular combatant polls do not refetch the posts every cycle.
+  async function loadBattlePosts() {
+    if (!combatants.length && !(battleState && battleState.terminal_result)) {
+      battleRecentPosts = [];
+      battlePostsKey = null;
+      return;
+    }
+    var key = battleLastActivityFrom(battleState, combatants) || "";
+    if (key && key === battlePostsKey) return;
+    try {
+      var res = await db.from("messages").select("author, body, created_at").eq("campaign_id", campaignId()).not("body", "like", "[AI chat]%").order("created_at", { ascending: false }).limit(5);
+      if (res.error || !res.data) return;
+      battlePostsKey = key;
+      battleRecentPosts = res.data.map(function (m) {
+        var tag = messageTag(m.body);
+        var text = tag ? tag.text : parseMoodTag(m.body).text;
+        return { author: m.author || "", text: String(text || "").trim() };
+      }).filter(function (p) { return p.text; });
+    } catch (e) { /* presentation only: no line beats a broken tracker */ }
+  }
+
+  // The live header, in plain words: the round, whose turn it is,
+  // and the last thing that happened (the newest Turn log post, in
+  // its own words).
+  function battleNowHtml() {
+    var cur = combatants[currentTurn];
+    var html = '<span class="battle-now">Round ' + battleState.round + (cur ? " · " + escapeHtml(cur.name) + "'s turn" : "") + '</span>';
+    var last = battleRecentPosts && battleRecentPosts.length ? battleRecentPosts[0] : null;
+    if (last) {
+      html += '<span class="battle-last">Last thing that happened: ' +
+        (last.author ? escapeHtml(last.author) + ": " : "") +
+        escapeHtml(truncateText(last.text, 160)) + '</span>';
+    }
+    return html;
+  }
+
+  // One combatant card. live=true is the tracker's working card
+  // (turn highlight and, for the DM, the HP controls); live=false
+  // is the read-only card a decided battle shows behind its
+  // expander — no highlight, no "Current turn", no controls.
+  // Combat state is DM-only to change (see the Security section of
+  // PHASE-1-DESIGN.md): players see HP and the turn, the DM gets
+  // the Damage, Heal, Place, and Remove buttons.
+  function combatantCardHtml(c, i, live) {
+    var isCurrent = !!live && i === currentTurn;
+    var dm = !!live && isActingDm();
+    var hpBtns = dm
+      ? '<button type="button" class="hp-btn" data-mode="interact" data-combat-hp="-1" data-id="' + c.id + '">-</button>' +
+        '<button type="button" class="hp-btn" data-mode="interact" data-combat-hp="1" data-id="' + c.id + '">+</button>' +
+        '<input type="number" class="hp-amount" data-mode="interact" data-amount-id="' + c.id + '" placeholder="Amount" min="1" step="1">' +
+        '<button type="button" class="hp-btn" data-mode="interact" data-combat-damage="' + c.id + '">Damage</button>' +
+        '<button type="button" class="hp-btn" data-mode="interact" data-combat-heal="' + c.id + '">Heal</button>'
+      : '';
+    var actions = dm
+      ? '<div class="actions">' +
+        ((typeof c.grid_x !== "number" || typeof c.grid_y !== "number") && currentAreaMapUrl ? '<button type="button" class="small" data-mode="interact" data-combat-place="' + c.id + '">Place on map</button>' : '') +
+        '<button type="button" class="small-danger" data-mode="interact" data-combat-delete="' + c.id + '">Remove</button>' +
+        '</div>'
+      : '';
+    var word = combatantHealthWord(c);
+    return '<div class="card combatant' + (isCurrent ? " current" : "") + '">' +
+      '<p class="title">' + escapeHtml(c.name) + ' ' +
+      '<span class="init">(Init ' + c.initiative + ')</span> ' +
+      '<span class="init">Speed ' + combatantSpeed(c) + ' ft</span>' +
+      (c.is_boss ? ' <span class="turn-tag">Boss</span>' : '') +
+      (isCurrent ? ' <span class="turn-tag">Current turn</span>' : '') + '</p>' +
+      '<div class="hp-row"><span>HP</span><span class="hp">' + c.hp + ' / ' + c.max_hp + '</span>' +
+      (word ? '<span class="hp-word">' + word + '</span>' : '') +
+      hpBtns + '</div>' +
+      (c.note ? '<p>' + escapeHtml(c.note) + '</p>' : '') +
+      actions + '</div>';
+  }
+
+  // A decided battle's whole tracker face: a one-line result
+  // banner, with the full detail (the fighters as they ended, the
+  // last Turn log posts) one tap away behind the expander.
+  function battleDecidedHtml() {
+    var label = battleResultLabel(battleState ? battleState.terminal_result : null);
+    var line = label ? (label + " — that fight is over.") : "That fight is over.";
+    // No rounds claim (fix pass, checker's stale-counter trace):
+    // the saved round is only reset by Clear Battle, so a battle
+    // whose rows were Removed one by one leaves the counter stale
+    // for the NEXT battle to inherit — its banner would overstate
+    // the rounds. The terminal record carries no trustworthy
+    // round count, so the banner quotes none — in any state.
+    var html = '<div class="card battle-banner"><p class="title">' + line + '</p></div>';
+    var detail = battleDecidedDetailHtml();
+    if (detail) {
+      html += '<button type="button" class="battle-detail-btn" data-battle-detail aria-expanded="' + (battleDetailOpen ? "true" : "false") + '">' + (battleDetailOpen ? "Hide how it went" : "See how it went") + '</button>' +
+        '<div class="battle-detail' + (battleDetailOpen ? "" : " hidden") + '" data-battle-detail-body>' + detail + '</div>';
+    }
+    return html;
+  }
+  function battleDecidedDetailHtml() {
+    var html = "";
+    if (combatants.length) {
+      html += combatants.map(function (c, i) { return combatantCardHtml(c, i, false); }).join("");
+    }
+    if (battleRecentPosts && battleRecentPosts.length) {
+      html += '<div class="card battle-log-card"><p class="title">How it went — the last posts from the Turn log</p>' +
+        battleRecentPosts.map(function (p) {
+          return '<p>' + (p.author ? "<strong>" + escapeHtml(p.author) + ":</strong> " : "") + escapeHtml(truncateText(p.text, 280)) + '</p>';
+        }).join("") + '</div>';
+    }
+    return html;
+  }
+  function bindBattleDetail(root) {
+    if (!root) return;
+    var btn = root.querySelector("[data-battle-detail]");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      battleDetailOpen = !battleDetailOpen;
+      var body = root.querySelector("[data-battle-detail-body]");
+      if (body) body.classList.toggle("hidden", !battleDetailOpen);
+      btn.setAttribute("aria-expanded", battleDetailOpen ? "true" : "false");
+      btn.textContent = battleDetailOpen ? "Hide how it went" : "See how it went";
+    });
+  }
+
   function renderCombatants() {
     var list = $("combatants-list");
     var roundEl = $("battle-round");
-    if (roundEl) roundEl.textContent = combatants.length ? ("Round " + battleState.round) : "";
+    var decided = battlePresentationDecided();
+    // Next Turn and Re-flash are live-fight controls: while a
+    // battle is decided they come off the tab, so nothing about a
+    // finished fight reads as live. Clear Battle stays — it is how
+    // a decided battle is put away. (Presentation only: the
+    // buttons' own handlers are untouched.)
+    var ntBtn = $("next-turn-btn");
+    if (ntBtn) ntBtn.style.display = decided ? "none" : "";
+    var rfBtn = $("reflash-turn-btn");
+    if (rfBtn) rfBtn.style.display = decided ? "none" : "";
     if (!combatants.length) {
-      list.innerHTML = '<p class="empty">No combatants yet. Add the fighters above.</p>';
+      if (roundEl) roundEl.textContent = "";
+      if (decided) {
+        // The mimic shape: the fight's rows are gone but its
+        // result is still on record. Say how it ended instead of
+        // "No combatants yet".
+        list.innerHTML = battleDecidedHtml();
+        bindBattleDetail(list);
+      } else {
+        list.innerHTML = '<p class="empty">No combatants yet. Add the fighters above.</p>';
+      }
       return;
     }
+    if (decided) {
+      if (roundEl) roundEl.textContent = "";
+      list.innerHTML = battleDecidedHtml();
+      bindBattleDetail(list);
+      renderAreaTokens();
+      return;
+    }
+    if (roundEl) roundEl.innerHTML = battleNowHtml();
     list.innerHTML = combatants.map(function (c, i) {
-      var isCurrent = i === currentTurn;
-      // Combat state is DM-only to change (see the Security section of
-      // PHASE-1-DESIGN.md): players see HP and the turn, the DM gets
-      // the Damage, Heal, Place, and Remove buttons.
-      var dm = isActingDm();
-      var hpBtns = dm
-        ? '<button type="button" class="hp-btn" data-mode="interact" data-combat-hp="-1" data-id="' + c.id + '">-</button>' +
-          '<button type="button" class="hp-btn" data-mode="interact" data-combat-hp="1" data-id="' + c.id + '">+</button>' +
-          '<input type="number" class="hp-amount" data-mode="interact" data-amount-id="' + c.id + '" placeholder="Amount" min="1" step="1">' +
-          '<button type="button" class="hp-btn" data-mode="interact" data-combat-damage="' + c.id + '">Damage</button>' +
-          '<button type="button" class="hp-btn" data-mode="interact" data-combat-heal="' + c.id + '">Heal</button>'
-        : '';
-      var actions = dm
-        ? '<div class="actions">' +
-          ((typeof c.grid_x !== "number" || typeof c.grid_y !== "number") && currentAreaMapUrl ? '<button type="button" class="small" data-mode="interact" data-combat-place="' + c.id + '">Place on map</button>' : '') +
-          '<button type="button" class="small-danger" data-mode="interact" data-combat-delete="' + c.id + '">Remove</button>' +
-          '</div>'
-        : '';
-      return '<div class="card combatant' + (isCurrent ? " current" : "") + '">' +
-        '<p class="title">' + escapeHtml(c.name) + ' ' +
-        '<span class="init">(Init ' + c.initiative + ')</span> ' +
-        '<span class="init">Speed ' + combatantSpeed(c) + ' ft</span>' +
-        (c.is_boss ? ' <span class="turn-tag">Boss</span>' : '') +
-        (isCurrent ? ' <span class="turn-tag">Current turn</span>' : '') + '</p>' +
-        '<div class="hp-row"><span>HP</span><span class="hp">' + c.hp + ' / ' + c.max_hp + '</span>' +
-        hpBtns + '</div>' +
-        (c.note ? '<p>' + escapeHtml(c.note) + '</p>' : '') +
-        actions + '</div>';
+      return combatantCardHtml(c, i, true);
     }).join("");
     document.querySelectorAll("[data-combat-hp]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -26439,6 +26659,11 @@ function noteAchievements() {
     // The "How <name> works" button too: it only reveals text, and
     // a swallowed tap there reads as a dead card. Same reasoning.
     if (btn.hasAttribute("data-how-works")) return false;
+    // The battle tracker's "See how it went" expanders too: their
+    // label swaps when tapped, and a swallowed tap would leave a
+    // decided battle's detail unreachable on iOS. A working button
+    // beats a tick.
+    if (btn.hasAttribute("data-battle-detail") || btn.hasAttribute("data-dm-battle-detail")) return false;
     return true;
   }
 
