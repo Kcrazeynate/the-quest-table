@@ -5262,6 +5262,7 @@ async function loadProfileRecord() {
       });
     });
     bindLuHelp(body);
+    bindHowWorks(body);
     body.querySelectorAll("[data-levelup-apply]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         var ok = await submitLevelupChoice(btn.dataset.player, btn.dataset.levelupApply, null,
@@ -19057,6 +19058,462 @@ function noteAchievements() {
     cha: "Charisma is force of personality. It feeds Deception, Intimidation, Performance, and Persuasion checks."
   };
 
+  // ---------- "How <name> works" card panel ----------
+  // Nathan (2026-12-11 ~22:50 PT): an info button on the card so a
+  // player who doesn't know can learn how their character plays —
+  // and his at-scale ruling (~22:52 PT): available for every
+  // person, so nothing here is written per character. The class
+  // knowledge below is authored ONCE for the twelve classes (the
+  // generated class-data.js stays generator-owned; this is its
+  // authored companion, like LU_SKILL_DESCRIPTIONS above), and
+  // everything personal — scores, bonuses, spell attack and DC,
+  // slots, saves, features at their level — is computed at render
+  // from the character and the verified class data. The panel only
+  // reveals text, so the button has no data-mode and shows in View
+  // mode too, like the spell "?" and the picker "?" before it.
+  // Dual-audience rule: invisible unless tapped; a seasoned
+  // player's card gains only the one small button.
+  var HW_SKIP_FEATURES = { "Spellcasting": 1, "Pact Magic": 1, "Subclass feature": 1 };
+
+  // Per class: turn (how a turn usually goes), position (one plain
+  // sentence for Staying alive), mainLine (what the main stat feeds,
+  // after the computed numbers), signature (the class's signature
+  // feature name in the class data, surfaced on the turn section).
+  var CLASS_BASICS = {
+    barbarian: {
+      turn: "Most turns are simple: get to an enemy and hit it. Rage is a Bonus Action — start it early, then swing. Your job is to be the problem the enemy can't ignore.",
+      position: "You belong in the thick of it — your rage halves physical damage, so take the hits meant for others.",
+      mainLine: "It powers your melee attacks and their damage, your Athletics, and how hard you are to shove around.",
+      signature: "Rage"
+    },
+    bard: {
+      turn: "You mix spells, inspiration, and the odd weapon hit. Hand out Bardic Inspiration before the big rolls, and keep your concentration spells running.",
+      position: "You're better at the edge of a fight than the middle — support the line, don't be the line.",
+      mainLine: "It's the voice of your magic and your stage presence in one — it also drives your Persuasion and Performance.",
+      signature: "Bardic Inspiration"
+    },
+    cleric: {
+      turn: "You cast spells — healing, blessing, and blasting — and you're sturdy enough to stand near the front while you do it.",
+      position: "You can hold the middle ground — armor and a shield keep you standing while you cast.",
+      mainLine: "It's your connection to your god: it powers your spells, your Perception and Insight, and the strength of much of your healing.",
+      signature: "Channel Divinity"
+    },
+    druid: {
+      turn: "You cast nature spells or fight as a beast. Pick the shape of each fight: healer, controller, or animal.",
+      position: "You're flexible: cast from the back, or take a beast's shape and wade in with its hit points as a cushion.",
+      mainLine: "It's your bond with the natural world: it powers your spells and your reading of the wilds.",
+      signature: "Wild Shape"
+    },
+    fighter: {
+      turn: "You attack — more times in a turn than anyone as you level. Your turns are about positioning, weapon masteries, and spending Second Wind and Action Surge at the right moment.",
+      position: "You belong on the front line — your armor and hit points are the party's wall.",
+      mainLine: "Strength powers melee attacks and Athletics; Dexterity powers ranged and finesse attacks, your initiative, and usually your Armor Class. Most fighters lean on one — yours is whichever your weapons use.",
+      signature: "Second Wind"
+    },
+    monk: {
+      turn: "You dart in, strike several times, and dart out. Your Bonus Action is precious: spend it on a focus technique or a plain extra strike.",
+      position: "Skirmish: rush the enemy's back line, strike, and be gone before the heavy hits answer.",
+      mainLine: "Dexterity drives your attacks, your Armor Class, and your reflexes; Wisdom deepens your Armor Class and sharpens your focus. A monk runs on both.",
+      signature: "Martial Arts"
+    },
+    paladin: {
+      turn: "You fight on the front line and cast with the same breath — smite when a hit really matters, heal when an ally falls, and keep your aura over the party.",
+      position: "Front line, and stay near your allies — your aura only protects those close to you.",
+      mainLine: "Strength powers your weapon attacks; Charisma powers your spells and the aura that shields your allies.",
+      signature: "Lay On Hands"
+    },
+    ranger: {
+      turn: "You mark a quarry with Hunter's Mark and focus it down, from range or up close. As each quarry falls, move the mark to the next.",
+      position: "You work best with a clear shot or a marked target — keep your distance when you can, and don't get surrounded.",
+      mainLine: "Dexterity drives your attacks and Armor Class; Wisdom powers your spells and your tracking eye.",
+      signature: "Favored Enemy"
+    },
+    rogue: {
+      turn: "One attack, made to count: set up your Sneak Attack — an ally beside the target, or strike from hiding — then spend your Bonus Action to hide, dash, or slip away.",
+      position: "Strike and slip away. You're dangerous beside an ally and fragile alone in the open.",
+      mainLine: "It powers your finesse and ranged attacks, your Armor Class, your initiative, and your Stealth and Sleight of Hand.",
+      signature: "Sneak Attack"
+    },
+    sorcerer: {
+      turn: "You cast, and bend the casting with Metamagic. Watch two fuels — spell slots and Sorcery Points — and trade between them with Font of Magic.",
+      position: "Stay at the back — you have the fewest hit points of anyone, and your spells reach farther than most weapons.",
+      mainLine: "Your magic is in your blood and answers to your personality: it powers your spells and your presence.",
+      signature: "Innate Sorcery"
+    },
+    warlock: {
+      turn: "You have very few spell slots, but they're always your strongest, and they come back on a Short Rest. Between casts, your cantrips and invocations carry you.",
+      position: "Mid-range suits you: close enough for your magic, far enough to keep your few slots and hit points safe.",
+      mainLine: "It's the strength of your pact: it powers your spells and the force of your personality.",
+      signature: "Pact Magic"
+    },
+    wizard: {
+      turn: "You cast from the deepest spell list in the game. Your turns are about choosing the right spell; your spellbook and rituals do quiet work between fights.",
+      position: "The back line is yours — you have the fewest hit points at the table, and your spells don't need you close.",
+      mainLine: "It's your study made power: it powers your spells and everything you know — Arcana, History, and Investigation.",
+      signature: "Arcane Recovery"
+    }
+  };
+
+  // One plain line per automatic class feature in the class data,
+  // in our own words from the 2024 PHB. {tokens} are filled from
+  // the character's current-level resources (sneakAttack,
+  // bardicDie, martialArtsDie, rageDamage, weaponMastery,
+  // unarmoredMovement) or computed values (chaMod). A feature with
+  // no line here is simply not surfaced — never guessed at.
+  var HW_FEATURE_LINES = {
+    // Barbarian
+    "Rage": "As a Bonus Action you fly into a rage: your melee attacks deal +{rageDamage} damage, and bludgeoning, piercing, and slashing damage against you is halved. It lasts while you keep fighting, up to 10 minutes.",
+    "Unarmored Defense": "With no armor on, your Armor Class is 10 + Dexterity + Constitution — your toughness is your armor.",
+    "Weapon Mastery": "You can use the extra mastery property of {weaponMastery} weapons you're proficient with — things like knocking a foe prone or cleaving into a second enemy.",
+    "Danger Sense": "You have Advantage on Dexterity saves against dangers you can see, like traps and fireballs.",
+    "Reckless Attack": "On your first attack of a turn, you can give all your melee attacks Advantage that turn — but attacks against you have Advantage until your next turn too.",
+    "Extra Attack": "When you take the Attack action, you attack twice instead of once.",
+    "Fast Movement": "Your Speed is 10 feet faster while you aren't wearing heavy armor.",
+    "Feral Instinct": "You have Advantage on initiative rolls, and being surprised can't stop you acting if you rage as you roll.",
+    "Instinctive Pounce": "As part of the Bonus Action to rage, you can move up to half your Speed.",
+    "Brutal Strike": "When you attack recklessly and hit, you can trade some of the extra damage for a brutal effect — driving a foe back or slowing it down.",
+    "Relentless Rage": "If a hit would drop you to 0 hit points while you're raging, a Constitution save can leave you standing at 1 instead — and the save gets harder each time you lean on it.",
+    "Improved Brutal Strike": "Your Brutal Strike deals more damage and can land two effects at once.",
+    "Persistent Rage": "Your rage lasts its full 10 minutes without you having to keep extending it.",
+    "Indomitable Might": "If your total for a Strength check is less than your Strength score, you use the score instead — you are never weaker than your worst day.",
+    "Primal Champion": "Your Strength and Constitution both rise by 4, up to 25 — beyond the limits of ordinary mortals.",
+    // Bard
+    "Bardic Inspiration": "As a Bonus Action, hand an ally within 60 feet a Bardic Inspiration die ({bardicDie}): within the next hour, when they fail a d20 roll, they can roll it and add the result — it might turn the failure into a success.",
+    "Jack of All Trades": "Every ability check that doesn't already use your proficiency bonus gets half of it (rounded down) added — you're decent at everything.",
+    "Font of Inspiration": "You now regain one Bardic Inspiration use on a Short Rest as well as a Long Rest.",
+    "Countercharm": "As an action, start a performance that gives you and allies within 30 feet Advantage on saves against being frightened or charmed until your next turn begins.",
+    "Magical Secrets": "When you learn new spells as you level, you can pick them from the Cleric, Druid, and Wizard lists as well as the Bard list.",
+    "Superior Inspiration": "When you roll initiative, you regain expended Bardic Inspiration uses until you have two again.",
+    "Words of Creation": "You always have Power Word Heal and Power Word Kill prepared, and can aim them at two creatures standing close together.",
+    // Cleric
+    "Channel Divinity": "Your conduit for divine power: it fuels Turn Undead — every undead within 30 feet must save or flee from you — and your domain's own special uses.",
+    "Sear Undead": "Your Turn Undead also sears the undead it turns, dealing them radiant damage.",
+    "Divine Intervention": "As an action, call on your god and cast any Cleric spell of 5th level or lower with no spell slot and no material components. It always works — but then not again until a Long Rest.",
+    "Improved Blessed Strikes": "The Blessed Strikes option you chose grows stronger — more extra damage on your weapon strikes, or on your cantrips.",
+    "Greater Divine Intervention": "Your Divine Intervention can even choose the Wish spell — though after a Wish, it rests for a long while.",
+    // Druid
+    "Druidic": "You know Druidic, the secret language of druids, and can leave hidden messages in it that only a druid can read.",
+    "Wild Shape": "As a Bonus Action, turn into a beast: you gain its hit points as a cushion and fight with its body while your gear merges away.",
+    "Wild Companion": "You can spend a Wild Shape use (or a spell slot) to summon a fey familiar that stays until your next Long Rest.",
+    "Wild Resurgence": "Once on each of your turns, if you have no Wild Shape uses left, trade an unused spell slot for one. Once per Long Rest, you can go the other way: a Wild Shape use becomes a 1st-level slot.",
+    "Improved Elemental Fury": "Your Elemental Fury grows stronger — the primal power behind your spells or your strikes hits harder.",
+    "Beast Spells": "You can cast spells while in Wild Shape, as long as they don't need material components.",
+    "Archdruid": "Your Wild Shape uses are unlimited, you can cast most spells while shaped, and age barely touches you.",
+    // Fighter
+    "Second Wind": "As a Bonus Action, catch your breath and heal hit points — no magic, just grit.",
+    "Action Surge": "Once between rests, take a whole extra action on your turn — attack again, dash off, whatever the moment needs.",
+    "Tactical Mind": "When you fail an ability check, spend a Second Wind use (without the healing) to add 1d10 to the roll — it might turn the failure around.",
+    "Tactical Shift": "When you use Second Wind, you can also move up to half your Speed without provoking attacks.",
+    "Indomitable": "If you fail a saving throw, you can reroll it with a bonus equal to your Fighter level. The reroll stands, whatever it shows.",
+    "Tactical Master": "When you attack with a weapon whose mastery you know, you can swap its mastery property for Push, Sap, or Slow for that attack.",
+    "Two Extra Attacks": "When you take the Attack action, you attack three times instead of once.",
+    "Studied Attacks": "When you miss a creature with an attack, you study it: your next attack against it before your next turn ends has Advantage.",
+    "Three Extra Attacks": "When you take the Attack action, you attack four times instead of once.",
+    // Monk
+    "Martial Arts": "Your unarmed strikes and monk weapons roll your Martial Arts die ({martialArtsDie}) for damage, you can use Dexterity for them, and you can strike again as a Bonus Action.",
+    "Monk's Focus": "Your Focus Points fuel your techniques: an extra flurry of strikes, a defensive stance, or a burst of speed, each as a Bonus Action.",
+    "Unarmored Movement": "You move faster than most: your Speed rises ({unarmoredMovement}) while you wear no armor or shield.",
+    "Uncanny Metabolism": "Once per Long Rest, when you roll initiative you can refill all your Focus Points and heal hit points too.",
+    "Deflect Attacks": "When a physical attack hits you, use your Reaction to cut its damage — reduce it enough and you can catch the blow and throw it back.",
+    "Slow Fall": "Use your Reaction to soften a fall, cutting its damage by five times your monk level.",
+    "Stunning Strike": "Once per turn, when you hit, spend a Focus Point to try to stun the target until your next turn begins.",
+    "Empowered Strikes": "Your unarmed strikes can deal Force damage instead of Bludgeoning, so almost nothing resists them.",
+    "Evasion": "When an effect lets you make a Dexterity save for half damage, you take none on a success and only half on a failure.",
+    "Acrobatic Movement": "You can run up vertical surfaces and across liquids on your turn without falling, as long as you keep moving.",
+    "Heightened Focus": "Your focus techniques sharpen further — your flurry, defense, and movement options all improve.",
+    "Self-Restoration": "At the end of your turn you can shake off being charmed, frightened, or poisoned — and hunger and thirst can't exhaust you.",
+    "Deflect Energy": "Your Deflect Attacks now works against attacks of any damage type, not just physical hits.",
+    "Disciplined Survivor": "You become proficient in every saving throw, and you can spend a Focus Point to reroll a failed save.",
+    "Perfect Focus": "If you roll initiative with fewer than 4 Focus Points, you have 4 instead.",
+    "Superior Defense": "Spend 3 Focus Points to become resistant to almost all damage for a minute.",
+    "Body and Mind": "Your Dexterity and Wisdom both rise by 4, up to 25 — the peak of mortal discipline.",
+    // Paladin
+    "Lay On Hands": "Your touch heals: you have a pool of hit points to hand out, and spending 5 points from it can also cure a disease or neutralize a poison.",
+    "Paladin's Smite": "You always have Divine Smite prepared. It costs a spell slot — so your smites and your other spells share the same fuel — and once per Long Rest you can cast it without one.",
+    "Faithful Steed": "You always have Find Steed prepared and can cast it once a day without a slot — a loyal magical mount that fights beside you.",
+    "Aura of Protection": "You and allies within 10 feet add your Charisma modifier ({chaMod}) to every saving throw, as long as you're conscious. Standing near you is safer.",
+    "Abjure Foes": "Spend a Channel Divinity use and present your holy symbol: nearby enemies that fail their save are dazed by your divine light.",
+    "Aura of Courage": "You and allies within 10 feet of you can't be frightened while you're conscious.",
+    "Radiant Strikes": "Your weapon strikes deal an extra 1d8 radiant damage on every hit.",
+    "Restoring Touch": "When you use Lay On Hands, you can also end effects like paralysis or a stun on the one you touch, at a cost of pool points.",
+    "Aura Expansion": "Your auras now reach 30 feet instead of 10.",
+    // Ranger
+    "Favored Enemy": "You always have Hunter's Mark prepared: it marks a quarry you damage more with every hit and can track without fail.",
+    "Roving": "Your Speed rises by 10 feet, and you gain a Climb Speed and a Swim Speed equal to your Speed.",
+    "Tireless": "You can grant yourself temporary hit points with a moment of magic, and a Short Rest also reduces your exhaustion.",
+    "Relentless Hunter": "Taking damage no longer breaks your concentration on Hunter's Mark.",
+    "Nature's Veil": "As a Bonus Action, turn invisible until your next turn begins, a few times between Long Rests.",
+    "Precise Hunter": "You have Advantage on attack rolls against the target of your Hunter's Mark.",
+    "Feral Senses": "You can sense invisible creatures within 30 feet — being unseen doesn't hide them from you.",
+    "Foe Slayer": "Your Hunter's Mark damage die becomes a d10, and once per turn you can add your Wisdom modifier to an attack or damage roll against your mark.",
+    // Rogue
+    "Sneak Attack": "Once per turn, an attack deals an extra {sneakAttack} damage when you have Advantage on it — or when an ally is within 5 feet of the target and you don't have Disadvantage. Striking from the shadows or beside a friend is how rogues hit hard.",
+    "Thieves' Cant": "You speak Thieves' Cant, a secret mix of code words and gestures rogues use to pass messages in plain sight.",
+    "Cunning Action": "Your Bonus Action is yours to spend every turn on hiding, dashing, or disengaging — slipping in and out of trouble.",
+    "Steady Aim": "As a Bonus Action, give yourself Advantage on your next attack this turn — but your Speed drops to 0 for the turn.",
+    "Cunning Strike": "When Sneak Attack lands, you can give up some of its dice to trip, poison, or otherwise hamper the target.",
+    "Uncanny Dodge": "When an attack you can see hits you, use your Reaction to halve its damage.",
+    "Reliable Talent": "Any ability check using a skill or tool you're proficient in treats a d20 roll of 9 or lower as a 10 — you're reliably good at your trades.",
+    "Improved Cunning Strike": "Your Cunning Strike can apply two of its effects at once.",
+    "Devious Strikes": "New Cunning Strike options open up: daze your target, knock it out cold, or blind it.",
+    "Slippery Mind": "You gain proficiency in Wisdom and Charisma saving throws.",
+    "Elusive": "No attack roll has Advantage against you while you aren't incapacitated.",
+    "Stroke of Luck": "Once between rests, turn a missed attack into a hit, or a failed ability check into a natural 20.",
+    // Sorcerer
+    "Innate Sorcery": "As a Bonus Action, wake your innate magic for a minute: your spell save DC rises by 1 and your spell attacks have Advantage.",
+    "Font of Magic": "You can trade spell slots for Sorcery Points and points back into slots, reshaping your magic as the day demands.",
+    "Metamagic": "You can bend spells as you cast them — twin them, quicken them, keep them careful around allies — by spending Sorcery Points.",
+    "Sorcerous Restoration": "Once between Long Rests, when you finish a Short Rest, regain expended Sorcery Points — up to half your sorcerer level's worth.",
+    "Sorcery Incarnate": "While your Innate Sorcery is active, you can apply two Metamagic options to a single spell.",
+    "Arcane Apotheosis": "While your Innate Sorcery burns, one Metamagic option on each of your spells costs no Sorcery Points.",
+    // Warlock
+    "Magical Cunning": "Spend a minute in ceremony to regain up to half your pact spell slots — once between Long Rests.",
+    "Contact Patron": "You can cast Contact Other Plane once between Long Rests without a slot — and your patron always answers.",
+    "Eldritch Master": "Spend a minute pleading with your patron and regain all your pact spell slots — once between Long Rests.",
+    // Wizard
+    "Ritual Adept": "You can cast any ritual spell in your spellbook as a ritual without preparing it first — slower, but it costs no slot.",
+    "Arcane Recovery": "Once a day, after a Short Rest, recover some spent spell slots — up to half your wizard level's worth of slot levels, none of them above 5th level.",
+    "Memorize Spell": "After a Short Rest spent studying your spellbook, swap one of your prepared spells for another from the book.",
+    "Spell Mastery": "Choose a 1st-level and a 2nd-level spell from your spellbook: you can cast them at their base level without any slot, as often as you like.",
+    "Signature Spells": "Two favorite 3rd-level spells are always prepared, and you can cast each once without a slot between Long Rests."
+  };
+
+  var HW_ABIL_KEY = { Strength: "str", Dexterity: "dex", Constitution: "con", Intelligence: "int", Wisdom: "wis", Charisma: "cha" };
+
+  function hwFirstName(c) {
+    var n = String((c && c.name) || "Unnamed").trim();
+    return n.split(/\s+/)[0] || "Unnamed";
+  }
+
+  // Fill {tokens} in an authored line from the character's
+  // current-level resources and computed values.
+  function hwFill(text, res, c) {
+    return String(text || "").replace(/\{(\w+)\}/g, function (m, k) {
+      if (res && res[k] !== null && res[k] !== undefined) return String(res[k]);
+      if (k === "chaMod") return fmtMod(abilityMod(c.cha));
+      return m;
+    });
+  }
+
+  function hwFirstSentence(text) {
+    var t = String(text || "").trim();
+    var cut = t.indexOf(". ");
+    if (cut !== -1) t = t.slice(0, cut + 1);
+    if (t.length > 240) t = t.slice(0, 237).replace(/\s+\S*$/, "") + "…";
+    return t;
+  }
+
+  // The resource lines for section 3, from the class data's
+  // per-level resources. Counts of 0 mean the feature hasn't
+  // started yet (Channel Divinity at level 1, Focus Points at
+  // monk 1) and are skipped, never shown as zero.
+  function hwResourceLines(c, cd, lvlRow) {
+    var res = (lvlRow && lvlRow.resources) || {};
+    var lines = [];
+    var lvl = c.level || 1;
+    if (res.rages) lines.push("Rage: " + res.rages + " times between Long Rests" +
+      (res.rageDamage ? ", and +" + res.rageDamage + " damage on your melee hits while it lasts" : "") + ".");
+    if (res.secondWind) lines.push("Second Wind: " + res.secondWind + " uses. One comes back on a Short Rest, all of them on a Long Rest.");
+    if (cd && cd.class && classKey(cd.class) === "bard") {
+      var uses = Math.max(1, abilityMod(c.cha));
+      lines.push("Bardic Inspiration: " + uses + " use" + (uses === 1 ? "" : "s") + " (your Charisma modifier), each a " +
+        (res.bardicDie || "d6") + " an ally can add to a failed roll. All come back on a Long Rest" +
+        (lvl >= 5 ? ", and one comes back on a Short Rest too" : "") + ".");
+    }
+    if (res.channelDivinity) lines.push("Channel Divinity: " + res.channelDivinity + " uses. One comes back on a Short Rest, all of them on a Long Rest.");
+    if (res.wildShape) lines.push("Wild Shape: " + res.wildShape + " uses. One comes back on a Short Rest, all of them on a Long Rest.");
+    if (res.focusPoints) lines.push("Focus Points: " + res.focusPoints + ". They all come back on a Short or Long Rest.");
+    if (res.sorceryPoints) lines.push("Sorcery Points: " + res.sorceryPoints + ". They all come back on a Long Rest.");
+    if (res.layOnHandsPool) lines.push("Lay On Hands: a pool of " + res.layOnHandsPool + " hit points of healing to hand out by touch. It refills on a Long Rest.");
+    if (res.favoredEnemy) lines.push("Favored Enemy: you can cast Hunter's Mark " + res.favoredEnemy + " times without a spell slot. Those casts come back on a Long Rest.");
+    if (res.invocationsKnown) lines.push("Eldritch Invocations: you know " + res.invocationsKnown + " — magical tricks that are always on, or yours to use as each one says.");
+    if (res.weaponMastery) lines.push("Weapon Mastery: you can use the mastery property of " + res.weaponMastery + " kinds of weapons.");
+    return lines;
+  }
+
+  // The spell-slot line for section 3, from the app's own
+  // slotTotals, so the panel and the sheet can never disagree.
+  function hwSlotsLine(c) {
+    var totals = slotTotals(c);
+    if (!totals) return "";
+    var lvls = Object.keys(totals).map(Number).sort(function (a, b) { return a - b; })
+      .filter(function (l) { return totals[l] > 0; });
+    if (!lvls.length) return "";
+    if (classKey(c.class) === "warlock") {
+      var pl = lvls[lvls.length - 1];
+      return "Pact slots: " + totals[pl] + " spell slot" + (totals[pl] === 1 ? "" : "s") + ", " +
+        (totals[pl] === 1 ? "it is" : "all of them are") + " " + ordinal(pl) + " level — and they come back on a Short Rest, much faster than other casters' slots.";
+    }
+    var parts = lvls.map(function (l) { return totals[l] + " " + ordinal(l) + "-level"; });
+    var list = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
+    return "Spell slots: " + list + ". They all come back on a Long Rest.";
+  }
+
+  function hwAcWords(ac) {
+    if (ac === null || ac === undefined || isNaN(ac)) return "";
+    if (ac <= 12) return "that's low — expect most attacks to hit you";
+    if (ac <= 14) return "hits will land on you fairly easily";
+    if (ac <= 16) return "a middle-of-the-road number — plenty of attacks will miss, plenty won't";
+    if (ac <= 18) return "that's solid — many attacks will miss you";
+    return "that's very high — most attacks will miss you";
+  }
+
+  // Section 5: up to four standout lines — subclass features first
+  // (the data's own grants text, first sentence), then the class's
+  // signature feature, then the newest other features, then the
+  // Expertise highlight computed from the structured picks.
+  function hwSpecialLines(c, cd, subName) {
+    var lvl = c.level || 1;
+    var res = {};
+    if (cd && cd.levels && cd.levels[lvl - 1]) res = cd.levels[lvl - 1].resources || {};
+    var lines = [];
+    var usedNames = {};
+    if (cd && subName) {
+      var entry = null;
+      (cd.subclasses || []).forEach(function (s) { if (s.name.toLowerCase() === String(subName).toLowerCase()) entry = s; });
+      if (entry) {
+        entry.features.filter(function (f) { return f.level <= lvl; })
+          .sort(function (a, b) { return b.level - a.level; })
+          .slice(0, 2).forEach(function (f) {
+            lines.push(f.name + " (" + entry.name + "): " + hwFirstSentence(f.grants || ""));
+            usedNames[f.name] = 1;
+          });
+      }
+    }
+    var feats = [];
+    if (cd && cd.levels) {
+      for (var l = 1; l <= lvl && l <= cd.levels.length; l++) {
+        (cd.levels[l - 1].features || []).forEach(function (f) {
+          if (f.choice || HW_SKIP_FEATURES[f.name] || !HW_FEATURE_LINES[f.name]) return;
+          feats.push({ name: f.name, level: l });
+        });
+      }
+    }
+    var basics = CLASS_BASICS[classKey(c.class)] || {};
+    var sig = basics.signature;
+    feats.sort(function (a, b) {
+      var as = a.name === sig ? 0 : 1, bs = b.name === sig ? 0 : 1;
+      if (as !== bs) return as - bs;
+      return b.level - a.level;
+    });
+    feats.forEach(function (f) {
+      if (lines.length >= 3 || usedNames[f.name]) return;
+      usedNames[f.name] = 1;
+      lines.push(f.name + ": " + hwFill(HW_FEATURE_LINES[f.name], res, c));
+    });
+    if (Array.isArray(c.expertise) && c.expertise.length && lines.length < 4) {
+      var parts = c.expertise.map(function (name) {
+        var ab = luSkillAbility(name);
+        return ab ? name + " (" + fmtMod(skillBonus(c, name, ab).bonus) + ")" : name;
+      });
+      lines.push("Expertise in " + parts.join(" and ") + " — those checks add your proficiency bonus twice over.");
+    }
+    return lines.slice(0, 4);
+  }
+
+  // The panel body. Returns "" when the class has no data — an
+  // unknown class gets no button rather than a guessed panel.
+  function howWorksHtml(c) {
+    var cd = window.QTLevelUp ? QTLevelUp.classData(c.class) : null;
+    if (!cd) return "";
+    var basics = CLASS_BASICS[classKey(c.class)];
+    if (!basics) return "";
+    var lvl = c.level || 1;
+    var pb = profBonus(lvl);
+    var lvlRow = cd.levels && cd.levels[lvl - 1] ? cd.levels[lvl - 1] : null;
+    var subName = c.subclass || (window.QTLevelUp ? QTLevelUp.subclassOf(c.class) : null);
+    var h = "";
+
+    // 1. Your main stat.
+    var prim = (cd.primaryAbility || []).map(function (name) {
+      var key = HW_ABIL_KEY[name];
+      return key ? { name: name, key: key, score: c[key], mod: abilityMod(c[key]) } : null;
+    }).filter(Boolean);
+    var mainText = "";
+    if (prim.length === 1) {
+      mainText = "Your main stat is " + prim[0].name + " (" + prim[0].score + ", " + fmtMod(prim[0].mod) + "). ";
+    } else if (prim.length > 1) {
+      mainText = "Your main stats are " + prim.map(function (pr) {
+        return pr.name + " (" + pr.score + ", " + fmtMod(pr.mod) + ")";
+      }).join(" and ") + ". ";
+    }
+    var sp = spellStats(c);
+    if (sp) {
+      var castName = LU_ABILITY_NAMES[CASTER_ABILITY[classKey(c.class)]];
+      mainText += "Your spells run on " + castName + ": your spell attack is " + fmtMod(sp.attack) +
+        ", and creatures need to beat save DC " + sp.dc + " to resist them. ";
+    }
+    mainText += basics.mainLine;
+    if (sp) {
+      mainText += " One catch: a spell marked Concentration ends if you cast another Concentration spell, and taking a hit can break it — a Constitution save (DC 10 or half the damage taken, whichever is higher) keeps it going.";
+    }
+    h += '<p class="how-works-head">Your main stat</p><p>' + escapeHtml(mainText) + '</p>';
+
+    // 2. On your turn.
+    var turnText = "On your turn you can move up to your Speed (" + speedFor(c.race) + " ft), take one action, and take a Bonus Action when a feature gives you one. " + basics.turn;
+    h += '<p class="how-works-head">On your turn</p><p>' + escapeHtml(turnText) + '</p>';
+
+    // 3. Your resources.
+    var resLines = [];
+    var slotsLine = hwSlotsLine(c);
+    if (slotsLine) resLines.push(slotsLine);
+    resLines = resLines.concat(hwResourceLines(c, cd, lvlRow));
+    if (resLines.length) {
+      h += '<p class="how-works-head">Your resources</p>' + resLines.map(function (t) {
+        return '<p>' + escapeHtml(t) + '</p>';
+      }).join("");
+    }
+
+    // 4. Staying alive.
+    var saveProfs = SAVE_PROFS[classKey(c.class)] || [];
+    var saveRows = ["str", "dex", "con", "int", "wis", "cha"].map(function (ab) {
+      var prof = saveProfs.indexOf(ab) !== -1;
+      return { name: LU_ABILITY_NAMES[ab], bonus: abilityMod(c[ab]) + (prof ? pb : 0), prof: prof };
+    });
+    var strong = saveRows.filter(function (r) { return r.prof; });
+    var weak = saveRows.slice().sort(function (a, b) { return a.bonus - b.bonus; })[0];
+    var aliveText = "";
+    var acW = hwAcWords(c.ac);
+    if (acW) aliveText += "Your Armor Class is " + c.ac + " — " + acW + ". ";
+    if (strong.length) {
+      aliveText += "You're strong on " + strong.map(function (r) { return r.name + " saves (" + fmtMod(r.bonus) + ")"; }).join(" and ") + ". ";
+    }
+    if (weak) aliveText += "You're weakest on " + weak.name + " saves (" + fmtMod(weak.bonus) + ") — that's where trouble gets through. ";
+    aliveText += basics.position;
+    h += '<p class="how-works-head">Staying alive</p><p>' + escapeHtml(aliveText) + '</p>';
+
+    // 5. What makes you special right now.
+    var special = hwSpecialLines(c, cd, subName);
+    if (special.length) {
+      h += '<p class="how-works-head">What makes ' + escapeHtml(hwFirstName(c)) + ' special</p>' +
+        special.map(function (t) { return '<p>' + escapeHtml(t) + '</p>'; }).join("");
+    }
+    return h;
+  }
+
+  // The button + hidden panel, rendered in the card's Basics
+  // panel under the class line. No data-mode on the button: it
+  // only reveals text, so it shows in View mode too.
+  function howWorksSectionHtml(c) {
+    var body = howWorksHtml(c);
+    if (!body) return "";
+    return '<p class="how-works-row"><button type="button" class="small" data-how-works>How ' +
+      escapeHtml(hwFirstName(c)) + ' works</button></p>' +
+      '<div class="how-works hidden" data-how-works-panel>' + body + '</div>';
+  }
+
+  function bindHowWorks(root) {
+    (root || document).querySelectorAll("[data-how-works]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var scope = btn.closest(".card") || btn.closest("#vault-sheet-modal") || root || document;
+        var panel = scope.querySelector("[data-how-works-panel]");
+        if (!panel) return;
+        panel.classList.toggle("hidden");
+        btn.classList.toggle("active", !panel.classList.contains("hidden"));
+      });
+    });
+  }
+
   function luSkillAbility(skillName) {
     for (var i = 0; i < SKILLS.length; i++) if (SKILLS[i][0] === skillName) return SKILLS[i][1];
     return null;
@@ -19695,6 +20152,7 @@ function noteAchievements() {
       ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) +
       ' - AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</p>' +
       (subMeta.length ? '<p class="meta">' + subMeta.map(escapeHtml).join(" · ") + '</p>' : '') +
+      howWorksSectionHtml(c) +
       '<div class="sheet-scores">' + scoresHtml + '</div>' + levelupSectionHtml(c, p) + '</div>' +
       '<div class="char-tab-panel hidden" data-char-sheet-panel="combat">' +
       '<div class="combat-grid">' +
@@ -19865,6 +20323,7 @@ function noteAchievements() {
     });
     // The level-up picker "?" buttons, same treatment.
     bindLuHelp(root);
+    bindHowWorks(root);
     root.querySelectorAll("[data-cast-level]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         castSpellAtLevel(btn.dataset.player, btn.dataset.castSpell, parseInt(btn.dataset.castLevel, 10));
@@ -25977,6 +26436,9 @@ function noteAchievements() {
     // selects inside the choice blocks, and a swallowed tap there
     // reads as dead help. A working button beats a tick.
     if (btn.hasAttribute("data-lu-help")) return false;
+    // The "How <name> works" button too: it only reveals text, and
+    // a swallowed tap there reads as a dead card. Same reasoning.
+    if (btn.hasAttribute("data-how-works")) return false;
     return true;
   }
 
