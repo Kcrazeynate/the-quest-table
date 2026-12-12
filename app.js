@@ -3768,6 +3768,7 @@
     // Step 3: the change log and the combatant list, so my card can
     // show recent changes, the in-combat HP, and the slot picker.
     await loadCharChanges();
+    await loadLevelUpState();
     await refreshCombatantList();
     rows.sort(function (a, b) {
       if (a.player === mine && b.player !== mine) return -1;
@@ -5938,7 +5939,8 @@ function noteAchievements() {
       '<div class="campaign-card-body">' +
       '<h3>' + escapeHtml(c.name) + '</h3>' +
       '<p class="meta">by ' + escapeHtml(boardCreatorName(c)) + '</p>' +
-      '<p class="board-tags"><span class="board-tag">Community story</span>' + (levels ? '<span class="board-tag">' + escapeHtml(levels) + '</span>' : "") + '</p>' +
+      '<p class="board-tags"><span class="board-tag">Community story</span>' + (levels ? '<span class="board-tag">' + escapeHtml(levels) + '</span>' : "") +
+      ((window.QTLevelUp && QTLevelUp.challengeClass(c.level_min, c.level_max, c.start_level)) ? '<span class="board-tag">' + escapeHtml(QTLevelUp.challengeClass(c.level_min, c.level_max, c.start_level)) + '</span>' : "") + '</p>' +
       (c.blurb ? '<p>' + escapeHtml(c.blurb) + '</p>' : "") +
       '<p class="board-meta">' + escapeHtml(meta.join(" · ")) + '</p>' +
       '</div></article>';
@@ -7773,7 +7775,7 @@ function noteAchievements() {
     { key: "blurb", label: "Player-facing description", type: "textarea", group: "basics", hint: "What players read before playing. No spoilers." },
     { key: "level_min", label: "Lowest level", type: "number", group: "basics", min: 1, max: 20 },
     { key: "level_max", label: "Highest level", type: "number", group: "basics", min: 1, max: 20 },
-    { key: "party_size", label: "Party size", type: "number", group: "basics", min: 1 },
+    { key: "party_size", label: "Party size", type: "select", group: "basics", options: [["", "Not picked yet"], ["1", "Solo (1)"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"]], hint: "How many heroes the story is built for. The level check judges every encounter against this many heroes." },
     { key: "start_level", label: "Starting level", type: "number", group: "basics", min: 1, max: 20 },
     { key: "setting", label: "Setting / world", type: "text", group: "basics" },
     { key: "tone", label: "Tone and genre", type: "text", group: "basics", hint: "For example heroic, gritty, horror, comedic, mystery." },
@@ -7831,6 +7833,7 @@ function noteAchievements() {
       { key: "type", label: "Type", type: "select", options: [["", "—"], ["combat", "Combat"], ["social", "Social"], ["exploration", "Exploration"], ["puzzle", "Puzzle"]] },
       { key: "objective", label: "Objective", type: "textarea" },
       { key: "creatures", label: "Creatures", type: "text", hint: "For example 3 goblins, 1 bugbear." },
+      { key: "enemies", label: "Enemies (name, count, CR)", type: "enemies", hint: "Price the fight: each enemy with its Challenge Rating. Encounter XP is worked out from the CRs and feeds the level check and the battle award. The Creatures line stays as the words for the fight and updates itself from this list." },
       { key: "image", label: "Image", type: "image" },
       { key: "cr", label: "CR", type: "text" },
       { key: "terrain", label: "Terrain and tactics", type: "textarea" }
@@ -9789,6 +9792,132 @@ function noteAchievements() {
     return html;
   }
 
+  // ---------- Story enemies editor (Stage 2, ruling 10/11) ----------
+  // An encounter's enemies are structured { name, count, cr } so the
+  // XP is always the standard CR value. The free-text creatures line
+  // stays as the display text and is kept in step from the list.
+
+  function storyEnemiesValue(row) {
+    var v = row ? row.enemies : null;
+    if (Array.isArray(v)) return v;
+    if (typeof v === "string" && v.trim()) {
+      try { var parsed = JSON.parse(v); if (Array.isArray(parsed)) return parsed; } catch (e) { /* fall through */ }
+    }
+    return [];
+  }
+
+  function storyCreaturesLine(enemies) {
+    return (enemies || []).filter(function (e) { return e && e.name; }).map(function (e) {
+      return (parseInt(e.count, 10) || 1) + " × " + e.name;
+    }).join(", ");
+  }
+
+  function storyCrOptions(selected) {
+    if (!window.QT_CLASS_DATA) return '<option value="">?</option>';
+    var keys = Object.keys(QT_CLASS_DATA.crXp).sort(function (a, b) {
+      return (QT_CLASS_DATA.crXp[a].xp || 0) - (QT_CLASS_DATA.crXp[b].xp || 0);
+    });
+    return keys.map(function (k) {
+      return '<option value="' + escapeHtml(k) + '"' + (String(selected) === k ? " selected" : "") + '>CR ' + escapeHtml(k) + ' (' + QT_CLASS_DATA.crXp[k].xp + ' XP)</option>';
+    }).join("");
+  }
+
+  function storyEnemiesFieldHtml(key, idx, row) {
+    var enemies = storyEnemiesValue(row);
+    var refNames = [];
+    if (enemyRef) {
+      (enemyRef.enemies || []).concat(enemyRef.custom || []).forEach(function (e) {
+        if (e.name && refNames.indexOf(e.name) === -1) refNames.push(e.name);
+      });
+    }
+    enemies.forEach(function (e) { if (e.name && refNames.indexOf(e.name) === -1) refNames.push(e.name); });
+    var h = '<input type="hidden" data-f="enemies" value="' + escapeHtml(JSON.stringify(enemies)) + '">';
+    h += '<div class="enemy-rows">';
+    enemies.forEach(function (e, ei) {
+      var isCustom = e.name && refNames.indexOf(e.name) === -1;
+      h += '<div class="enemy-row" data-enemy-row="' + ei + '">' +
+        '<select data-enemy-field="name">' +
+          refNames.map(function (n) { return '<option value="' + escapeHtml(n) + '"' + (!isCustom && e.name === n ? " selected" : "") + '>' + escapeHtml(n) + '</option>'; }).join("") +
+          '<option value="__custom"' + (isCustom || !e.name ? " selected" : "") + '>Custom…</option>' +
+        '</select>' +
+        '<input type="text" data-enemy-field="custom" placeholder="Custom enemy name" value="' + escapeHtml(isCustom ? e.name : "") + '">' +
+        '<input type="number" data-enemy-field="count" min="1" step="1" value="' + (parseInt(e.count, 10) || 1) + '" title="How many">' +
+        '<select data-enemy-field="cr">' + storyCrOptions(e.cr) + '</select>' +
+        '<button type="button" class="small-danger" data-enemy-del="' + ei + '" title="Remove this enemy">x</button>' +
+      '</div>';
+    });
+    h += '</div><div class="row"><button type="button" class="small" data-enemy-add>Add an enemy</button></div>';
+    var priced = window.QTLevelUp ? QTLevelUp.priceEnemies(enemies) : { xp: 0, unpriced: [] };
+    h += '<p class="hint enemy-xp-line">Encounter XP: ' + priced.xp +
+      (priced.unpriced.length ? ' (no CR value for: ' + escapeHtml(priced.unpriced.join(", ")) + ')' : '') + '</p>';
+    return h;
+  }
+
+  // Read one encounter card's enemy rows back into its hidden JSON
+  // input and refresh the creatures display line. Returns the list.
+  function syncStoryEnemyRow(rowEl) {
+    var enemies = [];
+    rowEl.querySelectorAll("[data-enemy-row]").forEach(function (er) {
+      var nameSel = er.querySelector('[data-enemy-field="name"]');
+      var custom = er.querySelector('[data-enemy-field="custom"]');
+      var name = "";
+      if (nameSel && nameSel.value === "__custom") name = custom ? custom.value.trim() : "";
+      else if (nameSel) name = nameSel.value;
+      var countEl = er.querySelector('[data-enemy-field="count"]');
+      var crEl = er.querySelector('[data-enemy-field="cr"]');
+      if (name) enemies.push({ name: name, count: parseInt(countEl ? countEl.value : "1", 10) || 1, cr: crEl ? crEl.value : "" });
+    });
+    var hidden = rowEl.querySelector('[data-f="enemies"]');
+    if (hidden) hidden.value = JSON.stringify(enemies);
+    var creatures = rowEl.querySelector('[data-f="creatures"]');
+    if (creatures) creatures.value = storyCreaturesLine(enemies);
+    var xpLine = rowEl.querySelector(".enemy-xp-line");
+    if (xpLine && window.QTLevelUp) {
+      var priced = QTLevelUp.priceEnemies(enemies);
+      xpLine.textContent = "Encounter XP: " + priced.xp + (priced.unpriced.length ? " (no CR value for: " + priced.unpriced.join(", ") + ")" : "");
+    }
+    return enemies;
+  }
+
+  // The level & party check panel (ruling 11): reports total XP, the
+  // opening fight's weight, the ramp, and party-size fit, plus the
+  // story's challenge class. It never blocks and never rebalances.
+  function storyLevelCheckHtml() {
+    if (!window.QTLevelUp || !currentStory) return "";
+    var encounters = ((currentStory.fields && currentStory.fields.encounters) || []).map(function (enc) {
+      return { type: enc.type || "", enemies: storyEnemiesValue(enc) };
+    });
+    var rep = QTLevelUp.storyCheck({
+      partySize: currentStory.party_size, startLevel: currentStory.start_level,
+      levelMin: currentStory.level_min, levelMax: currentStory.level_max,
+      encounters: encounters
+    });
+    var h = '<h3>Level &amp; party check</h3><div class="card story-level-check">';
+    h += '<p class="hint">Worked out from the party size, the level range, and the enemies priced in the Encounters tab. This only reports — it never blocks a save and never changes your numbers.</p>';
+    if (rep.challengeClass) h += '<p><strong>Challenge class: ' + escapeHtml(rep.challengeClass) + '</strong> <span class="meta">(from the story\u2019s level band alone)</span></p>';
+    if (!rep.partySizeKnown) {
+      h += '<p><strong>Party size not picked yet.</strong> Pick Solo or a party size for this story (Basics tab) — the check needs it before it can judge the fights, so no difficulty verdicts are shown yet.</p>';
+    } else {
+      h += '<p><strong>Total XP:</strong> about ' + rep.totalXpPerCharacter + ' per character — a party starting at level ' + rep.startLevel + ' finishes around level ' + rep.endLevel +
+        (currentStory.level_max ? ' (the story aims for level ' + currentStory.level_max + ')' : '') + '.</p>';
+    }
+    if (rep.encounters.length) {
+      h += '<div class="change-log">' + rep.encounters.map(function (r, i) {
+        return '<div class="change-log-row"><span>Encounter ' + (i + 1) + '</span><span>' +
+          (r.xp === null ? 'no enemies priced yet' : r.xp + ' XP' + (r.band ? ' · ' + r.band.label + ' for a level ' + r.expectedLevel + ' party' : '')) + '</span></div>';
+      }).join("") + '</div>';
+    } else {
+      h += '<p class="meta">No encounters yet — add some in the Encounters tab and price their enemies.</p>';
+    }
+    if (rep.flags.length) {
+      h += '<p><strong>Worth a look</strong></p><ul>' + rep.flags.map(function (f) { return '<li>' + escapeHtml(f.text) + '</li>'; }).join("") + '</ul>';
+    } else if (rep.encounters.length && rep.partySizeKnown) {
+      h += '<p class="meta">Nothing flagged: the XP reaches the target level, no fight opens above its budget, and the difficulty ramps without spikes.</p>';
+    }
+    h += '</div>';
+    return h;
+  }
+
   function storyListFieldHtml(key, idx, f, row) {
     var value = row[f.key];
     if (value === null || value === undefined) value = "";
@@ -9863,6 +9992,8 @@ function noteAchievements() {
       html += '<span class="row"><label class="story-upload-btn">Upload ' + f.label.toLowerCase() + '<input type="file" accept="image/*" data-story-image-upload data-list="' + key + '" data-idx="' + idx + '" data-field="' + f.key + '" style="display:none;"></label>';
       if (value) html += '<button type="button" data-story-image-remove data-list="' + key + '" data-idx="' + idx + '" data-field="' + f.key + '">Remove image</button>';
       html += '</span><p class="hint" data-story-image-note data-list="' + key + '" data-idx="' + idx + '" data-field="' + f.key + '"></p>';
+    } else if (f.type === "enemies") {
+      html += storyEnemiesFieldHtml(key, idx, row);
     } else {
       html += '<input type="text" data-f="' + f.key + '" value="' + escapeHtml(value) + '" autocomplete="off">';
     }
@@ -10441,6 +10572,48 @@ function noteAchievements() {
         renderStoryEditor();
       });
     });
+    editor.querySelectorAll("[data-enemy-add]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var rowEl = btn.closest(".story-list-row");
+        if (!rowEl) return;
+        syncStoryEnemyRow(rowEl);
+        collectStoryForm();
+        var idx = parseInt(rowEl.getAttribute("data-idx"), 10);
+        var enc = currentStory.fields.encounters && currentStory.fields.encounters[idx];
+        if (!enc) return;
+        if (!Array.isArray(enc.enemies)) enc.enemies = storyEnemiesValue(enc);
+        enc.enemies.push({ name: "", count: 1, cr: "1/4" });
+        storyMarkDirty();
+        renderStoryEditor();
+      });
+    });
+    editor.querySelectorAll("[data-enemy-del]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var rowEl = btn.closest(".story-list-row");
+        if (!rowEl) return;
+        syncStoryEnemyRow(rowEl);
+        collectStoryForm();
+        var idx = parseInt(rowEl.getAttribute("data-idx"), 10);
+        var enc = currentStory.fields.encounters && currentStory.fields.encounters[idx];
+        if (!enc || !Array.isArray(enc.enemies)) return;
+        enc.enemies.splice(parseInt(btn.dataset.enemyDel, 10), 1);
+        storyMarkDirty();
+        renderStoryEditor();
+      });
+    });
+    editor.querySelectorAll("[data-enemy-field]").forEach(function (input) {
+      input.addEventListener("change", function () {
+        var rowEl = input.closest(".story-list-row");
+        if (!rowEl) return;
+        syncStoryEnemyRow(rowEl);
+        collectStoryForm();
+        storyMarkDirty();
+        // A new enemy name or CR changes the shape of the row (the
+        // custom-name box, the priced XP), so re-render; count and
+        // custom-name typing already updated everything in place.
+        if (input.dataset.enemyField === "name" || input.dataset.enemyField === "cr") renderStoryEditor();
+      });
+    });
     editor.querySelectorAll("[data-story-map]").forEach(function (sel) {
       sel.addEventListener("change", async function () {
         collectStoryForm();
@@ -10536,7 +10709,7 @@ function noteAchievements() {
     STORY_SCALAR_FIELDS.forEach(function (f) {
       var el = $("story-f-" + f.key);
       if (el) {
-        if (f.type === "number") {
+        if (f.type === "number" || f.key === "party_size") {
           var n = parseInt(el.value, 10);
           currentStory[f.key] = isNaN(n) ? null : n;
         } else {
@@ -10561,7 +10734,11 @@ function noteAchievements() {
       editor.querySelectorAll('.story-list-row[data-list="' + key + '"]').forEach(function (rowEl) {
         var row = {};
         rowEl.querySelectorAll("[data-f]").forEach(function (input) {
-          row[input.dataset.f] = input.type === "checkbox" ? input.checked : input.value;
+          if (input.dataset.f === "enemies") {
+            try { row.enemies = JSON.parse(input.value || "[]"); } catch (e) { row.enemies = []; }
+          } else {
+            row[input.dataset.f] = input.type === "checkbox" ? input.checked : input.value;
+          }
         });
         rows.push(row);
       });
@@ -12919,6 +13096,7 @@ function noteAchievements() {
     html += '<div class="row"><button type="button" id="story-ai-check-btn"' + (storyAiBusy ? " disabled" : "") + '>Check with AI</button></div>';
     html += '<p class="hint" id="story-ai-check-busy">' + escapeHtml((storyAiBusy && storyAiBusyKind === "check") ? storyAiBusyMessage() : "") + '</p>';
     html += '</div>';
+    html += storyLevelCheckHtml();
     return html;
   }
 
@@ -13988,7 +14166,6 @@ function noteAchievements() {
         '<option value="temp_hp">Temp HP (set)</option>' +
         '<option value="add_item">Add item</option>' +
         '<option value="remove_item">Remove item</option>' +
-        '<option value="level">Set level</option>' +
       '</select>' +
       '<input type="number" class="effect-value" placeholder="+/- amount">' +
       '<button type="button" class="effect-remove" title="Remove this change">x</button>';
@@ -14038,7 +14215,6 @@ function noteAchievements() {
       patch.hp = hp; kind = "hp"; detail = "Log: HP " + (c.hp || 0) + " → " + hp;
     }
     else if (fx.kind === "temp_hp") { patch.temp_hp = fx.amount || 0; kind = "temp_hp"; detail = "Log: " + (fx.amount || 0) + " temp HP"; }
-    else if (fx.kind === "level") { patch.level = fx.amount; kind = "level"; detail = "Log: level → " + fx.amount; }
     else if (fx.kind === "add_item" && fx.item) {
       patch.inventory = (c.inventory || "").trim() ? (c.inventory || "") + "\n" + fx.item : fx.item;
       kind = "item"; detail = "Log: gained " + fx.item;
@@ -14062,9 +14238,25 @@ function noteAchievements() {
       ? (charPlayers.length ? charPlayers.map(function (p) { return p.player; }) : PLAYERS.map(function (p) { return p.player; }))
       : [fx.target];
     for (var i = 0; i < targets.length; i++) {
-      if (isNpcPlayer(targets[i]) && (fx.kind === "xp" || fx.kind === "gold" || fx.kind === "level")) continue;
+      if (isNpcPlayer(targets[i]) && (fx.kind === "xp" || fx.kind === "gold")) continue;
       var row = await readCharRow(targets[i]);
       if (!row) continue;
+      if (fx.kind === "xp") {
+        // Level-up system: XP awards go through award_xp, which
+        // applies any level-ups (rolled hit die, HP, automatic
+        // features) the moment the total crosses a threshold, and
+        // records the choices the owner still owes on the card.
+        var amt = fx.amount || 0;
+        var xpRes = await db.rpc("award_xp", {
+          p_character_id: row.id, p_amount: amt,
+          p_detail: "Log: " + (amt >= 0 ? "+" : "") + amt + " XP",
+          p_source: "log", p_source_ref: null
+        });
+        if (xpRes.error) {
+          appAlert("The XP award did not apply to " + targets[i] + ": " + (xpRes.error.message || "unknown error"));
+        }
+        continue;
+      }
       var calc = logEffectCalc(fx, row);
       if (!calc) continue;
       var result = await callApplyChange(row.id, calc.patch, row.revision, calc.kind, calc.detail, calc.amount, "log");
@@ -15420,6 +15612,7 @@ function noteAchievements() {
     // Step 3: the change log and the combatant list, so the cards can
     // show recent changes, the in-combat HP, and the slot picker.
     await loadCharChanges();
+    await loadLevelUpState();
     await refreshCombatantList();
     // Pending characters (join_mode "pending") are not in the party yet:
     // they live in the approval section on the campaign Home view, not
@@ -15841,7 +16034,7 @@ function noteAchievements() {
     }).join("");
     var skillsHtml = SKILLS.map(function (sk) {
       var r = skillBonus(pseudo, sk[0], sk[1]);
-      return '<div class="sheet-line' + (r.proficient ? ' prof' : '') + '"><span class="dot">' + (r.proficient ? "●" : "○") + '</span><span>' + sk[0] + ' (' + sk[1].toUpperCase() + ')</span><span class="num">' + fmtMod(r.bonus) + '</span></div>';
+      return '<div class="sheet-line' + (r.proficient ? ' prof' : '') + '"><span class="dot">' + (r.expertise ? "◆" : (r.proficient ? "●" : "○")) + '</span><span>' + sk[0] + ' (' + sk[1].toUpperCase() + ')' + (r.expertise ? ' — Expertise' : '') + '</span><span class="num">' + fmtMod(r.bonus) + '</span></div>';
     }).join("");
     var perc = skillBonus(pseudo, "Perception", "wis");
     var atkLines = textLines(entry.attacks);
@@ -16051,7 +16244,13 @@ function noteAchievements() {
   function skillBonus(c, skillName, ability) {
     var mod = abilityMod(c[ability]);
     var prof = parseSkillNames(c.skills).indexOf(skillName.toLowerCase()) !== -1;
-    return { bonus: mod + (prof ? profBonus(c.level) : 0), proficient: prof };
+    // Level-up system (ruling 6): Expertise is a real structured
+    // pick on the character row, and the bonus actually doubles —
+    // the proficiency bonus is added a second time.
+    var exp = prof && Array.isArray(c.expertise) && c.expertise.some(function (x) {
+      return String(x).toLowerCase() === skillName.toLowerCase();
+    });
+    return { bonus: mod + (prof ? profBonus(c.level) : 0) + (exp ? profBonus(c.level) : 0), proficient: prof, expertise: exp };
   }
 
   var SPEEDS = { halfling: 25, gnome: 25, dwarf: 25 };
@@ -17451,6 +17650,45 @@ function noteAchievements() {
     });
   }
 
+  // Level-up state (Stage 2): the choices each character still owes
+  // and their level-up history, loaded with the characters like the
+  // change log. RLS scopes the rows to what the signed-in user may
+  // see (owner, tablemates, admin), matching the card's audience.
+  var owedChoicesByChar = {};
+  var levelUpsByChar = {};
+  async function loadLevelUpState() {
+    // Build fresh maps locally and swap them in only when complete:
+    // loadHomeParty and loadCharacters both call this, and on a
+    // campaign switch their calls overlap. Resetting the shared maps
+    // up front let two in-flight calls each push the same rows, so a
+    // card could show every owed choice (and its badge count) twice
+    // (Stage 4 defect D11). With local maps, the last call to finish
+    // installs one complete, correct set.
+    var owed = {};
+    var ups = {};
+    if (!configured) {
+      owedChoicesByChar = owed;
+      levelUpsByChar = ups;
+      return;
+    }
+    var res = await db.from("character_owed_choices").select("*").eq("status", "owed").order("created_at", { ascending: true }).limit(200);
+    if (!res.error && res.data) {
+      res.data.forEach(function (row) {
+        if (!owed[row.character_id]) owed[row.character_id] = [];
+        owed[row.character_id].push(row);
+      });
+    }
+    var res2 = await db.from("character_level_ups").select("*").order("created_at", { ascending: false }).limit(100);
+    if (!res2.error && res2.data) {
+      res2.data.forEach(function (row) {
+        if (!ups[row.character_id]) ups[row.character_id] = [];
+        if (ups[row.character_id].length < 5) ups[row.character_id].push(row);
+      });
+    }
+    owedChoicesByChar = owed;
+    levelUpsByChar = ups;
+  }
+
   // The combatant list, without the battle tab's side effects (no
   // music flip, no re-render). The cards need it to know who is in
   // combat; loadCharacters and loadHomeParty refresh it before they
@@ -18680,6 +18918,220 @@ function noteAchievements() {
   var openCharSheets = {};
   var homeSheetOpen = true;
 
+  // ---------- Level-up choices on the card (Stage 2) ----------
+  // The automatic parts of a level (level, HP, derived numbers)
+  // already landed when the XP was awarded; what waits here are the
+  // owner's picks (ruling 4: only the owner chooses; ruling 7: the
+  // card shows an indicator whenever choices are owed). The server
+  // (apply_levelup_choices) validates every pick; this UI gathers.
+
+  function levelupKindTitle(row) {
+    var d = row.detail || {};
+    switch (row.kind) {
+      case "subclass": return "Choose your subclass";
+      case "expertise": return "Choose Expertise (" + (d.picks || 1) + " pick" + ((d.picks || 1) > 1 ? "s" : "") + ")";
+      case "skill-proficiency": return "Choose skill proficiencies (" + (d.picks || 1) + " pick" + ((d.picks || 1) > 1 ? "s" : "") + ")" + (d.feature ? " — " + d.feature : "");
+      case "asi-or-feat": return d.report_only ? "Ability increase at level " + row.level_granted + " — check your sheet" : "Ability Score Improvement or a feat";
+      case "epic-boon-or-feat": return "Choose an epic boon or feat";
+      case "spell-pick": return "Choose new spells (" + (d.picks || 1) + " pick" + ((d.picks || 1) > 1 ? "s" : "") + ")";
+      case "cantrip-pick": return "Choose new cantrips (" + (d.picks || 1) + " pick" + ((d.picks || 1) > 1 ? "s" : "") + ")";
+      case "invocations": return "Choose Eldritch Invocations (" + (d.picks || 1) + " pick" + ((d.picks || 1) > 1 ? "s" : "") + ")";
+      default: return "Choose: " + (d.feature || row.kind) + " (" + (d.picks || 1) + " pick" + ((d.picks || 1) > 1 ? "s" : "") + ")";
+    }
+  }
+
+  function skillNamesOnSheet(c) {
+    return (c.skills || "").split("\n").map(function (line) {
+      return line.trim().replace(/\s*[+-]\d+\s*$/, "").trim();
+    }).filter(Boolean);
+  }
+
+  function classSpellLists(c) {
+    var key = classKey(c.class);
+    var data = (typeof RANDOM_CLASS_DATA !== "undefined" && RANDOM_CLASS_DATA[key]) || null;
+    return {
+      cantrips: data && data.cantrips ? (data.cantrips.list || []) : [],
+      spells1: data && data.spells1 ? (data.spells1.list || []) : []
+    };
+  }
+
+  function highestSlotLevel(c) {
+    var totals = slotTotals(c);
+    if (!totals) return 1;
+    var max = 1;
+    Object.keys(totals).forEach(function (k) { var n = parseInt(k, 10); if (n > max) max = n; });
+    return max;
+  }
+
+  // The picker controls for one owed row. Owner-only: the caller
+  // renders this only on the owner's own view of the card.
+  function levelupPickerHtml(c, row) {
+    var d = row.detail || {};
+    var picks = d.picks || 1;
+    var h = "";
+    if (row.kind === "subclass") {
+      var cd = window.QTLevelUp ? QTLevelUp.classData(c.class) : null;
+      var names = cd && cd.subclasses ? cd.subclasses.map(function (s) { return s.name; }) : [];
+      h += '<select class="lu-input" data-lu-field="subclass">' + names.map(function (n) {
+        return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + '</option>';
+      }).join("") + '</select>';
+    } else if (row.kind === "expertise" || row.kind === "skill-proficiency") {
+      var onSheet = skillNamesOnSheet(c);
+      var pool = row.kind === "expertise"
+        ? onSheet
+        : SKILLS.map(function (sk) { return sk[0]; }).filter(function (n) {
+            return onSheet.map(function (x) { return x.toLowerCase(); }).indexOf(n.toLowerCase()) === -1;
+          });
+      h += '<div class="lu-checks">' + pool.map(function (n) {
+        return '<label><input type="checkbox" data-lu-field="pick" value="' + escapeHtml(n) + '"> ' + escapeHtml(n) + '</label>';
+      }).join("") + '</div>';
+    } else if (row.kind === "asi-or-feat") {
+      if (d.report_only) {
+        h += '<p class="meta">Your scores may already include this increase (it was earned before levels came from XP). If they do, tap below and nothing changes. If they do not, raise them here: two points on one score, or one point on two.</p>';
+      }
+      var abs = ["str", "dex", "con", "int", "wis", "cha"];
+      h += '<div class="lu-asi">' + [0, 1].map(function (i) {
+        return '<span><select class="lu-input" data-lu-field="asi-ability-' + i + '">' +
+          abs.map(function (a) { return '<option value="' + a + '">' + a.toUpperCase() + " (" + (c[a] === null || c[a] === undefined ? "-" : c[a]) + ')</option>'; }).join("") + '</select>' +
+          '<select class="lu-input" data-lu-field="asi-amount-' + i + '"><option value="0">+0</option><option value="1">+1</option><option value="2">+2</option></select></span>';
+      }).join("") + '</div>' +
+      '<p class="meta">…or take a feat instead:</p>' +
+      '<input type="text" class="lu-input" data-lu-field="feat" placeholder="Feat name">' +
+      (d.report_only ? '<p><button type="button" class="small" data-mode="interact" data-levelup-already="' + row.id + '" data-player="' + escapeHtml(c.player) + '">Already on my sheet</button></p>' : '');
+    } else if (row.kind === "spell-pick" || row.kind === "cantrip-pick") {
+      var lists = classSpellLists(c);
+      var isCantrip = row.kind === "cantrip-pick";
+      var options = isCantrip ? lists.cantrips : lists.spells1;
+      var maxSlot = highestSlotLevel(c);
+      for (var i = 0; i < picks; i++) {
+        h += '<div class="lu-spell-row">' +
+          '<select class="lu-input" data-lu-field="spell-name-' + i + '"><option value="">Pick from the list…</option>' +
+          options.map(function (n) { return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + '</option>'; }).join("") + '</select>' +
+          '<input type="text" class="lu-input" data-lu-field="spell-custom-' + i + '" placeholder="…or type any spell">' +
+          (isCantrip ? '' : '<select class="lu-input" data-lu-field="spell-level-' + i + '">' +
+            [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(function (n) { return n <= maxSlot; }).map(function (n) {
+              return '<option value="' + n + '"' + (n === 1 ? " selected" : "") + '>Level ' + n + '</option>';
+            }).join("") + '</select>') +
+          '</div>';
+      }
+      if (!isCantrip) h += '<p class="meta">The pick list holds the cantrips and 1st-level spells on file; higher-level spells can be typed in — the full lists are still being gathered.</p>';
+    } else {
+      for (var j = 0; j < picks; j++) {
+        h += '<input type="text" class="lu-input" data-lu-field="text-' + j + '" placeholder="Your choice">';
+      }
+    }
+    return h;
+  }
+
+  function levelupSectionHtml(c, p) {
+    var owed = owedChoicesByChar[c.id] || [];
+    var history = levelUpsByChar[c.id] || [];
+    if (!owed.length && !history.length) return "";
+    var isOwner = !!(currentUser && c.user_id === currentUser.id);
+    var h = '<div class="levelup-box">';
+    if (owed.length) {
+      h += '<p><strong>Level-up choices</strong> <span class="levelup-badge">' + owed.length + ' to make</span></p>';
+      owed.forEach(function (row) {
+        h += '<div class="levelup-choice" data-lu-choice="' + row.id + '">' +
+          '<p>' + escapeHtml(levelupKindTitle(row)) + ' <span class="meta">from level ' + row.level_granted + '</span></p>';
+        if (isOwner) {
+          h += levelupPickerHtml(c, row) +
+            '<p><button type="button" class="small" data-mode="interact" data-levelup-apply="' + row.id + '" data-player="' + escapeHtml(p.player) + '">Make this choice</button></p>';
+        } else {
+          h += '<p class="meta">Waiting for the owner to choose.</p>';
+        }
+        h += '</div>';
+      });
+    }
+    if (history.length) {
+      h += '<p><strong>Level history</strong></p><div class="change-log">' + history.map(function (lu) {
+        return '<div class="change-log-row"><span>Level ' + lu.from_level + ' → ' + lu.to_level +
+          ' — hit die d' + lu.hit_die + ' rolled ' + lu.die_roll + ', ' +
+          (lu.con_modifier >= 0 ? '+' : '') + lu.con_modifier + ' Con → +' + lu.hp_delta + ' HP</span>' +
+          '<span class="meta">' + escapeHtml(fmtTime(lu.created_at)) + '</span></div>';
+      }).join("") + '</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  // Gather the payload for one owed row from its picker controls.
+  // Returns null (after saying why) when the picks are incomplete.
+  function gatherLevelupPayload(c, row, block) {
+    var d = row.detail || {};
+    var picks = d.picks || 1;
+    function field(name) { return block.querySelector('[data-lu-field="' + name + '"]'); }
+    function fieldVal(name) { var el = field(name); return el ? el.value.trim() : ""; }
+    if (row.kind === "subclass") {
+      var name = fieldVal("subclass");
+      if (!name) { appAlert("Pick a subclass first."); return null; }
+      return { name: name };
+    }
+    if (row.kind === "expertise" || row.kind === "skill-proficiency") {
+      var chosen = [];
+      block.querySelectorAll('[data-lu-field="pick"]').forEach(function (cb) { if (cb.checked) chosen.push(cb.value); });
+      if (chosen.length !== picks) { appAlert("Pick exactly " + picks + " skill" + (picks > 1 ? "s" : "") + " — you picked " + chosen.length + "."); return null; }
+      return { picks: chosen };
+    }
+    if (row.kind === "asi-or-feat") {
+      var feat = fieldVal("feat");
+      if (feat) return { feat: feat };
+      var inc = {};
+      var total = 0;
+      for (var i = 0; i < 2; i++) {
+        var amt = parseInt(fieldVal("asi-amount-" + i) || "0", 10) || 0;
+        var ab = fieldVal("asi-ability-" + i);
+        if (amt > 0 && ab) { inc[ab] = (inc[ab] || 0) + amt; total += amt; }
+      }
+      if (total !== 2) { appAlert("An ability increase adds exactly 2 points in total (two on one score, or one each on two), or pick a feat instead."); return null; }
+      return { increases: inc };
+    }
+    if (row.kind === "spell-pick" || row.kind === "cantrip-pick") {
+      var spells = [];
+      for (var s = 0; s < picks; s++) {
+        var nm = fieldVal("spell-custom-" + s) || fieldVal("spell-name-" + s);
+        if (!nm) { appAlert("Fill in every spell pick (pick from the list or type one)."); return null; }
+        var lvl = row.kind === "cantrip-pick" ? 0 : (parseInt(fieldVal("spell-level-" + s) || "1", 10) || 1);
+        spells.push({ name: nm, level: lvl });
+      }
+      return { picks: spells };
+    }
+    var texts = [];
+    for (var t = 0; t < picks; t++) {
+      var v = fieldVal("text-" + t);
+      if (!v) { appAlert("Fill in every pick."); return null; }
+      texts.push(v);
+    }
+    return { picks: texts };
+  }
+
+  async function submitLevelupChoice(player, choiceId, payloadOverride) {
+    if (!configured) return setupNeeded();
+    var c = charByPlayer[player];
+    if (!c) return;
+    var row = (owedChoicesByChar[c.id] || []).filter(function (r) { return r.id === choiceId; })[0];
+    if (!row) return;
+    var payload = payloadOverride || null;
+    if (!payload) {
+      var block = document.querySelector('[data-lu-choice="' + choiceId + '"]');
+      if (!block) return;
+      payload = gatherLevelupPayload(c, row, block);
+      if (!payload) return;
+    }
+    var fresh = await readCharRow(player);
+    if (!fresh) { appAlert("Could not re-read the character. Try again."); return; }
+    var res;
+    try {
+      res = await db.rpc("apply_levelup_choices", {
+        p_character_id: c.id, p_choice_id: choiceId,
+        p_payload: payload, p_expected_revision: fresh.revision
+      });
+    } catch (e) { appAlert("That choice did not save. Check the connection and try again."); return; }
+    if (res.error) { appAlert(res.error.message || "That choice did not save."); return; }
+    loadCharacters();
+    loadHomeParty();
+  }
+
   function charCard(p, c, open) {
     var isNpc = isNpcPlayer(p.player);
     var pb = profBonus(c.level);
@@ -18879,6 +19331,12 @@ function noteAchievements() {
     if (c.background) subMeta.push(c.background);
     if (c.alignment) subMeta.push(c.alignment);
     if (c.xp !== null && c.xp !== undefined) subMeta.push(c.xp + " XP");
+    // Level-up system: how far to the next level (level comes from
+    // XP now — ruling 1). At 20 there is no next level to show.
+    if (c.xp !== null && c.xp !== undefined && window.QTLevelUp) {
+      var prog = QTLevelUp.xpProgress(c.xp);
+      if (prog.nextAt !== null) subMeta.push(prog.remaining + " XP to level " + (prog.level + 1));
+    }
     // HP, hit dice, and death saves are DM-only to change (see the
     // Security section of PHASE-1-DESIGN.md): players see the numbers,
     // the DM gets the buttons. A player may edit only their own sheet.
@@ -18932,12 +19390,13 @@ function noteAchievements() {
       '<div class="char-tab-panel" data-char-sheet-panel="basics">' +
       (c.image_url ? '<img class="char-img" src="' + escapeHtml(c.image_url) + '" alt="">' : '') +
       '<div class="char-head"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
-      '<span class="level">' + escapeHtml(p.label) + '</span></div>' +
+      '<span class="level">' + escapeHtml(p.label) + '</span>' +
+      ((owedChoicesByChar[c.id] || []).length ? '<span class="levelup-badge">' + (owedChoicesByChar[c.id] || []).length + ' level-up choice' + ((owedChoicesByChar[c.id] || []).length > 1 ? 's' : '') + ' to make</span>' : '') + '</div>' +
       '<p class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") +
       ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) +
       ' - AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</p>' +
       (subMeta.length ? '<p class="meta">' + subMeta.map(escapeHtml).join(" · ") + '</p>' : '') +
-      '<div class="sheet-scores">' + scoresHtml + '</div></div>' +
+      '<div class="sheet-scores">' + scoresHtml + '</div>' + levelupSectionHtml(c, p) + '</div>' +
       '<div class="char-tab-panel hidden" data-char-sheet-panel="combat">' +
       '<div class="combat-grid">' +
       '<div class="combat-stat"><span>Armor Class</span><strong>' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</strong></div>' +
@@ -19162,6 +19621,16 @@ function noteAchievements() {
         undoChange(btn.dataset.undoChange);
       });
     });
+    root.querySelectorAll("[data-levelup-apply]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        submitLevelupChoice(btn.dataset.player, btn.dataset.levelupApply, null);
+      });
+    });
+    root.querySelectorAll("[data-levelup-already]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        submitLevelupChoice(btn.dataset.player, btn.dataset.levelupAlready, { resolution: "already_applied" });
+      });
+    });
   }
 
   // Step 3: the DM's HP +/- buttons go through apply_character_change,
@@ -19338,6 +19807,16 @@ function noteAchievements() {
       var el = $(id);
       if (el) el.disabled = lockStats;
     });
+    // Level-up system (ruling 1): an existing character's level
+    // comes from XP and is never typed in — the field is read-only
+    // and saveChar leaves the stored level alone. Correcting the XP
+    // is the correction lever. A brand-new character still picks a
+    // starting level here.
+    var lvlInput = $("char-level");
+    if (lvlInput) {
+      lvlInput.readOnly = !!c;
+      lvlInput.title = c ? "Level comes from XP now. To correct a level, correct the XP." : "";
+    }
     $("char-modal").classList.remove("hidden");
   }
 
@@ -19567,6 +20046,7 @@ function noteAchievements() {
       // Editing (vault or seated): UPDATE by row id, never upsert.
       // Seat/mirror fields are not sent, so an edit cannot move a
       // character or break the active-story mirror.
+      delete row.level; // level comes from XP (award_xp); an edit never sets it
       delete row.campaign_id; delete row.party_id; delete row.user_id;
       res = await db.from("characters").update(row).eq("id", charModalRowId);
     } else if (charModalVault) {
@@ -20818,6 +21298,45 @@ function noteAchievements() {
     btn.textContent = text;
     if (hapticLabel) btn.appendChild(hapticLabel);
   }
+  // Price the defeated enemies and offer the DM a pre-filled XP
+  // award (per hero, adjustable). Cancelling awards nothing; the
+  // log's XP effect stays available for any other amount.
+  async function offerBattleXpAward() {
+    if (!combatants.length) return;
+    var defeated = combatants.filter(function (cb) { return cb.side === "enemy" && (cb.hp || 0) <= 0; });
+    if (!defeated.length) return;
+    if (!enemyRef) { try { await loadEnemyRef(); } catch (e) { /* priced below as unpriced */ } }
+    var total = 0, unpriced = [];
+    defeated.forEach(function (cb) {
+      var ref = findEnemy(cb.name);
+      var xp = ref && window.QTLevelUp ? QTLevelUp.xpForCr(ref.cr) : null;
+      if (xp === null || xp === undefined) { unpriced.push(cb.name); return; }
+      total += xp;
+    });
+    var heroes = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; })
+      .filter(function (c) { return c && c.id && !isNpcPlayer(c.player); });
+    if (!heroes.length || total <= 0) {
+      if (unpriced.length) appAlert("The battle is cleared. These defeated enemies have no CR on file, so no XP was pre-filled: " + unpriced.join(", ") + ". Award XP from the log if they were worth any.");
+      return;
+    }
+    var each = Math.floor(total / heroes.length);
+    var msg = "The defeated enemies are worth " + total + " XP in total" +
+      (unpriced.length ? " (not counting " + unpriced.join(", ") + " — no CR on file)" : "") +
+      ". Award this much XP to each of the " + heroes.length + " heroes (adjust if you like):";
+    var answer = await appPrompt(msg, String(each));
+    if (answer === null || answer === undefined) return;
+    var amount = parseInt(answer, 10);
+    if (isNaN(amount) || amount === 0) return;
+    for (var i = 0; i < heroes.length; i++) {
+      var res = await db.rpc("award_xp", {
+        p_character_id: heroes[i].id, p_amount: amount,
+        p_detail: "Battle: defeated enemies (" + total + " XP shared)",
+        p_source: "battle", p_source_ref: campaignId()
+      });
+      if (res.error) appAlert("The battle XP did not apply to " + (heroes[i].name || heroes[i].player) + ": " + (res.error.message || "unknown error"));
+    }
+  }
+
   async function clearBattle() {
     if (!configured) return setupNeeded();
     if (!isActingDm()) return; // combat state is DM-only
@@ -20848,6 +21367,11 @@ function noteAchievements() {
     // BEFORE the combatants are deleted (the RPC re-checks the
     // still-standing rows). Never blocks the clear.
     await recordCombatOutcome();
+    // Level-up system (ruling 10): the award reads its XP from the
+    // fight itself. The defeated enemies are priced from the enemy
+    // reference (CR -> XP), split across the heroes, and the DM
+    // confirms or adjusts the per-hero amount before anything lands.
+    await offerBattleXpAward();
     await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).neq("id", "00000000-0000-0000-0000-000000000000"); });
     currentTurn = 0;
     battleState = { round: 1, current_combatant_id: null };
