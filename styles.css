@@ -968,23 +968,15 @@ header .subtitle {
   pointer-events: none;
 }
 
-/* Layer kick (fix-batch 99, v460): while this class is on #app, the
-   content layer is promoted with a no-op transform. app.js adds it
-   for a beat on every view switch and every return to the page,
-   which forces the compositor to tear down and re-rasterize the
-   content layer — the app-side answer to the iOS stale-layer ghost
-   in which the PREVIOUS view's buttons kept painting at ~25% over
-   the live page (five sightings, 2026-12-13; diagnosis in
-   fix-rehearsal/2026-12-13-washed-out-return). The transform moves
-   nothing: #app's descendants are plain flow apart from sticky
-   bars (a transform does not disturb sticky) and one fixed
-   case, a fullscreen map — and the helper in app.js stands down
-   while a fullscreen map is up, since its fixed element is the
-   one descendant a transform would re-anchor. Every overlay
-   lives at body level, outside #app entirely. */
-#app.layer-kick {
-  transform: translateZ(0);
-}
+/* (v460's #app.layer-kick rule lived here. Removed in v461,
+   fix-batch 99 round 2: the kick re-rasterized the visible region
+   but the stale control layers survived underneath it — on the
+   phone the ghost hid while scrolling and popped back at the
+   bottom of the retained scroll height. Round 2 removes the
+   layer promoters at the source (the button :active rule below)
+   instead, and the kick's own transform promoted #app at exactly
+   the switch/return moments, so it came out with them. The full
+   record is in fix-rehearsal/2026-12-13-item99-round2.) */
 
 /* (v405) Card-style tap targets carry the tick label too (see
    addHapticTapOverlay in app.js). The label covers its target, so
@@ -1454,11 +1446,20 @@ button:hover {
 
 /* Button rule (fix-batch #35): every action button looks pressed
    while tapped, so the tap itself gives feedback before the result
-   shows. Subtle on purpose: a 1px sink plus a slight dim, never a
-   layout shift. */
+   shows. Subtle on purpose: a sink plus a slight dim, never a
+   layout shift. The sink and dim are painted with inset shadows
+   ONLY (fix-batch 99 round 2, v461): the original transform +
+   filter version gave every tapped button its own composited
+   layer on iOS, and those layers are what went stale — the
+   previous view's buttons kept painting over the live page with
+   the old view's scroll height attached (five sightings plus the
+   v460 phone verdict, 2026-12-13). Every other :active rule in
+   this file already presses with background/border alone; this
+   rule now stays in that non-promoting vocabulary, with the
+   inset shadows carrying the pressed read the transform and
+   filter used to give. */
 button:active {
-  transform: translateY(1px);
-  filter: brightness(0.92);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3), inset 0 0 0 999px rgba(0, 0, 0, 0.08);
 }
 
 button.danger {
