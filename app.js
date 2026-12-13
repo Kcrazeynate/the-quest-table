@@ -23209,6 +23209,12 @@ function noteAchievements() {
   function musicStartSlotElement(el, track, offsetSec, onRejected) {
     var st = musicSlot(el);
     musicEnsureElBridge(el);
+    // Fix-batch 103: an element muted at the element level as a
+    // musicStart unlock vehicle must run full again now that it is
+    // the vehicle — but only in the gains world, where the design
+    // keeps the element at full volume and lets the gain level it.
+    // With no gain, the fade machinery owns el.volume; leave it.
+    if (musicGainForEl(el)) { try { el.volume = 1; } catch (e) {} }
     st.mode = "el";
     st.file = track.file;
     st.src = null;
@@ -23616,6 +23622,16 @@ function noteAchievements() {
       : "[music] audio context closed — rebuilding the audio graph");
     try { if (musicAudioA) musicAudioA.pause(); } catch (e) {}
     try { if (musicAudioB) musicAudioB.pause(); } catch (e) {}
+    // Fix-batch 103: a pause is not a discard. An element carrying
+    // a start (the musicStart unlock play is the standing case)
+    // that is discarded mid-interruption can be resumed by the
+    // system when the interruption ends, past the reach of any
+    // code — the module refs are nulled directly below. Strip the
+    // resource as well, so a discarded element holds nothing there
+    // is to resume. The restart below reads only module state
+    // captured before this point, never the old elements.
+    try { if (musicAudioA) { musicAudioA.removeAttribute("src"); musicAudioA.load(); } } catch (e) {}
+    try { if (musicAudioB) { musicAudioB.removeAttribute("src"); musicAudioB.load(); } } catch (e) {}
     musicAudioA = null;
     musicAudioB = null;
     musicGainA = null;
@@ -24621,6 +24637,17 @@ function noteAchievements() {
     var unlockEl = musicOtherEl();
     if (!unlockEl.src && musicSharedTrack) unlockEl.src = musicSharedTrack;
     musicSetElVolume(unlockEl, 0);
+    // Fix-batch 103: the gain mute above governs the element only
+    // when it is bridged into the graph; an unbridged element plays
+    // straight to the device at its own volume, which nothing else
+    // ever sets. Mute the element itself as well, so this unlock is
+    // silent in its own right for however long the start lives —
+    // including past a discard, when the re-check below rebuilds
+    // the graph and this element is thrown away with the start
+    // still on it (see the item-103 diagnosis). The element volume
+    // is restored where an element legitimately carries a track
+    // (musicStartSlotElement and the bookmark element-resume arm).
+    try { unlockEl.volume = 0; } catch (e) {}
     try {
       var up = unlockEl.play();
       if (up && up.catch) up.catch(function () {});
@@ -24742,6 +24769,10 @@ function noteAchievements() {
           // loaded), re-point it at the file and load afresh — a bare
           // play() on an errored element never re-fetches.
           musicEnsureElBridge(resumeEl);
+          // Fix-batch 103: same unlock-mute restore as
+          // musicStartSlotElement — this element is about to carry
+          // the resumed track, so in the gains world it runs full.
+          if (musicGainForEl(resumeEl)) { try { resumeEl.volume = 1; } catch (e) {} }
           var resumeSt = musicSlot(resumeEl);
           resumeSt.mode = "el";
           resumeSt.file = resumeFile;
