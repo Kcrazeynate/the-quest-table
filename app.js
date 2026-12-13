@@ -23348,10 +23348,17 @@ function noteAchievements() {
         // toggle, so after an interruption a tap resumed the track
         // and the click then paused it again, and the music would
         // not start.
+        // Fix-batch 97: also arm the audibility check on return. A
+        // page that survives backgrounding can come back with the
+        // context frozen and the shared offset past the track's end,
+        // a state both the resume above and the resync are gated out
+        // of; the verify is the only clock-independent check, and
+        // until now it was armed only by starts. It no-ops when
+        // paused, so a deliberate pause is untouched.
         document.addEventListener("visibilitychange", function () {
-          if (!document.hidden) { musicResumeIfInterrupted(); musicResyncTick(); }
+          if (!document.hidden) { musicResumeIfInterrupted(); musicResyncTick(); if (musicPlaying) musicVerifyAudible(); }
         });
-        window.addEventListener("focus", function () { musicResumeIfInterrupted(); musicResyncTick(); });
+        window.addEventListener("focus", function () { musicResumeIfInterrupted(); musicResyncTick(); if (musicPlaying) musicVerifyAudible(); });
       }
     }
     return musicActive === "A" ? musicAudioA : musicAudioB;
