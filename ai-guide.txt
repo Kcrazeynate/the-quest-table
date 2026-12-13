@@ -5,7 +5,7 @@ For an AI helping a player in this campaign. Read this first.
 This is the full text of the in-app AI Guide (menu > AI Guide) as a
 plain file, so an AI without an account can read the whole guide
 without signing in. Start at llms.txt
-(https://kcrazeynate.github.io/the-quest-table/llms.txt): it is the
+(https://quest-table.pages.dev/llms.txt): it is the
 front door, with direct links to the Campaign State and Archive
 files and this guide.
 
@@ -20,9 +20,9 @@ links to the Campaign State and Archive files and this guide. Read
 the Campaign State first — it holds where the party is, the
 situation, the current goal, open threads, and the party, in short
 facts. State is per campaign:
-https://kcrazeynate.github.io/the-quest-table/campaign-state-be05183e-0f9f-483c-b600-411b64b7b5ae.json
+https://quest-table.pages.dev/campaign-state-be05183e-0f9f-483c-b600-411b64b7b5ae.json
 is the story being played now (Dragon of Icespire Peak); the plain
-https://kcrazeynate.github.io/the-quest-table/campaign-state.json
+https://quest-table.pages.dev/campaign-state.json
 always mirrors the table's active campaign. The live board, chat,
 log, sheets, and quests need sign-in as a table member — the State
 and Archive files do not. If this guide and the Campaign State
