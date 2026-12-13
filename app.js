@@ -2822,7 +2822,11 @@
   // breaks while the columns are missing. Once it runs, the code
   // check takes effect.
 
-  var INVITE_BASE_URL = "https://kcrazeynate.github.io/the-quest-table/";
+  // v455 (Cloudflare switch): the site's canonical home is the
+  // Cloudflare Pages origin. Invite links and sign-up email redirects
+  // must be absolute, so this names the Pages origin outright. The
+  // GitHub Pages copy stays up as a fallback but no longer mints links.
+  var INVITE_BASE_URL = "https://quest-table.pages.dev/";
 
   function inviteLink(id) {
     if (!id) return null;
@@ -14484,7 +14488,12 @@ function noteAchievements() {
   }
 
   // ---------- Area maps on log entries ----------
-  var HUB_BASE = "https://kcrazeynate.github.io/the-quest-table/assets/";
+  // v455 (Cloudflare switch): same-origin relative asset base. The
+  // app is served from the site root on both origins (Pages root,
+  // GitHub project path), so "assets/…" resolves correctly on each.
+  // Rows saved before the switch carry the old absolute GitHub form;
+  // assetPathOf() below normalises both forms when matching.
+  var HUB_BASE = "assets/";
   // Each area map sits in one world square (wx, wy are the world-map
   // grid indices). The world square is the anchor: the area map is a
   // small patch of ground centered on its marker in that square.
@@ -14532,17 +14541,27 @@ function noteAchievements() {
   LEGACY_SETTLEMENT_BLUEPRINT_TIERS[HUB_BASE + "area-blueprint-village.jpg"] = "Village";
   LEGACY_SETTLEMENT_BLUEPRINT_TIERS[HUB_BASE + "area-blueprint-town.jpg"] = "Town";
   LEGACY_SETTLEMENT_BLUEPRINT_TIERS[HUB_BASE + "area-blueprint-city.jpg"] = "City";
+  // v455: stored area-map URLs come in two forms — the pre-switch
+  // absolute GitHub URLs already sitting in saved rows, and the
+  // same-origin relative form built from HUB_BASE now. Matching
+  // compares only the path from "assets/" on, so both forms match.
+  function assetPathOf(url) {
+    var s = String(url || "");
+    var i = s.indexOf("assets/");
+    return i >= 0 ? s.slice(i) : s;
+  }
   function isLegacySettlementBlueprint(url) {
-    return !!LEGACY_SETTLEMENT_BLUEPRINT_TIERS[url];
+    return !!LEGACY_SETTLEMENT_BLUEPRINT_TIERS[assetPathOf(url)];
   }
   function settlementTierFor(kind) {
     var k = normMapKind(kind);
     return (k === "City" || k === "Town" || k === "Village") ? k : null;
   }
   function settlementTierOfUrl(url) {
-    var s = SETTLEMENT_AREA_MAPS.find(function (x) { return x.url === url; });
+    var key = assetPathOf(url);
+    var s = SETTLEMENT_AREA_MAPS.find(function (x) { return assetPathOf(x.url) === key; });
     if (s) return s.tier;
-    return LEGACY_SETTLEMENT_BLUEPRINT_TIERS[url] || null;
+    return LEGACY_SETTLEMENT_BLUEPRINT_TIERS[key] || null;
   }
   // Stable pick of a tier's gallery stand-in: same seed, same
   // variant, so a settlement keeps its layout between visits
@@ -18947,7 +18966,10 @@ function noteAchievements() {
     return dots;
   }
 
-  var HUB_URL = "https://kcrazeynate.github.io/the-quest-table/";
+  // v455 (Cloudflare switch): same-origin relative base ("" + path),
+  // so NPC roster portraits and the enemy reference load from
+  // whichever origin served the app. See HUB_BASE above.
+  var HUB_URL = "";
 
   function isNpcPlayer(player) {
     return String(player || "").indexOf("npc_") === 0;
