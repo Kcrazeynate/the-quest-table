@@ -23359,6 +23359,16 @@ function noteAchievements() {
   // element one (reload; if reloads keep failing, drop to an honest
   // pause that keeps the bookmark).
   function musicWatchBufferSlot(el, st) {
+    // Fix-batch 99 audio round 2 (fix pass, rehearsal race): a start
+    // in flight owns the slot until it lands or is retired. The
+    // clone rehearsal showed this watchdog reloading mid-start —
+    // during a bookmark resume's re-check window it started the
+    // track on the old stuck context, and the escalation rebuild
+    // that followed discarded that start, leaving nothing to start
+    // on the fresh graph. Defer exactly as musicVerifyAudible does:
+    // the reload is not lost, because once the in-flight start
+    // lands (or is retired) later ticks judge the result as usual.
+    if (musicStartInFlight) return;
     if (!st.src) {
       musicLastCurrentTime = -1;
       musicStallTicks = 0;
@@ -23580,19 +23590,57 @@ function noteAchievements() {
   // not let play. If music was playing, the current track is
   // re-pointed at its last known position on a fresh element, the
   // musicReloadCurrentTrack shape one level down.
-  function musicRebuildAudio() {
+  // The optional replaceStuckCtx argument (fix-batch 99 audio
+  // round 2) is for the one caller that rebuilds against a context
+  // that is stuck but NOT closed — the standalone home-screen app
+  // can leave the shared context "interrupted" after another app
+  // takes the audio session, with resume() never winning it back.
+  // Nulling musicAudioCtx alone would not mint a fresh context
+  // there: musicEnsureAudio re-adopts hubAudioCtx whenever its
+  // state is not "closed", so the rebuild would re-adopt the very
+  // context that is stuck. The flag therefore closes the old
+  // context and clears the hub ref before the ensure step runs, so
+  // a genuinely new AudioContext is minted and becomes the new
+  // hubAudioCtx. Closing (not just dropping) the old context is
+  // also what lets the SFX side re-adopt the fresh one later: its
+  // unlock re-reads the hub ref once its own ref reads "closed".
+  // Callers that pass nothing — the closed-context paths in
+  // musicStart and musicRevive — get exactly the old behaviour.
+  function musicRebuildAudio(replaceStuckCtx) {
     var file = musicCurrentFile;
     var el = musicActiveEl();
     var pos = el ? musicSlotPos(el) : 0;
     var wasPlaying = musicPlaying;
-    console.warn("[music] audio context closed — rebuilding the audio graph");
+    console.warn(replaceStuckCtx
+      ? "[music] audio context stuck (" + (musicAudioCtx ? musicAudioCtx.state : "none") + ") — replacing the audio engine"
+      : "[music] audio context closed — rebuilding the audio graph");
     try { if (musicAudioA) musicAudioA.pause(); } catch (e) {}
     try { if (musicAudioB) musicAudioB.pause(); } catch (e) {}
     musicAudioA = null;
     musicAudioB = null;
     musicGainA = null;
     musicGainB = null;
+    var replacedCtx = replaceStuckCtx ? musicAudioCtx : null;
     musicAudioCtx = null;
+    if (replaceStuckCtx) {
+      // The hub ref and the music ref name the same shared context
+      // in every reachable state (each side adopts the other's), but
+      // close both if they ever differed, so no stuck context is
+      // left merely dropped instead of closed.
+      var stuckCtx = hubAudioCtx;
+      hubAudioCtx = null;
+      var stuckList = [stuckCtx];
+      if (replacedCtx && replacedCtx !== stuckCtx) stuckList.push(replacedCtx);
+      for (var sci = 0; sci < stuckList.length; sci++) {
+        var sc = stuckList[sci];
+        if (sc && sc.state !== "closed") {
+          try {
+            var stuckClose = sc.close();
+            if (stuckClose && stuckClose.catch) stuckClose.catch(function () {});
+          } catch (e) { /* already gone: the fresh context below is the point */ }
+        }
+      }
+    }
     // The old slots' sources belonged to the dead context; the fresh
     // elements start with fresh slots and no bridges. Decoded buffers
     // survive: an AudioBuffer is not tied to the context that decoded
@@ -24463,6 +24511,30 @@ function noteAchievements() {
   // rebuild would double it. Deliberate-pause semantics and the
   // verify's behaviour are untouched; a resume iOS refuses
   // outright still ends in the verify's honest drop, as before.
+  //
+  // Fix-batch 99 audio round 2: the resume above is not the last
+  // word. In the standalone home-screen app, another app taking
+  // the audio session during a pause can leave this context
+  // "interrupted" with resume() never winning the session back —
+  // every recovery in this module retries resume() on that same
+  // context, and the rebuild machinery was gated on "closed", a
+  // state the standalone teardown never reports, so the tap cycle
+  // repeated against a dead context forever (Safari's identical
+  // context recovers, which is why only the standalone container
+  // failed). So if the race-capped resume still has not reached
+  // "running", escalate: replace the engine outright (the rebuild
+  // taught to mint a genuinely fresh context for a non-closed
+  // one — see musicRebuildAudio), then one race-capped resume on
+  // the fresh context. A fresh AudioContext created inside this
+  // tap's async chain is the strongest session claim the web
+  // platform has, and it does not depend on the
+  // navigator.audioSession lever standalone is known to ignore.
+  // The escalation fires only after an in-gesture resume has
+  // already failed, so a healthy start never rebuilds; and it
+  // lives only in this start-path function, so no timer, watchdog
+  // or return handler can trigger it. Returns true for the
+  // escalation rebuild as for the closed one, so the bookmark
+  // branch re-resolves its element.
   async function musicRecheckCtxBeforeStart() {
     if (!musicAudioCtx) { musicEnsureAudio(); return false; }
     var rebuilt = false;
@@ -24481,6 +24553,31 @@ function noteAchievements() {
           new Promise(function (res) { setTimeout(res, 700); })
         ]);
       } catch (e) { /* refused: the start proceeds, and the verify drops honestly if it stays silent */ }
+    }
+    if (musicAudioCtx && musicAudioCtx.state !== "running") {
+      // Still not running after the resume race: the context is
+      // stuck, not merely slow, and another resume on it is the
+      // cycle that never recovered. Replace the engine instead,
+      // with the rebuild's own restart suppressed exactly as in
+      // the closed branch above — the caller owns the start it is
+      // about to make. If even the fresh context is refused (the
+      // other app genuinely still holds the session), the start
+      // proceeds and the verify's honest drop remains the bound,
+      // but the next tap now starts from the fresh graph rather
+      // than the dead one.
+      var escKeepFile = musicCurrentFile;
+      musicCurrentFile = "";
+      musicRebuildAudio(true);
+      musicCurrentFile = escKeepFile;
+      rebuilt = true;
+      if (musicAudioCtx && musicAudioCtx.state !== "running") {
+        try {
+          await Promise.race([
+            musicAudioCtx.resume(),
+            new Promise(function (res) { setTimeout(res, 700); })
+          ]);
+        } catch (e) { /* refused: the start proceeds, and the verify drops honestly if it stays silent */ }
+      }
     }
     return rebuilt;
   }
@@ -24600,12 +24697,22 @@ function noteAchievements() {
         // of the competing track: two live sources, the app aware
         // of only one.
         var resumeToken = musicPlayToken;
+        // Fix-batch 99 audio round 2 (fix pass, rehearsal race):
+        // this resume starts its source directly, not through
+        // musicPlayTrack, so nothing else holds the in-flight flag
+        // for it — hold it here, across the fetch and the re-check
+        // below, or the buffer watchdog can reload mid-start onto
+        // the context the re-check's escalation is about to replace
+        // (see musicWatchBufferSlot). Every exit below clears it
+        // again: the superseded/paused returns, the no-element
+        // return, and the moment this branch's own start lands.
+        musicStartInFlight = true;
         var resumeBuf = musicBufCache[resumeFile] || (await musicGetBuffer(resumeFile));
         // Paused or superseded while the buffer was fetching: do
         // not start anything. musicPause has already re-bookmarked
         // from the current state, and the next Play tap retries the
         // resume.
-        if (resumeToken !== musicPlayToken || !musicPlaying) return;
+        if (resumeToken !== musicPlayToken || !musicPlaying) { musicStartInFlight = false; return; }
         // Fix-batch 99 (v460): the buffer fetch above is the last
         // await before this start — re-check the engine at the
         // final moment (see musicRecheckCtxBeforeStart). A rebuild
@@ -24615,12 +24722,15 @@ function noteAchievements() {
         // did during the fetch, so the token is re-read after it.
         if (await musicRecheckCtxBeforeStart()) {
           resumeEl = musicActive === "A" ? musicAudioA : musicAudioB;
-          if (!resumeEl) return;
+          if (!resumeEl) { musicStartInFlight = false; return; }
         }
-        if (resumeToken !== musicPlayToken || !musicPlaying) return;
+        if (resumeToken !== musicPlayToken || !musicPlaying) { musicStartInFlight = false; return; }
         if (resumeBuf) {
           musicStopSlot(resumeEl);
           musicStartSlotBuffer(resumeEl, resumeTrack, resumeBuf, resumePos);
+          // The branch's own start has landed: release the flag,
+          // as musicPlayTrack's startWith does when its start lands.
+          musicStartInFlight = false;
           musicFade(resumeEl, musicTargetVolume(), 800);
         } else {
           // v421: this path used to require resumeEl.paused, so a
@@ -24642,6 +24752,9 @@ function noteAchievements() {
           }
           try { resumeEl.currentTime = resumePos; } catch (e) {}
           var resumePlay = resumeEl.play();
+          // The element play is issued: the start has landed, so
+          // release the flag here too (see the buffer arm above).
+          musicStartInFlight = false;
           if (resumePlay && resumePlay.catch) resumePlay.catch(function () {
             // The resume was rejected: drop back to paused honestly and
             // keep the bookmark, so the next Play tap retries the resume
