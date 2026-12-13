@@ -9612,6 +9612,7 @@ body[data-retire="visibility"] .tab-panel.active {
   var currentView = "tall";
   var nowEl = document.getElementById("gt-now");
   function show(view) {
+    var viewChanged = currentView !== view;
     currentView = view;
     if (retireMode === "detach") {
       var inc = view === "tall" ? tallEl : shortEl;
@@ -9623,6 +9624,16 @@ body[data-retire="visibility"] .tab-panel.active {
     } else {
       tallEl.classList.toggle("active", view === "tall");
       shortEl.classList.toggle("active", view === "short");
+      if (retireMode === "visibility" && viewChanged) {
+        // Visibility retirement keeps the outgoing view's space in
+        // the flow, so the incoming view lands a full view-height
+        // from where the user is looking (the tall view runs to
+        // thousands of px) and the switch reads as a blank page.
+        // Bring the incoming view to the user. The layout being
+        // probed — both views in flow, one invisible — is unchanged.
+        var incV = view === "tall" ? tallEl : shortEl;
+        if (incV.scrollIntoView) incV.scrollIntoView();
+      }
     }
     nowEl.textContent = "You are on: " + (view === "tall" ? "TALL" : "SHORT");
     document.getElementById("gt-btn-tall").classList.toggle("gt-current", view === "tall");
