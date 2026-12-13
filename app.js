@@ -13919,8 +13919,11 @@ function noteAchievements() {
   // campaign, with an on/off toggle each. A toggle flips the
   // enabled flag in the database, it does not unsubscribe the
   // device, so turning it back on needs no permission dance.
-  // The list renders even when this browser cannot do push, so a
-  // phone can pause the PC and the other way around.
+  // Remove is stronger: after a confirm it deletes the row
+  // outright, so the device stops for good (and if the row is
+  // this browser's own subscription, this browser unsubscribes
+  // too). The list renders even when this browser cannot do
+  // push, so a phone can pause or remove the PC and back.
   var pushEnabledColumn = true;
   async function refreshPushDevices() {
     var list = $("push-devices");
@@ -13965,7 +13968,8 @@ function noteAchievements() {
       var on = d.enabled !== false;
       var mine = myEndpoint && d.endpoint === myEndpoint;
       return '<div class="row push-device-row"><span>' + escapeHtml(d.label) + (mine ? ' <span class="hint">(this device)</span>' : '') + '</span>' +
-        '<button type="button" class="push-switch" data-push-id="' + escapeHtml(String(d.id)) + '" aria-pressed="' + on + '"' + (pushEnabledColumn ? '' : ' disabled') + '><span class="push-switch-knob"></span><span class="push-switch-label">' + (on ? "On" : "Off") + '</span></button></div>';
+        '<button type="button" class="push-switch" data-push-id="' + escapeHtml(String(d.id)) + '" aria-pressed="' + on + '"' + (pushEnabledColumn ? '' : ' disabled') + '><span class="push-switch-knob"></span><span class="push-switch-label">' + (on ? "On" : "Off") + '</span></button>' +
+        '<button type="button" class="small-danger" data-push-remove="' + escapeHtml(String(d.id)) + '" data-push-label="' + escapeHtml(d.label) + '" data-push-endpoint="' + escapeHtml(d.endpoint) + '">Remove</button></div>';
     }).join("");
     if (note) note.textContent = pushEnabledColumn ? "" : "Device toggles need a small database update first. Ask the site admin for the migration file.";
     list.querySelectorAll("[data-push-id]").forEach(function (btn) {
@@ -13979,6 +13983,42 @@ function noteAchievements() {
         }
         await refreshPushDevices();
         if (pushRegistration) await refreshPushStatus();
+      });
+    });
+    list.querySelectorAll("[data-push-remove]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        var label = btn.dataset.pushLabel || "this device";
+        if (!(await appConfirm("Remove " + label + " from your devices? It will stop getting notifications. You can add it back by turning notifications on from that device.", "Remove", "Keep it"))) return;
+        btn.disabled = true;
+        // The delete asks for the removed row back: the owner-only
+        // policy silently filters out anyone else's rows, so an
+        // empty result means nothing was removed and we say so.
+        var del = await db.from("push_subscriptions").delete().eq("id", btn.dataset.pushRemove).eq("user_id", currentUser.id).select("id");
+        if (del.error || !del.data || !del.data.length) {
+          var status = $("push-status");
+          if (status) status.textContent = "Could not remove that device. Check the connection and try again.";
+          btn.disabled = false;
+          return;
+        }
+        // If the removed row is this browser's own subscription,
+        // let go of it locally too, so this device really stops.
+        var wasMine = false;
+        try {
+          if (pushRegistration) {
+            var mySub = await pushRegistration.pushManager.getSubscription();
+            if (mySub && mySub.endpoint === btn.dataset.pushEndpoint) {
+              await mySub.unsubscribe();
+              wasMine = true;
+            }
+          }
+        } catch (e) {}
+        await refreshPushDevices();
+        if (wasMine) {
+          if (pushRegistration) await refreshPushStatus();
+        } else {
+          var st = $("push-status");
+          if (st) st.textContent = "Removed " + label + ". It will not get notifications any more.";
+        }
       });
     });
   }
