@@ -7108,62 +7108,14 @@ function noteAchievements() {
     sub.textContent = TAB_SUBTITLES[tab];
   }
 
-  // ---------- Layer kick (fix-batch 99, v460) ----------
-  // Nathan's iPhone, five sightings on 2026-12-13 (Safari and the
-  // home-screen app): after a view switch, or a return from
-  // backgrounding, the PREVIOUS view's buttons (Sign out, the AI
-  // Guide / State / AI Chat tabs, Save key / Clear key) kept
-  // painting at ~25% over the live page, which worked perfectly
-  // underneath — a save landed while ghosted, verified server-side.
-  // Scrolling and taps never repainted it; a reload cured it once
-  // and not another time. The diagnosis
-  // (fix-rehearsal/2026-12-13-washed-out-return) inventoried every
-  // dim/fade mechanism in the app and found none that can do this:
-  // it is a stale composited layer iOS will not drop, and what
-  // ghosts is selective — always the previous view's CONTROLS,
-  // never text or cards. Controls are the elements iOS promotes
-  // to their own layers here: every button carries the :active
-  // transform/filter rule and most carry the haptic-tick overlay
-  // (an absolutely positioned label inside a positioned host).
-  // The only app-side lever is to force the compositor to tear
-  // the content layer down and re-rasterize it, which is what
-  // this does: promote #app with a no-op transform (the
-  // .layer-kick rule in styles.css) for a beat, then let go. The
-  // transform moves nothing. #app's descendants are almost all
-  // plain flow (its sticky bars are unaffected by a transform);
-  // the one real exception is a fullscreen map, whose fixed
-  // element would re-anchor to #app for the beat — so the kick
-  // stands down while a fullscreen map is up. Fired from exactly
-  // two places: the end of switchTab below (every view switch
-  // goes through it) and the return wiring registered right
-  // after this helper (pageshow, visibilitychange, focus) —
-  // the wiring lives here, in this scope, because the file's
-  // second IIFE (the version-notice block at the very end)
-  // cannot see this function. A re-kick while one is pending
-  // just extends the same beat — no stacking, no per-tap cost.
-  var layerKickTimer = null;
-  function kickLayer() {
-    var app = document.getElementById("app");
-    if (!app) return;
-    if (document.querySelector("#map-view.map-fullscreen, .area-map-holder.area-fullscreen")) return;
-    app.classList.add("layer-kick");
-    if (layerKickTimer) clearTimeout(layerKickTimer);
-    layerKickTimer = setTimeout(function () {
-      layerKickTimer = null;
-      app.classList.remove("layer-kick");
-    }, 120);
-  }
-  // The stale-layer ghost also arrives on a return from
-  // backgrounding — the frozen page restores with the previous
-  // view's control layer still composited over it. Kick on every
-  // return signal; pageshow is wired too, because a
-  // back/forward-cache restore fires it without a
-  // visibilitychange.
-  window.addEventListener("pageshow", kickLayer);
-  document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) kickLayer();
-  });
-  window.addEventListener("focus", kickLayer);
+  // (v460's kickLayer helper and its pageshow / visibilitychange /
+  // focus wiring lived here. Removed in v461, fix-batch 99 round 2:
+  // the kick re-rasterized the visible region but never dropped the
+  // stale control layers, and its transform promoted #app at every
+  // switch and return. Round 2 removes the layer promoters at the
+  // source instead — the button :active rule in styles.css no
+  // longer uses transform or filter. Full record:
+  // fix-rehearsal/2026-12-13-item99-round2/REPORT.md.)
 
   function switchTab(name, push) {
     // Leaving the Story Creator editor with unsaved edits asks
@@ -7229,11 +7181,6 @@ function noteAchievements() {
     updateHeaderSubtitle(name);
     var loader = TAB_LOADERS[name];
     if (loader) loader();
-    // Fix-batch 99 (v460): a view switch is one of the two places
-    // the stale-layer ghost is born — the outgoing view's buttons
-    // are the layer iOS kept. Kick the content layer so the new
-    // view is re-rasterized clean (see kickLayer above).
-    kickLayer();
   }
 
   // ---------- Panel dock (v411) ----------
