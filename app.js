@@ -97,12 +97,17 @@
   function isCampaignOwner() {
     return !!(currentUser && currentCampaign && currentCampaign.owner_id && currentCampaign.owner_id === currentUser.id);
   }
-  // Table host: whoever created the table (parties.created_by). This
-  // is not the same as the active story's owner: on the Nathan &
-  // Angela table Nathan created the table and plays a character,
-  // while Angela is DM and owns the Dragon of Icespire Peak story,
-  // so a campaign-owner check alone hid the music mode selector
-  // from the host (v284).
+  // Table host: parties.created_by, which starts as whoever
+  // created the table and passes to the earliest-joined
+  // remaining member when the host leaves (table host
+  // succession, Nathan 2026-12-12: tables get the same
+  // hand-off rule as campaigns; the move happens inside
+  // leave_party). This is not the same as the active story's
+  // owner: on the Nathan & Angela table Nathan created the
+  // table and plays a character, while Angela is DM and owns
+  // the Dragon of Icespire Peak story, so a campaign-owner
+  // check alone hid the music mode selector from the host
+  // (v284).
   function isTableHost() {
     if (!currentUser) return false;
     var party = currentParty || partyById(tableId());
@@ -1290,7 +1295,36 @@
   async function leavePartyFlow(partyId) {
     var party = partyById(partyId);
     if (!party) return;
-    if (!(await appConfirm("Leave " + party.name + "? Your characters in its current campaign go back to your vault."))) return;
+    // Table host succession (Nathan, 2026-12-12): when the
+    // host leaves and members remain, leave_party hands
+    // host-ship to the earliest-joined remaining member, the
+    // same hand-off leaveCampaignFlow warns a campaign owner
+    // about. Warn about that here, the same as the campaign
+    // flow does. And under Nathan's empty-table ruling
+    // (2026-12-12, later the same evening), a sole member's
+    // leave deletes the now-empty table whatever their role
+    // -- host, DM, or player -- on leave_party's sole-member
+    // path, so the table-will-be-deleted warning keys on
+    // sole membership alone and the member count is fetched
+    // for every leaver, not just the host. (An earlier cut
+    // keyed the warning on host-and-DM: it over-promised
+    // nothing after the checker caught it, but it left a
+    // sole non-host DM deleting behind the generic text, and
+    // a sole non-DM host or player stranded the empty table;
+    // the ruling settled both directions.)
+    var soleMember = false;
+    var hostWithOthers = false;
+    var mc = await db.from("party_members").select("user_id", { count: "exact", head: true }).eq("party_id", partyId);
+    if (!mc.error && typeof mc.count === "number") {
+      if (mc.count <= 1) soleMember = true;
+      else if (party.created_by && currentUser && party.created_by === currentUser.id) hostWithOthers = true;
+    }
+    var confirmText = soleMember
+      ? "Leave " + party.name + "? You are the only member, so the table will be deleted and your characters in its current campaign go back to your vault."
+      : hostWithOthers
+        ? "Leave " + party.name + "? Another member will become the table host and the table stays. Your characters in its current campaign go back to your vault."
+        : "Leave " + party.name + "? Your characters in its current campaign go back to your vault.";
+    if (!(await appConfirm(confirmText))) return;
     var res;
     try { res = await db.rpc("leave_party", { p_party_id: partyId }); } catch (e) { res = { error: e }; }
     if (res.error) {
