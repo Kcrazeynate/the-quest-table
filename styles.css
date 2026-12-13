@@ -968,6 +968,24 @@ header .subtitle {
   pointer-events: none;
 }
 
+/* Layer kick (fix-batch 99, v460): while this class is on #app, the
+   content layer is promoted with a no-op transform. app.js adds it
+   for a beat on every view switch and every return to the page,
+   which forces the compositor to tear down and re-rasterize the
+   content layer — the app-side answer to the iOS stale-layer ghost
+   in which the PREVIOUS view's buttons kept painting at ~25% over
+   the live page (five sightings, 2026-12-13; diagnosis in
+   fix-rehearsal/2026-12-13-washed-out-return). The transform moves
+   nothing: #app's descendants are plain flow apart from sticky
+   bars (a transform does not disturb sticky) and one fixed
+   case, a fullscreen map — and the helper in app.js stands down
+   while a fullscreen map is up, since its fixed element is the
+   one descendant a transform would re-anchor. Every overlay
+   lives at body level, outside #app entirely. */
+#app.layer-kick {
+  transform: translateZ(0);
+}
+
 /* (v405) Card-style tap targets carry the tick label too (see
    addHapticTapOverlay in app.js). The label covers its target, so
    the real buttons inside a character bar — the DM's HP +/- —
