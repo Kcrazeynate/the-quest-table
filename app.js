@@ -3415,7 +3415,7 @@
     var el = $("dm-ai-chat");
     if (!el) return;
     var note = $("dm-ai-note");
-    if (note) note.textContent = aiKeyAvailable() ? "" : "No AI key is connected. Connect one in Settings, Your AI, and the DM chat will use it.";
+    if (note) note.textContent = dmAiNoteText();
     if (!dmAiChat.length) {
       el.innerHTML = '<p class="empty">No questions yet. Ask for a rule, a creature, a spell, or a story change.</p>';
       return;
@@ -3425,14 +3425,93 @@
       return '<div class="card"><p>' + escapeHtml(m.text) + '</p></div>';
     }).join("");
   }
-  // Plain-text AI call for the DM chat (the story draft path asks for
-  // JSON; this one does not). No campaign_id: the DM's own key, and no
-  // shared campaign call, so the chat stays private to the DM.
+  // The note over the DM chat. Campaign calls run on the HOST's
+  // connection (the campaign owner's key covers everyone at the
+  // table), so the note reads the campaign's AI state, not the
+  // viewer's own: a DM who is not the host is never told to
+  // connect their own key when the host's covers them, and when
+  // the host has none (or has it off) the note says the host is
+  // the one who can change that. While the campaign state is
+  // still loading, fall back to the viewer's own connection so
+  // the note never claims less than the old behaviour did; the
+  // loader re-renders when the answer lands.
+  function dmAiNoteText() {
+    var st = campaignAiStateFor(currentCampaign);
+    if (st && !st.isOwn) {
+      if (st.hasKey && st.enabled) return "";
+      if (!st.hasKey) {
+        // No key covers this campaign anywhere. Name the table
+        // host too when there is one: either host connecting a
+        // key covers the table (the table host by fallback).
+        if (st.hasTableHost) return "The host of this campaign has not connected an AI key, and neither has this table's host. Once either connects one in Settings, Your AI, the DM chat will use it.";
+        return "The host of this campaign has not connected an AI key. Once they connect one in Settings, Your AI, the DM chat will use it.";
+      }
+      if (st.viaFallback) return "This table's host has the AI switched off. The DM chat will use it once the table host turns it on.";
+      return "The host of this campaign has the AI switched off. The DM chat will use it once the host turns it on.";
+    }
+    // The viewer is the host (or the state has not loaded): the
+    // original own-connection wording, driven by the same cache
+    // it always used. The loader fires so a non-host viewer gets
+    // the campaign wording once the state lands.
+    if (!st) loadCampaignAiState();
+    return aiKeyAvailable() ? "" : "No AI key is connected. Connect one in Settings, Your AI, and the DM chat will use it.";
+  }
+  // The refusal shown when a campaign AI call cannot run on the
+  // host's connection, worded for a member who is not the host:
+  // the host is the one who can change it. Mirrors the Edge
+  // Function's own messages, so a short-circuit here and a
+  // refusal from the function read the same.
+  function campaignAiUnavailableMessage(st) {
+    if (!st.hasKey) {
+      // Mirrors the function's no-key wording for the same
+      // state: both hosts named when a distinct table host
+      // exists (either could connect the covering key), the
+      // campaign host alone when there is no table host.
+      if (st.hasTableHost) return "This campaign's host has not connected an AI key yet, and neither has this table's host. The campaign's host can connect one in Settings, Your AI. Until then the AI cannot run for this campaign.";
+      return "This campaign's host has not connected an AI key yet. The host can connect one in Settings, Your AI. Until then the AI cannot run for this campaign.";
+    }
+    if (st.viaFallback) return "This table's host has the AI switched off. The table host can turn it on in Settings, Your AI.";
+    return "This campaign's host has the AI switched off. The host can turn it on in Settings, Your AI.";
+  }
+  // Plain-text AI call for the DM chat (the story draft path asks
+  // for JSON; this one does not). The chat itself stays private to
+  // the DM (client-side only, never written to shared tables);
+  // the call carries the campaign_id, so it runs on the campaign
+  // host's connection like every campaign AI call. With no
+  // campaign open it uses the DM's own key, as before.
   async function callGeminiText(promptText) {
-    if (!aiKeyAvailable()) return { ok: false, message: "No AI key is saved on your account. Save one in Settings, or use the copy and paste option below." };
+    var body = { action: "generate", prompt: promptText };
+    if (currentCampaign && currentCampaign.id) {
+      body.campaign_id = currentCampaign.id;
+      var st = campaignAiStateFor(currentCampaign);
+      if (!st) loadCampaignAiState();
+      if (st && !st.isOwn && !(st.hasKey && st.enabled)) {
+        // The cache says the host's key is absent or off — but
+        // the host may have fixed that since the state loaded,
+        // and a member must never be stuck on a stale answer
+        // until they reload the page. Refresh once, forced,
+        // before refusing; if it is still unavailable, refuse
+        // here with the campaign wording instead of spending a
+        // generate call.
+        var fresh = await loadCampaignAiState(true);
+        var now = fresh || st;
+        if (!(now.hasKey && now.enabled)) {
+          return { ok: false, message: campaignAiUnavailableMessage(now) };
+        }
+      }
+      if (st && st.isOwn && !aiKeyAvailable()) {
+        // The viewer is the host: their own connection state,
+        // kept fresh by Settings, with the original refusal.
+        return { ok: false, message: "No AI key is saved on your account. Save one in Settings, or use the copy and paste option below." };
+      }
+      // State unknown (still loading): send the call anyway and
+      // let the function's own refusal wording speak.
+    } else if (!aiKeyAvailable()) {
+      return { ok: false, message: "No AI key is saved on your account. Save one in Settings, or use the copy and paste option below." };
+    }
     var invoked;
     try {
-      invoked = await db.functions.invoke("gemini-ai", { body: { action: "generate", prompt: promptText } });
+      invoked = await db.functions.invoke("gemini-ai", { body: body });
     } catch (e) {
       return { ok: false, message: "The AI connection is not set up yet. The Edge Function has not been deployed." };
     }
@@ -3618,6 +3697,13 @@
     if (!configured || !currentCampaign) return;
     loadDmAiChat();
     renderDmAiChat();
+    // The DM chat runs on the campaign host's connection; fetch
+    // that state so the note over the chat names the right
+    // account. Forced: opening the DM screen is the natural
+    // moment to drop a stale answer (the host may have connected
+    // a key or flipped the switch since the last visit). Fire
+    // and forget: it re-renders the note on land.
+    loadCampaignAiState(true);
     await refreshDmScreen();
   }
   // The data half of the DM screen, without the chat: re-runs when a
@@ -12276,6 +12362,69 @@ function noteAchievements() {
   var aiConnectionLoaded = false;
   var aiConnectionLoadPromise = null;
   var aiConnectionTableMissing = false;
+
+  // The CAMPAIGN's AI state: whether the campaign host's
+  // connection (the host is the campaign's owner) has a key and
+  // is switched on. Campaign AI calls run on the host's key for
+  // every member, so campaign surfaces read this, not the
+  // viewer's own connection above. The browser cannot read the
+  // host's ai_connections row (owner-only RLS), so the state
+  // comes from the Edge Function's campaign-scoped status, which
+  // returns only booleans (whether the effective connection —
+  // the campaign host's, or the table host's when it covers by
+  // fallback — has a key and is on, whose it is, and whether a
+  // distinct table host exists) and only to a member. Cached
+  // per campaign; a failed load is not cached, so the next call
+  // retries instead of reporting "no key" forever. The cache is
+  // force-refreshed when the DM screen opens and again before
+  // any refusal based on it, so a member is never held to a
+  // stale "the host has no key" after the host has fixed it.
+  var campaignAiStates = {};   // campaign_id -> { hasKey, enabled, isOwn, viaFallback, hasTableHost }
+  var campaignAiLoadPromise = null;
+  var campaignAiLoadFor = null;
+
+  // The cached state for a campaign, or null when it has not
+  // loaded (or the last load failed). Null means "unknown", and
+  // callers fall back rather than block on it.
+  function campaignAiStateFor(campaign) {
+    if (!campaign || !campaign.id) return null;
+    return campaignAiStates[campaign.id] || null;
+  }
+
+  async function loadCampaignAiState(force) {
+    var campaign = currentCampaign;
+    if (!campaign || !campaign.id || !currentUser) return null;
+    var cid = campaign.id;
+    if (!force && campaignAiStates[cid]) return campaignAiStates[cid];
+    if (campaignAiLoadPromise && campaignAiLoadFor === cid && !force) return campaignAiLoadPromise;
+    campaignAiLoadFor = cid;
+    campaignAiLoadPromise = (async function () {
+      try {
+        var st = await db.functions.invoke("gemini-ai", { body: { action: "status", campaign_id: cid } });
+        if (st.data && st.data.ok) {
+          campaignAiStates[cid] = {
+            hasKey: !!st.data.has_key,
+            enabled: st.data.enabled !== false,
+            isOwn: !!st.data.is_own,
+            viaFallback: !!st.data.via_fallback,
+            hasTableHost: !!st.data.has_table_host
+          };
+          return campaignAiStates[cid];
+        }
+      } catch (e) { /* unknown state: callers fall back */ }
+      return null;
+    })();
+    var result = await campaignAiLoadPromise;
+    campaignAiLoadPromise = null;
+    campaignAiLoadFor = null;
+    // The DM chat note reads this state; refresh it if the DM
+    // screen is on show (renderDmAiChat no-ops without its
+    // elements). Guarded so the render cannot loop: it only
+    // re-fires this loader while the state is still unknown,
+    // and a completed load has just cached it.
+    if (result && typeof renderDmAiChat === "function") renderDmAiChat();
+    return result;
+  }
 
   // The key is only usable while the connection is switched on.
   // When the host turns it off, drafting and the campaign AI
