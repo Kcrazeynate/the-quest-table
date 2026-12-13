@@ -7108,6 +7108,63 @@ function noteAchievements() {
     sub.textContent = TAB_SUBTITLES[tab];
   }
 
+  // ---------- Layer kick (fix-batch 99, v460) ----------
+  // Nathan's iPhone, five sightings on 2026-12-13 (Safari and the
+  // home-screen app): after a view switch, or a return from
+  // backgrounding, the PREVIOUS view's buttons (Sign out, the AI
+  // Guide / State / AI Chat tabs, Save key / Clear key) kept
+  // painting at ~25% over the live page, which worked perfectly
+  // underneath — a save landed while ghosted, verified server-side.
+  // Scrolling and taps never repainted it; a reload cured it once
+  // and not another time. The diagnosis
+  // (fix-rehearsal/2026-12-13-washed-out-return) inventoried every
+  // dim/fade mechanism in the app and found none that can do this:
+  // it is a stale composited layer iOS will not drop, and what
+  // ghosts is selective — always the previous view's CONTROLS,
+  // never text or cards. Controls are the elements iOS promotes
+  // to their own layers here: every button carries the :active
+  // transform/filter rule and most carry the haptic-tick overlay
+  // (an absolutely positioned label inside a positioned host).
+  // The only app-side lever is to force the compositor to tear
+  // the content layer down and re-rasterize it, which is what
+  // this does: promote #app with a no-op transform (the
+  // .layer-kick rule in styles.css) for a beat, then let go. The
+  // transform moves nothing. #app's descendants are almost all
+  // plain flow (its sticky bars are unaffected by a transform);
+  // the one real exception is a fullscreen map, whose fixed
+  // element would re-anchor to #app for the beat — so the kick
+  // stands down while a fullscreen map is up. Fired from exactly
+  // two places: the end of switchTab below (every view switch
+  // goes through it) and the return wiring registered right
+  // after this helper (pageshow, visibilitychange, focus) —
+  // the wiring lives here, in this scope, because the file's
+  // second IIFE (the version-notice block at the very end)
+  // cannot see this function. A re-kick while one is pending
+  // just extends the same beat — no stacking, no per-tap cost.
+  var layerKickTimer = null;
+  function kickLayer() {
+    var app = document.getElementById("app");
+    if (!app) return;
+    if (document.querySelector("#map-view.map-fullscreen, .area-map-holder.area-fullscreen")) return;
+    app.classList.add("layer-kick");
+    if (layerKickTimer) clearTimeout(layerKickTimer);
+    layerKickTimer = setTimeout(function () {
+      layerKickTimer = null;
+      app.classList.remove("layer-kick");
+    }, 120);
+  }
+  // The stale-layer ghost also arrives on a return from
+  // backgrounding — the frozen page restores with the previous
+  // view's control layer still composited over it. Kick on every
+  // return signal; pageshow is wired too, because a
+  // back/forward-cache restore fires it without a
+  // visibilitychange.
+  window.addEventListener("pageshow", kickLayer);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) kickLayer();
+  });
+  window.addEventListener("focus", kickLayer);
+
   function switchTab(name, push) {
     // Leaving the Story Creator editor with unsaved edits asks
     // first (fix-batch #27). The choice runs the switch for real:
@@ -7172,6 +7229,11 @@ function noteAchievements() {
     updateHeaderSubtitle(name);
     var loader = TAB_LOADERS[name];
     if (loader) loader();
+    // Fix-batch 99 (v460): a view switch is one of the two places
+    // the stale-layer ghost is born — the outgoing view's buttons
+    // are the layer iOS kept. Kick the content layer so the new
+    // view is re-rasterized clean (see kickLayer above).
+    kickLayer();
   }
 
   // ---------- Panel dock (v411) ----------
@@ -24434,6 +24496,47 @@ function noteAchievements() {
       }, 1200);
     }, 1200);
   }
+  // Fix-batch 99 (v460): last-moment engine re-check for a start.
+  // musicStart inspects the context early, inside the tap — but
+  // between that check and the actual source start sit the resume
+  // race and the shared-state fetch, and after a long
+  // backgrounding the context can die or be re-suspended inside
+  // that window (the washed-out-return diagnosis, failure modes
+  // F1/F2: a start that landed in a context iOS would not run —
+  // the source started into a frozen clock, silence, until the
+  // audibility check honestly stopped the player ~2.4 s later).
+  // So the start paths look again at the final moment: a closed
+  // context is rebuilt (the fix-batch 90 path); a non-running one
+  // gets a second, race-capped resume attempt. Returns true when
+  // the graph was rebuilt, because a rebuild replaces the
+  // elements and the caller must re-resolve its element before
+  // starting on it. The rebuild's own restart is suppressed
+  // (musicCurrentFile blanked across the call): the caller owns
+  // the start it is about to make, and a restart from inside the
+  // rebuild would double it. Deliberate-pause semantics and the
+  // verify's behaviour are untouched; a resume iOS refuses
+  // outright still ends in the verify's honest drop, as before.
+  async function musicRecheckCtxBeforeStart() {
+    if (!musicAudioCtx) { musicEnsureAudio(); return false; }
+    var rebuilt = false;
+    if (musicAudioCtx.state === "closed") {
+      var keepFile = musicCurrentFile;
+      musicCurrentFile = "";
+      musicRebuildAudio();
+      musicCurrentFile = keepFile;
+      rebuilt = true;
+      if (!musicAudioCtx) return true;
+    }
+    if (musicAudioCtx.state !== "running") {
+      try {
+        await Promise.race([
+          musicAudioCtx.resume(),
+          new Promise(function (res) { setTimeout(res, 700); })
+        ]);
+      } catch (e) { /* refused: the start proceeds, and the verify drops honestly if it stays silent */ }
+    }
+    return rebuilt;
+  }
   async function musicStart() {
     musicSetAudioSession();
     // v234: start the SFX context from this same tap, so effect sounds
@@ -24556,6 +24659,18 @@ function noteAchievements() {
         // from the current state, and the next Play tap retries the
         // resume.
         if (resumeToken !== musicPlayToken || !musicPlaying) return;
+        // Fix-batch 99 (v460): the buffer fetch above is the last
+        // await before this start — re-check the engine at the
+        // final moment (see musicRecheckCtxBeforeStart). A rebuild
+        // replaces the elements, so re-resolve this slot's element
+        // before starting on it; a pause or a competing start
+        // during the re-check supersedes the resume exactly as it
+        // did during the fetch, so the token is re-read after it.
+        if (await musicRecheckCtxBeforeStart()) {
+          resumeEl = musicActive === "A" ? musicAudioA : musicAudioB;
+          if (!resumeEl) return;
+        }
+        if (resumeToken !== musicPlayToken || !musicPlaying) return;
         if (resumeBuf) {
           musicStopSlot(resumeEl);
           musicStartSlotBuffer(resumeEl, resumeTrack, resumeBuf, resumePos);
@@ -24602,6 +24717,13 @@ function noteAchievements() {
         return;
       }
     }
+    // Fix-batch 99 (v460): the same last-moment re-check before
+    // the shared / follow / fresh-pick starts below — the
+    // shared-state fetch further up is the await the engine could
+    // have died inside. A pause landing during the re-check wins,
+    // as it does everywhere else in this function.
+    await musicRecheckCtxBeforeStart();
+    if (!musicPlaying) return;
     if (musicSharedTrack) {
       var sharedOffset = musicSharedStartedAt ? (Date.now() - musicSharedStartedAt) / 1000 : 0;
       if (sharedOffset > 600) {
