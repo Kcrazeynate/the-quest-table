@@ -238,20 +238,25 @@ function saveStyle(s) {
 var style = loadStyle();
 
 // The Roses felt is a real rose photograph, composited over the
-// chosen felt colour. Preload it at module load so it is ready
-// when the Dice tab opens; when it finishes loading, redraw the
-// felt if Roses is the current design.
-var roseImg = null, roseImgReady = false;
-try {
-  roseImg = new Image();
-  roseImg.onload = function () {
-    roseImgReady = true;
-    try {
-      if (trayFloor && style.feltDesign === "roses") applyFelt();
-    } catch (e) {}
-  };
-  roseImg.src = "assets/felt-rose.png";
-} catch (e) { roseImg = null; }
+// chosen felt colour. Perf Batch A: it used to preload at module
+// load (891 KB on every page load, though the tray starts closed);
+// it now loads lazily on the first tray init, and when it finishes
+// loading it redraws the felt if Roses is the current design.
+var roseImg = null, roseImgReady = false, roseImgLoading = false;
+function loadRoseTexture() {
+  if (roseImg || roseImgLoading) return;
+  roseImgLoading = true;
+  try {
+    roseImg = new Image();
+    roseImg.onload = function () {
+      roseImgReady = true;
+      try {
+        if (trayFloor && style.feltDesign === "roses") applyFelt();
+      } catch (e) {}
+    };
+    roseImg.src = "assets/felt-rose.webp";
+  } catch (e) { roseImg = null; roseImgLoading = false; }
+}
 
 // The line-art felt designs are transparent PNGs with gold line work,
 // made from Nathan's reference images. Preload them at module load so
@@ -747,9 +752,10 @@ function makeFeltTexture() {
   return tex;
 }
 
-// Real photo textures for the die bodies (all CC0). Loaded once at page
-// load; a die falls back to a solid color until its image arrives, then
-// refreshes to the textured look.
+// Real photo textures for the die bodies (all CC0). Perf Batch A:
+// loaded lazily on the first tray init (they used to load at page
+// load, ~1.7 MB on every boot); a die falls back to a solid color
+// until its image arrives, then refreshes to the textured look.
 var DIE_TEX = { marble: null, glitter: null, brushed: null, glitterMetal: null, glitterRough: null };
 var DIE_TEX_URLS = {
   marble: "assets/die-marble.jpg",
@@ -779,7 +785,6 @@ function loadDieTextures() {
     img.src = DIE_TEX_URLS[key];
   });
 }
-loadDieTextures();
 
 // Die body material, from the die color and design. The look is smooth
 // manufactured dice, not drawn: solid color and soft blended color, with
@@ -1341,6 +1346,10 @@ function buildTray() {
 
 function init(container) {
   if (initialized) return true;
+  // Perf Batch A: first tray use is what pulls the felt/die
+  // textures (they no longer ride along at page load).
+  loadRoseTexture();
+  loadDieTextures();
   containerEl = container;
   if (!containerEl) return false;
   renderer = new THREE.WebGLRenderer({ antialias: true });
