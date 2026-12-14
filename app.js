@@ -7158,6 +7158,12 @@ function noteAchievements() {
     document.querySelectorAll(".tab-btn").forEach(function (b) {
       b.classList.toggle("active", b.dataset.tab === name);
     });
+    // Fix-batch 99 round 4: opening Settings applies the
+    // remembered sub-tab filter BEFORE the panel becomes active,
+    // so the panel can only ever paint in its filtered state.
+    // loadSettings runs the same call again through the loader
+    // below; showSettingsTab is idempotent.
+    if (name === "settings") showSettingsTab(readSettingsTabPref());
     document.querySelectorAll(".tab-panel").forEach(function (p) {
       p.classList.toggle("active", p.id === "tab-" + name);
     });
