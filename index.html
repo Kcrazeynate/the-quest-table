@@ -1190,6 +1190,10 @@
     <section id="tab-dice" class="tab-panel">
       <h2>Dice Roller</h2>
       <p class="hint">Every roll is saved to the roll log below.</p>
+      <div id="dice3d-status" class="hidden">
+        <p class="hint" id="dice3d-status-text"></p>
+        <p><button type="button" id="dice3d-retry" class="small hidden">Load 3D dice again</button></p>
+      </div>
       <div id="dice3d-wrap" class="dice3d-wrap hidden">
         <div id="dice3d-tray" class="dice3d-tray"></div>
         <p class="hint dice3d-hint">Real 3D dice. They tumble with physics and the result is whatever lands face up.</p>
@@ -1669,6 +1673,8 @@
               <select id="tray-shape-select" class="style-select"></select>
               <p class="hint">Your style is remembered on this device.</p>
             </details>
+            <p class="hint hidden" id="dice3d-design-status"></p>
+            <p><button type="button" id="dice3d-design-retry" class="small hidden">Load dice designer again</button></p>
             <p class="hint">Roll on the Dice tab, with the floating dice button.</p>
           </div>
       
@@ -2766,10 +2772,13 @@
   </div>
 </div>
 
-<script type="module" src="dice3d.js?v=49"></script>
+<!-- Perf Batch B: dice3d.js (the 3D dice engine), class-data.js and
+     levelup-logic.js no longer load at boot. app.js loads them on
+     first need (dice tray / dice designer / first roll for the
+     engine; first character, board, story or battle-XP flow for the
+     character data), using these exact versioned URLs so the
+     30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="class-data.js?v=1"></script>
-<script src="levelup-logic.js?v=1"></script>
-<script src="app.js?v=466"></script>
+<script src="app.js?v=467"></script>
 </body>
 </html>
