@@ -1919,10 +1919,107 @@
     return showAppDialog({ text: message, showCancel: true, showInput: true, inputValue: defaultValue, okValue: null, cancelValue: null });
   }
 
-  // Bridge for dice3d.js (a separate module, loaded before app.js):
-  // its one alert uses the styled modal when the app has loaded,
-  // and falls back to the native alert if it has not.
+  // Bridge for dice3d.js (a separate module): its one alert uses
+  // the styled modal when the app has loaded, and falls back to the
+  // native alert if it has not. Perf Batch B: the module itself no
+  // longer loads at boot — see ensureDice3D below.
   window.appAlert = appAlert;
+
+  // ---------- Perf Batch B: lazy loaders ----------
+  // dice3d.js (three.js + cannon-es, ~342 KB wire) and the character
+  // data pair (class-data.js + levelup-logic.js) used to load for
+  // every visitor at boot. They now load on first need only, through
+  // the two deduped loaders below. The URLs keep the exact versioned
+  // query strings the boot <script> tags used, so the 30-day
+  // immutable cache rules in _headers keep working. A failed load
+  // clears the in-flight promise, so the next call is a real retry.
+  function loadScriptOnce(url, isReady) {
+    return new Promise(function (resolve) {
+      if (isReady()) { resolve(true); return; }
+      var settled = false;
+      function done(ok) {
+        if (settled) return;
+        settled = true;
+        resolve(ok && isReady());
+      }
+      var s = document.createElement("script");
+      s.src = url;
+      s.onload = function () { done(true); };
+      s.onerror = function () { done(false); };
+      document.head.appendChild(s);
+      // Watchdog: a script that neither loads nor errors (a stalled
+      // connection) must not leave the caller waiting forever.
+      setTimeout(function () { done(isReady()); }, 20000);
+    });
+  }
+
+  var charDataPromise = null;
+  function charDataReady() {
+    return !!(window.QT_CLASS_DATA && window.QTLevelUp);
+  }
+  // Loads class-data.js, then levelup-logic.js (it builds QTLevelUp
+  // from QT_CLASS_DATA at load, so the order matters). Resolves true
+  // when both globals are live, false on any failure.
+  function ensureCharData() {
+    if (charDataReady()) return Promise.resolve(true);
+    if (charDataPromise) return charDataPromise;
+    charDataPromise = loadScriptOnce("class-data.js?v=1", function () { return !!window.QT_CLASS_DATA; })
+      .then(function (ok) {
+        if (!ok) return false;
+        return loadScriptOnce("levelup-logic.js?v=1", charDataReady);
+      })
+      .then(function (ok) {
+        if (!ok) charDataPromise = null; // failed: the next call retries
+        return ok;
+      });
+    return charDataPromise;
+  }
+  // The retry offer for tap-triggered character flows: true when the
+  // data is there (possibly after the user taps Try again), false
+  // when the user chooses to carry on without it — the call sites'
+  // existing no-data fallbacks then apply, exactly as they did when
+  // these files failed to load before Batch B.
+  async function ensureCharDataWithRetry(what) {
+    if (await ensureCharData()) return true;
+    var again = await appConfirm("The character data could not load — check the connection. " + what, "Try again", "Carry on without it");
+    if (again) return ensureCharDataWithRetry(what);
+    return false;
+  }
+
+  var dice3DLoadPromise = null;
+  var dice3DLoadFailed = false;
+  function dice3DReady() {
+    return !!(window.HubDice3D && window.HubDice3D.init);
+  }
+  // Loads the 3D dice engine as a module script (the import map in
+  // index.html still resolves its three / cannon-es imports, and
+  // dice3d.js's own init() starts the tray textures, so engine and
+  // textures arrive in the same first-use wave — Batch A's seam).
+  // Resolves true when window.HubDice3D is live, false on failure.
+  function ensureDice3D() {
+    if (dice3DReady()) return Promise.resolve(true);
+    if (dice3DLoadPromise) return dice3DLoadPromise;
+    dice3DLoadFailed = false;
+    dice3DLoadPromise = new Promise(function (resolve) {
+      var settled = false;
+      function done(ok) {
+        if (settled) return;
+        settled = true;
+        resolve(ok && dice3DReady());
+      }
+      var s = document.createElement("script");
+      s.type = "module";
+      s.src = "dice3d.js?v=49";
+      s.onload = function () { done(true); };
+      s.onerror = function () { done(false); };
+      document.head.appendChild(s);
+      setTimeout(function () { done(dice3DReady()); }, 20000);
+    }).then(function (ok) {
+      if (!ok) { dice3DLoadPromise = null; dice3DLoadFailed = true; }
+      return ok;
+    });
+    return dice3DLoadPromise;
+  }
 
   // v241: take the user to profile creation. The Profile lives inside
   // the Home tab (#home-profile-view), not a tab of its own, so the old
@@ -3902,6 +3999,10 @@
       list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
       return;
     }
+    // Perf Batch B: my full sheet renders on Home, so this is a
+    // first character flow too — load the character data before
+    // rendering it (same fallback behaviour as loadCharacters).
+    await ensureCharData();
     // The full row, not the compact columns: charCard needs the
     // whole sheet (AC, stats, spells, inventory) for my card.
     var res = await db.from("characters").select("*").eq("party_id", tableId());
@@ -5417,12 +5518,31 @@ async function loadProfileRecord() {
   // 2026-12-11). The level-up buttons are bound here, scoped to
   // this modal's own block and character; everything else stays
   // look-only (hidden by the CSS, unbound here).
-  function openVaultSheet(c) {
+  async function openVaultSheet(c) {
     var body = $("vault-sheet-body");
     var title = $("vault-sheet-title");
     var modal = $("vault-sheet-modal");
     if (!body || !modal) return;
     if (title) title.textContent = (c.name || "Unnamed") + " — Full sheet";
+    // Perf Batch B: the full sheet renders QT-derived pieces, so a
+    // tap here loads the character data first, with a retry offer on
+    // failure. Carrying on without it renders the sheet with the
+    // existing no-data fallbacks.
+    if (!charDataReady()) {
+      // Fix pass: open the sheet at once with a loading line, so
+      // the tap gives visible feedback for the whole wait (the
+      // no-silent-taps rule) instead of looking dead until the
+      // data lands. The render below replaces the line whether the
+      // data arrives or the user carries on without it, so the
+      // loading state can never be left standing.
+      body.innerHTML = '<p class="empty">Loading the sheet...</p>';
+      modal.classList.remove("hidden");
+      await ensureCharDataWithRetry("The sheet will open without its level-up and class details.");
+      // Closed again while the data was loading (Close button,
+      // backdrop, Escape): stay closed rather than reopening a
+      // sheet the user has already dismissed.
+      if (modal.classList.contains("hidden")) return;
+    }
     body.innerHTML = charCard({ player: c.player, label: "Your character" }, c, true);
     bindCharSheetTabs(body);
     body.querySelectorAll("[data-spell-desc]").forEach(function (btn) {
@@ -6888,6 +7008,9 @@ function noteAchievements() {
       root.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
       return;
     }
+    // Perf Batch B: shared-story cards carry the QT challenge-class
+    // tag, so the character data loads before the board renders.
+    await ensureCharData();
     boardData = await loadBoardData();
     renderMissionBoard(root);
   }
@@ -6899,6 +7022,7 @@ function noteAchievements() {
       root.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
       return;
     }
+    await ensureCharData();
     boardData = await loadBoardData();
     renderMissionBoard(root);
   }
@@ -8218,6 +8342,11 @@ function noteAchievements() {
   }
 
   async function loadStories() {
+    // Perf Batch B: the Story Creator prices enemies and runs the
+    // level check from the character data. Loading it as the tab
+    // opens means it is ready before the editor renders (the editor
+    // also re-checks — see renderStoryEditor).
+    ensureCharData();
     var list = $("story-list");
     var editor = $("story-editor");
     if (!list) return;
@@ -10068,7 +10197,21 @@ function noteAchievements() {
   }
 
   function storyCrOptions(selected) {
-    if (!window.QT_CLASS_DATA) return '<option value="">?</option>';
+    if (!window.QT_CLASS_DATA) {
+      // Perf Batch B fix pass: the character data has not landed
+      // yet, so the real CR list cannot be built — but a saved CR
+      // must still ride through this fallback render as the
+      // select's value. With only the "?" option the select reads
+      // back as "", and anything that reads it (syncStoryEnemyRow,
+      // via collectStoryForm) would write that "" over the stored
+      // CR, which a later Save would persist. syncStoryEnemyRow
+      // also stands down on CR in this state; this preserving
+      // option keeps the row honest and the two in agreement.
+      if (selected !== null && selected !== undefined && String(selected) !== "") {
+        return '<option value="">?</option><option value="' + escapeHtml(String(selected)) + '" selected>CR ' + escapeHtml(String(selected)) + '</option>';
+      }
+      return '<option value="">?</option>';
+    }
     var keys = Object.keys(QT_CLASS_DATA.crXp).sort(function (a, b) {
       return (QT_CLASS_DATA.crXp[a].xp || 0) - (QT_CLASS_DATA.crXp[b].xp || 0);
     });
@@ -10090,7 +10233,11 @@ function noteAchievements() {
     h += '<div class="enemy-rows">';
     enemies.forEach(function (e, ei) {
       var isCustom = e.name && refNames.indexOf(e.name) === -1;
-      h += '<div class="enemy-row" data-enemy-row="' + ei + '">' +
+      // Fix pass: the row also carries its saved CR stamped on it
+      // (data-enemy-cr), so syncStoryEnemyRow can preserve the CR
+      // per-row while the character data is absent, without relying
+      // on list positions that shift as rows are collected.
+      h += '<div class="enemy-row" data-enemy-row="' + ei + '" data-enemy-cr="' + escapeHtml(e.cr || "") + '">' +
         '<select data-enemy-field="name">' +
           refNames.map(function (n) { return '<option value="' + escapeHtml(n) + '"' + (!isCustom && e.name === n ? " selected" : "") + '>' + escapeHtml(n) + '</option>'; }).join("") +
           '<option value="__custom"' + (isCustom || !e.name ? " selected" : "") + '>Custom…</option>' +
@@ -10112,6 +10259,19 @@ function noteAchievements() {
   // input and refresh the creatures display line. Returns the list.
   function syncStoryEnemyRow(rowEl) {
     var enemies = [];
+    // Perf Batch B fix pass: while the character data has not
+    // landed, the CR select holds only the fallback render, so its
+    // value is not evidence of the enemy's CR and a change to it
+    // must not be written back. In that state the CR write stands
+    // down: each row keeps the CR stamped on the row itself at
+    // render time (data-enemy-cr — per-row, so it cannot be
+    // shifted by other rows being added, dropped, or collected),
+    // while name, count and custom-name edits still apply. The
+    // select's own non-empty value (which, in the fallback render,
+    // is that same saved CR) is only a fallback if the stamp is
+    // somehow absent. Once the data is in, the select is real and
+    // is read exactly as before.
+    var crDataAbsent = !window.QT_CLASS_DATA;
     rowEl.querySelectorAll("[data-enemy-row]").forEach(function (er) {
       var nameSel = er.querySelector('[data-enemy-field="name"]');
       var custom = er.querySelector('[data-enemy-field="custom"]');
@@ -10120,7 +10280,14 @@ function noteAchievements() {
       else if (nameSel) name = nameSel.value;
       var countEl = er.querySelector('[data-enemy-field="count"]');
       var crEl = er.querySelector('[data-enemy-field="cr"]');
-      if (name) enemies.push({ name: name, count: parseInt(countEl ? countEl.value : "1", 10) || 1, cr: crEl ? crEl.value : "" });
+      var cr;
+      if (crDataAbsent) {
+        var savedCr = er.getAttribute("data-enemy-cr");
+        cr = (savedCr !== null && savedCr !== undefined) ? savedCr : (crEl && crEl.value ? crEl.value : "");
+      } else {
+        cr = crEl ? crEl.value : "";
+      }
+      if (name) enemies.push({ name: name, count: parseInt(countEl ? countEl.value : "1", 10) || 1, cr: cr });
     });
     var hidden = rowEl.querySelector('[data-f="enemies"]');
     if (hidden) hidden.value = JSON.stringify(enemies);
@@ -10579,6 +10746,33 @@ function noteAchievements() {
   function renderStoryEditor() {
     var editor = $("story-editor");
     if (!editor || !currentStory) return;
+    // Perf Batch B: if the character data is not in yet (first
+    // editor open, or a failed load), start it now and re-render
+    // once when it lands, so the CR options, encounter XP and the
+    // level check appear instead of their no-data fallbacks. The
+    // render below proceeds either way, so the editor never waits.
+    if (!charDataReady()) {
+      ensureCharData().then(function (ok) {
+        if (ok && currentStory && $("story-editor")) {
+          // Fix pass: collect the form before replacing it, as
+          // every other re-render path in this editor does —
+          // otherwise anything typed during the wait (still
+          // focused, so no change event has collected it yet) is
+          // lost when the DOM is rebuilt. The enemy rows are
+          // synced first so their in-progress edits are collected
+          // too; that is safe in this state because their CR
+          // selects carry the saved CRs and sync preserved CR
+          // throughout the wait.
+          var ed = $("story-editor");
+          ed.querySelectorAll('[data-f="enemies"]').forEach(function (hidden) {
+            var rowEl = hidden.closest(".story-list-row");
+            if (rowEl) syncStoryEnemyRow(rowEl);
+          });
+          collectStoryForm();
+          renderStoryEditor();
+        }
+      });
+    }
     closeStoryHelp();
     var s = currentStory;
     var html = '<div class="row"><button type="button" id="story-back-btn">← Back to my stories</button></div>';
@@ -15994,6 +16188,11 @@ function noteAchievements() {
       list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
       return;
     }
+    // Perf Batch B: the cards render QT-derived pieces (XP progress,
+    // level-up pickers, the How-it-works panel), so the character
+    // data loads before the render. On failure the render proceeds
+    // with the existing no-data fallbacks, and the next load retries.
+    await ensureCharData();
     var res = await db.from("characters").select("*").eq("party_id", tableId());
     if (res.error) {
       list.innerHTML = '<p class="error">Could not load characters.</p>';
@@ -20864,6 +21063,11 @@ function noteAchievements() {
 
   async function openCharModal(player, existing, vault) {
     if (!configured) return setupNeeded();
+    // Perf Batch B: character creation/editing is a first character
+    // flow — start the character data loading now (not awaited: the
+    // form itself uses none of it), so the sheet that follows renders
+    // complete. loadCharacters gates on it for real.
+    ensureCharData();
     var c = existing;
     if (!c && !vault) {
       var res = await db.from("characters").select("*").eq("party_id", tableId()).eq("player", player).single();
@@ -21645,30 +21849,64 @@ function noteAchievements() {
     if (!advOk && modeSel.value !== "normal") modeSel.value = "normal";
   }
 
-  // 3D physics roller: start it the first time the Dice tab opens, once
-  // the dice3d module has loaded. If it never loads, the tray stays hidden
-  // and the 2D roller below is used instead.
+  // 3D physics roller (Perf Batch B): the dice3d module no longer
+  // loads at boot. The first Dice tab open, the first visit to the
+  // dice Design section in Settings, or the first roll starts the
+  // load through ensureDice3D(); while it is in flight the tray area
+  // and the Design section show a loading line (never a dead tap),
+  // and a failed load shows an honest line with a retry button. The
+  // 2D roller below the tray works throughout, loaded or not.
   var dice3DStarted = false;
-  var dice3DRetries = 0;
   var diceDesignShown = false;
-  var diceDesignRetries = 0;
+  var diceStatusWired = false;
+  function setDiceTrayStatus(text, showRetry) {
+    var wrap = $("dice3d-status");
+    var label = $("dice3d-status-text");
+    var retry = $("dice3d-retry");
+    if (!wrap || !label) return;
+    if (!text) { wrap.classList.add("hidden"); return; }
+    label.textContent = text;
+    if (retry) retry.classList.toggle("hidden", !showRetry);
+    wrap.classList.remove("hidden");
+    if (retry && !diceStatusWired) {
+      diceStatusWired = true;
+      retry.addEventListener("click", function () { initDice3D(); });
+    }
+  }
+  function setDiceDesignStatus(text, showRetry) {
+    var label = $("dice3d-design-status");
+    var retry = $("dice3d-design-retry");
+    if (label) {
+      label.textContent = text || "";
+      label.classList.toggle("hidden", !text);
+    }
+    if (retry) {
+      retry.classList.toggle("hidden", !showRetry);
+      if (!retry.dataset.wired) {
+        retry.dataset.wired = "1";
+        retry.addEventListener("click", function () { showDiceDesign(); });
+      }
+    }
+  }
   // The dice Design disclosure lives in Settings (Display tab),
   // but it was only unhidden and populated by initDice3D, which
   // runs when the Dice tab loads. Going straight to Settings left
   // the section with no Design control at all (fix-batch #46).
-  // This shows it and fills the pickers whenever Settings
-  // renders, and initDice3D calls it too, so the pickers are
-  // built exactly once. The dice3d module loads as a deferred
-  // module script, so it retries briefly until it arrives.
+  // This shows it and fills the pickers whenever Settings renders,
+  // and initDice3D calls it too, so the pickers are built exactly
+  // once. Perf Batch B: it also starts the engine load when the
+  // module is not in yet, with the status line as feedback.
   function showDiceDesign() {
     if (diceDesignShown) return;
-    if (typeof window.HubDice3D === "undefined" || !window.HubDice3D || !window.HubDice3D.buildPickers) {
-      if (diceDesignRetries < 20) {
-        diceDesignRetries++;
-        setTimeout(showDiceDesign, 250);
-      }
+    if (!dice3DReady() || !window.HubDice3D.buildPickers) {
+      setDiceDesignStatus("Loading the dice designer\u2026", false);
+      ensureDice3D().then(function (ok) {
+        if (ok) { showDiceDesign(); return; }
+        setDiceDesignStatus("The 3D dice could not load — check the connection. The 2D roller on the Dice tab still works.", true);
+      });
       return;
     }
+    setDiceDesignStatus("", false);
     var styleSec = $("dice3d-style");
     if (!styleSec) return;
     styleSec.classList.remove("hidden");
@@ -21677,22 +21915,28 @@ function noteAchievements() {
   }
   function initDice3D() {
     if (dice3DStarted) return;
-    if (typeof window.HubDice3D === "undefined" || !window.HubDice3D || !window.HubDice3D.init) {
-      // The dice3d module loads async and may not be here yet when the
-      // Dice tab first opens. Retry briefly until it arrives, so the
-      // 3D tray shows on load instead of only after the first roll.
-      if (dice3DRetries < 20) {
-        dice3DRetries++;
-        setTimeout(initDice3D, 250);
-      }
+    if (!dice3DReady() || !window.HubDice3D.init) {
+      // First tray open: start the engine load and say so on the
+      // tray. When it lands, run again and build the tray; the
+      // textures start inside the module's own init(), so engine
+      // and textures arrive in this same first-use wave.
+      setDiceTrayStatus("Loading 3D dice\u2026", false);
+      ensureDice3D().then(function (ok) {
+        if (ok) { initDice3D(); return; }
+        setDiceTrayStatus("The 3D dice could not load — check the connection. The dice roller below still works.", true);
+      });
       return;
     }
     var tray = $("dice3d-tray");
     if (!tray) return;
     var ok = false;
     try { ok = window.HubDice3D.init(tray); } catch (e) { ok = false; }
-    if (!ok) return;
+    if (!ok) {
+      setDiceTrayStatus("The 3D dice could not start. The dice roller below still works.", true);
+      return;
+    }
     dice3DStarted = true;
+    setDiceTrayStatus("", false);
     var wrap = $("dice3d-wrap");
     if (wrap) wrap.classList.remove("hidden");
     showDiceDesign();
@@ -21743,8 +21987,20 @@ function noteAchievements() {
     if (rollBtn) rollBtn.disabled = true;
 
     // 3D physics path: the dice decide the result, then it is logged
-    // exactly like a 2D roll.
+    // exactly like a 2D roll. Perf Batch B: a first roll made while
+    // the engine is still arriving waits for it (the result box
+    // already shows Rolling... and the Roll button is disabled);
+    // a load that already failed goes straight to the 2D path
+    // instead of retrying on every roll — the tray's retry button
+    // is the retry path.
     var use3D = typeof window.HubDice3D !== "undefined" && window.HubDice3D && window.HubDice3D.ready;
+    if (!use3D && !dice3DLoadFailed) {
+      box.innerHTML = '<span class="big">...</span><span class="detail">Rolling...</span>';
+      if (await ensureDice3D()) {
+        initDice3D();
+        use3D = typeof window.HubDice3D !== "undefined" && window.HubDice3D && window.HubDice3D.ready;
+      }
+    }
     if (use3D) {
       var physCount = isAdv ? 2 : count;
       box.innerHTML = '<span class="big">...</span><span class="detail">Rolling...</span>';
@@ -22603,6 +22859,13 @@ function noteAchievements() {
     if (!combatants.length) return;
     var defeated = combatants.filter(function (cb) { return cb.side === "enemy" && (cb.hp || 0) <= 0; });
     if (!defeated.length) return;
+    // Perf Batch B: pricing reads QTLevelUp.xpForCr. If the
+    // character data cannot load, say so plainly instead of calling
+    // every enemy unpriced; the log's XP effect stays available.
+    if (!(await ensureCharData())) {
+      appAlert("The battle is cleared. The XP tables could not load, so no XP was pre-filled. Award XP from the log instead.");
+      return;
+    }
     if (!enemyRef) { try { await loadEnemyRef(); } catch (e) { /* priced below as unpriced */ } }
     var total = 0, unpriced = [];
     defeated.forEach(function (cb) {
