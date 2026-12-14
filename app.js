@@ -24423,6 +24423,24 @@ function noteAchievements() {
     // consistent pair and does not follow anything stale.
     await musicLoadSkipVotes();
     if (!musicPlaying) return;
+    // Fix-batch 103 round 2: the follow / drift correction below
+    // must not compete with a start this phone just made. A
+    // resync whose reads straddle a Play tap can hold a shared
+    // clock that predates the tap (the bookmark branch rewrites
+    // the clock only after its start lands, and the escalation
+    // path takes ~2 s to land it): mid-start, the correction
+    // started the track on the context the re-check was about
+    // to replace and bumped the play token, so the bookmark
+    // resume aborted and the player dropped; just after the
+    // start landed, the same stale read cut the bookmark source
+    // and restarted the same track at the stale offset — the
+    // split-second stray sound of item 103. Defer to an
+    // in-flight start (as the watchdog and the verify already
+    // do) and to the player's standing 8 s post-start grace:
+    // drift correction runs on a 15 s cadence, so the next tick
+    // corrects as usual once the start has settled.
+    if (musicStartInFlight) return;
+    if (musicLastTrackStartAt && Date.now() - musicLastTrackStartAt < 8000) return;
     if (!musicSharedTrack || !musicSharedStartedAt) return;
     if (musicSharedTrack !== musicCurrentFile) {
       // (fix-batch 95) A poll-driven follow is an automatic start
