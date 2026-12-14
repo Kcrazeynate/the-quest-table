@@ -626,7 +626,10 @@
       // card into the haptic tap-target wiring.
       card.setAttribute("data-haptic-tap", "");
       card.innerHTML =
-        '<img src="' + c.image + '" alt="' + c.title + ' artwork">' +
+        // Perf Batch A: cards load the right-sized -card rendition
+        // (800px) lazily; the full-size c.image is only for the
+        // detail view (openCampaignDetail).
+        '<img src="' + c.image.replace(/\.webp$/, "-card.webp") + '" alt="' + c.title + ' artwork" loading="lazy" decoding="async" width="800" height="533">' +
         '<div class="campaign-card-body">' +
         '<h3>' + c.title + '</h3>' +
         '<p class="meta">' + c.levels + ' | ' + c.source + '</p>' +
@@ -6371,7 +6374,7 @@ function noteAchievements() {
     if (c.id === "lost-mine-phandelver") tags += '<span class="board-tag">Free version</span>';
     if (c.id === "dragons-stormwreck-isle") tags += '<span class="board-tag">Free version</span>';
     return '<article class="campaign-card" tabindex="0" role="button" data-board-starter="' + escapeHtml(c.id) + '" aria-label="' + escapeHtml(c.title) + ', ' + escapeHtml(c.levels) + '. View details.">' +
-      '<img src="' + c.image + '" alt="' + escapeHtml(c.title) + ' artwork">' +
+      '<img src="' + escapeHtml(c.image.replace(/\.webp$/, "-card.webp")) + '" alt="' + escapeHtml(c.title) + ' artwork" loading="lazy" decoding="async" width="800" height="533">' +
       '<div class="campaign-card-body">' +
       '<h3>' + escapeHtml(c.title) + '</h3>' +
       '<p class="meta">' + escapeHtml(c.levels) + ' | ' + escapeHtml(c.source) + '</p>' +
@@ -29810,11 +29813,12 @@ function noteAchievements() {
 // behind the "missing pins" report).
 //
 // How it works: the build number is the app.js?v=NNN this page loaded
-// with (every deploy bumps it in index.html, so there is no extra
-// file or deploy step to keep in step). On boot, every few minutes,
-// and whenever the tab becomes visible again, the checker fetches
-// index.html with the cache bypassed and reads the app.js?v=NNN the
-// live site serves. If the served build is NEWER than the running
+// with (every deploy bumps it in index.html). On boot, every few
+// minutes, and whenever the tab becomes visible again, the checker
+// fetches version.json with the cache bypassed and reads the build
+// number the live site serves (falling back to reading index.html
+// if version.json is missing). version.json is written at deploy
+// time with the same number. If the served build is NEWER than the running
 // one, the notice appears. Dismissing remembers that build number
 // only: if a still newer build lands later, the notice may return.
 // Nothing ever auto-reloads and nothing blocks input; Reload is the
@@ -29885,10 +29889,21 @@ function noteAchievements() {
     lastCheckAt = now;
     var running = runningVersion();
     if (!running || typeof fetch !== "function") return;
-    fetch("index.html?_vcheck=" + now, { cache: "no-store" })
-      .then(function (res) { return res.ok ? res.text() : ""; })
-      .then(function (html) {
-        var served = servedVersion(html);
+    // Perf Batch A: check the tiny version.json first (a few hundred
+    // bytes) instead of re-downloading the whole page every cycle.
+    // If it is missing or unreadable (an origin that lags a deploy),
+    // fall back to the original index.html read, so the notice can
+    // never be lost to a half-finished deploy.
+    fetch("version.json?_vcheck=" + now, { cache: "no-store" })
+      .then(function (res) { return res.ok ? res.json().catch(function () { return null; }) : null; })
+      .then(function (data) {
+        var v = data && parseInt(data.appVersion, 10);
+        if (v) return v;
+        return fetch("index.html?_vcheck=" + now, { cache: "no-store" })
+          .then(function (res) { return res.ok ? res.text() : ""; })
+          .then(function (html) { return servedVersion(html); });
+      })
+      .then(function (served) {
         if (!served || served <= running) return;
         if (dismissedVersion() === served) return;
         pendingVersion = served;
