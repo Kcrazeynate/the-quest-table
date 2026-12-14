@@ -5941,11 +5941,11 @@ body.store #bg-fade {
 }
 #home-bg-left {
   left: 0;
-  background-image: url("assets/home-bg-left.jpg");
+  background-image: url("assets/home-bg-left.webp");
 }
 #home-bg-right {
   right: 0;
-  background-image: url("assets/home-bg-right.jpg");
+  background-image: url("assets/home-bg-right.webp");
 }
 body.store #home-bg-left,
 body.store #home-bg-right {
