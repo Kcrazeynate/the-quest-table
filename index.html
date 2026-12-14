@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=275">
+<link rel="stylesheet" href="styles.css?v=276">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -253,6 +253,9 @@
     </script>
     <h1>The Quest Table</h1>
     <p class="subtitle" id="campaign-subtitle">Our shared campaign</p>
+    <div class="join-voice-row hidden" id="join-voice-row">
+      <a id="join-voice-btn" href="#" target="_blank" rel="noopener">Join Voice</a>
+    </div>
     <div class="title-flourish"><i></i></div>
   </header>
 
@@ -1499,6 +1502,11 @@
           </div>
           <p class="hint" id="campaign-board-complete-note"></p>
         </div>
+      </div>
+      <div id="campaign-discord-section">
+        <h3>Discord</h3>
+        <p class="hint">Connect this table's Discord server: a Join Voice button in the header for the table's voice channel, and table news posted into a Discord text channel. The link and the settings belong to the table, so they stay when the story on the table changes.</p>
+        <div id="campaign-discord"></div>
       </div>
       <h3>Members</h3>
       <div id="campaign-members"></div>
@@ -2779,6 +2787,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=467"></script>
+<script src="app.js?v=468"></script>
 </body>
 </html>
