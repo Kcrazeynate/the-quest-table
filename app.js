@@ -928,7 +928,7 @@
     var ids = rows.map(function (r) { return r.party_id; });
     // created_by is the table host (see isTableHost); fall back to
     // the old column list if it is not there yet.
-    var pRes = await db.from("parties").select("id, name, active_campaign_id, join_code, created_by").in("id", ids);
+    var pRes = await db.from("parties").select("id, name, active_campaign_id, join_code, created_by, discord_voice_url").in("id", ids);
     if (pRes.error) {
       pRes = await db.from("parties").select("id, name, active_campaign_id, join_code").in("id", ids);
     }
@@ -937,7 +937,7 @@
     (pRes.data || []).forEach(function (p) { byId[p.id] = p; });
     myParties = rows.map(function (r) {
       var p = byId[r.party_id] || {};
-      return { id: r.party_id, name: p.name || "Party", role: r.role || "player", active_campaign_id: p.active_campaign_id || null, join_code: p.join_code || null, created_by: p.created_by || null };
+      return { id: r.party_id, name: p.name || "Party", role: r.role || "player", active_campaign_id: p.active_campaign_id || null, join_code: p.join_code || null, created_by: p.created_by || null, discord_voice_url: p.discord_voice_url || null };
     });
     partiesAvailable = true;
   }
@@ -7222,12 +7222,31 @@ function noteAchievements() {
     "help-notifications": "Help",
     "help-settings": "Help"
   };
+  // Join Voice (Discord): the header button belongs to the table the
+  // member is currently at. No voice link set -> no button, for anyone
+  // (design §1.4: a dead button is worse than none).
+  function updateJoinVoiceButton() {
+    var row = $("join-voice-row");
+    var btn = $("join-voice-btn");
+    if (!row || !btn) return;
+    var party = currentParty || partyById(tableId());
+    var url = party ? (party.discord_voice_url || null) : null;
+    if (url) {
+      btn.setAttribute("href", url);
+      row.classList.remove("hidden");
+    } else {
+      btn.setAttribute("href", "#");
+      row.classList.add("hidden");
+    }
+  }
+
   function updateHeaderSubtitle(tab) {
     if (!tab) {
       try { tab = sessionStorage.getItem("hub-current-tab") || "home"; } catch (e) { tab = "home"; }
     }
     var sub = $("campaign-subtitle");
     if (!sub) return;
+    updateJoinVoiceButton();
     if (tab === "home" || !TAB_SUBTITLES[tab]) {
       sub.textContent = currentCampaign ? currentCampaign.name : "Our shared campaign";
       return;
@@ -27409,6 +27428,192 @@ function noteAchievements() {
 
   // ---------- Campaigns ----------
 
+  // ---------- Discord connection (2026-12-14 build) ----------
+  // One section per table, in Campaign Settings. The DM or the
+  // table's creator configures it (the RPCs enforce that server-side);
+  // other members only ever see the voice state. The webhook field is
+  // write-only: it is never read back, the input clears after save,
+  // and get_party_discord_status returns status only, never the URL.
+  function discordCanConfigure(party) {
+    if (!party || !currentUser) return false;
+    if (isPartyDm(party.id)) return true;
+    return !!(party.created_by && party.created_by === currentUser.id);
+  }
+
+  async function loadDiscordSection() {
+    var box = $("campaign-discord");
+    if (!box) return;
+    var sectionEl = $("campaign-discord-section");
+    if (sectionEl) sectionEl.style.display = "";
+    var party = currentParty || partyById(tableId());
+    if (!party) {
+      box.innerHTML = '<p class="hint">Open a table to set up its Discord connection.</p>';
+      return;
+    }
+    var canConfig = discordCanConfigure(party);
+    var status = null;
+    var statusErr = null;
+    // The status RPC is itself gated to DM/creator/admin, so a plain
+    // member's call fails and lands on the member view below. A site
+    // admin on a player seat passes the RPC and gets the full section.
+    try {
+      var sRes = await db.rpc("get_party_discord_status", { p_party_id: party.id });
+      if (sRes.error) statusErr = sRes.error; else status = sRes.data;
+    } catch (e) { statusErr = e; }
+    if (status) canConfig = true;
+
+    if (!canConfig) {
+      if (party.discord_voice_url) {
+        box.innerHTML = '<div class="card"><p class="hint">Voice is set for this table. Use the Join Voice button in the header to hop into the voice channel.</p></div>';
+      } else {
+        // Design §3: a member with no voice link set sees nothing at
+        // all here — the whole Discord section stays out of their way.
+        box.innerHTML = '';
+        if (sectionEl) sectionEl.style.display = 'none';
+      }
+      return;
+    }
+    if (!status) {
+      box.innerHTML = '<p class="hint">Discord needs the database update before it can be set up. (The Discord tables and functions are not on this database yet.)</p>';
+      return;
+    }
+
+    var toggles = status.toggles || { board: true, approvals: true, story: false, music: false };
+    var voiceNow = party.discord_voice_url
+      ? '<p class="meta">Current link: <a href="' + escapeHtml(party.discord_voice_url) + '" target="_blank" rel="noopener">' + escapeHtml(party.discord_voice_url) + '</a></p>'
+      : '<p class="meta">No voice link yet.</p>';
+    var statusLine = "";
+    if (status.disabled) {
+      statusLine = '<p class="hint"><strong>Discord disconnected</strong> \u2014 the channel didn\u2019t answer. Paste a fresh webhook below to reconnect.</p>';
+    } else if (status.configured) {
+      statusLine = '<p class="meta">Webhook saved.' + (status.last_sent_at ? ' Last message sent ' + escapeHtml(String(status.last_sent_at).slice(0, 10)) + '.' : ' No messages sent yet.') + '</p>';
+    } else {
+      statusLine = '<p class="meta">No webhook saved yet.</p>';
+    }
+    function toggleRow(key, label, hint) {
+      return '<label><input type="checkbox" data-discord-toggle="' + key + '"' + (toggles[key] ? ' checked' : '') + '> ' + label + '</label>' +
+        '<p class="hint">' + hint + '</p>';
+    }
+    box.innerHTML =
+      '<div class="card">' +
+        '<p class="title">Voice</p>' + voiceNow +
+        '<label for="discord-voice-input">Voice channel link</label>' +
+        '<input type="text" id="discord-voice-input" placeholder="https://discord.gg/\u2026" autocomplete="off" value="' + escapeHtml(party.discord_voice_url || "") + '">' +
+        '<div class="row">' +
+          '<button type="button" id="discord-voice-save">Save voice link</button>' +
+          '<button type="button" id="discord-voice-clear">Clear</button>' +
+        '</div>' +
+        '<p class="hint">In Discord, open the voice channel your table uses, choose Invite People, and paste that link here. Set the invite to never expire. An invite made from the voice channel puts everyone straight into voice.</p>' +
+        '<p class="hint" id="discord-voice-note"></p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="title">Notifications</p>' + statusLine +
+        '<label for="discord-webhook-input">Webhook URL</label>' +
+        '<input type="password" id="discord-webhook-input" placeholder="Paste the webhook URL from Discord" autocomplete="off">' +
+        '<div class="row">' +
+          '<button type="button" id="discord-webhook-save">Save webhook</button>' +
+          '<button type="button" id="discord-webhook-clear">Remove webhook</button>' +
+          '<button type="button" id="discord-test-btn">Send test message</button>' +
+        '</div>' +
+        '<p class="hint">The webhook is a secret, like a password: it is stored write-only and never shown again. In Discord: Edit Channel, Integrations, Webhooks, New Webhook, then copy its URL.</p>' +
+        '<p class="hint" id="discord-webhook-note"></p>' +
+        '<p class="title">Post to Discord when</p>' +
+        toggleRow("board", "A post lands on the Turn log", "The post\u2019s author, table, and the first part of the post, with a link back here.") +
+        toggleRow("approvals", "A character is waiting for DM approval", "So a player who can\u2019t play yet doesn\u2019t sit unseen.") +
+        toggleRow("story", "A new story is placed on the table", "An announcement for groups that plan in Discord.") +
+        toggleRow("music", "Music starts at the table", "A session-starting signal, for groups that gather in Discord.") +
+      '</div>';
+
+    var voiceNote = $("discord-voice-note");
+    var hookNote = $("discord-webhook-note");
+    $("discord-voice-save").addEventListener("click", async function () {
+      var url = ($("discord-voice-input").value || "").trim();
+      // Friendly first check (the RPC checks again, properly): a voice
+      // link is a discord.gg invite or a discord.com channel link.
+      if (url && !/^(https:\/\/)?(discord\.gg\/[A-Za-z0-9_-]+|discord(app)?\.com\/channels\/[0-9]+\/[0-9]+)/i.test(url)) {
+        if (voiceNote) voiceNote.textContent = "That doesn't look like a Discord link. Paste the invite link from the voice channel, or a discord.com link to the channel.";
+        return;
+      }
+      var res;
+      try { res = await db.rpc("set_party_voice_url", { p_party_id: party.id, p_url: url || null }); }
+      catch (e) { res = { error: e }; }
+      if (res.error) { appAlert(res.error.message || "Could not save the voice link."); return; }
+      party.discord_voice_url = url || null;
+      var mp = partyById(party.id); if (mp) mp.discord_voice_url = party.discord_voice_url;
+      updateJoinVoiceButton();
+      // Reload first, then set the note: the reload re-renders the
+      // section, which would wipe a note set on the old elements.
+      await loadDiscordSection();
+      var freshVoiceNote = $("discord-voice-note");
+      if (freshVoiceNote) freshVoiceNote.textContent = url ? "Voice link saved. The Join Voice button is in the header now." : "Voice link saved.";
+    });
+    $("discord-voice-clear").addEventListener("click", async function () {
+      var ok = await appConfirm("Clear this table\u2019s voice link? The Join Voice button will disappear for everyone.", "Clear it", "Keep it");
+      if (!ok) return;
+      var res;
+      try { res = await db.rpc("set_party_voice_url", { p_party_id: party.id, p_url: null }); }
+      catch (e) { res = { error: e }; }
+      if (res.error) { appAlert(res.error.message || "Could not clear the voice link."); return; }
+      party.discord_voice_url = null;
+      var mp = partyById(party.id); if (mp) mp.discord_voice_url = null;
+      updateJoinVoiceButton();
+      loadDiscordSection();
+    });
+    $("discord-webhook-save").addEventListener("click", async function () {
+      var url = ($("discord-webhook-input").value || "").trim();
+      if (!url) { appAlert("Paste the webhook URL from Discord first."); return; }
+      var res;
+      try { res = await db.rpc("set_party_discord_webhook", { p_party_id: party.id, p_url: url }); }
+      catch (e) { res = { error: e }; }
+      if (res.error) { appAlert(res.error.message || "Could not save the webhook."); return; }
+      await loadDiscordSection();
+      var freshHookNote = $("discord-webhook-note");
+      if (freshHookNote) freshHookNote.textContent = "Webhook saved. Send a test message to see it land in Discord.";
+    });
+    $("discord-webhook-clear").addEventListener("click", async function () {
+      var ok = await appConfirm("Remove this table\u2019s Discord webhook? Notifications stop until a fresh one is pasted. Your event choices are kept.", "Remove it", "Keep it");
+      if (!ok) return;
+      var res;
+      try { res = await db.rpc("clear_party_discord_webhook", { p_party_id: party.id }); }
+      catch (e) { res = { error: e }; }
+      if (res.error) { appAlert(res.error.message || "Could not remove the webhook."); return; }
+      loadDiscordSection();
+    });
+    $("discord-test-btn").addEventListener("click", async function () {
+      if (hookNote) hookNote.textContent = "Sending\u2026";
+      var invoked;
+      try { invoked = await db.functions.invoke("discord-notify", { body: { action: "test", party_id: party.id } }); }
+      catch (e) { invoked = { error: e }; }
+      if (invoked.error || !invoked.data || !invoked.data.ok) {
+        if (hookNote) hookNote.textContent = (invoked.data && invoked.data.message) || "The test message did not go through. Check the webhook and try again.";
+        return;
+      }
+      await loadDiscordSection();
+      var freshTestNote = $("discord-webhook-note");
+      if (freshTestNote) freshTestNote.textContent = "Test message sent. Look in your Discord channel \u2014 it should be there now.";
+    });
+    box.querySelectorAll("[data-discord-toggle]").forEach(function (input) {
+      input.addEventListener("change", async function () {
+        var vals = {};
+        box.querySelectorAll("[data-discord-toggle]").forEach(function (el) { vals[el.dataset.discordToggle] = el.checked; });
+        var res;
+        try {
+          res = await db.rpc("set_party_discord_toggles", {
+            p_party_id: party.id,
+            p_board: !!vals.board, p_approvals: !!vals.approvals,
+            p_story: !!vals.story, p_music: !!vals.music
+          });
+        } catch (e) { res = { error: e }; }
+        if (res.error) {
+          appAlert(res.error.message || "Could not save that choice.");
+          loadDiscordSection();
+          return;
+        }
+        if (hookNote) hookNote.textContent = "Saved.";
+      });
+    });
+  }
+
   async function loadCampaigns() {
     var current = $("campaigns-current");
     var list = $("campaigns-list");
@@ -27423,6 +27628,7 @@ function noteAchievements() {
     }
     await loadInviteSection();
     await loadBoardListingSection();
+    await loadDiscordSection();
     await loadPartiesSection();
     loadRenameSection();
     loadBackgroundTestSection();
