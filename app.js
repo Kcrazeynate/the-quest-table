@@ -7214,6 +7214,7 @@ function noteAchievements() {
     "help-npcs": "Help",
     "help-companions": "Help",
     "help-music": "Help",
+    "help-discord": "Help",
     "help-story": "Help",
     "help-ai": "Help",
     "help-achievements": "Help",
