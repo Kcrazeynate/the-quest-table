@@ -1167,6 +1167,10 @@
         <p class="title">Talking to the DM</p>
         <p>Post on the Turn log. The DM reads it and answers there. Do not assume the DM saw something unless it is on the Turn log.</p>
       </div>
+      <div class="card">
+        <p class="title">One DM at a time</p>
+        <p>Some campaigns are DMed by the site's own connected AI instead of an outside AI. When it is, AI Chat says so ("The site AI is DMing this campaign"), and its replies post there as AI DM. If the site AI is DMing a campaign, do not answer that campaign's AI Chat posts: one campaign has one DM. The Turn log stays open to you as usual.</p>
+      </div>
     </section>
 
     <section id="tab-quests" class="tab-panel">
@@ -1526,6 +1530,11 @@
         <p class="hint">Connect this table's Discord server: a Join Voice button in the header for the table's voice channel, and table news posted into a Discord text channel. The link and the settings belong to the table, so they stay when the story on the table changes.</p>
         <p class="hint">Join Voice in the header opens this table's Discord voice channel. The table's music plays from this site, on each person's own device, in sync — Discord only carries your voices. If you join voice on the same phone you are playing music from, iOS stops your music while you are in voice; it keeps playing for everyone else, and tapping Play when you come back picks it up. Everyone who wants the music opens the table and presses Play.</p>
         <div id="campaign-discord"></div>
+      </div>
+      <div id="campaign-ai-dm-section">
+        <h3>AI DM</h3>
+        <p class="hint">The site's connected AI can DM this campaign in AI Chat, running the story from the framework saved when the campaign started. It narrates and rules; your table still applies hit points, gold, XP, and quest changes by hand. Each DM turn counts against the campaign host's daily AI limit, like every AI call. A campaign has one DM at a time: while the site AI is DMing, an outside AI should not answer this campaign's AI Chat.</p>
+        <div id="campaign-ai-dm"></div>
       </div>
       <h3>Members</h3>
       <div id="campaign-members"></div>
@@ -2124,6 +2133,7 @@
       </div>
       <p class="hint">On an iPhone, the Enhanced voices sound best: download them in Settings → Accessibility → Read &amp; Speak → Voices → English, and they will show up here.</p>
     </div>
+    <p class="hint hidden" id="aichat-dm-banner"></p>
     <div id="aichat-list" class="aichat-list"></div>
     <button type="button" id="aichat-new-btn" class="aichat-new-btn hidden" aria-label="Jump to the newest message" title="Jump to the newest message"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16M5 13l7 7 7-7" /></svg></button>
     <form id="aichat-form" class="form" data-mode="interact">
@@ -2812,6 +2822,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=470"></script>
+<script src="app.js?v=471"></script>
 </body>
 </html>
