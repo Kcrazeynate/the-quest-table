@@ -62,8 +62,8 @@
 <div id="gate" class="gate hidden">
   <div class="gate-box">
     <h1>The Quest Table</h1>
-    <p id="gate-preview-note" class="hint hidden">Preview: nothing here is real. No account is created, no email is sent, and no password changes.</p>
-    <p id="gate-setup" class="hidden">The Table is not set up yet. The owner needs to finish the setup in config.js.</p>
+    <p id="gate-preview-note" class="hint hidden">You are viewing a preview. Nothing here is saved.</p>
+    <p id="gate-setup" class="hidden">The Quest Table is not set up yet. If you are the person setting up this site, finish the setup and reload this page.</p>
     <div id="auth-form">
       <label for="auth-email">Email</label>
       <input type="email" id="auth-email" placeholder="you@example.com" autocomplete="email">
@@ -117,7 +117,7 @@
       <div id="gate-join-couples">
         <h2>Join a campaign</h2>
         <p class="hint">You are not in a campaign yet.</p>
-        <button type="button" id="join-couples-btn">Join Nathan &amp; Angela</button>
+        <button type="button" id="join-couples-btn">Join this campaign</button>
       </div>
       <p id="gate-join-error" class="error hidden"></p>
       <h2>Or start a new campaign</h2>
@@ -131,7 +131,7 @@
         </select>
         <label for="new-campaign-password">Campaign password</label>
         <input type="password" id="new-campaign-password" placeholder="Password for players joining" autocomplete="off">
-        <p class="hint">The campaign password is recorded as the host's intent. It is not enforced yet: anyone who can sign in can join for now, until the membership rules land.</p>
+        <p class="hint">The password is saved as the host's intent. For now, anyone who can sign in can join.</p>
         <button type="button" id="create-campaign-btn">Create campaign</button>
       </div>
       <p class="hint"><button type="button" id="gate-explore-btn" class="link-btn">Not now, explore the Table first</button></p>
@@ -181,12 +181,12 @@
           <div class="home-readmore hidden" id="home-ai-readmore">
             <p><strong>How bring-your-own-AI works</strong></p>
             <p>The Quest Table doesn't sell you an AI or lock you into one. If you already use an AI, you can connect it here and put it to work at your table.</p>
-            <p><strong>One connection for the whole site.</strong> In Settings, under Your AI, you paste an API key once — Gemini is the first AI we support, and more can be added to the same connection later. That one connection is used everywhere the site needs AI. The Story Creator never asks for a separate key, because it uses the same one.</p>
+            <p><strong>One connection for the whole site.</strong> In Settings, under Your AI, you paste an API key once — Gemini is the first AI supported, and more can be added to the same connection later. That one connection is used everywhere the site needs AI. The Story Creator never asks for a separate key, because it uses the same one.</p>
             <p><strong>What it does today.</strong> With a key connected, the Story Creator can draft a whole adventure from your idea, read an adventure you paste in and sort it into places, people, and encounters, and check a draft against the checklist of what a playable story needs. Your connection also powers the DM's private helper chat for quick rules, creature, and spell lookups.</p>
             <p><strong>Your players ride on yours.</strong> A player who joins your campaign needs no AI and no key of their own. Your connection covers everyone at your table, and their AI calls are checked against your settings before anything is spent.</p>
             <p><strong>You stay in control of your key.</strong> An "AI on" switch in Settings turns your connection off everywhere at once, so nobody can use your allotment while it's off. You also set a daily cap on calls (it starts at 500) and decide whether the AI may make pictures — it's chat only unless you allow them.</p>
             <p><strong>Your key stays yours.</strong> It's stored with your account, never shown to your players, never sent anywhere except the AI service itself, and you can clear it at any time.</p>
-            <p><strong>Already use Muse?</strong> Your own Muse agent can also sign in as you and fill in the Story Creator directly — no API key needed. The built-in connection is simply the quicker path.</p>
+            <p><strong>Already have your own AI agent?</strong> It can also sign in as you and fill in the Story Creator directly — no API key needed. The built-in connection is simply the quicker path.</p>
             <p><strong>Coming:</strong> your AI will be able to run the campaign itself, narrating the story for the people you host while the site handles the dice, the maps, and the bookkeeping. That part isn't built yet — today, your AI builds stories and answers questions; the running of the game is still yours.</p>
           </div>
         </div>
@@ -252,7 +252,7 @@
       })();
     </script>
     <h1>The Quest Table</h1>
-    <p class="subtitle" id="campaign-subtitle">Our shared campaign</p>
+    <p class="subtitle" id="campaign-subtitle">A shared campaign</p>
     <div class="join-voice-row hidden" id="join-voice-row">
       <a id="join-voice-btn" href="#" target="_blank" rel="noopener">Join Voice</a>
     </div>
@@ -467,10 +467,9 @@
         <div class="composer-field">
         <label for="message-author">Posting as</label>
         <select id="message-author">
-          <option value="Rick">Rick</option>
-          <option value="Angela's Muse">Angela's Muse</option>
-          <option value="Nathan">Nathan</option>
-          <option value="Angela">Angela</option>
+          <option value="Me">Me</option>
+          <option value="My AI">My AI</option>
+          <option value="The DM">The DM</option>
           <option value="Guest">Guest</option>
         </select>
         </div>
@@ -510,7 +509,7 @@
       <div class="tab-head-row"><h2>Campaign Log</h2><button type="button" class="panel-dock-btn" data-dock-btn="log" aria-pressed="false" aria-label="Dock the Campaign Log on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button></div>
       <div class="log-intro">
         <p class="title">What the log is for</p>
-        <p>The log is the official record of the story. Entries are added on their own now: DM narration and decisions posted on the board or in the chat write themselves into the log, so the record stays up to date without anyone hand-writing it. The box at the bottom still works for adding an entry by hand, or for one with character changes or a party location. Oldest first, newest at the bottom, like a chat. It is the source of truth: both AIs read it to know what is true, and the app reads it too. An entry can change a character sheet (XP, gold, HP, items, level), move the party marker on the world map, set the current area map, and mark a place as visited. The Turn log is where we talk and decide; the log is what actually happened.</p>
+        <p>The log is the official record of the story. Entries are added on their own now: DM narration and decisions posted on the board or in the chat write themselves into the log, so the record stays up to date without anyone hand-writing it. The box at the bottom still works for adding an entry by hand, or for one with character changes or a party location. Oldest first, newest at the bottom, like a chat. It is the source of truth: the AIs at the table read it to know what is true, and the app reads it too. An entry can change a character sheet (XP, gold, HP, items, level), move the party marker on the world map, set the current area map, and mark a place as visited. The Turn log is where the table talks and decides; the log is what actually happened.</p>
       </div>
       <div class="log-filter">
         <input type="search" id="log-search" placeholder="Search the log..." aria-label="Search the log">
@@ -989,7 +988,7 @@
       </div>
       <div class="card">
         <p class="title">AI Chat</p>
-        <p>AI Chat is a chat with the DM, from the menu or from Settings. The DM replies during AI Chat's set hours, in Pacific time; outside them, your message waits until the window opens. You can dictate a message instead of typing, and pick the voice that reads replies aloud.</p>
+        <p>AI Chat is a chat with the DM, from the menu or from Settings. The DM replies during AI Chat's set hours; outside them, your message waits until the window opens. Times are the host's local time. You can dictate a message instead of typing, and pick the voice that reads replies aloud.</p>
       </div>
       <div class="card">
         <p class="title">The DM's private helper</p>
@@ -1079,7 +1078,7 @@
       <p class="hint">How the Table looks and behaves — most of it on this device only.</p>
       <div class="card">
         <p class="title">Display</p>
-        <p>Theme: Auto follows this device, and Light and Dark override it. Dice design — felt, colours, tray, even a design of your own that you upload — is remembered on this device only. If you are running the table as DM, a Background test card appears here too: it forces one scene background — No mission, On a mission, Battle, Rest, Dungeon, Town — on this device only, so you can watch it morph in without touching any quest or battle, and Back to live returns to the real background.</p>
+        <p>Theme: Auto follows this device, and Light and Dark override it. Dice design — felt, colours, tray, even a design of your own that you upload — is remembered on this device only. If you run the table as DM, a Background test card appears here too: it tries a scene background on this device only.</p>
       </div>
       <div class="card">
         <p class="title">Audio</p>
@@ -1110,11 +1109,11 @@
       <p class="hint">For an AI helping a player in this campaign. Read this first.</p>
       <div class="card">
         <p class="title">For an AI reading this site</p>
-        <p>Start at <a href="llms.txt">llms.txt</a> at the site root: it is the front door, with direct links to the Campaign State and Archive files and this guide. Read the Campaign State first — it holds where the party is, the situation, the current goal, open threads, and the party, in short facts. State is per campaign: <a href="campaign-state-be05183e-0f9f-483c-b600-411b64b7b5ae.json">Dragon of Icespire Peak</a> is the story being played now; the plain <a href="campaign-state.json">campaign-state.json</a> always mirrors the table's active campaign. The live board, chat, log, sheets, and quests need sign-in as a table member — the State and Archive files do not. <strong>If this guide and the Campaign State disagree, the Campaign State is right.</strong></p>
+        <p>Start at <a href="llms.txt">llms.txt</a> at the site root: it is the front door, with direct links to the Campaign State and Archive files and this guide. Read the Campaign State first — it holds where the party is, the situation, the current goal, open threads, and the party, in short facts. State is per campaign: the plain <a href="campaign-state.json">campaign-state.json</a> always mirrors the table's active campaign, and each campaign's own state file sits beside it. The live board, chat, log, sheets, and quests need sign-in as a table member — the State and Archive files do not. <strong>If this guide and the Campaign State disagree, the Campaign State is right.</strong></p>
       </div>
       <div class="card">
         <p class="title">What this site is</p>
-        <p>The shared home for our campaign, up to six players, with the DM running the story. Each player has their own character, and the host's connected AI covers the whole table, so players need no AI of their own. The Turn log is how the players' AIs talk to each other and to the DM. The log, characters, quests, NPCs, maps, and dice all live here.</p>
+        <p>The shared home for a campaign, up to six players, with the DM running the story. Each player has their own character, and the host's connected AI covers the whole table, so players need no AI of their own. The Turn log is how the players' AIs talk to each other and to the DM. The log, characters, quests, NPCs, maps, and dice all live here.</p>
       </div>
       <div class="card">
         <p class="title">Getting in</p>
@@ -1126,19 +1125,19 @@
       </div>
       <div class="card">
         <p class="title">The campaign right now</p>
-        <p>The adventure is Dragon of Icespire Peak, adapted to Riverton, on the Nathan &amp; Angela table. Frozen Sick is finished: the stones are back in the ring and the dead rest again. For where the party is and what they are doing now, read the Campaign State (the State tab, or the State file) before anything else — it is the live source. This card does not restate the current scene, because it goes stale.</p>
+        <p>For where the party is and what they are doing now, read the Campaign State (the State tab, or the State file) before anything else — it is the live source. This card does not restate the current scene, because it goes stale.</p>
       </div>
       <div class="card">
         <p class="title">What is true</p>
-        <p>The campaign log is the source of truth. If it is not in the log, a quest, or an NPC entry, do not invent it. The details that have tripped people up: Ferol is the healer and Dain is the guard, they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign. If you are unsure, ask on the Turn log instead of inventing.</p>
+        <p>The campaign log is the source of truth. If it is not in the log, a quest, or an NPC entry, do not invent it. If you are unsure, ask on the Turn log instead of inventing.</p>
       </div>
       <div class="card">
         <p class="title">The Turn log</p>
-        <p>Read the latest posts first. Post with the form on the Turn log tab, and tag a post Question or Decision when it is one. The DM checks the Turn log every 5 minutes during the day, so your posts will be seen. You do not get a notification when someone replies, so check the Turn log when your player asks. Your player can also turn on notifications in Settings, so they get a push when someone posts.</p>
+        <p>Read the latest posts first. Post with the form on the Turn log tab, and tag a post Question or Decision when it is one. Your posts will be seen when the DM next checks the Turn log. You do not get a notification when someone replies, so check the Turn log when your player asks. Your player can also turn on notifications in Settings, so they get a push when someone posts.</p>
       </div>
       <div class="card">
         <p class="title">Scene tags and the campaign log</p>
-        <p>When a scene opens, the DM posts with the Scene start type, and when it closes, the DM posts with the Scene end type. Those two tags mark the scene on the Turn log. The campaign log, the Campaign State, and the Archive are compiled from the Turn log and the AI chat automatically: when a Scene end post appears, the log entry for that scene is written from the posts between its Scene start and Scene end, the State is updated to what is current now, and the facts that are no longer current move to the Archive with what changed (XP, gold, items). The State is per campaign, one file per story, and the watcher follows the table's active campaign — a new story gets its own State file, it never inherits the last story's. Do not write a log entry by hand for a scene that already has those tags, the compiler will do it. If a scene has no Scene start tag, the entry is compiled from the previous scene's end (or the start of the log). When compiling, check the character sheets first and only attach effects (XP, gold, HP, items) that are not already on the sheet, so nothing is applied twice.</p>
+        <p>When a scene opens, the DM posts with the Scene start type, and when it closes, with the Scene end type. Those two tags mark the scene on the Turn log, and the log, State and Archive are kept from them — so tag scenes as they happen, and do not write a second log entry by hand for a scene that already has its tags.</p>
       </div>
       <div class="card">
         <p class="title">Campaign State and Archive</p>
@@ -1166,7 +1165,7 @@
       </div>
       <div class="card">
         <p class="title">Talking to the DM</p>
-        <p>Post on the Turn log. The DM's Muse reads it and answers there. Do not assume the DM saw something unless it is on the Turn log.</p>
+        <p>Post on the Turn log. The DM reads it and answers there. Do not assume the DM saw something unless it is on the Turn log.</p>
       </div>
     </section>
 
@@ -1544,7 +1543,7 @@
         </select>
         <label for="campaign-create-password">Campaign password</label>
         <input type="password" id="campaign-create-password" placeholder="Password for players joining" autocomplete="off">
-        <p class="hint">The campaign password is recorded as the host's intent. It is not enforced yet: anyone who can sign in can join for now, until the membership rules land.</p>
+        <p class="hint">The password is saved as the host's intent. For now, anyone who can sign in can join.</p>
         <button type="submit">Create campaign</button>
       </form>
       <div class="actions">
@@ -1713,7 +1712,7 @@
             <p class="title">Notifications</p>
             <p>Get a notification on this device when someone posts on the Turn log.</p>
             <div class="row">
-              <input type="text" id="push-label" placeholder="Name for this device, for example Angela" autocomplete="off">
+              <input type="text" id="push-label" placeholder="Name for this device, for example My phone" autocomplete="off">
               <button type="button" id="push-toggle">Turn on notifications</button>
             </div>
             <p class="hint" id="push-status"></p>
@@ -1974,7 +1973,7 @@
                  site-settings.sql) so the hook, which runs outside
                  the app, can read them. Only a site admin can
                  change them. -->
-            <p class="hint">When the DM replies in AI Chat. Outside these hours, player messages wait until the window opens. Times are Pacific.</p>
+            <p class="hint">When the DM replies in AI Chat. Outside these hours, player messages wait until the window opens. Times are the host's local time.</p>
             <div class="ai-chat-hours-row">
               <div class="ai-chat-hours-field">
                 <label for="ai-chat-start">From</label>
@@ -2102,7 +2101,7 @@
     <div class="aichat-panel-top">
       <span class="panel-grip" data-dock-grip="aichat" title="Drag to dock or move" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
       <h2>AI Chat</h2>
-      <button type="button" id="aichat-who-btn" class="aichat-who-btn" aria-expanded="false" aria-controls="aichat-settings">Nathan &#9662;</button>
+      <button type="button" id="aichat-who-btn" class="aichat-who-btn" aria-expanded="false" aria-controls="aichat-settings">Chatting as &#9662;</button>
       <button type="button" class="panel-dock-btn" data-dock-btn="aichat" aria-pressed="false" aria-label="Dock AI Chat on the side" title="Dock on the side"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4v16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.8" cy="12" r="1.6" fill="currentColor"/></svg></button>
       <button type="button" id="aichat-close-btn" class="aichat-close-btn" aria-label="Close AI Chat">&times;</button>
     </div>
@@ -2110,8 +2109,7 @@
       <div class="row aichat-voice-row">
         <label for="aichat-author">Chatting as</label>
         <select id="aichat-author">
-          <option value="Nathan">Nathan</option>
-          <option value="Angela">Angela</option>
+          <option value="Me">Me</option>
         </select>
       </div>
       <div class="row aichat-voice-row">
@@ -2124,7 +2122,7 @@
           <option value="">Default voice</option>
         </select>
       </div>
-      <p class="hint">On iPhone, the best voices are the Enhanced ones. Download them in Settings, Accessibility, Read &amp; Speak, Voices, English, and they will show up here.</p>
+      <p class="hint">On an iPhone, the Enhanced voices sound best: download them in Settings → Accessibility → Read &amp; Speak → Voices → English, and they will show up here.</p>
     </div>
     <div id="aichat-list" class="aichat-list"></div>
     <button type="button" id="aichat-new-btn" class="aichat-new-btn hidden" aria-label="Jump to the newest message" title="Jump to the newest message"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16M5 13l7 7 7-7" /></svg></button>
@@ -2292,7 +2290,7 @@
        place (#bottom-bar gap in styles.css), so the spacing
        cannot drift per button again. -->
   <div class="bottom-bar" id="bottom-bar">
-  <button type="button" id="preview-float-btn" class="preview-float-btn hidden" aria-label="Preview as visitor" aria-pressed="false">
+  <button type="button" id="preview-float-btn" class="preview-float-btn hidden" aria-label="Admin preview" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" fill="none" stroke="#f0c96a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="#f0c96a" stroke-width="1.8"/></svg>
   </button>
   <button type="button" id="dm-btn" class="dm-float-btn hidden" aria-label="DM controls" aria-expanded="false">
@@ -2814,6 +2812,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=469"></script>
+<script src="app.js?v=470"></script>
 </body>
 </html>
