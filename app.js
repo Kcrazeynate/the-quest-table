@@ -884,7 +884,7 @@
     await loadMyParties();
     if (!myMemberships.length) return true;
     var ids = myMemberships.map(function (m) { return m.campaign_id; });
-    var cRes = await db.from("campaigns").select("id, name, party_id, completed_at, owner_id").in("id", ids);
+    var cRes = await db.from("campaigns").select("id, name, party_id, completed_at, owner_id, ai_dm_enabled").in("id", ids);
     if (cRes.error) {
       // The party_id column lands with the Phase 4 migration. Before
       // it runs, read the old columns so sign-in still works.
@@ -892,7 +892,7 @@
     }
     if (cRes.error) { lastCampaignResolveError = "Your campaigns could not be read (network or database error)."; return false; }
     myCampaigns = (cRes.data || []).map(function (c) {
-      return { id: c.id, name: c.name, party_id: c.party_id || null, completed_at: c.completed_at || null, owner_id: c.owner_id || null };
+      return { id: c.id, name: c.name, party_id: c.party_id || null, completed_at: c.completed_at || null, owner_id: c.owner_id || null, ai_dm_enabled: c.ai_dm_enabled === true };
     });
     var activeId = resolveActiveCampaignId();
     var found = null;
@@ -12023,6 +12023,10 @@ function noteAchievements() {
       return;
     }
     await db.from("stories").update(startResolved ? { campaign_id: newCampaignId, fields: storyStartSnapshot.fields } : { campaign_id: newCampaignId }).eq("id", storyStartSnapshot.id);
+    // The framework is saved; if the host picked Player, the site
+    // AI DM starts on (the start review's promise). While the
+    // review is still on screen, so the role pick can be read.
+    await maybeEnableAiDmAtStart(newCampaignId);
     storyClearDirty();
     setActiveCampaign(newCampaignId);
     await switchCampaignInPlace(newCampaignId);
@@ -12295,6 +12299,9 @@ function noteAchievements() {
       // (v393), same as a story start.
       await seedStoryNpcs(newCampaignId, storyStartSnapshot);
     }
+    // The framework copy is saved; if the host picked Player,
+    // the site AI DM starts on, same as a story start.
+    await maybeEnableAiDmAtStart(newCampaignId);
     storyClearDirty();
     setActiveCampaign(newCampaignId);
     await switchCampaignInPlace(newCampaignId);
@@ -13971,6 +13978,7 @@ function noteAchievements() {
   async function loadAiChat() {
     var list = $("aichat-list");
     if (!list) return;
+    aiDmBannerRender();
     refreshIdentitySelects();
     if (!configured) {
       list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
@@ -14005,12 +14013,15 @@ function noteAchievements() {
     maybeAutoMoodFromAll();
     list.innerHTML = res.data.map(function (m) {
       aiChatCache[m.id] = aiChatText(m.body);
-      var isRick = m.author === "Rick";
+      // A DM voice gets the gold bubble and the read-aloud Play
+      // button: an outside AI posting as Rick, and (v471) the
+      // site AI DM posting as AI DM.
+      var isDmVoice = m.author === "Rick" || m.author === "AI DM";
       var playLabel = (m.id === aiChatPlayingId) ? "Pause" : (m.id === aiChatPausedId) ? "Resume" : "Play";
-      return '<div class="aichat-bubble' + (isRick ? ' aichat-rick' : ' aichat-player') + '">' +
+      return '<div class="aichat-bubble' + (isDmVoice ? ' aichat-rick' : ' aichat-player') + '">' +
         '<p class="meta">' + escapeHtml(m.author) + ' - ' + escapeHtml(fmtTime(m.created_at)) + '</p>' +
         '<p>' + escapeHtml(aiChatText(m.body)) + '</p>' +
-        (isRick ? '<button type="button" class="aichat-play" data-aichat-id="' + escapeHtml(String(m.id)) + '">' + playLabel + '</button>' : '') +
+        (isDmVoice ? '<button type="button" class="aichat-play" data-aichat-id="' + escapeHtml(String(m.id)) + '">' + playLabel + '</button>' : '') +
         '</div>';
     }).join("");
     // v311: decide where the reader lands after this render. Same
@@ -14071,6 +14082,98 @@ function noteAchievements() {
     // follows takes them to the bottom to see it land.
     aiChatForceBottom = true;
     loadAiChat();
+    // v471: if the site AI is DMing this campaign, this post is a
+    // turn — ask the function for the DM's answer.
+    maybeAiDmTurn();
+  }
+
+  // ---------- AI DM turns (Phase 1, v471) ----------
+  //
+  // When the site AI DMs the campaign (campaigns.ai_dm_enabled,
+  // set in Campaign Settings by the DM seat, or at start when the
+  // host picks Player), a post in AI Chat is a turn: the poster's
+  // app asks the gemini-ai function for the DM's reply, and the
+  // function assembles the context, runs the turn on the campaign
+  // host's key, and posts the reply as AI DM. The banner above the
+  // chat carries the standing line ("The site AI is DMing this
+  // campaign"), the thinking state, and any refusal in the
+  // function's own words — a notice in the chat, never a fake DM
+  // post. A turn already in progress (another member's post, or
+  // one that outlived its poster) is retried on a slow loop: the
+  // function only answers when there are messages it has not
+  // covered, so retrying can never make it answer twice.
+  var aiDmTurnBusy = false;
+  var aiDmStatusText = "";
+  var aiDmStatusCampaign = null;
+  function aiDmSetStatus(text, cid) {
+    aiDmStatusText = text;
+    aiDmStatusCampaign = text ? cid : null;
+  }
+  function aiDmBannerRender() {
+    var el = $("aichat-dm-banner");
+    if (!el) return;
+    var on = !!(currentCampaign && currentCampaign.ai_dm_enabled);
+    // A status line belongs to the campaign that produced it: a
+    // refusal from one campaign never renders in another after a
+    // switch.
+    var mine = aiDmStatusText && currentCampaign && aiDmStatusCampaign === currentCampaign.id;
+    var text = mine ? aiDmStatusText : (on ? "The site AI is DMing this campaign." : "");
+    el.textContent = text;
+    el.classList.toggle("hidden", !text);
+  }
+  async function maybeAiDmTurn() {
+    if (aiDmTurnBusy) return;
+    if (!currentCampaign || !currentCampaign.ai_dm_enabled || !currentUser) return;
+    aiDmTurnBusy = true;
+    var cid = currentCampaign.id;
+    try {
+      var attempts = 0;
+      while (attempts < 9) {
+        attempts++;
+        aiDmSetStatus("The DM is thinking\u2026", cid);
+        aiDmBannerRender();
+        var invoked;
+        try {
+          invoked = await db.functions.invoke("gemini-ai", { body: { action: "dm_turn", campaign_id: cid } });
+        } catch (e) { invoked = { error: e }; }
+        var data = invoked && invoked.data;
+        if (!data && invoked && invoked.error && invoked.error.context && invoked.error.context.json) {
+          // A non-2xx answer (the rate-limit refusals) carries its
+          // message in the error's response body.
+          try { data = await invoked.error.context.json(); } catch (e2) { data = null; }
+        }
+        if (data && data.ok && data.replied) {
+          // The reply landed. Loop once more instead of stopping:
+          // a post that arrived while this turn was running is
+          // answered by the next pass, and a pass that finds
+          // nothing new ends the loop below.
+          aiDmSetStatus("", cid);
+          aiDmBannerRender();
+          if (currentCampaign && currentCampaign.id === cid) loadAiChat();
+          continue;
+        }
+        if (data && data.ok && data.skipped === "turn_in_progress" && attempts < 9) {
+          await new Promise(function (r) { setTimeout(r, 15000); });
+          if (!currentCampaign || currentCampaign.id !== cid) return;
+          continue;
+        }
+        if (data && data.ok) {
+          // Skipped: the AI DM is off, there is no framework, or
+          // the turn was already covered. Nothing to show.
+          aiDmSetStatus("", cid);
+          aiDmBannerRender();
+          return;
+        }
+        aiDmSetStatus((data && data.message) || "The AI could not be reached. Check the connection and try again.", cid);
+        aiDmBannerRender();
+        return;
+      }
+      aiDmSetStatus("", cid);
+      aiDmBannerRender();
+    } finally {
+      aiDmTurnBusy = false;
+      aiDmBannerRender();
+    }
   }
 
   // Reads a Rick reply aloud with the browser speech synthesis.
@@ -25485,10 +25588,11 @@ function noteAchievements() {
   // v308 only board posts fed it, and the board query excludes
   // "[AI chat]" rows, so a whole session played in the AI chat left
   // the mood (and the background) stuck. Eligibility mirrors the
-  // auto-log rules: Rick's narration counts, board or AI chat;
+  // auto-log rules: the DM's narration counts (Rick's, and the
+  // site AI DM's since v471), board or AI chat;
   // [Decision] and scene posts count whoever wrote them; player
   // questions, plain player posts, and AI-chat posts by anyone
-  // other than Rick do not.
+  // other than the DM do not.
   var autoMoodBoardRows = [];
   var autoMoodAiRows = [];
   function autoMoodRow(m) {
@@ -25497,7 +25601,7 @@ function noteAchievements() {
     var mood = parsed.mood;
     var body = parsed.text;
     if (body.indexOf(AI_CHAT_PREFIX) === 0) {
-      if (m.author !== "Rick") return null;
+      if (m.author !== "Rick" && m.author !== "AI DM") return null;
       body = body.slice(AI_CHAT_PREFIX.length);
     } else if (/^\[Question\]/.test(body)) {
       return null;
@@ -27703,6 +27807,94 @@ function noteAchievements() {
     });
   }
 
+  // ---------- AI DM (Phase 1, v471) ----------
+  //
+  // The Campaign Settings switch for the site AI DM. The state
+  // comes from the get_ai_dm_info RPC (members only): whether it
+  // is on, whether this campaign has a story framework saved for
+  // the AI to run from, and whether the signed-in user holds the
+  // DM seat (the campaign's DM, or the host when the host is
+  // playing) and may flip it. The flip itself goes through
+  // set_ai_dm_enabled, which enforces the same gate server-side —
+  // hiding the checkbox here is presentation, not the rule.
+  async function loadAiDmSection() {
+    var box = $("campaign-ai-dm");
+    if (!box) return;
+    if (!currentCampaign) {
+      box.innerHTML = '<p class="hint">Open a campaign to choose who DMs it.</p>';
+      return;
+    }
+    var info = null;
+    try {
+      var res = await db.rpc("get_ai_dm_info", { p_campaign_id: currentCampaign.id });
+      if (!res.error && res.data) info = res.data;
+    } catch (e) { info = null; }
+    if (!info) {
+      box.innerHTML = '<p class="hint">The AI DM is not available on this site yet.</p>';
+      return;
+    }
+    // Keep the cached campaign row honest with the RPC's answer,
+    // so the AI Chat banner and the turn trigger agree with what
+    // Settings shows.
+    currentCampaign.ai_dm_enabled = info.enabled === true;
+    myCampaigns.forEach(function (c) { if (c.id === currentCampaign.id) c.ai_dm_enabled = currentCampaign.ai_dm_enabled; });
+    if (!info.has_snapshot) {
+      box.innerHTML = '<div class="card"><p class="hint">This campaign has no story framework saved, so the site AI has nothing to run yet. A framework is saved when a campaign is started from a story in the Story Creator. Until then the campaign is DMed by a person, or by an outside AI through the AI Guide.</p></div>';
+      return;
+    }
+    if (!info.can_control) {
+      box.innerHTML = '<div class="card"><p class="hint">' +
+        (info.enabled
+          ? "The site AI is DMing this campaign. It answers in AI Chat as AI DM."
+          : "The site AI is not DMing this campaign. The campaign's DM, or the host, can turn it on here.") +
+        '</p></div>';
+      return;
+    }
+    box.innerHTML =
+      '<div class="card">' +
+        '<label><input type="checkbox" id="ai-dm-enabled"' + (info.enabled ? " checked" : "") + '> The site AI DMs this campaign</label>' +
+        '<p class="hint">' + (info.enabled
+          ? "On: posts in AI Chat are answered by the campaign host's connected AI, as AI DM. Turn it off to DM by hand, or to hand the campaign to an outside AI."
+          : "Off: AI Chat waits for a person, or an outside AI, to answer. Turn it on and the campaign host's connected AI answers posts in AI Chat as AI DM.") + '</p>' +
+        '<p class="hint" id="ai-dm-note"></p>' +
+      '</div>';
+    $("ai-dm-enabled").addEventListener("change", async function () {
+      var want = $("ai-dm-enabled").checked;
+      var res2;
+      try { res2 = await db.rpc("set_ai_dm_enabled", { p_campaign_id: currentCampaign.id, p_enabled: want }); }
+      catch (e) { res2 = { error: e }; }
+      if (res2.error) {
+        appAlert(res2.error.message || "Could not change who DMs this campaign.");
+        await loadAiDmSection();
+        return;
+      }
+      currentCampaign.ai_dm_enabled = want;
+      myCampaigns.forEach(function (c) { if (c.id === currentCampaign.id) c.ai_dm_enabled = want; });
+      // Reload first, then set the note: the reload re-renders the
+      // section, which would wipe a note set on the old elements.
+      await loadAiDmSection();
+      var note = $("ai-dm-note");
+      if (note) note.textContent = want
+        ? "The site AI is DMing this campaign now. It answers in AI Chat as AI DM."
+        : "The site AI is off for this campaign. AI Chat is yours (or an outside AI's) again.";
+    });
+  }
+
+  // Start flows: when the host picks Player, the standing rule is
+  // "the AI runs the game" — so a campaign that just saved its
+  // framework snapshot starts with the site AI DM on. Best effort:
+  // a failure here never blocks the start; the DM seat can turn it
+  // on in Campaign Settings instead.
+  async function maybeEnableAiDmAtStart(newCampaignId) {
+    try {
+      if (startRoleChoice("story-start-role") !== "player") return;
+      var res = await db.rpc("set_ai_dm_enabled", { p_campaign_id: newCampaignId, p_enabled: true });
+      if (res.error) return;
+      myCampaigns.forEach(function (c) { if (c.id === newCampaignId) c.ai_dm_enabled = true; });
+      if (currentCampaign && currentCampaign.id === newCampaignId) currentCampaign.ai_dm_enabled = true;
+    } catch (e) { /* the toggle in Campaign Settings covers it */ }
+  }
+
   async function loadCampaigns() {
     var current = $("campaigns-current");
     var list = $("campaigns-list");
@@ -27718,6 +27910,7 @@ function noteAchievements() {
     await loadInviteSection();
     await loadBoardListingSection();
     await loadDiscordSection();
+    await loadAiDmSection();
     await loadPartiesSection();
     loadRenameSection();
     loadBackgroundTestSection();
