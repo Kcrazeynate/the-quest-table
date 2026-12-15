@@ -46,7 +46,7 @@
   // sees the same campaign. A player can be in more than one party,
   // each with its own active campaign. Campaigns with no party keep
   // the old behavior: each player picks their own active campaign.
-  var PARTY_UNAVAILABLE = "Party features need the database update. Run migrations/phase4-parties.sql in the Supabase SQL editor, then reload.";
+  var PARTY_UNAVAILABLE = "Party features are not available on this site yet.";
   var PARTY_JOIN_INTENT_KEY = "hub-party-join-intent";
 
   var partiesAvailable = false; // true once the parties tables answer
@@ -314,7 +314,7 @@
     var ov = getRoleTestOverride();
     if (ov !== "auto") {
       var autoText = lastAutoHubMode === "dm" ? "Dungeon Master" : lastAutoHubMode === "player" ? "Player" : "Spectator";
-      base += " — testing as " + (ov === "dm" ? "Dungeon Master" : "Player") + " (your automatic role is " + autoText + ")";
+      base += " — viewing as " + (ov === "dm" ? "Dungeon Master" : "Player") + " (your automatic role is " + autoText + ")";
     }
     return base;
   }
@@ -432,7 +432,7 @@
   }
 
   function setupNeeded() {
-    appAlert("Setup is not finished yet. Fill in config.js first. See README.md.");
+    appAlert("This site is not finished setting up yet.");
   }
 
   // ---------- campaign select (in the Quests tab) ----------
@@ -824,9 +824,9 @@
     $("gate-join").classList.remove("hidden");
     var err = $("gate-join-error");
     if (err) err.classList.add("hidden");
-    // The "Join Nathan & Angela" button only shows when the player
-    // arrived with a join link for the couples campaign. A brand-new
-    // player with no join link sees only "start a new campaign".
+    // The join button only shows when the player arrived with a
+    // join link for the couples campaign. A brand-new player with
+    // no join link sees only "start a new campaign".
     var couples = $("gate-join-couples");
     var showCouples = joinIntentCampaignId === COUPLES_CAMPAIGN_ID;
     if (couples) {
@@ -835,7 +835,19 @@
     }
     if (showCouples) {
       var btn = $("join-couples-btn");
-      if (btn) btn.focus();
+      if (btn) {
+        // v470 (copy audit A2): the button names the invited campaign
+        // itself, never people. The name is read from the campaign
+        // row when it can be loaded; until (or unless) it arrives,
+        // the generic label stands.
+        btn.textContent = "Join this campaign";
+        btn.focus();
+        try {
+          db.from("campaigns").select("name").eq("id", joinIntentCampaignId).single().then(function (res) {
+            if (res && !res.error && res.data && res.data.name) btn.textContent = "Join " + res.data.name;
+          }).catch(function () {});
+        } catch (e) {}
+      }
     } else {
       var nameInput = $("new-campaign-name");
       if (nameInput) nameInput.focus();
@@ -1732,7 +1744,7 @@
     if (res.error) {
       var msg = String((res.error && res.error.message) || "");
       if (note) note.textContent = /could not find the function/i.test(msg)
-        ? "Could not rename the table. Table rename needs the database update. Run migrations/rename-party.sql in the Supabase SQL editor, then reload."
+        ? "Could not rename the table. Table rename is not available on this site yet."
         : "Could not rename the table: " + msg;
       return;
     }
@@ -2286,7 +2298,7 @@
         setAuthMode("signin");
         return;
       }
-      showAuthNote("Preview: that would sign you in. Nothing was sent or changed.");
+      showAuthNote("You are viewing a preview. Nothing here is saved.");
       return;
     }
     if (authMode === "signup") {
@@ -2479,7 +2491,7 @@
     // Preview: walk the flow without calling the auth API, and say
     // plainly that nothing was sent.
     if (previewMode) {
-      showRecoveryNote("Preview: that would send a reset link. Nothing was sent or changed.");
+      showRecoveryNote("You are viewing a preview. Nothing here is saved.");
       return;
     }
     // No redirect is passed, so Supabase sends the link back to the
@@ -2516,7 +2528,7 @@
     if (previewMode) {
       clearRecoveryHash();
       hideRecovery();
-      showAuthNote("Preview: that password would be set and you would be signed in. Nothing was sent or changed.");
+      showAuthNote("You are viewing a preview. Nothing here is saved.");
       return;
     }
     var upd = await db.auth.updateUser({ password: pw });
@@ -2869,7 +2881,7 @@
     var btn = $("preview-float-btn");
     if (btn) {
       btn.classList.toggle("hidden", !currentUser || !siteAdminCached);
-      btn.setAttribute("aria-label", previewMode ? "Back to my view" : "Preview as visitor");
+      btn.setAttribute("aria-label", previewMode ? "Back to my view" : "Admin preview");
       btn.setAttribute("aria-pressed", previewMode ? "true" : "false");
     }
     // DM controls (v225): the DM bar button shows only for a signed-in
@@ -2907,7 +2919,7 @@
     if (!id) return;
     // Preview: joining writes a campaign member row, so it is off.
     if (previewMode) {
-      appAlert("Preview: joining is turned off. No campaign was joined.");
+      appAlert("You are viewing a preview. Nothing here is saved.");
       return;
     }
     if (!currentUser) {
@@ -3162,7 +3174,7 @@
     if (note) note.textContent = "";
     var info = await campaignInviteInfo(currentCampaign.id);
     if (!info) {
-      if (note) note.textContent = "Invite settings are not set up yet. Run migrations/phase1-step2b-campaign-codes.sql in the SQL editor first.";
+      if (note) note.textContent = "Invite settings are not available on this site yet.";
       if (codeEl) codeEl.disabled = true;
       if (pubEl) pubEl.disabled = true;
       if (saveBtn) saveBtn.disabled = true;
@@ -3211,7 +3223,7 @@
     var isPublic = pubEl.value === "public";
     var res = await db.from("campaigns").update({ join_code: code || null, is_public: isPublic }).eq("id", currentCampaign.id);
     if (res.error) {
-      if (note) note.textContent = "Could not save the invite settings. The invite columns are not set up yet.";
+      if (note) note.textContent = "Could not save the invite settings.";
       return;
     }
     await loadCampaigns();
@@ -3390,7 +3402,7 @@
     var glance = $("home-glance");
     if (!nameEl || !glance) return;
     if (!configured) {
-      glance.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      glance.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     // The home page has two views. The profile view is the front door
@@ -3647,7 +3659,7 @@
     try {
       invoked = await db.functions.invoke("gemini-ai", { body: body });
     } catch (e) {
-      return { ok: false, message: "The AI connection is not set up yet. The Edge Function has not been deployed." };
+      return { ok: false, message: "The AI connection is not set up on this site yet." };
     }
     if (invoked.error || !invoked.data || !invoked.data.ok) {
       return { ok: false, message: (invoked.data && invoked.data.message) || "The AI could not be reached. Check the connection and try again." };
@@ -3910,7 +3922,7 @@
     var list = $("home-moves");
     if (!list) return;
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     var res = await db.from("messages").select("author, body, created_at").eq("campaign_id", campaignId()).not("body", "like", "[AI chat]%").order("created_at", { ascending: false }).limit(10);
@@ -3996,7 +4008,7 @@
     var list = $("home-party");
     if (!list) return;
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     // Perf Batch B: my full sheet renders on Home, so this is a
@@ -4086,7 +4098,7 @@
   var HOME_VIEW_KEY = "hub-home-view";
   var activeProfilePanel = "profile";
   var profileFormLoaded = false;
-  var PROFILE_UNAVAILABLE = "The profile feature needs the database update. Run the Phase 2 migration in the Supabase SQL editor, then reload.";
+  var PROFILE_UNAVAILABLE = "Profiles are not available on this site yet.";
 
   function homeView() {
     var saved = null;
@@ -6564,7 +6576,7 @@ function noteAchievements() {
         '<input type="search" class="board-search" placeholder="Search by campaign or host name" aria-label="Search campaigns">' +
         '<button type="button" class="board-filter-btn">Filter</button>' +
         '</div>' +
-        '<p class="hint board-db-note hidden">The Mission Board needs the database update. Run migrations/phase3-mission-board.sql in the SQL editor first.</p>' +
+        '<p class="hint board-db-note hidden">The Mission Board is not available on this site yet.</p>' +
         '<div class="board-rows"></div>' +
         '<div class="board-results hidden"></div>';
       root.dataset.boardBuilt = "1";
@@ -6750,12 +6762,12 @@ function noteAchievements() {
       return;
     }
     if (!boardData || !boardData.ratingsReady) {
-      box.innerHTML = head + '<p class="hint">Ratings need the database update. Run migrations/phase3-mission-board.sql in the SQL editor first.</p>';
+      box.innerHTML = head + '<p class="hint">Ratings are not available on this site yet.</p>';
       return;
     }
     var el = await boardRatingEligibility(c);
     if (el.missing) {
-      box.innerHTML = head + '<p class="hint">Ratings need the database update. Run migrations/phase3-mission-board.sql in the SQL editor first.</p>';
+      box.innerHTML = head + '<p class="hint">Ratings are not available on this site yet.</p>';
       return;
     }
     if (!el.eligible) {
@@ -6818,12 +6830,12 @@ function noteAchievements() {
       return;
     }
     if (!boardData || !boardData.starterRatingsReady) {
-      box.innerHTML = head + '<p class="hint">Ratings need the database update. Run migrations/phase5-starter-ratings-chunk1.sql through chunk4.sql in the SQL editor first.</p>';
+      box.innerHTML = head + '<p class="hint">Ratings are not available on this site yet.</p>';
       return;
     }
     var el = await starterRatingEligibility(starter);
     if (el.missing) {
-      box.innerHTML = head + '<p class="hint">Ratings need the database update. Run migrations/phase5-starter-ratings-chunk1.sql through chunk4.sql in the SQL editor first.</p>';
+      box.innerHTML = head + '<p class="hint">Ratings are not available on this site yet.</p>';
       return;
     }
     if (!el.eligible) {
@@ -6965,12 +6977,12 @@ function noteAchievements() {
       return;
     }
     if (!boardData || !boardData.storyRatingsReady) {
-      box.innerHTML = head + '<p class="hint">Ratings need the database update. Run migrations/stage5-board-sharing.sql in the SQL editor first.</p>';
+      box.innerHTML = head + '<p class="hint">Ratings are not available on this site yet.</p>';
       return;
     }
     var el = await sharedStoryRatingEligibility(s);
     if (el.missing) {
-      box.innerHTML = head + '<p class="hint">Ratings need the database update. Run migrations/stage5-board-sharing.sql in the SQL editor first.</p>';
+      box.innerHTML = head + '<p class="hint">Ratings are not available on this site yet.</p>';
       return;
     }
     if (!el.eligible) {
@@ -7005,7 +7017,7 @@ function noteAchievements() {
     var root = $("mission-board");
     if (!root) return;
     if (!configured) {
-      root.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      root.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     // Perf Batch B: shared-story cards carry the QT challenge-class
@@ -7019,7 +7031,7 @@ function noteAchievements() {
     var root = $("store-mission-board");
     if (!root) return;
     if (!configured) {
-      root.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      root.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     await ensureCharData();
@@ -7047,7 +7059,7 @@ function noteAchievements() {
     var res = await db.from("campaigns").select("categories, completed_at, is_public").eq("id", currentCampaign.id).single();
     if (res.error || !res.data) {
       if (unavail) {
-        unavail.textContent = "The Mission Board listing needs the database update. Run migrations/phase3-mission-board.sql in the SQL editor first.";
+        unavail.textContent = "The Mission Board is not available on this site yet.";
         unavail.classList.remove("hidden");
       }
       if (box) box.innerHTML = "";
@@ -7249,7 +7261,7 @@ function noteAchievements() {
     if (!sub) return;
     updateJoinVoiceButton();
     if (tab === "home" || !TAB_SUBTITLES[tab]) {
-      sub.textContent = currentCampaign ? currentCampaign.name : "Our shared campaign";
+      sub.textContent = currentCampaign ? currentCampaign.name : "A shared campaign";
       return;
     }
     sub.textContent = TAB_SUBTITLES[tab];
@@ -8379,7 +8391,7 @@ function noteAchievements() {
       newBtn.onclick = async function () { if (!(await ensureProfileForCreate("story"))) return; storyAiClearPanel(); openStoryEditor(blankStory()); };
     }
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     if (!currentUser) {
@@ -8392,7 +8404,7 @@ function noteAchievements() {
       // Say so plainly instead of crashing.
       var msg = String((res.error && res.error.message) || "");
       if (res.error.code === "42P01" || msg.indexOf("does not exist") !== -1 || msg.indexOf("relation") !== -1) {
-        list.innerHTML = '<p class="empty">Stories are not set up yet. The story-creator migration has not been run in the database.</p>';
+        list.innerHTML = '<p class="empty">Stories are not available on this site yet.</p>';
       } else {
         list.innerHTML = '<p class="error">Could not load stories.</p>';
       }
@@ -8632,7 +8644,7 @@ function noteAchievements() {
     party_size: "How many player characters the adventure expects. Most parties are 3 to 5 players.",
     start_level: "The level the party should be when the adventure begins. The opening encounters are built for this level.",
     setting: "Where the adventure takes place. A town, a region, a dungeon, or a whole world, in a few words.",
-    world_map: "The world this adventure plays in. Valenor is the original world every existing story plays on. When the story starts as a campaign, the campaign opens with this world map; campaigns already running keep the world they have.",
+    world_map: "The world this adventure plays in. When the story starts as a campaign, the campaign opens with this world map; campaigns already running keep the world they have.",
     tone: "How the adventure feels to play. Heroic, gritty, horror, comedic, mystery, or a mix of your own.",
     length: "How long the adventure runs. Pick one-shot, short campaign, long campaign, or epic; the AI draft scales the adventure to the length you pick. A length typed in before the picker existed is kept as-is until you change it.",
     structure: "The shape the adventure is built around. Five-room dungeon is five linked scenes. Three-act is setup, confrontation, and resolution. Node-based lets the party tackle connected locations in any order. Lazy DM is light prep built on secrets and clues. 2024 DMG follows the structure guidance in the 2024 Dungeon Master's Guide.",
@@ -10691,7 +10703,7 @@ function noteAchievements() {
     if (up.error) {
       var msg = String((up.error && up.error.message) || "");
       if (msg.indexOf("Bucket not found") !== -1 || msg.indexOf("not found") !== -1) {
-        return { error: "Image uploads need the database update. Run migrations/story-images-storage.sql in the SQL editor first." };
+        return { error: "Image uploads are not available on this site yet." };
       }
       return { error: "Could not upload that image. Check the connection and try again." };
     }
@@ -11364,7 +11376,7 @@ function noteAchievements() {
         var msg = String((res.error && res.error.message) || "");
         if (res.error.code === "PGRST202" || res.error.code === "42883" || msg.indexOf("Could not find the function") !== -1 || msg.indexOf("does not exist") !== -1) {
           note.className = "error";
-          note.textContent = "Sharing needs the database update. Run migrations/stage5-board-sharing.sql in the SQL editor first.";
+          note.textContent = "Sharing is not available on this site yet.";
         } else if (msg.indexOf("Ready to run") !== -1 || msg.indexOf("checklist") !== -1) {
           note.className = "error";
           note.textContent = "Mark the story Ready to run and review its adventure checklist first.";
@@ -12548,7 +12560,7 @@ function noteAchievements() {
   function starterShowStartDone() {
     var starter = starterStartStarter;
     var body = $("starter-start-body");
-    if (body) body.innerHTML = "<p>Started as a campaign. The starter is recorded on the campaign, and the framework comes next. You are now on the new campaign.</p>" +
+    if (body) body.innerHTML = "<p>Started as a campaign. You are now on the new campaign.</p>" +
       (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") + (startFlowPlaceNote ? "<p>" + escapeHtml(startFlowPlaceNote) + "</p>" : "") +
       (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "") +
       (starter ? '<p><textarea id="starter-start-premise" readonly rows="8">' + escapeHtml(starter.description || starter.synopsis || "") + "</textarea></p>" +
@@ -12780,7 +12792,7 @@ function noteAchievements() {
     if (!input || !saveBtn || !clearBtn) return;
     input.value = "";
     function aiKeyStatusText() {
-      if (aiConnectionTableMissing) return "The AI connection is not set up yet. The host-ai-connection migration has not been run in the database.";
+      if (aiConnectionTableMissing) return "The AI connection is not set up on this site yet.";
       if (!aiConnectionHasKey) return "No key saved on your account.";
       if (!aiConnectionEnabled) return "A key is saved on your account, but the AI is off.";
       return "A key is saved on your account.";
@@ -12839,7 +12851,7 @@ function noteAchievements() {
       // re-check the table before giving up on it.
       await loadAiConnection(true);
       if (aiConnectionTableMissing) {
-        if (status) { status.className = "error"; status.textContent = "The AI connection is not set up yet. The host-ai-connection migration has not been run in the database."; }
+        if (status) { status.className = "error"; status.textContent = "The AI connection is not set up on this site yet."; }
         return;
       }
       var saved = await db.functions.invoke("gemini-ai", { body: { action: "save_key", api_key: key } });
@@ -12891,8 +12903,8 @@ function noteAchievements() {
     var status = $("ai-chat-hours-status");
     if (!startInput || !endInput || !saveBtn) return;
     function aiChatHoursStatusText() {
-      if (aiChatHoursTableMissing) return "The AI Chat hours setting is not set up yet. The site-settings migration has not been run in the database.";
-      return "the DM replies in AI Chat inside these hours, Pacific time.";
+      if (aiChatHoursTableMissing) return "The AI Chat hours setting is not set up on this site yet.";
+      return "the DM replies in AI Chat inside these hours. Times are the host's local time.";
     }
     function setAiChatHoursEditable(canEdit) {
       startInput.disabled = !canEdit;
@@ -12900,7 +12912,7 @@ function noteAchievements() {
       saveBtn.disabled = !canEdit;
       if (status && !canEdit && !aiChatHoursTableMissing) {
         status.className = "hint";
-        status.textContent = "Only the site admin can change these hours.";
+        status.textContent = "Only the host can change these hours.";
       }
     }
     if (status) {
@@ -12967,7 +12979,7 @@ function noteAchievements() {
         if (!recheck.error) aiChatHoursTableMissing = false;
       }
       if (aiChatHoursTableMissing) {
-        if (status) { status.className = "error"; status.textContent = "The AI Chat hours setting is not set up yet. The site-settings migration has not been run in the database."; }
+        if (status) { status.className = "error"; status.textContent = "The AI Chat hours setting is not set up on this site yet."; }
         return;
       }
       var now = new Date().toISOString();
@@ -12979,7 +12991,7 @@ function noteAchievements() {
         if (status) { status.className = "error"; status.textContent = "Could not save the hours. Check the connection and try again."; }
         return;
       }
-      if (status) { status.className = "hint"; status.textContent = "Hours saved. The DM replies in AI Chat from " + start + " to " + end + ", Pacific time."; }
+      if (status) { status.className = "hint"; status.textContent = "Hours saved. The DM replies in AI Chat from " + start + " to " + end + ". Times are the host's local time."; }
     };
   }
 
@@ -13001,7 +13013,7 @@ function noteAchievements() {
     var countEl = $("ai-usage-count");
     if (!capInput || !imagesInput || !saveBtn) return;
     function aiUsageStatusText() {
-      if (aiUsageTableMissing) return "The AI usage setting is not set up yet. The ai-connections-cap migration has not been run in the database.";
+      if (aiUsageTableMissing) return "The AI usage setting is not set up on this site yet.";
       return "Your daily cap for your own key. No ceiling in the code; set it as high as your AI subscription allows.";
     }
     function setAiUsageEditable(canEdit) {
@@ -13086,7 +13098,7 @@ function noteAchievements() {
         if (!recheck.error) aiUsageTableMissing = false;
       }
       if (aiUsageTableMissing) {
-        if (status) { status.className = "error"; status.textContent = "The AI usage setting is not set up yet. The ai-connections-cap migration has not been run in the database."; }
+        if (status) { status.className = "error"; status.textContent = "The AI usage setting is not set up on this site yet."; }
         return;
       }
       var up = await db.from("ai_connections").upsert({
@@ -13715,13 +13727,67 @@ function noteAchievements() {
     requestAnimationFrame(go);
   }
 
+
+  // v470 (copy audit C1/E1): the Turn Log "Posting as" list and the
+  // AI Chat "Chatting as" list are built at runtime from the
+  // signed-in user and the current table's own members — never
+  // hardcoded names. Composer: the user's own name, their AI
+  // ("{name}'s AI"), the table DM's name, and Guest. AI Chat: the
+  // user and the table's members. The static HTML fallback (Me /
+  // My AI / The DM / Guest) stands until this runs. Posting still
+  // reads the select's value, so the author contract is unchanged.
+  var identityMembersFor = null;
+  var identityMemberNames = [];
+  async function refreshIdentitySelects() {
+    if (!currentUser) return;
+    try {
+      var ids = [currentUser.id];
+      if (currentCampaign && currentCampaign.owner_id) ids.push(currentCampaign.owner_id);
+      await loadProfileNames(ids);
+      var myName = profileNameCache[currentUser.id] || defaultDisplayName() || "Me";
+      var cid = campaignId();
+      if (cid && identityMembersFor !== cid) {
+        identityMembersFor = cid;
+        identityMemberNames = [];
+        try {
+          var mRes = await db.from("campaign_members").select("user_id, role").eq("campaign_id", cid);
+          if (!mRes.error && mRes.data) {
+            await loadProfileNames(mRes.data.map(function (m) { return m.user_id; }));
+            identityMemberNames = mRes.data.map(function (m) {
+              return { name: profileNameCache[m.user_id] || null, role: m.role };
+            }).filter(function (m) { return !!m.name; });
+          }
+        } catch (e) {}
+      }
+      var dmName = null;
+      identityMemberNames.forEach(function (m) { if (!dmName && (m.role === "dm" || m.role === "owner")) dmName = m.name; });
+      if (!dmName && currentCampaign && currentCampaign.owner_id && profileNameCache[currentCampaign.owner_id]) dmName = profileNameCache[currentCampaign.owner_id];
+      function fill(sel, values) {
+        if (!sel) return;
+        var prev = sel.value;
+        var uniq = [];
+        values.forEach(function (v) { if (v && uniq.indexOf(v) === -1) uniq.push(v); });
+        sel.innerHTML = uniq.map(function (v) { return '<option value="' + escapeHtml(v) + '">' + escapeHtml(v) + '</option>'; }).join("");
+        if (uniq.indexOf(prev) !== -1) sel.value = prev;
+      }
+      fill($("message-author"), [myName, myName + "'s AI", dmName || "The DM", "Guest"]);
+      var chatNames = [myName];
+      identityMemberNames.forEach(function (m) { chatNames.push(m.name); });
+      fill($("aichat-author"), chatNames);
+      var whoBtn = $("aichat-who-btn");
+      var chatSel = $("aichat-author");
+      if (whoBtn && chatSel && chatSel.value) whoBtn.innerHTML = escapeHtml(chatSel.value) + " &#9662;";
+    } catch (e) {}
+  }
+
   async function loadMessages() {
     var list = $("messages-list");
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     var res = await db.from("messages").select("*").eq("campaign_id", campaignId()).not("body", "like", "[AI chat]%").order("created_at", { ascending: false });
+    refreshIdentitySelects();
     if (res.error) {
       list.innerHTML = '<p class="error">Could not load messages.</p>';
       return;
@@ -13905,8 +13971,9 @@ function noteAchievements() {
   async function loadAiChat() {
     var list = $("aichat-list");
     if (!list) return;
+    refreshIdentitySelects();
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     var res = await db.from("messages").select("*").eq("campaign_id", campaignId()).like("body", "[AI chat]%").order("created_at", { ascending: true });
@@ -14289,7 +14356,7 @@ function noteAchievements() {
     // browser cannot do push: a phone can manage the PC and back.
     await refreshPushDevices();
     if (!pushSupported()) {
-      status.textContent = "Notifications are not supported in this browser. On iPhone, open the Table from the home screen app and try again.";
+      status.textContent = "Notifications are not supported in this browser. On an iPhone, add the Table to your home screen, open it from there, and try again.";
       btn.disabled = true;
       return;
     }
@@ -14386,7 +14453,7 @@ function noteAchievements() {
         '<button type="button" class="push-switch" data-push-id="' + escapeHtml(String(d.id)) + '" aria-pressed="' + on + '"' + (pushEnabledColumn ? '' : ' disabled') + '><span class="push-switch-knob"></span><span class="push-switch-label">' + (on ? "On" : "Off") + '</span></button>' +
         '<button type="button" class="small-danger" data-push-remove="' + escapeHtml(String(d.id)) + '" data-push-label="' + escapeHtml(d.label) + '" data-push-endpoint="' + escapeHtml(d.endpoint) + '">Remove</button></div>';
     }).join("");
-    if (note) note.textContent = pushEnabledColumn ? "" : "Device toggles need a small database update first. Ask the site admin for the migration file.";
+    if (note) note.textContent = pushEnabledColumn ? "" : "Device toggles are not available on this site yet.";
     list.querySelectorAll("[data-push-id]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         var turningOn = btn.getAttribute("aria-pressed") !== "true";
@@ -14460,7 +14527,7 @@ function noteAchievements() {
     }
     var label = ($("push-label").value || "").trim();
     if (!label) {
-      status.textContent = "Type a name first, for example Angela, so new posts do not notify you about your own messages.";
+      status.textContent = "Type your name first, so new posts do not notify you about your own messages.";
       return;
     }
     if (Notification.permission === "denied") {
@@ -14501,7 +14568,7 @@ function noteAchievements() {
   async function loadLogEntries() {
     var list = $("log-list");
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     var res = await db.from("log_entries").select("*").eq("campaign_id", campaignId()).order("created_at", { ascending: false });
@@ -14953,7 +15020,7 @@ function noteAchievements() {
   // grid indices). The world square is the anchor: the area map is a
   // small patch of ground centered on its marker in that square.
   var AREA_MAP_OPTIONS = [
-    { label: "Ruins north of Riverton", url: HUB_BASE + "area-ruins.jpg", grid: 144, rows: 192, wx: 5, wy: 2 },
+    { label: "Ruins to the north", url: HUB_BASE + "area-ruins.jpg", grid: 144, rows: 192, wx: 5, wy: 2 },
     { label: "Lantern Inn", url: HUB_BASE + "area-lantern-inn.jpg", grid: 144, rows: 192, wx: 3, wy: 4 },
     { label: "Gilded Boar", url: HUB_BASE + "area-gilded-boar.jpg", grid: 144, rows: 192, wx: 5, wy: 4 },
     { label: "Toll house", url: HUB_BASE + "area-tollhouse.jpg", grid: 144, rows: 192, wx: 4, wy: 4 },
@@ -15523,14 +15590,45 @@ function noteAchievements() {
   }
 
   // The map follows one token per phone, so it opens centered on you.
-  // Stored on the device, so Nathan's phone follows Milo and Angela's
-  // follows Sylvie. "Party" centers on the middle of everyone on the map.
+  // Stored on the device. "Party" centers on the middle of everyone
+  // on the map.
   var areaMapCentered = false;
 
+  // v470 (copy audit H1): the Follow choices are the current party's
+  // own characters (short names), built from the table's data — the
+  // character list when it has loaded, plus player tokens in the
+  // current scene. No names are hardcoded.
+  function partyFollowNames() {
+    var names = [];
+    var seen = {};
+    function add(nm) {
+      if (!nm) return;
+      var sh = shortCharName(nm);
+      var k = sh.toLowerCase();
+      if (!seen[k]) { seen[k] = true; names.push(sh); }
+    }
+    (charPlayers || []).forEach(function (p) {
+      if (isNpcPlayer(p.player)) return;
+      var c = charByPlayer[p.player];
+      if (c) add(c.name);
+    });
+    (areaMarkers || []).forEach(function (m) {
+      if (m && m.kind === "player") add(m.label);
+    });
+    return names;
+  }
+
   function mapFollow() {
-    var v = localStorage.getItem("hub-map-follow");
-    if (v === "sylvie" || v === "party") return v;
-    return "milo";
+    var v = null;
+    try { v = localStorage.getItem("hub-map-follow"); } catch (e) {}
+    if (!v || v === "party") return "party";
+    // A saved follow only stands while that character is in this
+    // party; a legacy or stale saved name degrades to Party.
+    var names = partyFollowNames();
+    for (var i = 0; i < names.length; i++) {
+      if (names[i].toLowerCase() === String(v).toLowerCase()) return names[i];
+    }
+    return "party";
   }
 
   function findAreaTokenPos(name) {
@@ -15826,14 +15924,13 @@ function noteAchievements() {
     content.innerHTML = '<div class="card"><p class="title">Current area: ' + escapeHtml(currentAreaLabel || "this scene") + '</p>' +
       scaleLine +
       '<p class="hint">Follow <select id="area-follow" class="follow-select">' +
-      '<option value="milo"' + (follow === "milo" ? " selected" : "") + '>Milo</option>' +
-      '<option value="sylvie"' + (follow === "sylvie" ? " selected" : "") + '>Sylvie</option>' +
+      partyFollowNames().map(function (nm) { return '<option value="' + escapeHtml(nm) + '"' + (follow === nm ? " selected" : "") + '>' + escapeHtml(nm) + '</option>'; }).join("") +
       '<option value="party"' + (follow === "party" ? " selected" : "") + '>Party</option>' +
       '</select> &mdash; the map opens centered on them. Drag to pan around. Tap a name below to glide to them.</p>' +
       '<div class="area-map-holder"><button type="button" class="zoom-btn map-fs-toggle-btn area-fs-toggle" aria-label="Full screen">' + MAP_FS_EXPAND_ICON + '</button>' +
       '<div class="map-fs-controls area-fs-controls hidden"><button type="button" class="map-fs-btn area-fs-menu-btn" aria-label="Map menu" aria-expanded="false">' + MAP_FS_COMPASS_ICON + '</button>' +
       '<div class="map-fs-menu area-fs-menu hidden"><div class="map-fs-menu-scroll">' +
-      '<button type="button" class="map-fs-menu-item area-fs-follow">Centre on ' + (follow === "party" ? "the party" : follow === "sylvie" ? "Sylvie" : "Milo") + '</button>' +
+      '<button type="button" class="map-fs-menu-item area-fs-follow">Centre on ' + (follow === "party" ? "the party" : follow) + '</button>' +
       '<div class="map-fs-menu-label">In this scene</div><div class="area-fs-locations"></div></div>' +
       '<button type="button" class="map-fs-menu-item map-fs-exit-item area-fs-exit">' + MAP_FS_COLLAPSE_ICON + '<span>Exit full screen</span></button></div></div>' +
       '<div class="area-map-viewport"><div class="area-map-wrap"><img class="area-map-img" src="' + escapeHtml(currentAreaMapUrl) + '?v=' + AREA_IMG_VERSION + '" alt="Area map">' +
@@ -16161,8 +16258,8 @@ function noteAchievements() {
   // ---------- Characters ----------
 
   var PLAYERS = [
-    { player: "nathan", label: "Nathan's character" },
-    { player: "angela", label: "Angela's character" }
+    { player: "nathan", label: "Player's character" },
+    { player: "angela", label: "Player's character" }
   ];
 
   var charPlayers = [];
@@ -16205,7 +16302,7 @@ function noteAchievements() {
   async function loadCharacters() {
     var list = $("characters-list");
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     // Perf Batch B: the cards render QT-derived pieces (XP progress,
@@ -16260,6 +16357,16 @@ function noteAchievements() {
         players.push({ player: c.player, label: labelFromPlayer(c.player) });
       }
     });
+    // v470 (copy audit H2): a legacy slot's label comes from the
+    // member's own profile display name when it is known ("{Name}'s
+    // character"); the generic "Player's character" stands otherwise.
+    try {
+      await loadProfileNames(rows.map(function (c) { return c.user_id; }));
+      players.forEach(function (p) {
+        var c = byPlayer[p.player];
+        if (c && c.user_id && profileNameCache[c.user_id]) p.label = profileNameCache[c.user_id] + "'s character";
+      });
+    } catch (e) {}
     charPlayers = players;
     // Guess which character is mine, once, from the email address.
     if (!myPlayerKey()) {
@@ -16604,7 +16711,7 @@ function noteAchievements() {
     var list = $("companions-list");
     if (!configured) {
       statusEl.innerHTML = "";
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     var res = await db.from("characters").select("*").eq("party_id", tableId());
@@ -20183,7 +20290,7 @@ function noteAchievements() {
 
   var LU_FEAT_HELP = "A feat is a special talent or training. Taking one uses this whole choice instead of the ability increase — you don't also get the +2. Type the feat's name as it appears in the rulebook; it's checked when you make the choice, and the rulebook has what the feat itself does.";
 
-  var LU_SPELL_CUSTOM_HELP = "Pick a spell from the list, or type any spell name instead — typed spells are checked when you make the choice. The level selector is the spell's own level: a 2nd-level spell goes in as level 2. The full spell lists are still being gathered, so higher-level spells can only be typed for now; the rulebook has each spell's full text.";
+  var LU_SPELL_CUSTOM_HELP = "Pick a spell from the list, or type any spell name instead — typed spells are checked when you make the choice. The level selector is the spell's own level: a 2nd-level spell goes in as level 2. The rulebook has each spell's full text.";
 
   var LU_CANTRIP_CUSTOM_HELP = "Pick a cantrip from the list, or type any cantrip name instead — typed cantrips are checked when you make the choice. The rulebook has each cantrip's full text.";
 
@@ -20272,7 +20379,7 @@ function noteAchievements() {
           luHelpDiv(isCantrip ? LU_CANTRIP_CUSTOM_HELP : LU_SPELL_CUSTOM_HELP, "__custom") +
           '</div>';
       }
-      if (!isCantrip) h += '<p class="meta">The pick list holds the cantrips and 1st-level spells on file; higher-level spells can be typed in — the full lists are still being gathered.</p>';
+      if (!isCantrip) h += '<p class="meta">The pick list holds the cantrips and 1st-level spells; higher-level spells can be typed in.</p>';
     } else {
       for (var j = 0; j < picks; j++) {
         h += '<span class="lu-pick-row" data-lu-help-row>' +
@@ -21427,7 +21534,7 @@ function noteAchievements() {
   async function loadQuests() {
     var list = $("quests-list");
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     var res = await db.from("quests").select("*").eq("campaign_id", campaignId()).order("created_at", { ascending: false });
@@ -21525,7 +21632,7 @@ function noteAchievements() {
   async function loadNpcs() {
     var list = $("npcs-list");
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     // Story people seed on open too (v393), so a campaign
@@ -21580,7 +21687,7 @@ function noteAchievements() {
         appAlert("Could not add the entry. Check the connection and try again.");
         return;
       }
-      appAlert("Entry added, but the picture was not saved. Run the SQL line for the image column first, then add the picture.");
+      appAlert("Entry added, but the picture was not saved. Pictures are not set up on this site yet.");
       $("npc-name").value = "";
       $("npc-notes").value = "";
       $("npc-image").value = "";
@@ -21654,7 +21761,7 @@ function noteAchievements() {
   async function loadRolls() {
     var list = $("rolls-list");
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     initDice3D();
@@ -21666,7 +21773,6 @@ function noteAchievements() {
   function shortCharName(name) {
     var n = String(name || "").trim();
     if (!n) return "Someone";
-    if (n === "Sylvara Dawnmere") return "Sylvie";
     if (n.indexOf("Sister ") === 0) return n.slice(7).split(" ")[0];
     return n.split(" ")[0];
   }
@@ -22227,7 +22333,7 @@ function noteAchievements() {
   async function loadCombatants() {
     var list = $("combatants-list");
     if (!configured) {
-      list.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     loadEnemyRef();
@@ -22971,10 +23077,10 @@ function noteAchievements() {
   // until he adds them the lists are empty and the player shows that.
   var MUSIC_MOODS = [
     { id: "opening", label: "Opening", desc: "Before the story starts, setup time" },
-    { id: "travel", label: "Travel", desc: "On the road north" },
+    { id: "travel", label: "Travel", desc: "On the road" },
     { id: "combat", label: "Combat", desc: "A fight is on" },
     { id: "dungeon", label: "Dungeon", desc: "Scary / underground" },
-    { id: "town", label: "Town / Tavern", desc: "Riverton" },
+    { id: "town", label: "Town / Tavern", desc: "In town, at the tavern" },
     { id: "rest", label: "Rest / Camp", desc: "Campfire rest" }
   ];
   // Track lists per mood. A track is { file, title, gain }. Files are MP3s
@@ -24155,12 +24261,11 @@ function noteAchievements() {
   // Sylvie; a new campaign uses its own players' names. The DM-run
   // companions do not vote.
   function musicSkipVoters() {
-    if (campaignId() === COUPLES_CAMPAIGN_ID) return ["Milo", "Sylvie"];
     var names = (charPlayers || []).filter(function (p) { return !isNpcPlayer(p.player); }).map(function (p) {
       var c = charByPlayer[p.player];
       return shortCharName(c && c.name ? c.name : p.label);
     });
-    return names.length ? names : ["Milo", "Sylvie"];
+    return names;
   }
   var musicSkipVotes = [];
   var musicSkipTrack = null;
@@ -24195,23 +24300,6 @@ function noteAchievements() {
       }
     }
     if (myChar) voter = shortCharName(myChar.name);
-    if (!voter) {
-      try {
-        if (typeof pushRegistration !== "undefined" && pushRegistration) {
-          var sub = await pushRegistration.pushManager.getSubscription();
-          if (sub) {
-            var res = await db.from("push_subscriptions").select("label").eq("campaign_id", campaignId()).eq("endpoint", sub.endpoint).limit(1);
-            if (res.data && res.data.length) {
-              var label = String(res.data[0].label || "").toLowerCase();
-              if (campaignId() === COUPLES_CAMPAIGN_ID) {
-                if (label.indexOf("nathan") !== -1) voter = "Milo";
-                else if (label.indexOf("angela") !== -1) voter = "Sylvie";
-              }
-            }
-          }
-        }
-      } catch (e) {}
-    }
     if (!voter) {
       var roller = musicDeviceName();
       if (roller) voter = roller;
@@ -25572,7 +25660,7 @@ function noteAchievements() {
   function musicUpdateUI() {
     var label = musicMoodLabel(musicMood);
     var tracks = MUSIC_TRACKS[musicMood] || [];
-    var status = tracks.length ? (musicPlaying ? ("Now playing: " + musicCurrentTitle) : ("Paused: " + (musicCurrentTitle || label))) : "No tracks yet for " + label + ". Nathan will add MP3s.";
+    var status = tracks.length ? (musicPlaying ? ("Now playing: " + musicCurrentTitle) : ("Paused: " + (musicCurrentTitle || label))) : "No tracks yet for " + label + ".";
     try {
       if ("mediaSession" in navigator) {
         navigator.mediaSession.playbackState = musicPlaying ? "playing" : "paused";
@@ -25717,7 +25805,7 @@ function noteAchievements() {
               (playing ? '<span class="meta music-now-tag">Playing</span>' : '') +
               '<button type="button" class="music-track-toggle" data-mode="interact" data-music-track-toggle="' + escapeHtml(t.file) + '" aria-pressed="' + (off ? 'false' : 'true') + '">' + (off ? 'Off' : 'On') + '</button></li>';
           }).join("") + '</ul>'
-        : '<p class="empty">No tracks yet. Nathan will add MP3s for this mood.</p>';
+        : '<p class="empty">No tracks yet for this mood.</p>';
       list.innerHTML = '<div class="card"><p class="title">' + escapeHtml(m.label) + '</p>' +
         '<p class="meta">' + escapeHtml(m.desc) + '</p>' +
         // (fix-batch 91, DM-only ruling; narrowed 2026-12-11) The
@@ -25811,7 +25899,7 @@ function noteAchievements() {
   async function loadMaps() {
     var tabs = $("map-tabs");
     if (!configured) {
-      tabs.innerHTML = '<p class="empty">Setup is not finished yet. See README.md.</p>';
+      tabs.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
     // Faces for the area tokens come from the characters table, so make
@@ -27475,7 +27563,7 @@ function noteAchievements() {
       return;
     }
     if (!status) {
-      box.innerHTML = '<p class="hint">Discord needs the database update before it can be set up. (The Discord tables and functions are not on this database yet.)</p>';
+      box.innerHTML = '<p class="hint">Discord is not available on this site yet.</p>';
       return;
     }
 
@@ -28070,7 +28158,7 @@ function noteAchievements() {
       });
     });
     $("area-popup-note").textContent = tier
-      ? "Placeholder layout for now, shared with other " + tier.toLowerCase() + "s — every settlement gets its own map art later."
+      ? "Every settlement of this size shares this layout."
       : "";
     var dmBox = $("area-popup-dm");
     if (dmBox) {
@@ -28677,6 +28765,7 @@ function noteAchievements() {
     }
     function openAiChatPanel() {
       if (!aiChatPanel) return;
+      refreshIdentitySelects();
       if (panelDockedLive("aichat")) {
         // Docked: point at the dock and refresh, no popup chrome.
         aiChatPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -30328,7 +30417,7 @@ function noteAchievements() {
     el.innerHTML =
       '<button type="button" class="qt-update-close" aria-label="Dismiss">&times;</button>' +
       '<p class="qt-update-title">A new version of The Quest Table awaits</p>' +
-      '<p class="qt-update-body">The table has been refreshed with the latest build. ' +
+      '<p class="qt-update-body">The table has been updated. ' +
       'Reload to load the new version, whenever you are ready.</p>' +
       '<button type="button" class="qt-update-reload">Reload</button>';
     el.querySelector(".qt-update-close").addEventListener("click", function () {
