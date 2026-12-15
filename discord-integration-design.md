@@ -1,6 +1,11 @@
 # Discord Integration — Design
 
-**Status:** DESIGN ONLY. Nothing built, no schema changes, no app code touched.
+**Status:** LAUNCHED as v468 on 2026-12-14 (Nathan's Go ~15:55 PT) —
+schema live on production, discord-notify deployed with verify_jwt ON,
+app shipped to both origins hash-verified. One step remains Nathan's:
+creating the four database webhooks in the Supabase dashboard (no API
+route exists), then his real-Discord end-to-end test. Build/launch
+record: fix-rehearsal/2026-12-14-discord-connection/REPORT.md.
 **Ruled:** Nathan, 2026-12-10 ~17:54 PT — BOTH flavors (voice link + Discord
 notifications), as one phase.
 **Queue position:** After the healing-tracking phase (its decisions are still
