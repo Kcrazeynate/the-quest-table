@@ -19,10 +19,10 @@
   // until he adds them the lists are empty and the player shows that.
   var MUSIC_MOODS = [
     { id: "opening", label: "Opening", desc: "Before the story starts, setup time" },
-    { id: "travel", label: "Travel", desc: "On the road north" },
+    { id: "travel", label: "Travel", desc: "On the road" },
     { id: "combat", label: "Combat", desc: "A fight is on" },
     { id: "dungeon", label: "Dungeon", desc: "Scary / underground" },
-    { id: "town", label: "Town / Tavern", desc: "Riverton" },
+    { id: "town", label: "Town / Tavern", desc: "In town, at the tavern" },
     { id: "rest", label: "Rest / Camp", desc: "Campfire rest" }
   ];
   // Track lists per mood. A track is { file, title, gain }. Files are MP3s
@@ -539,12 +539,11 @@
   // Sylvie; a new campaign uses its own players' names. The DM-run
   // companions do not vote.
   function musicSkipVoters() {
-    if (campaignId() === COUPLES_CAMPAIGN_ID) return ["Milo", "Sylvie"];
     var names = (charPlayers || []).filter(function (p) { return !isNpcPlayer(p.player); }).map(function (p) {
       var c = charByPlayer[p.player];
       return shortCharName(c && c.name ? c.name : p.label);
     });
-    return names.length ? names : ["Milo", "Sylvie"];
+    return names;
   }
   var musicSkipVotes = [];
   var musicSkipTrack = null;
@@ -579,23 +578,6 @@
       }
     }
     if (myChar) voter = shortCharName(myChar.name);
-    if (!voter) {
-      try {
-        if (typeof pushRegistration !== "undefined" && pushRegistration) {
-          var sub = await pushRegistration.pushManager.getSubscription();
-          if (sub) {
-            var res = await db.from("push_subscriptions").select("label").eq("campaign_id", campaignId()).eq("endpoint", sub.endpoint).limit(1);
-            if (res.data && res.data.length) {
-              var label = String(res.data[0].label || "").toLowerCase();
-              if (campaignId() === COUPLES_CAMPAIGN_ID) {
-                if (label.indexOf("nathan") !== -1) voter = "Milo";
-                else if (label.indexOf("angela") !== -1) voter = "Sylvie";
-              }
-            }
-          }
-        }
-      } catch (e) {}
-    }
     if (!voter) {
       var roller = musicDeviceName();
       if (roller) voter = roller;
@@ -1097,7 +1079,7 @@
   function musicUpdateUI() {
     var label = musicMoodLabel(musicMood);
     var tracks = MUSIC_TRACKS[musicMood] || [];
-    var status = tracks.length ? (musicPlaying ? ("Now playing: " + musicCurrentTitle) : ("Paused: " + (musicCurrentTitle || label))) : "No tracks yet for " + label + ". Nathan will add MP3s.";
+    var status = tracks.length ? (musicPlaying ? ("Now playing: " + musicCurrentTitle) : ("Paused: " + (musicCurrentTitle || label))) : "No tracks yet for " + label + ".";
     try {
       if ("mediaSession" in navigator) {
         navigator.mediaSession.playbackState = musicPlaying ? "playing" : "paused";
@@ -1125,7 +1107,7 @@
               return '<li class="' + (off ? 'music-track-off' : '') + '"><span>' + escapeHtml(t.title || t.file) + '</span>' +
                 '<button type="button" class="music-track-toggle" data-mode="interact" data-music-track-toggle="' + escapeHtml(t.file) + '" aria-pressed="' + (off ? 'false' : 'true') + '">' + (off ? 'Off' : 'On') + '</button></li>';
             }).join("") + '</ul>'
-          : '<p class="empty">No tracks yet. Nathan will add MP3s for this mood.</p>';
+          : '<p class="empty">No tracks yet for this mood.</p>';
         return '<div class="card"><p class="title">' + escapeHtml(m.label) + '</p>' +
           '<p class="meta">' + escapeHtml(m.desc) + '</p>' +
           '<button type="button" class="mood-btn" data-mode="interact" data-music-mood-btn="' + m.id + '">Play ' + escapeHtml(m.label) + '</button>' +
