@@ -227,11 +227,45 @@
   // The role picker HTML for a start modal. Player is selected: the
   // AI runs the game unless the host picks Dungeon Master.
   function startRolePickerHtml(selectId) {
-    return '<p><label>Your role in this campaign <select id="' + selectId + '">' +
+    // v475 (Phase 2, Nathan's start-flow clarity requirement): the
+    // start screen states, BEFORE the host commits, who will run
+    // the story and — when the site AI runs it — whether it also
+    // keeps the books. The labels are the SAME labels Campaign
+    // Settings uses: "Who runs the story", "AI DM — the site AI
+    // runs the story", "The AI keeps the books". The books choice
+    // is changeable right here and writes the same campaigns
+    // fields Campaign Settings edits (set_ai_dm_start_choice).
+    // Host-as-DM: the AI DM is off, and the block says so plainly.
+    var prefix = selectId.replace(/-role$/, "");
+    return '<p><label>Your role in this campaign <select id="' + selectId + '" data-start-role="' + prefix + '">' +
       '<option value="player" selected>Player: play your character, the AI runs the game</option>' +
       '<option value="dm">Dungeon Master: you run the game</option>' +
-      '</select></label></p>';
+      '</select></label></p>' +
+      '<div class="card" data-start-aidm="' + prefix + '">' +
+        '<p class="title">Who runs the story</p>' +
+        '<div data-start-aidm-player="' + prefix + '">' +
+          '<label><input type="checkbox" id="' + prefix + '-aidm" checked disabled> AI DM — the site AI runs the story</label>' +
+          '<p class="hint">The site AI answers in AI Chat as AI DM and runs the story from the framework saved when the campaign started.</p>' +
+          '<label><input type="checkbox" id="' + prefix + '-books" checked> The AI keeps the books</label>' +
+          '<p class="hint">Damage, gold, XP, items and quest changes are worked out by the AI and written to the sheets as you play. Turn this off and your table keeps the books by hand.</p>' +
+        '</div>' +
+        '<div data-start-aidm-dm="' + prefix + '" class="hidden">' +
+          '<p class="hint">You run the story. The site AI is off for this campaign; you can change who runs it later in Campaign Settings.</p>' +
+        '</div>' +
+      '</div>';
   }
+  // Show the player or DM half of the start block to match the
+  // role pick, in every start flow (one delegated listener).
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t || !t.getAttribute || !t.getAttribute("data-start-role")) return;
+    var prefix = t.getAttribute("data-start-role");
+    var isPlayer = t.value !== "dm";
+    var p = document.querySelector('[data-start-aidm-player="' + prefix + '"]');
+    var d = document.querySelector('[data-start-aidm-dm="' + prefix + '"]');
+    if (p) p.classList.toggle("hidden", !isPlayer);
+    if (d) d.classList.toggle("hidden", isPlayer);
+  });
   // Does the signed-in user have an approved character in this
   // campaign? NPC companions never count (they are not player
   // characters), and neither do pending or dismissed ones.
@@ -884,7 +918,7 @@
     await loadMyParties();
     if (!myMemberships.length) return true;
     var ids = myMemberships.map(function (m) { return m.campaign_id; });
-    var cRes = await db.from("campaigns").select("id, name, party_id, completed_at, owner_id, ai_dm_enabled").in("id", ids);
+    var cRes = await db.from("campaigns").select("id, name, party_id, completed_at, owner_id, ai_dm_enabled, ai_dm_books_enabled").in("id", ids);
     if (cRes.error) {
       // The party_id column lands with the Phase 4 migration. Before
       // it runs, read the old columns so sign-in still works.
@@ -892,7 +926,7 @@
     }
     if (cRes.error) { lastCampaignResolveError = "Your campaigns could not be read (network or database error)."; return false; }
     myCampaigns = (cRes.data || []).map(function (c) {
-      return { id: c.id, name: c.name, party_id: c.party_id || null, completed_at: c.completed_at || null, owner_id: c.owner_id || null, ai_dm_enabled: c.ai_dm_enabled === true };
+      return { id: c.id, name: c.name, party_id: c.party_id || null, completed_at: c.completed_at || null, owner_id: c.owner_id || null, ai_dm_enabled: c.ai_dm_enabled === true, ai_dm_books_enabled: c.ai_dm_books_enabled === true };
     });
     var activeId = resolveActiveCampaignId();
     var found = null;
@@ -12762,13 +12796,36 @@ function noteAchievements() {
       html += startRolePickerHtml("starter-start-role");
       var hasKey = aiKeyAvailable();
       if (hasKey) {
-        html += "<p>Your connected AI will run this campaign. The starter framework is coming later; for now the campaign starts with the starter recorded, and the premise below is yours to copy into your AI.</p>";
+        html += "<p>Your connected AI will run this campaign from the premise below. The campaign starts with the starter recorded, and the premise is yours to copy into your AI.</p>";
       } else {
         html += "<p>No AI is connected, or it is switched off. Connect one in Settings, Your AI, and the campaign AI will use it. Or start without one: the premise below is yours to copy into your own AI.</p>";
       }
       html += '<p><textarea id="starter-start-premise" readonly rows="8">' + escapeHtml(starter.description || starter.synopsis || "") + "</textarea></p>" +
         '<div class="row"><button type="button" id="starter-start-copy-btn">Copy premise</button></div>';
       body.innerHTML = html;
+      // v475: starters have no framework snapshot, so the site AI
+      // cannot run this campaign from the start screen's switch —
+      // the start block says so plainly rather than presenting a
+      // choice that cannot write. BOTH boxes are disabled and
+      // unchecked here (checker F12): leaving the AI DM box
+      // checked would claim the site AI is on for a campaign that
+      // writes nothing. And the wording promises nothing unbuilt:
+      // no "coming later" — the choice simply lives in Campaign
+      // Settings once a framework is saved.
+      var starterBooks = $("starter-start-books");
+      if (starterBooks) {
+        starterBooks.checked = false;
+        starterBooks.disabled = true;
+        var starterBooksHint = starterBooks.closest("label") ? starterBooks.closest("label").nextElementSibling : null;
+        if (starterBooksHint) starterBooksHint.textContent = "Starters have no framework saved, so your table keeps the books by hand. If a framework is saved for this campaign, this choice is yours in Campaign Settings.";
+      }
+      var starterAiDm = $("starter-start-aidm");
+      if (starterAiDm) {
+        starterAiDm.checked = false;
+        starterAiDm.disabled = true;
+        var starterAiDmHint = starterAiDm.closest("label") ? starterAiDm.closest("label").nextElementSibling : null;
+        if (starterAiDmHint) starterAiDmHint.textContent = "Starters have no framework saved, so the site AI cannot run one from here. Your table runs the story; if a framework is saved for this campaign, who runs it is your choice in Campaign Settings.";
+      }
       var copyBtn = $("starter-start-copy-btn");
       if (copyBtn) copyBtn.addEventListener("click", function () {
         var ta = $("starter-start-premise");
@@ -14241,7 +14298,7 @@ function noteAchievements() {
     if (type === "scene-end") body = "[end of scene] " + body;
     var moodSel = $("message-mood");
     if (moodSel && moodSel.value) body = "[mood:" + moodSel.value + "] " + body;
-    var res = await db.from("messages").insert({ campaign_id: campaignId(),  author: author, body: body });
+    var res = await db.from("messages").insert({ campaign_id: campaignId(),  author: author, body: body, user_id: currentUser ? currentUser.id : null });
     if (res.error) {
       appAlert("Could not post the message. Check the connection and try again.");
       return;
@@ -14336,6 +14393,7 @@ function noteAchievements() {
     var list = $("aichat-list");
     if (!list) return;
     aiDmBannerRender();
+    if (aiDmBooksOn()) loadCollectionLine();
     refreshIdentitySelects();
     if (!configured) {
       list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
@@ -14379,6 +14437,7 @@ function noteAchievements() {
         '<p class="meta">' + escapeHtml(m.author) + ' - ' + escapeHtml(fmtTime(m.created_at)) + '</p>' +
         '<p>' + escapeHtml(aiChatText(m.body)) + '</p>' +
         (isDmVoice ? '<button type="button" class="aichat-play" data-aichat-id="' + escapeHtml(String(m.id)) + '">' + playLabel + '</button>' : '') +
+        aiDmEndorseHtml(m) +
         '</div>';
     }).join("");
     // v311: decide where the reader lands after this render. Same
@@ -14429,19 +14488,25 @@ function noteAchievements() {
     var author = $("aichat-author").value;
     var text = $("aichat-body").value.trim();
     if (!text) return;
-    var res = await db.from("messages").insert({ campaign_id: campaignId(),  author: author, body: AI_CHAT_PREFIX + text });
+    var partyDecisionBox = $("aichat-party-decision");
+    var partyDecision = !!(partyDecisionBox && partyDecisionBox.checked);
+    var res = await db.from("messages").insert({ campaign_id: campaignId(),  author: author, body: AI_CHAT_PREFIX + text, user_id: currentUser ? currentUser.id : null }).select("id").single();
     if (res.error) {
       appAlert("Could not send the message. Check the connection and try again.");
       return;
     }
+    if (partyDecisionBox) partyDecisionBox.checked = false;
+    var postedId = res.data ? res.data.id : null;
     $("aichat-body").value = "";
     // v311: the reader just sent this message, so the render that
     // follows takes them to the bottom to see it land.
     aiChatForceBottom = true;
     loadAiChat();
     // v471: if the site AI is DMing this campaign, this post is a
-    // turn — ask the function for the DM's answer.
-    maybeAiDmTurn();
+    // turn — ask the function for the DM's answer. v475 (Phase 2):
+    // the party-decision marker rides along so the intake can
+    // honour the author's own assertion about their post.
+    maybeAiDmTurn(postedId ? { message_id: postedId, party_decision: partyDecision, text: text } : null);
   }
 
   // ---------- AI DM turns (Phase 1, v471) ----------
@@ -14478,7 +14543,7 @@ function noteAchievements() {
     el.textContent = text;
     el.classList.toggle("hidden", !text);
   }
-  async function maybeAiDmTurn() {
+  async function maybeAiDmTurn(intake) {
     if (aiDmTurnBusy) return;
     if (!currentCampaign || !currentCampaign.ai_dm_enabled || !currentUser) return;
     aiDmTurnBusy = true;
@@ -14500,7 +14565,7 @@ function noteAchievements() {
         attempts++;
         var invoked;
         try {
-          invoked = await db.functions.invoke("gemini-ai", { body: { action: "dm_turn", campaign_id: cid } });
+          invoked = await db.functions.invoke("gemini-ai", { body: Object.assign({ action: (currentCampaign.ai_dm_books_enabled ? "dm_intake" : "dm_turn"), campaign_id: cid }, intake || {}) });
         } catch (e) { invoked = { error: e }; }
         var data = invoked && invoked.data;
         if (!data && invoked && invoked.error && invoked.error.context && invoked.error.context.json) {
@@ -14521,7 +14586,7 @@ function noteAchievements() {
           // the moment the answer is on screen.
           stopDmWait();
           aiDmBannerRender();
-          if (currentCampaign && currentCampaign.id === cid) loadAiChat();
+          if (currentCampaign && currentCampaign.id === cid) { loadAiChat(); loadCollectionLine(); }
           continue;
         }
         if (data && data.ok && data.skipped === "turn_in_progress" && attempts < 9) {
@@ -14547,6 +14612,444 @@ function noteAchievements() {
       aiDmTurnBusy = false;
       aiDmBannerRender();
     }
+  }
+
+
+  // Battle advance (design 9.1, Deviation 3 wired in the fix
+  // pass): when the tracker's Next Turn lands on an NPC, enemy,
+  // or DM-run companion combatant, the advancing client asks the
+  // function to run that combatant's turn (dm_intake with
+  // battle_advance). A real player's combatant is never triggered
+  // this way — their own post runs their turn. The function
+  // re-checks the current combatant server-side before resolving,
+  // so a stale or double call is a no-op there. Client state
+  // handling stays minimal: after the call, refresh the chat and
+  // the collection line, exactly like a landed DM reply.
+  async function maybeAiDmBattleAdvance(combatant) {
+    if (!currentCampaign || !currentCampaign.ai_dm_enabled || !currentCampaign.ai_dm_books_enabled || !currentUser) return;
+    var ch = charForCombatant(combatant);
+    if (ch && !isNpcPlayer(ch.player)) return; // a player's combatant: their post triggers
+    var cid = currentCampaign.id;
+    try {
+      await db.functions.invoke("gemini-ai", { body: { action: "dm_intake", campaign_id: cid, battle_advance: true } });
+    } catch (e) { /* the battle resolution is the function's; a failed call leaves the tracker as the client left it */ }
+    if (currentCampaign && currentCampaign.id === cid) { loadAiChat(); loadCollectionLine(); loadCombatants(); }
+  }
+
+  // ---------- AI DM Phase 2 (v475): collection in AI Chat ----------
+  //
+  // When bookkeeping is on, a multiplayer turn collects, then
+  // resolves (design 4). The collection line is a slim status line
+  // under the AI DM banner — who has answered, who the table is
+  // still waiting for, by character name. It is not a chat post and
+  // costs no model call. The thumbs-up on a player's action post is
+  // a purpose-built collection answer (one current endorsement per
+  // player per round, changeable and withdrawable until the round
+  // is claimed); Follow along is its own answer; the release
+  // control appears only when the absence ladder allows it. There
+  // is NO approval surface anywhere here: nothing waits on a tap
+  // for bookkeeping to land.
+  var aiDmInfoCache = null;      // last get_ai_dm_info answer
+  var aiDmRoundCache = null;     // the open round row, if any
+  var aiDmAnswersCache = [];     // its current answers
+  var aiDmRequestsCache = [];    // open roll requests
+
+  function aiDmBooksOn() {
+    return !!(currentCampaign && currentCampaign.ai_dm_enabled && currentCampaign.ai_dm_books_enabled);
+  }
+  function aiDmMyCharacterNames() {
+    var names = [];
+    try {
+      (charPlayers || []).forEach(function (p) {
+        var c = charByPlayer && charByPlayer[p.player];
+        if (c && currentUser && c.user_id === currentUser.id) names.push(c.name || p.player);
+      });
+    } catch (e) {}
+    return names;
+  }
+
+  async function loadCollectionLine() {
+    var el = $("aichat-collection");
+    if (!el) return;
+    if (!aiDmBooksOn() || !currentUser) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      aiDmRoundCache = null;
+      return;
+    }
+    try {
+      var rRes = await db.from("ai_dm_collection_rounds").select("*")
+        .eq("campaign_id", campaignId())
+        .in("status", ["collecting", "awaiting_rolls", "paused_battle"])
+        .order("opened_at", { ascending: false }).limit(1);
+      var round = (!rRes.error && rRes.data && rRes.data.length) ? rRes.data[0] : null;
+      aiDmRoundCache = round;
+      var qRes = await db.from("ai_dm_roll_requests").select("*")
+        .eq("campaign_id", campaignId()).eq("status", "open")
+        .order("created_at", { ascending: true });
+      aiDmRequestsCache = (!qRes.error && qRes.data) ? qRes.data : [];
+      if (round) {
+        var aRes = await db.from("ai_dm_collection_answers").select("*")
+          .eq("round_id", round.id).eq("is_current", true)
+          .order("created_at", { ascending: true });
+        aiDmAnswersCache = (!aRes.error && aRes.data) ? aRes.data : [];
+      } else {
+        aiDmAnswersCache = [];
+      }
+    } catch (e) {
+      aiDmRoundCache = null;
+      aiDmAnswersCache = [];
+      aiDmRequestsCache = [];
+    }
+    renderCollectionLine();
+    // Single-direction refresh (checker F10): the collection load
+    // must NEVER call the chat load — loadAiChat calls this
+    // function, and the two re-invoked each other in an unbounded
+    // async cycle whenever a roll request was open. Roll requests
+    // render in the collection area itself (renderCollectionLine),
+    // and endorsement bubbles re-render on the chat load's own
+    // completion / the next poll.
+  }
+
+  function aiDmParticipantNames(p) {
+    return (p.character_names || []).join(" & ") || "A player";
+  }
+
+  function renderCollectionLine() {
+    var el = $("aichat-collection");
+    if (!el) return;
+    if (!aiDmBooksOn()) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+    var html = "";
+    var round = aiDmRoundCache;
+    if (round && round.status === "awaiting_rolls") {
+      html += '<p class="ai-dm-collection-line">Waiting on rolls — see the requests below.</p>';
+    } else if (round && round.status === "paused_battle") {
+      html += '<p class="ai-dm-collection-line">A battle is on — the tracker runs this part. The round picks up again when the battle is decided.</p>';
+    } else if (round && round.status === "collecting") {
+      var answeredIds = {};
+      aiDmAnswersCache.forEach(function (a) { answeredIds[a.user_id] = a; });
+      var answered = [];
+      var covered = [];
+      var waiting = [];
+      (round.participants || []).forEach(function (p) {
+        var a = answeredIds[p.user_id];
+        // Covered by a party decision (design 4.5) is its own
+        // state — not "answered", and no longer waited on.
+        if (a && a.answer_type === "covered_by_party_decision") covered.push(aiDmParticipantNames(p));
+        else if (a) answered.push(aiDmParticipantNames(p));
+        else waiting.push(p);
+      });
+      var parts = [];
+      if (answered.length) parts.push(escapeHtml(answered.join(", ")) + (answered.length === 1 ? " has" : " have") + " put a move on the table.");
+      if (covered.length) parts.push(escapeHtml(covered.join(", ")) + (covered.length === 1 ? " was" : " were") + " covered by the party decision.");
+      if (waiting.length) {
+        parts.push(waiting.map(function (p) { return escapeHtml(aiDmParticipantNames(p)); }).join(", ") +
+          " — what are you doing meanwhile?");
+      }
+      html += '<p class="ai-dm-collection-line">' + parts.join(" ") + "</p>";
+      var mine = currentUser ? answeredIds[currentUser.id] : null;
+      var row = '<div class="row ai-dm-collection-actions">';
+      if (!mine || mine.answer_type !== "follow") {
+        row += '<button type="button" class="small" data-ai-dm-follow>Follow along</button>';
+      } else {
+        row += '<span class="hint">You are following along.</span>';
+      }
+      // Release (absence ladder, Rec 2A): the DM seat once the
+      // nudge has had its chance; a player who has answered after
+      // 4 hours. Shown only when eligible. The DM-seat rule
+      // mirrors the database exactly (checker F6): nudge-due
+      // alone is not enough — a nudge must have been recorded for
+      // someone still waiting, or a full in-window opportunity
+      // (12 hours past due) must have passed.
+      var canRelease = false;
+      if (waiting.length) {
+        var openedMs = new Date(round.opened_at).getTime();
+        var nudgeDue = round.nudge_due_at ? new Date(round.nudge_due_at).getTime() : 0;
+        var nudgedIds = round.nudged_user_ids || [];
+        var nudgedWaiting = waiting.some(function (p) { return nudgedIds.indexOf(p.user_id) >= 0; });
+        if (aiDmInfoCache && aiDmInfoCache.can_control && nudgeDue && Date.now() >= nudgeDue &&
+            (nudgedWaiting || Date.now() >= nudgeDue + 12 * 60 * 60 * 1000)) canRelease = true;
+        if (mine && Date.now() - openedMs >= 4 * 60 * 60 * 1000) canRelease = true;
+      }
+      if (canRelease) {
+        row += '<button type="button" class="small" data-ai-dm-release>Continue without ' +
+          escapeHtml(waiting.map(aiDmParticipantNames).join(", ")) + "</button>";
+      }
+      row += "</div>";
+      html += row;
+    }
+    if (aiDmRequestsCache.length) {
+      html += aiDmRequestsCache.map(function (r) {
+        var mine = aiDmMyCharacterNames().indexOf(r.character_name) >= 0;
+        return '<p class="ai-dm-collection-line">' + escapeHtml(r.character_name) + " — " +
+          escapeHtml(r.what) + (r.why ? " (" + escapeHtml(r.why) + ")" : "") +
+          (mine ? ' <button type="button" class="small" data-ai-dm-roll="' + escapeHtml(String(r.id)) +
+            '" data-roll-char="' + escapeHtml(r.character_name) +
+            '" data-roll-mod="' + (r.modifier || 0) + '">Roll</button>' : "") + "</p>";
+      }).join("");
+    }
+    el.innerHTML = html;
+    el.classList.toggle("hidden", !html);
+    bindCollectionControls(el);
+  }
+
+  function bindCollectionControls(root) {
+    if (!root || root.dataset.bound475) return;
+    root.dataset.bound475 = "1";
+    root.addEventListener("click", async function (ev) {
+      var t = ev.target;
+      if (!t || !t.dataset) return;
+      if (t.dataset.aiDmFollow !== undefined && t.hasAttribute("data-ai-dm-follow")) {
+        await aiDmWriteAnswer("follow", null);
+      } else if (t.hasAttribute("data-ai-dm-release")) {
+        if (!aiDmRoundCache) return;
+        var res = await db.rpc("ai_dm_release_round", { p_round_id: aiDmRoundCache.id });
+        if (res.error) { appAlert(res.error.message || "That round cannot be released yet."); return; }
+        t.textContent = "Continuing…";
+        maybeAiDmTurn();
+        loadCollectionLine();
+      } else if (t.hasAttribute("data-ai-dm-roll")) {
+        // The doorway, not a dice-roller (design 8.2): open the
+        // Dice tab with the roller and modifier already set, and
+        // mark the roll this request launched.
+        try { localStorage.setItem("qtPendingRollRequest", t.getAttribute("data-ai-dm-roll")); } catch (e) {}
+        var rollerSel = $("dice-roller");
+        if (rollerSel) {
+          var want = t.getAttribute("data-roll-char");
+          for (var i = 0; i < rollerSel.options.length; i++) {
+            if (rollerSel.options[i].value === want || rollerSel.options[i].text === want) { rollerSel.selectedIndex = i; break; }
+          }
+        }
+        var modInput = $("dice-mod");
+        if (modInput) modInput.value = t.getAttribute("data-roll-mod") || "0";
+        closeAiChatPanel();
+        switchTab("dice", true);
+      }
+    });
+  }
+
+  // Endorse / follow answers are written by the player's own client
+  // as themselves (the database enforces exactly that), then the
+  // intake is told — a vote cast here counts even if this app
+  // closes a second later, because the webhook door re-derives the
+  // same state (design 12.3).
+  async function aiDmWriteAnswer(type, endorsedMessageId) {
+    var round = aiDmRoundCache;
+    if (!round || !currentUser) return;
+    // Withdraw: tapping your current endorsement again removes it.
+    var mine = aiDmAnswersCache.filter(function (a) { return a.user_id === currentUser.id; });
+    var current = mine.length ? mine[0] : null;
+    if (type === "endorse" && current && current.answer_type === "endorse" &&
+        String(current.endorsed_message_id) === String(endorsedMessageId)) {
+      await db.from("ai_dm_collection_answers").delete().eq("id", current.id);
+    } else {
+      if (current) {
+        await db.from("ai_dm_collection_answers")
+          .update({ is_current: false, superseded_at: new Date().toISOString() }).eq("id", current.id);
+      }
+      var ins = await db.from("ai_dm_collection_answers").insert({
+        round_id: round.id, campaign_id: campaignId(), user_id: currentUser.id,
+        answer_type: type, endorsed_message_id: endorsedMessageId || null, message_id: null,
+      });
+      if (ins.error) { appAlert("That answer could not be saved. Check the connection and try again."); return; }
+    }
+    await loadCollectionLine();
+    maybeAiDmTurn();
+  }
+
+  // Thumbs-up counts on a post = the count of current endorse
+  // answers pointing at it (there is no separate reaction table).
+  function aiDmEndorseHtml(m) {
+    if (!aiDmBooksOn() || !aiDmRoundCache || aiDmRoundCache.status !== "collecting") return "";
+    if (!m.user_id || m.author === "AI DM") return "";
+    var action = aiDmAnswersCache.some(function (a) {
+      return a.answer_type === "action" && String(a.message_id) === String(m.id);
+    });
+    if (!action) return "";
+    if (currentUser && String(m.user_id) === String(currentUser.id)) return ""; // your own post is already your answer
+    var endorsers = aiDmAnswersCache.filter(function (a) {
+      return a.answer_type === "endorse" && String(a.endorsed_message_id) === String(m.id);
+    });
+    var mine = currentUser && endorsers.some(function (a) { return a.user_id === currentUser.id; });
+    var names = endorsers.map(function (a) {
+      var p = (aiDmRoundCache.participants || []).find(function (x) { return x.user_id === a.user_id; });
+      return p ? aiDmParticipantNames(p) : "A player";
+    });
+    return '<button type="button" class="ai-dm-endorse' + (mine ? " selected" : "") +
+      '" data-ai-dm-endorse="' + escapeHtml(String(m.id)) + '" aria-pressed="' + (mine ? "true" : "false") +
+      '" title="Go with this plan — this counts as your answer for the round">👍 ' +
+      endorsers.length + (names.length ? " · " + escapeHtml(names.join(", ")) : "") + "</button>";
+  }
+
+  // ---------- AI DM audit + challenge (design 10) ----------
+  //
+  // Off the play path entirely: the DM seat reads a turn's answers,
+  // rolls, applied effects with their why, and the check ledger;
+  // a challenge flags the turn and tells the AI through its memory
+  // queue; the guided correction labels each effect honestly —
+  // Reverse exactly (the existing undo, only where its conditions
+  // hold), Compensate (an opposite change through the ordinary
+  // machinery), or Manual (plain words + the ordinary tools). No
+  // new write path is invented for corrections.
+  var aiDmAuditTurns = [];
+
+  async function loadAiDmAudit() {
+    var box = $("ai-dm-audit");
+    if (!box) return;
+    if (!currentCampaign || !aiDmInfoCache || !aiDmInfoCache.can_control) {
+      box.innerHTML = "";
+      return;
+    }
+    var res;
+    try { res = await db.rpc("get_ai_dm_turn_audit", { p_campaign_id: currentCampaign.id, p_turn_id: null, p_limit: 20 }); }
+    catch (e) { res = { error: e }; }
+    if (res.error || !res.data) {
+      box.innerHTML = '<p class="hint">The audit is not available yet.</p>';
+      return;
+    }
+    aiDmAuditTurns = res.data.turns || [];
+    if (!aiDmAuditTurns.length) {
+      box.innerHTML = '<p class="hint">No AI DM turns to audit yet.</p>';
+      return;
+    }
+    box.innerHTML = aiDmAuditTurns.map(function (t, ti) {
+      var fx = (t.applied_effects || []).map(function (e) {
+        return "<li>" + escapeHtml(String(e.kind)) + " " +
+          escapeHtml(e.amount === null || e.amount === undefined ? (e.item || "") : String(e.amount)) +
+          " — " + escapeHtml(e.why || "") + "</li>";
+      }).join("");
+      var ledger = (t.check_ledger || []).map(function (c) {
+        return "<li>" + escapeHtml(String(c.verdict)) + ": " + escapeHtml(String(c.claim)) +
+          " (" + escapeHtml(String(c.grounds || "")) + ")</li>";
+      }).join("");
+      var ch = t.challenge
+        ? '<p class="hint">Challenge: ' + escapeHtml(t.challenge.status) + " — " + escapeHtml(t.challenge.reason) + "</p>"
+        : '<button type="button" class="small" data-ai-dm-challenge="' + ti + '">Challenge this decision</button>';
+      var correct = "";
+      if (t.challenge && t.challenge.status === "open") {
+        correct = '<div class="ai-dm-correction" data-ai-dm-correction="' + ti + '"></div>' +
+          '<button type="button" class="small" data-ai-dm-uphold="' + ti + '">Uphold — the decision stands</button> ' +
+          '<button type="button" class="small" data-ai-dm-begin-correct="' + ti + '">Correct it</button>';
+      }
+      return '<div class="card"><p class="title">AI turn — ' + escapeHtml(fmtTime(t.created_at)) + " (" + escapeHtml(t.status) + ")</p>" +
+        (fx ? "<p>Applied:</p><ul>" + fx + "</ul>" : "<p>No effects applied.</p>") +
+        (ledger ? "<p>Check ledger:</p><ul>" + ledger + "</ul>" : "") +
+        ch + correct + "</div>";
+    }).join("");
+  }
+
+  async function aiDmChallengeTurn(ti) {
+    var t = aiDmAuditTurns[ti];
+    if (!t) return;
+    var reason = await appPrompt("What looks wrong about this AI decision? A line or two — the AI is told, and play continues on the current sheets while the challenge is open.", "");
+    if (!reason) return;
+    var res = await db.rpc("ai_dm_challenge_create", {
+      p_campaign_id: currentCampaign.id, p_turn_id: t.id, p_reason: reason,
+    });
+    if (res.error) { appAlert(res.error.message || "The challenge could not be raised."); return; }
+    appAlert("Challenge recorded. Play continues as things stand; rule on it here when you are ready.");
+    loadAiDmAudit();
+  }
+
+  function aiDmCorrectionPlan(t) {
+    // Per effect, honestly labelled (design 10.3). Reverse exactly
+    // is offered only as an attempt through undo_character_change —
+    // its own conditions decide; Compensate writes an opposite
+    // change through the ordinary machinery; the rest is Manual.
+    return (t.applied_effects || []).map(function (e, ei) {
+      var label = "Manual";
+      if (e.kind === "quest" || !e.change_id) label = "Manual";
+      else label = "Reverse exactly, or Compensate if later play touched it";
+      return { effect: e, index: ei, label: label };
+    });
+  }
+
+  async function aiDmBeginCorrect(ti, box) {
+    var t = aiDmAuditTurns[ti];
+    if (!t || !box) return;
+    var plan = aiDmCorrectionPlan(t);
+    if (!plan.length) {
+      box.innerHTML = '<p class="hint">This turn applied no sheet effects. If a quest changed, set its status back from the Quests tab; the record itself is never rewritten.</p>' +
+        '<button type="button" class="small" data-ai-dm-finish-correct="' + ti + '">Record the ruling</button>';
+      return;
+    }
+    box.innerHTML = plan.map(function (p) {
+      var e = p.effect;
+      return '<p>' + escapeHtml(String(e.kind)) + " " +
+        escapeHtml(e.amount === null || e.amount === undefined ? (e.item || "") : String(e.amount)) +
+        ' — <strong>' + escapeHtml(p.label) + '</strong> ' +
+        (e.change_id
+          ? '<button type="button" class="small" data-ai-dm-reverse="' + ti + ":" + p.index + '">Reverse exactly</button> ' +
+            '<button type="button" class="small" data-ai-dm-compensate="' + ti + ":" + p.index + '">Compensate</button>'
+          : '<span class="hint">Use the ordinary tools (sheet, Quests tab, log) for this one.</span>') +
+        "</p>";
+    }).join("") +
+      '<p class="hint">Quest changes, consumed items, and level-ups a XP award caused cannot always be rewound: the audit view says so rather than promising a clean rewind. Corrections are new entries — the original record stands.</p>' +
+      '<button type="button" class="small" data-ai-dm-finish-correct="' + ti + '">Record the ruling</button>';
+  }
+
+  async function aiDmReverseEffect(ti, ei) {
+    var t = aiDmAuditTurns[ti];
+    var e = t && t.applied_effects ? t.applied_effects[ei] : null;
+    if (!e || !e.change_id) return;
+    var res = await db.rpc("undo_character_change", { p_change_id: e.change_id });
+    if (res.error) {
+      appAlert("That change cannot be reversed exactly — later play has touched it. Use Compensate instead, which preserves the later play.");
+      return;
+    }
+    appAlert("Reversed exactly.");
+  }
+
+  async function aiDmCompensateEffect(ti, ei) {
+    var t = aiDmAuditTurns[ti];
+    var e = t && t.applied_effects ? t.applied_effects[ei] : null;
+    if (!e || !e.target_character_id) return;
+    if (e.kind === "xp") {
+      var res = await db.rpc("award_xp", {
+        p_character_id: e.target_character_id, p_amount: -(e.amount || 0),
+        p_detail: "Correction of an AI DM award (challenge)", p_source: "ai_dm_correction", p_source_ref: null,
+      });
+      if (res.error) appAlert("The XP compensation did not apply: " + (res.error.message || "unknown error") + " (Note: XP can be compensated, but a level the award caused stands unless the sheet is re-based by hand.)");
+      else appAlert("XP compensated. A level the award caused stands unless you re-base the sheet by hand.");
+      return;
+    }
+    var row = null;
+    try {
+      var r = await db.from("characters").select("*").eq("id", e.target_character_id).limit(1).maybeSingle();
+      row = r.data;
+    } catch (err) {}
+    if (!row) { appAlert("That character could not be loaded for the compensation."); return; }
+    var calc = null;
+    if (e.kind === "gold") calc = { patch: { gold: (row.gold || 0) - (e.amount || 0) }, kind: "gold", detail: "Correction of an AI DM change (challenge)", amount: -(e.amount || 0) };
+    else if (e.kind === "hp") calc = { patch: { hp: Math.max(0, Math.min(row.max_hp || 0, (row.hp || 0) - (e.amount || 0))) }, kind: "hp", detail: "Correction of an AI DM change (challenge)", amount: -(e.amount || 0) };
+    else if (e.kind === "temp_hp") {
+      if ((row.temp_hp || 0) !== (e.amount || 0)) {
+        appAlert("Temp HP can only be compensated while the current temp HP still equals the AI's set value. It does not now, so this one is manual.");
+        return;
+      }
+      calc = { patch: { temp_hp: 0 }, kind: "temp_hp", detail: "Correction of an AI DM change (challenge)", amount: null };
+    } else {
+      appAlert("Items are compensated by hand: add or remove the item on the sheet, or through a log entry.");
+      return;
+    }
+    var out = await callApplyChange(row.id, calc.patch, row.revision, calc.kind, calc.detail, calc.amount, "ai_dm_correction");
+    if (!out.ok) appAlert("The compensation did not apply: " + (out.error || "unknown error"));
+    else appAlert("Compensated against the current sheet — later play is preserved.");
+  }
+
+  async function aiDmFinishCorrect(ti, uphold) {
+    var t = aiDmAuditTurns[ti];
+    if (!t || !t.challenge) return;
+    var note = await appPrompt(uphold
+      ? "Uphold this decision? Add a note if you like."
+      : "Record the correction: say in a line what was changed, so the AI learns from it.", "");
+    var res = await db.rpc("ai_dm_challenge_rule", {
+      p_challenge_id: t.challenge.id, p_uphold: !!uphold,
+      p_note: note || "", p_correction_log_entry_id: null,
+    });
+    if (res.error) { appAlert(res.error.message || "The ruling could not be recorded."); return; }
+    appAlert(uphold ? "Decision upheld." : "Correction recorded. The AI has been told.");
+    loadAiDmAudit();
   }
 
   // Reads a Rick reply aloud with the browser speech synthesis.
@@ -22636,18 +23139,28 @@ function noteAchievements() {
   }
 
   function saveRoll(roller, label, result, detail, natural) {
-    db.from("rolls").insert({ campaign_id: campaignId(), 
+    db.from("rolls").insert({ campaign_id: campaignId(),
       roller: roller,
       label: label,
       result: result,
       detail: detail,
       natural: (natural === undefined || natural === null) ? null : natural
-    }).then(function (res) {
+    }).select("id").single().then(function (res) {
       if (res.error) {
         appAlert("Roll was made but could not be saved. Check the connection.");
         return;
       }
       loadRolls();
+      // AI DM Phase 2 (v475): a roll launched from a roll request
+      // marks its own request — the intake is told the roll's id,
+      // so fulfilment never has to guess (design 8.2).
+      try {
+        var pendingReq = localStorage.getItem("qtPendingRollRequest");
+        if (pendingReq && res.data && res.data.id && currentCampaign && currentCampaign.ai_dm_books_enabled) {
+          localStorage.removeItem("qtPendingRollRequest");
+          db.functions.invoke("gemini-ai", { body: { action: "dm_intake", campaign_id: campaignId(), roll_id: res.data.id } });
+        }
+      } catch (e) {}
     });
   }
 
@@ -23511,6 +24024,15 @@ function noteAchievements() {
     // silent. maybeFlashTurn is guarded by lastTurnKey, so a later
     // loadCombatants for the same turn does not flash twice.
     maybeFlashTurn();
+    // v475 (Phase 2, design 9.1): if the advance landed on an NPC,
+    // enemy, or DM-run companion combatant, the AI runs that
+    // combatant's turn — the advancing client is the trigger, as
+    // the design specifies. Only on a clean advance: a failed save
+    // never calls the function for a turn that did not land.
+    if (!res || !res.error) {
+      var landedCombatant = combatants[currentTurn];
+      if (landedCombatant) maybeAiDmBattleAdvance(landedCombatant);
+    }
   }
 
   // Clear Battle arms on the first tap and clears on the second, so
@@ -28286,28 +28808,43 @@ function noteAchievements() {
     // Keep the cached campaign row honest with the RPC's answer,
     // so the AI Chat banner and the turn trigger agree with what
     // Settings shows.
+    aiDmInfoCache = info;
     currentCampaign.ai_dm_enabled = info.enabled === true;
-    myCampaigns.forEach(function (c) { if (c.id === currentCampaign.id) c.ai_dm_enabled = currentCampaign.ai_dm_enabled; });
+    currentCampaign.ai_dm_books_enabled = info.books_enabled === true;
+    myCampaigns.forEach(function (c) {
+      if (c.id === currentCampaign.id) {
+        c.ai_dm_enabled = currentCampaign.ai_dm_enabled;
+        c.ai_dm_books_enabled = currentCampaign.ai_dm_books_enabled;
+      }
+    });
     if (!info.has_snapshot) {
       box.innerHTML = '<div class="card"><p class="hint">This campaign has no story framework saved, so the site AI has nothing to run yet. A framework is saved when a campaign is started from a story in the Story Creator. Until then the campaign is DMed by a person, or by an outside AI through the AI Guide.</p></div>';
       return;
     }
+    // The labels here are the SAME labels the start flows use
+    // (v475): "Who runs the story", "AI DM — the site AI runs the
+    // story", "The AI keeps the books" — one wording everywhere.
     if (!info.can_control) {
       box.innerHTML = '<div class="card"><p class="hint">' +
         (info.enabled
-          ? "The site AI is DMing this campaign. It answers in AI Chat as AI DM."
-          : "The site AI is not DMing this campaign. The campaign's DM, or the host, can turn it on here.") +
+          ? "Who runs the story: the site AI. It answers in AI Chat as AI DM." +
+            (info.books_enabled
+              ? " The AI keeps the books: damage, gold, XP, items and quest changes are written to the sheets by the AI as you play."
+              : " Your table keeps the books: damage, gold, XP, items and quest changes are applied by hand.")
+          : "Who runs the story: a person, or an outside AI. The campaign's DM, or the host, can change that here.") +
         '</p></div>';
       return;
     }
     box.innerHTML =
       '<div class="card">' +
-        '<label><input type="checkbox" id="ai-dm-enabled"' + (info.enabled ? " checked" : "") + '> The site AI DMs this campaign</label>' +
-        '<p class="hint">' + (info.enabled
-          ? "On: posts in AI Chat are answered by the campaign host's connected AI, as AI DM. Turn it off to DM by hand, or to hand the campaign to an outside AI."
-          : "Off: AI Chat waits for a person, or an outside AI, to answer. Turn it on and the campaign host's connected AI answers posts in AI Chat as AI DM.") + '</p>' +
+        '<p class="title">Who runs the story</p>' +
+        '<label><input type="checkbox" id="ai-dm-enabled"' + (info.enabled ? " checked" : "") + '> AI DM — the site AI runs the story</label>' +
+        '<p class="hint">The site AI answers in AI Chat as AI DM and runs the story from the framework saved when the campaign started. Each turn counts against the campaign host\'s daily AI limit, like every AI call.</p>' +
+        '<label><input type="checkbox" id="ai-dm-books-enabled"' + (info.books_enabled ? " checked" : "") + (info.enabled ? "" : " disabled") + '> The AI keeps the books</label>' +
+        '<p class="hint">Damage, gold, XP, items and quest changes are worked out by the AI and written to the sheets as you play. Turn this off and your table keeps the books by hand.</p>' +
         '<p class="hint" id="ai-dm-note"></p>' +
-      '</div>';
+      '</div>' +
+      '<div id="ai-dm-audit"></div>';
     $("ai-dm-enabled").addEventListener("change", async function () {
       var want = $("ai-dm-enabled").checked;
       var res2;
@@ -28322,12 +28859,35 @@ function noteAchievements() {
       myCampaigns.forEach(function (c) { if (c.id === currentCampaign.id) c.ai_dm_enabled = want; });
       // Reload first, then set the note: the reload re-renders the
       // section, which would wipe a note set on the old elements.
+      // Note the amended default (v475): turning the AI DM on also
+      // turns the books on, unless the books were deliberately
+      // turned off here before — the reload shows the true state.
       await loadAiDmSection();
       var note = $("ai-dm-note");
       if (note) note.textContent = want
         ? "The site AI is DMing this campaign now. It answers in AI Chat as AI DM."
         : "The site AI is off for this campaign. AI Chat is yours (or an outside AI's) again.";
     });
+    var booksBox = $("ai-dm-books-enabled");
+    if (booksBox) booksBox.addEventListener("change", async function () {
+      var wantBooks = booksBox.checked;
+      var res3;
+      try { res3 = await db.rpc("set_ai_dm_books_enabled", { p_campaign_id: currentCampaign.id, p_enabled: wantBooks }); }
+      catch (e) { res3 = { error: e }; }
+      if (res3.error) {
+        appAlert(res3.error.message || "Could not change the bookkeeping setting.");
+        await loadAiDmSection();
+        return;
+      }
+      currentCampaign.ai_dm_books_enabled = wantBooks;
+      myCampaigns.forEach(function (c) { if (c.id === currentCampaign.id) c.ai_dm_books_enabled = wantBooks; });
+      await loadAiDmSection();
+      var note2 = $("ai-dm-note");
+      if (note2) note2.textContent = wantBooks
+        ? "The AI keeps the books now: damage, gold, XP, items and quest changes land on the sheets as you play."
+        : "Your table keeps the books now. Turning the books off also ends the round currently collecting, without resolving it.";
+    });
+    loadAiDmAudit();
   }
 
   // Start flows: when the host picks Player, the standing rule is
@@ -28338,10 +28898,25 @@ function noteAchievements() {
   async function maybeEnableAiDmAtStart(newCampaignId) {
     try {
       if (startRoleChoice("story-start-role") !== "player") return;
-      var res = await db.rpc("set_ai_dm_enabled", { p_campaign_id: newCampaignId, p_enabled: true });
-      if (res.error) return;
-      myCampaigns.forEach(function (c) { if (c.id === newCampaignId) c.ai_dm_enabled = true; });
-      if (currentCampaign && currentCampaign.id === newCampaignId) currentCampaign.ai_dm_enabled = true;
+      // v475: no longer silent. The start screen showed the choice
+      // (AI DM on, books on, both changeable before starting); this
+      // writes exactly what the screen said, through the same RPC
+      // family Campaign Settings uses.
+      var booksBox = $("story-start-books");
+      var books = booksBox ? !!booksBox.checked : true;
+      var res = await db.rpc("set_ai_dm_start_choice", { p_campaign_id: newCampaignId, p_ai_dm: true, p_books: books });
+      if (res.error) {
+        // Older database without the start-choice RPC: fall back
+        // to the Phase 1 switch so the start still honours the
+        // screen's main choice.
+        res = await db.rpc("set_ai_dm_enabled", { p_campaign_id: newCampaignId, p_enabled: true });
+        if (res.error) return;
+      }
+      myCampaigns.forEach(function (c) { if (c.id === newCampaignId) { c.ai_dm_enabled = true; c.ai_dm_books_enabled = books; } });
+      if (currentCampaign && currentCampaign.id === newCampaignId) {
+        currentCampaign.ai_dm_enabled = true;
+        currentCampaign.ai_dm_books_enabled = books;
+      }
     } catch (e) { /* the toggle in Campaign Settings covers it */ }
   }
 
@@ -30201,6 +30776,30 @@ function noteAchievements() {
     $("message-form").addEventListener("submit", postMessage);
     $("messages-refresh").addEventListener("click", loadMessages);
     $("aichat-form").addEventListener("submit", postAiChat);
+    var auditBox = $("ai-dm-audit");
+    if (auditBox) auditBox.addEventListener("click", function (e) {
+      var t = e.target;
+      if (!t || !t.dataset) return;
+      var ti;
+      if (t.hasAttribute("data-ai-dm-challenge")) { aiDmChallengeTurn(parseInt(t.getAttribute("data-ai-dm-challenge"), 10)); return; }
+      if (t.hasAttribute("data-ai-dm-uphold")) { aiDmFinishCorrect(parseInt(t.getAttribute("data-ai-dm-uphold"), 10), true); return; }
+      if (t.hasAttribute("data-ai-dm-finish-correct")) { aiDmFinishCorrect(parseInt(t.getAttribute("data-ai-dm-finish-correct"), 10), false); return; }
+      if (t.hasAttribute("data-ai-dm-begin-correct")) {
+        ti = parseInt(t.getAttribute("data-ai-dm-begin-correct"), 10);
+        aiDmBeginCorrect(ti, auditBox.querySelector('[data-ai-dm-correction="' + ti + '"]'));
+        return;
+      }
+      if (t.hasAttribute("data-ai-dm-reverse")) {
+        var parts = t.getAttribute("data-ai-dm-reverse").split(":");
+        aiDmReverseEffect(parseInt(parts[0], 10), parseInt(parts[1], 10));
+        return;
+      }
+      if (t.hasAttribute("data-ai-dm-compensate")) {
+        var parts2 = t.getAttribute("data-ai-dm-compensate").split(":");
+        aiDmCompensateEffect(parseInt(parts2[0], 10), parseInt(parts2[1], 10));
+        return;
+      }
+    });
     $("aichat-refresh").addEventListener("click", loadAiChat);
 
     // Chat scroll (v311/v361): the jump-to-bottom button follows
@@ -30253,7 +30852,11 @@ function noteAchievements() {
     }
     $("aichat-list").addEventListener("click", function (e) {
       var btn = e.target.closest ? e.target.closest("[data-aichat-id]") : null;
-      if (btn) aiChatPlay(btn.getAttribute("data-aichat-id"));
+      if (btn) { aiChatPlay(btn.getAttribute("data-aichat-id")); return; }
+      // AI DM Phase 2 (v475): the thumbs-up on a player's action
+      // post is that player's collection answer for the round.
+      var eb = e.target.closest ? e.target.closest("[data-ai-dm-endorse]") : null;
+      if (eb) aiDmWriteAnswer("endorse", eb.getAttribute("data-ai-dm-endorse"));
     });
     $("log-form").addEventListener("submit", addLogEntry);
     $("char-form").addEventListener("submit", saveChar);
