@@ -3308,6 +3308,17 @@ body.hand-left .back-to-top {
 
 /* Modal */
 
+/* Layer map (v472, fix for modals opening under the floating
+   buttons): the floating chrome lives at 38-45 (dock zones 38,
+   pinned buttons 39, the pop-out panels 40, the floating
+   buttons, bottom bar, profile pill and bell 41, the update
+   notice 45) and the back-to-top at 20, so the base modal sits
+   at 50, above all of it. The raised layers keep their order
+   above it: story-modal 60, party-switch 70, the app dialog
+   100, the area popup 101, the full-screen maps 300. At the
+   old 10 a long modal's bottom buttons (the story detail's
+   Start / Close) rendered under the floating buttons and
+   could not be tapped on a phone. */
 .modal {
   position: fixed;
   inset: 0;
@@ -3317,7 +3328,7 @@ body.hand-left .back-to-top {
   justify-content: center;
   padding: 1rem;
   overflow-y: auto;
-  z-index: 10;
+  z-index: 50;
 }
 
 .modal-box {
@@ -3345,6 +3356,21 @@ body.hand-left .back-to-top {
    nothing to tap. */
 #party-switch-modal {
   z-index: 70;
+}
+
+/* The app dialog (alert / confirm / prompt) above every modal
+   (v472): the layer map always documented it at 100, but no
+   rule set it, so it rode on .modal.story-modal's 60, level
+   with the other story-modals and below the party-switch
+   choice's 70 — a confirm raised over that choice would have
+   hidden behind it. The image lightbox is also 100; the dialog
+   is later in the DOM, so a blocking confirm wins the tie,
+   which is the safe direction (while the dialog is open it
+   covers the screen, so no image click can reach the
+   lightbox). The area popup (101) and the full-screen maps
+   (300) stay above. */
+#app-dialog-modal {
+  z-index: 100;
 }
 
 /* "Your character for this campaign" (v303): the vault pick is a
