@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=277">
+<link rel="stylesheet" href="styles.css?v=278">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -2352,10 +2352,11 @@
     </div>
   </div>
 </div>
-<!-- Story Creator start (Stages 3 and 4): the checklist warning,
+<!-- Story Creator start (Stages 3 and 4): the checklist note,
      the party pick, the AI status, and the paste fallback. The body
-     is filled in by the start flow; the Go button reads Start
-     campaign, or Start anyway when the checklist has gaps. -->
+     is filled in by the start flow; the Go button always reads
+     Start campaign (v473: checklist gaps are a note, not a
+     warning to override). -->
 <div id="story-start-modal" class="modal story-modal hidden">
   <div class="modal-box">
     <h2 id="story-start-title">Start this story</h2>
@@ -2822,6 +2823,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=472"></script>
+<script src="app.js?v=473"></script>
 </body>
 </html>
