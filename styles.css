@@ -3328,7 +3328,29 @@ body.hand-left .back-to-top {
   justify-content: center;
   padding: 1rem;
   overflow-y: auto;
+  /* v473: a scroll that hits the top/bottom of the modal must
+     not chain into the page behind it (the same containment the
+     AI Chat list got in v315). */
+  overscroll-behavior: contain;
   z-index: 50;
+}
+
+/* Background scroll lock while a modal is open (v473): the
+   v315 AI Chat pattern, driven by body.modal-open, which the
+   modal seam in app.js holds while any .modal is visible (a
+   count, so a stacked modal closing never unlocks early). Lock
+   the page while a modal is up: body overflow hidden, and html
+   too via :has (iOS Safari scrolls the document element, not
+   the body). The lock is class-only state, so closing the last
+   modal restores scrolling by itself, with the page's scroll
+   position untouched. */
+body.modal-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html:has(body.modal-open) {
+  overflow: hidden;
 }
 
 .modal-box {
