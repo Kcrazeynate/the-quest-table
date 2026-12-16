@@ -374,7 +374,16 @@ a:focus-visible {
 #app {
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 1rem 3rem;
+  /* Top padding is the raw safe-area inset (fix-batch 115): in
+     the home-screen app (viewport-fit cover + a translucent
+     status bar) the document starts under the status bar, so the
+     header logo rested inside iOS's frosted strip and rendered
+     blurred. The inset is exactly the strip's height and 0 in
+     every browser context, so browser layout is unchanged; in
+     the app the flow starts at the strip's bottom edge and the
+     header's own 1.5rem top padding is the breathing room below
+     it (24px, the same clearance the fixed chrome gets). */
+  padding: env(safe-area-inset-top) 1rem 3rem;
   position: relative;
   z-index: 1;
 }
@@ -665,7 +674,15 @@ body.light #join-voice-btn {
    anything waits. It is hidden until a user is signed in. */
 .notif-bell-btn {
   position: fixed;
-  top: max(12px, env(safe-area-inset-top));
+  /* In the home-screen app, rest 24px BELOW the status-bar
+     strip, not on its bottom edge (fix-batch 115): the old
+     max(12px, env(safe-area-inset-top)) put the top edge exactly
+     on the strip's edge, inside the tail of iOS's frost
+     gradient, and the bell rendered blurred. The added term is
+     the inset itself capped at 24px, so where there is no strip
+     (inset 0) it adds nothing and the 12px floor keeps today's
+     rest position exactly. */
+  top: max(12px, calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 24px)));
   right: var(--float-right);
   z-index: 41;
   width: 44px;
@@ -719,7 +736,11 @@ body.light #join-voice-btn {
    dismisses it. */
 .notifications-panel {
   position: fixed;
-  top: calc(max(12px, env(safe-area-inset-top)) + 44px + 12px);
+  /* The bell's anchor (fix-batch 115: the inset plus the
+     capped-inset term, as on the bell), then the bell's 44px
+     height and the 12px gap, so the panel stays glued under
+     the bell wherever the bell rests. */
+  top: calc(max(12px, calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 24px))) + 44px + 12px);
   right: var(--float-right);
   z-index: 40;
   width: min(360px, calc(100vw - 28px));
@@ -5982,7 +6003,11 @@ body.store #bg-fade {
 #home {
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 1rem 3rem;
+  /* Same safe-area top padding as #app (fix-batch 115): the
+     landing's first elements rest below the status-bar strip in
+     the home-screen app; the inset is 0 in browsers, so the
+     signed-out page is unchanged there. */
+  padding: env(safe-area-inset-top) 1rem 3rem;
   position: relative;
   z-index: 1;
   /* The camps art sits behind the page on wide screens, so the
@@ -7813,8 +7838,12 @@ body.light .story-page {
   }
 }
 
-/* Profile avatar button beside the bell (v273). */
-.profile-avatar-btn{position:fixed;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));z-index:41;height:36px;border-radius:999px;background:#342f27;border:1px solid #d9a441;box-shadow:0 12px 32px rgba(0,0,0,.5);cursor:pointer;display:flex;align-items:center;gap:6px;padding:2px 10px 2px 2px;color:#f0c96a;font-size:13px;max-width:180px}
+/* Profile avatar button beside the bell (v273). Its top rests
+   24px below the status-bar strip in the home-screen app, same
+   formula as the bell's (fix-batch 115: the inset plus the
+   capped-inset term); the 10px floor is today's rest position
+   where there is no strip. */
+.profile-avatar-btn{position:fixed;top:max(10px,calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 24px)));left:max(12px,env(safe-area-inset-left));z-index:41;height:36px;border-radius:999px;background:#342f27;border:1px solid #d9a441;box-shadow:0 12px 32px rgba(0,0,0,.5);cursor:pointer;display:flex;align-items:center;gap:6px;padding:2px 10px 2px 2px;color:#f0c96a;font-size:13px;max-width:180px}
 .profile-avatar-btn img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:center;overflow:hidden;flex:0 0 auto;display:block}.profile-avatar-preview{width:38px;height:38px;border-radius:50%;object-fit:cover}
 #profile-avatar-initial{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#57452a;font-weight:700}
 #profile-avatar-tag{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
