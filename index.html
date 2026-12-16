@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=281">
+<link rel="stylesheet" href="styles.css?v=282">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1534,7 +1534,7 @@
       </div>
       <div id="campaign-ai-dm-section">
         <h3>AI DM</h3>
-        <p class="hint">The site's connected AI can DM this campaign in AI Chat, running the story from the framework saved when the campaign started. It narrates and rules; your table still applies hit points, gold, XP, and quest changes by hand. Each DM turn counts against the campaign host's daily AI limit, like every AI call. A campaign has one DM at a time: while the site AI is DMing, an outside AI should not answer this campaign's AI Chat.</p>
+        <p class="hint">Who runs the story, and whether the AI keeps the books, are chosen below — the same choices the start screen offered when this campaign began. A campaign has one DM at a time: while the site AI is DMing, an outside AI should not answer this campaign's AI Chat.</p>
         <div id="campaign-ai-dm"></div>
       </div>
       <h3>Members</h3>
@@ -2135,11 +2135,14 @@
       <p class="hint">On an iPhone, the Enhanced voices sound best: download them in Settings → Accessibility → Read &amp; Speak → Voices → English, and they will show up here.</p>
     </div>
     <p class="hint hidden" id="aichat-dm-banner"></p>
+    <div id="aichat-collection" class="hidden"></div>
     <div id="aichat-list" class="aichat-list"></div>
     <button type="button" id="aichat-new-btn" class="aichat-new-btn hidden" aria-label="Jump to the newest message" title="Jump to the newest message"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16M5 13l7 7 7-7" /></svg></button>
     <form id="aichat-form" class="form" data-mode="interact">
       <label for="aichat-body" class="sr-only">Message the DM</label>
       <textarea id="aichat-body" rows="2" placeholder="Message the DM"></textarea>
+      <label class="aichat-party-decision"><input type="checkbox" id="aichat-party-decision"> This post states a party decision</label>
+      <p class="hint">Tick it only when the group has actually decided together — a post marked as a party decision ends the round and the AI resolves it at once.</p>
       <div class="row aichat-composer-row">
         <button type="submit">Send</button>
         <button type="button" id="aichat-dictate">Dictate</button>
@@ -2824,6 +2827,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=475"></script>
+<script src="app.js?v=477"></script>
 </body>
 </html>
