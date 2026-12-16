@@ -1,6 +1,6 @@
 # The Quest Table — llms.txt
 
-> A shared table for playing Dungeons & Dragons with friends. One table,
+> A shared table for playing tabletop roleplaying games with friends. One table,
 > one party, one story at a time. The DM runs the story; each player has
 > their own character, and the host's connected AI covers the whole table,
 > so players need no AI of their own. This file is the front door for an
