@@ -1937,6 +1937,63 @@
   // longer loads at boot — see ensureDice3D below.
   window.appAlert = appAlert;
 
+  // ---------- Modal scroll seam (v473) ----------
+  //
+  // Every modal in the app is a .modal element shown and hidden
+  // by toggling the hidden class, across 100+ call sites with no
+  // shared show/hide helper — so one observer on class changes
+  // is the shared seam for two behaviours:
+  //
+  // 1. A modal always opens at the top. A long form's scroll
+  //    position used to survive into whatever rendered next in
+  //    the same modal (the start review's success state arrived
+  //    with its "Campaign started" heading scrolled off the
+  //    top). No modal restores a scroll position of its own —
+  //    the chat and log lists manage their own inner scroll and
+  //    are not modal containers — so resetting the container on
+  //    open is safe everywhere. Content swaps inside an already
+  //    open modal reset through resetModalScroll() instead.
+  // 2. While any modal is open, body.modal-open locks the page
+  //    behind it (styles.css, the v315 AI Chat pattern). The
+  //    lock rides on a count of open modals, so a stacked modal
+  //    (the party-switch choice over the start review) closing
+  //    never unlocks the page while one is still up.
+  var modalOpenCount = 0;
+  function modalSyncBodyLock() {
+    if (document.body) document.body.classList.toggle("modal-open", modalOpenCount > 0);
+  }
+  function modalTrackState(el) {
+    var open = !el.classList.contains("hidden");
+    if (open === !!el._qtModalOpen) return;
+    el._qtModalOpen = open;
+    if (open) {
+      el.scrollTop = 0;
+      modalOpenCount++;
+    } else if (modalOpenCount > 0) {
+      modalOpenCount--;
+    }
+    modalSyncBodyLock();
+  }
+  function resetModalScroll(id) {
+    var el = $(id);
+    if (el) el.scrollTop = 0;
+  }
+  (function installModalSeam() {
+    document.querySelectorAll(".modal").forEach(function (el) {
+      el._qtModalOpen = !el.classList.contains("hidden");
+      if (el._qtModalOpen) modalOpenCount++;
+    });
+    modalSyncBodyLock();
+    if (!window.MutationObserver) return;
+    var modalObserver = new MutationObserver(function (mutations) {
+      mutations.forEach(function (m) {
+        var t = m.target;
+        if (t && t.nodeType === 1 && t.classList && t.classList.contains("modal")) modalTrackState(t);
+      });
+    });
+    modalObserver.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true });
+  })();
+
   // ---------- Perf Batch B: lazy loaders ----------
   // dice3d.js (three.js + cannon-es, ~342 KB wire) and the character
   // data pair (class-data.js + levelup-logic.js) used to load for
@@ -11708,6 +11765,10 @@ function noteAchievements() {
 
   var storyStartSnapshot = null;
   var storyStartDmParties = [];
+  // The Go button's resting label. Constant since v473: it no
+  // longer swaps to an override-flavoured label when the
+  // adventure check has gaps — the gaps are a note, not a
+  // problem to override.
   var storyStartGoText = "Start campaign";
   var storyStartIsDone = false;
 
@@ -11854,7 +11915,77 @@ function noteAchievements() {
     return row;
   }
 
+  // ---------- Funny loading lines (v473) ----------
+  //
+  // One shared list and rotator for the app's genuinely long
+  // waits: the campaign-start "Starting..." state and the AI DM
+  // turn wait in AI Chat. The first line shows at once, then a
+  // new one every 1200 ms until the wait ends; the returned stop
+  // function is idempotent, and every wait below stops it on
+  // every exit path (success, error, cancel, modal close). The
+  // lines live in the wait's note/status line, never in a button:
+  // a busy button keeps its own state label (the locked button
+  // rule, and the Story Creator's 2026-12-08 precedent). The
+  // Story Creator's own AI waits keep their separate static
+  // one-line pick (STORY_AI_BUSY_MESSAGES) — Nathan ruled that
+  // surface static, so it is deliberately not rotated.
+  var LOADING_LINES = [
+    "Rolling for initiative\u2026",
+    "Bribing the goblin\u2026",
+    "Lighting the tavern candles\u2026",
+    "Convincing the mimic it's a chest\u2026",
+    "Polishing the d20\u2026",
+    "Waking the dragon, gently\u2026",
+    "Shuffling the deck of many things\u2026",
+    "Herding the party\u2026",
+    "Sharpening the swords\u2026",
+    "Unrolling the world map\u2026",
+    "Feeding the owlbear\u2026",
+    "Counting the tavern's chairs\u2026",
+    "Consulting the ancient tomes\u2026",
+    "Checking for traps\u2026",
+    "Asking the bard to keep it down\u2026",
+    "Feeding the mimic, just in case\u2026"
+  ];
+  function startLoadingLines(onLine) {
+    var idx = Math.floor(Math.random() * LOADING_LINES.length);
+    onLine(LOADING_LINES[idx]);
+    var timer = setInterval(function () {
+      idx = (idx + 1) % LOADING_LINES.length;
+      onLine(LOADING_LINES[idx]);
+    }, 1200);
+    var stopped = false;
+    return function stopLoadingLines() {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(timer);
+    };
+  }
+
+  // The start flows' wait: the rotating line rides in the start
+  // modal's note line while the Go button shows "Starting...".
+  // One handle covers both start modals (they never wait at the
+  // same time); beginning a wait ends any wait before it.
+  var startFlowWaitStop = null;
+  function startFlowBeginWait(noteId) {
+    startFlowEndWait();
+    var note = $(noteId);
+    if (!note) return;
+    note.className = "hint";
+    startFlowWaitStop = startLoadingLines(function (line) {
+      var n = $(noteId);
+      if (n) n.textContent = line;
+    });
+  }
+  function startFlowEndWait() {
+    if (startFlowWaitStop) {
+      startFlowWaitStop();
+      startFlowWaitStop = null;
+    }
+  }
+
   function storyHideStartModal() {
+    startFlowEndWait();
     var modal = $("story-start-modal");
     if (modal) modal.classList.add("hidden");
     var note = $("story-start-note");
@@ -11903,14 +12034,17 @@ function noteAchievements() {
     startFlowNewCharacterPending = false;
     storyStartDmParties = myParties.filter(function (p) { return p.role === "dm"; });
     var missing = story ? sharedStoryMissingChecklist(story) : storyMissingChecklist();
-    storyStartGoText = missing.length ? "Start anyway" : "Start campaign";
     var body = $("story-start-body");
     if (body) {
       var html = "";
       if (missing.length) {
-        html += "<p><strong>Missing from the adventure check:</strong></p><ul>" +
+        // A note about the story's shape, not a warning
+        // (v473): the button reads "Start campaign" either way,
+        // and this flow is the editor's, so going back to fill
+        // things in is a real option here.
+        html += "<p><strong>Not covered by the adventure check:</strong></p><ul>" +
           missing.map(function (d) { return "<li>" + escapeHtml(d.label) + "</li>"; }).join("") + "</ul>" +
-          "<p>These are only a warning. Not every story needs every one of these to be interesting and fun, but a fully checked-off list makes a stronger start. You can start anyway, or go back and fill in what is missing.</p>";
+          "<p>Not every story needs every one of these. This is a note about the story's shape, not a problem. You can go back and fill in what is missing, or start the story as it is.</p>";
       }
       // The Party pick (v472): the DM's parties, plus New
       // table… — a story can start on a fresh table instead of
@@ -11995,6 +12129,30 @@ function noteAchievements() {
     if (modal) modal.classList.remove("hidden");
   }
 
+  // The three start handlers run long chains of awaits with the
+  // loading lines turning (v473). Each public handler is a thin
+  // wrapper over its Inner function with the same try/finally
+  // shape the AI DM turn uses: the finally guarantees the wait
+  // stops even if a step throws instead of returning an error,
+  // and the catch restores the review (button freed, plain
+  // error note) when the start truly died — it never overwrites
+  // a success screen, and the partial-start cases (campaign
+  // made, framework not saved) are handled inside, as before.
+  async function storyDoStart() {
+    try {
+      await storyDoStartInner();
+    } catch (e) {
+      if (!storyStartIsDone) {
+        var note = $("story-start-note");
+        if (note) { note.className = "error"; note.textContent = "Something went wrong while starting. If the campaign is in your list, it started — close this and check. Otherwise try again."; }
+        var goBtn = $("story-start-go-btn");
+        if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
+      }
+    } finally {
+      startFlowEndWait();
+    }
+  }
+
   // Start the campaign from the snapshot taken when the review
   // opened. The party may have a campaign still going, so the DM
   // picks end or save for it first, the same as starting a
@@ -12002,7 +12160,7 @@ function noteAchievements() {
   // the original story are written before the app switches to the
   // new campaign, so a reload on the switch cannot leave a
   // campaign with no framework.
-  async function storyDoStart() {
+  async function storyDoStartInner() {
     var goBtn = $("story-start-go-btn");
     var note = $("story-start-note");
     if (!storyStartSnapshot || !currentUser) return;
@@ -12029,6 +12187,7 @@ function noteAchievements() {
     // the review; it only takes effect once the new campaign exists.
     var characterChoice = startCharacterChoiceValue("story-start-character");
     if (goBtn) { goBtn.disabled = true; goBtn.textContent = "Starting..."; }
+    startFlowBeginWait("story-start-note");
     if (newTableName !== null) {
       // Make the table, then start on it like any other party:
       // it has no active campaign, so the end-or-save prompt
@@ -12036,6 +12195,7 @@ function noteAchievements() {
       // the review open and no campaign behind.
       partyId = await startFlowCreateTable(newTableName, note);
       if (!partyId) {
+        startFlowEndWait();
         if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
         return;
       }
@@ -12049,6 +12209,8 @@ function noteAchievements() {
       if (oldCampaign && !oldCampaign.completed_at) {
         oldAction = await askPartySwitchChoice(oldCampaign.name);
         if (!oldAction) {
+          startFlowEndWait();
+          if (note) { note.className = "hint"; note.textContent = ""; }
           if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
           return;
         }
@@ -12059,6 +12221,7 @@ function noteAchievements() {
       res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: storyStartSnapshot.title || "Untitled story", p_old_action: oldAction, p_expected_active_id: oldId });
     } catch (e) { res = { error: e }; }
     if (res.error) {
+      startFlowEndWait();
       if (note) { note.className = "error"; note.textContent = "Could not start the campaign: " + (res.error.message || "try again."); }
       if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
       return;
@@ -12130,6 +12293,11 @@ function noteAchievements() {
   }
 
   function storyShowStartDone(publicFailed) {
+    startFlowEndWait();
+    // The success state replaces a long form in the same modal:
+    // start it at the top, or its heading renders scrolled off
+    // (v473).
+    resetModalScroll("story-start-modal");
     var body = $("story-start-body");
     if (body) body.innerHTML = "<p>Started as a campaign. The framework is saved to the campaign, and the campaign AI reads it from there. You are now on the new campaign.</p>" +
       (publicFailed ? "<p>The public setting did not save. Change it in Campaign Settings, under Invite.</p>" : "") +
@@ -12150,6 +12318,8 @@ function noteAchievements() {
   // framework is shown here to copy by hand, since starting again
   // would make a second campaign.
   function storyShowStartFailed(publicFailed) {
+    startFlowEndWait();
+    resetModalScroll("story-start-modal");
     var body = $("story-start-body");
     if (body) {
       body.innerHTML = "<p>The campaign started, but the framework did not save to it. Copy it below and paste it into your AI by hand.</p>" +
@@ -12232,14 +12402,18 @@ function noteAchievements() {
     // no picker. The picked story starts with this party.
     var nextParty = nextCampaignPartyId && isPartyDm(nextCampaignPartyId) ? partyById(nextCampaignPartyId) : null;
     var missing = sharedStoryMissingChecklist(story);
-    storyStartGoText = missing.length ? "Start anyway" : "Start campaign";
     var body = $("story-start-body");
     if (body) {
       var html = "";
       if (missing.length) {
-        html += "<p><strong>Missing from the adventure check:</strong></p><ul>" +
+        // A note about the story's shape, not a warning
+        // (v473): the button reads "Start campaign" either way.
+        // No editing is suggested here — this is someone else's
+        // shared story, so there is nothing for the reader to
+        // go back and fill in.
+        html += "<p><strong>Not covered by the adventure check:</strong></p><ul>" +
           missing.map(function (d) { return "<li>" + escapeHtml(d.label) + "</li>"; }).join("") + "</ul>" +
-          "<p>These are only a warning. Not every story needs every one of these to be interesting and fun, but a fully checked-off list makes a stronger start. You can start anyway.</p>";
+          "<p>Not every story needs every one of these. This is a note about the story's shape, not a problem.</p>";
       }
       if (nextParty) {
         html += "<p>Party: " + escapeHtml(nextParty.name || "Party") + " — starting the next campaign with this party.</p>";
@@ -12271,7 +12445,7 @@ function noteAchievements() {
       if (hasKey) {
         html += "<p>Your connected AI will run this campaign from the story framework. Nothing else to set up.</p>";
       } else {
-        html += "<p>No AI is connected, or it is switched off. Connect one in Settings, Your AI, and the campaign AI will use it. Or start anyway: the framework will be shown here to copy after the campaign starts.</p>";
+        html += "<p>No AI is connected, or it is switched off. Connect one in Settings, Your AI, and the campaign AI will use it. Or start without one: the framework will be shown here to copy after the campaign starts.</p>";
       }
       body.innerHTML = html;
       var sharedPartySel = $("story-start-party");
@@ -12302,6 +12476,21 @@ function noteAchievements() {
   }
 
   async function sharedStoryDoStart() {
+    try {
+      await sharedStoryDoStartInner();
+    } catch (e) {
+      if (!storyStartIsDone) {
+        var note = $("story-start-note");
+        if (note) { note.className = "error"; note.textContent = "Something went wrong while starting. If the campaign is in your list, it started — close this and check. Otherwise try again."; }
+        var goBtn = $("story-start-go-btn");
+        if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
+      }
+    } finally {
+      startFlowEndWait();
+    }
+  }
+
+  async function sharedStoryDoStartInner() {
     var goBtn = $("story-start-go-btn");
     var note = $("story-start-note");
     if (!sharedStoryStart || !currentUser) return;
@@ -12335,9 +12524,11 @@ function noteAchievements() {
     // the review; it only takes effect once the new campaign exists.
     var characterChoice = startCharacterChoiceValue("story-start-character");
     if (goBtn) { goBtn.disabled = true; goBtn.textContent = "Starting..."; }
+    startFlowBeginWait("story-start-note");
     if (newTableName !== null) {
       partyId = await startFlowCreateTable(newTableName, note);
       if (!partyId) {
+        startFlowEndWait();
         if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
         return;
       }
@@ -12351,6 +12542,8 @@ function noteAchievements() {
       if (oldCampaign && !oldCampaign.completed_at) {
         oldAction = await askPartySwitchChoice(oldCampaign.name);
         if (!oldAction) {
+          startFlowEndWait();
+          if (note) { note.className = "hint"; note.textContent = ""; }
           if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
           return;
         }
@@ -12361,6 +12554,7 @@ function noteAchievements() {
       res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: sharedStoryStart.title || "Untitled story", p_old_action: oldAction, p_expected_active_id: oldId });
     } catch (e) { res = { error: e }; }
     if (res.error) {
+      startFlowEndWait();
       if (note) { note.className = "error"; note.textContent = "Could not start the campaign: " + (res.error.message || "try again."); }
       if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
       return;
@@ -12395,6 +12589,8 @@ function noteAchievements() {
       storyClearDirty();
       setActiveCampaign(newCampaignId);
       await switchCampaignInPlace(newCampaignId);
+      startFlowEndWait();
+      resetModalScroll("story-start-modal");
       var body = $("story-start-body");
       if (body) body.innerHTML = "<p>The campaign started, but the story framework did not copy. The campaign is running without a framework for now.</p>" +
         (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") + (startFlowPlaceNote ? "<p>" + escapeHtml(startFlowPlaceNote) + "</p>" : "") +
@@ -12442,6 +12638,8 @@ function noteAchievements() {
   // connected: show the framework to copy by hand, the same way
   // the Stage 4 start does when the snapshot did not save.
   function sharedStoryShowStartNoKey() {
+    startFlowEndWait();
+    resetModalScroll("story-start-modal");
     var body = $("story-start-body");
     if (body) {
       if (storyStartSnapshot) {
@@ -12494,6 +12692,7 @@ function noteAchievements() {
   var starterStartIsDone = false;
 
   function starterHideStartModal() {
+    startFlowEndWait();
     var modal = $("starter-start-modal");
     if (modal) modal.classList.add("hidden");
     var note = $("starter-start-note");
@@ -12565,7 +12764,7 @@ function noteAchievements() {
       if (hasKey) {
         html += "<p>Your connected AI will run this campaign. The starter framework is coming later; for now the campaign starts with the starter recorded, and the premise below is yours to copy into your AI.</p>";
       } else {
-        html += "<p>No AI is connected, or it is switched off. Connect one in Settings, Your AI, and the campaign AI will use it. Or start anyway: the premise below is yours to copy into your own AI.</p>";
+        html += "<p>No AI is connected, or it is switched off. Connect one in Settings, Your AI, and the campaign AI will use it. Or start without one: the premise below is yours to copy into your own AI.</p>";
       }
       html += '<p><textarea id="starter-start-premise" readonly rows="8">' + escapeHtml(starter.description || starter.synopsis || "") + "</textarea></p>" +
         '<div class="row"><button type="button" id="starter-start-copy-btn">Copy premise</button></div>';
@@ -12602,6 +12801,21 @@ function noteAchievements() {
   }
 
   async function starterStartDo() {
+    try {
+      await starterStartDoInner();
+    } catch (e) {
+      if (!starterStartIsDone) {
+        var note = $("starter-start-note");
+        if (note) { note.className = "error"; note.textContent = "Something went wrong while starting. If the campaign is in your list, it started — close this and check. Otherwise try again."; }
+        var goBtn = $("starter-start-go-btn");
+        if (goBtn) { goBtn.disabled = false; goBtn.textContent = "Start campaign"; }
+      }
+    } finally {
+      startFlowEndWait();
+    }
+  }
+
+  async function starterStartDoInner() {
     var goBtn = $("starter-start-go-btn");
     var note = $("starter-start-note");
     if (!starterStartStarter || !currentUser) return;
@@ -12640,6 +12854,7 @@ function noteAchievements() {
     // the review; it only takes effect once the new campaign exists.
     var characterChoice = startCharacterChoiceValue("starter-start-character");
     if (goBtn) { goBtn.disabled = true; goBtn.textContent = "Starting..."; }
+    startFlowBeginWait("starter-start-note");
     var oldAction = null;
     if (party) {
       var oldId = party.active_campaign_id;
@@ -12649,6 +12864,8 @@ function noteAchievements() {
         if (oldCampaign && !oldCampaign.completed_at) {
           oldAction = await askPartySwitchChoice(oldCampaign.name);
           if (!oldAction) {
+            startFlowEndWait();
+            if (note) { note.className = "hint"; note.textContent = ""; }
             if (goBtn) { goBtn.disabled = false; goBtn.textContent = "Start campaign"; }
             return;
           }
@@ -12660,6 +12877,7 @@ function noteAchievements() {
       res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: starter.title, p_old_action: oldAction, p_starter_id: starter.id, p_expected_active_id: expectedActive });
     } catch (e) { res = { error: e }; }
     if (res.error) {
+      startFlowEndWait();
       if (note) { note.className = "error"; note.textContent = "Could not start the campaign: " + (res.error.message || "try again."); }
       if (goBtn) { goBtn.disabled = false; goBtn.textContent = "Start campaign"; }
       return;
@@ -12702,6 +12920,8 @@ function noteAchievements() {
   }
 
   function starterShowStartDone() {
+    startFlowEndWait();
+    resetModalScroll("starter-start-modal");
     var starter = starterStartStarter;
     var body = $("starter-start-body");
     if (body) body.innerHTML = "<p>Started as a campaign. You are now on the new campaign.</p>" +
@@ -14263,12 +14483,21 @@ function noteAchievements() {
     if (!currentCampaign || !currentCampaign.ai_dm_enabled || !currentUser) return;
     aiDmTurnBusy = true;
     var cid = currentCampaign.id;
+    // While the turn runs, the banner rotates the funny loading
+    // lines (v473) instead of sitting on one static "thinking"
+    // line. The rotator stops in the finally below, which every
+    // exit path passes through; the tick re-checks the campaign,
+    // so it can never write into another campaign's banner.
+    var stopDmWait = startLoadingLines(function (line) {
+      if (currentCampaign && currentCampaign.id === cid && aiDmTurnBusy) {
+        aiDmSetStatus(line, cid);
+        aiDmBannerRender();
+      }
+    });
     try {
       var attempts = 0;
       while (attempts < 9) {
         attempts++;
-        aiDmSetStatus("The DM is thinking\u2026", cid);
-        aiDmBannerRender();
         var invoked;
         try {
           invoked = await db.functions.invoke("gemini-ai", { body: { action: "dm_turn", campaign_id: cid } });
@@ -14285,6 +14514,12 @@ function noteAchievements() {
           // answered by the next pass, and a pass that finds
           // nothing new ends the loop below.
           aiDmSetStatus("", cid);
+          // The reply has landed, so the loading lines stop
+          // here rather than in the finally: the loop's last
+          // pass only confirms nothing else is waiting, and
+          // the banner belongs back on its standing line from
+          // the moment the answer is on screen.
+          stopDmWait();
           aiDmBannerRender();
           if (currentCampaign && currentCampaign.id === cid) loadAiChat();
           continue;
@@ -14308,6 +14543,7 @@ function noteAchievements() {
       aiDmSetStatus("", cid);
       aiDmBannerRender();
     } finally {
+      stopDmWait();
       aiDmTurnBusy = false;
       aiDmBannerRender();
     }
