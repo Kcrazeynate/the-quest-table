@@ -6194,6 +6194,20 @@ body.light .home-tabs {
   margin-top: 2.5rem;
 }
 
+/* v474: the landing's one descriptive line, first in the main flow
+   under the hero — which games the Table is built for. Centred and
+   italic, in the subtitle's tones for both themes. */
+.home-built-for {
+  text-align: center;
+  font-style: italic;
+  color: #b3a284;
+  margin: 2rem 0 0;
+}
+
+body.store #home .home-built-for {
+  color: #6b5a3a;
+}
+
 .home-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
