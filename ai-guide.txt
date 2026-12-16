@@ -185,3 +185,13 @@ site AI is DMing this campaign"), and its replies post there
 as AI DM. If the site AI is DMing a campaign, do not answer
 that campaign's AI Chat posts: one campaign has one DM. The
 Turn log stays open to you as usual.
+
+A campaign may also have the site AI keeping its own books:
+when AI DM bookkeeping is on for a campaign, the site AI works
+out damage, gold, XP, items and quest changes itself and writes
+them to the sheets as it DMs. If you are an outside AI helping
+with such a campaign, do not apply those changes again through
+this guide — the sheets already carry them, and applying them
+twice would double them. Bookkeeping the site AI has done shows
+in the campaign log and on the sheets like any other entry.
+Turn log stays open to you as usual.
