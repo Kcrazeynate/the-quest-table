@@ -5394,6 +5394,19 @@ body.light .npc-toggle.active { background: #d9a441; border-color: #d9a441; colo
   margin: 0.25rem 0 0;
 }
 
+/* v475 (fix-batch 114): the in-app Dictate button is a desktop
+   feature. On phones and tablets the keyboard's own dictation key
+   does this job (Nathan, 2026-12-16), and iOS Safari's web speech
+   recognition can wedge the page — so on touch-primary
+   (coarse-pointer) devices the button is not shown at all.
+   aiChatDictate() refuses to start there too, in case this rule
+   is ever overridden. */
+@media (pointer: coarse) {
+  #aichat-dictate {
+    display: none;
+  }
+}
+
 /* While the chat is open, hide the floating chrome that used to
    sit on top of the panel (pill, bell, dice/home/menu/music/
    preview/DM buttons, pinned buttons, back-to-top) and darken the
