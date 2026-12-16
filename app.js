@@ -11576,6 +11576,66 @@ function noteAchievements() {
     return el ? el.value : "keep";
   }
 
+  // "Start as a new campaign table" (v472, Nathan's ruling
+  // 2026-12-15): every start flow's Party pick gains a New
+  // table… option, so a story can start on a fresh table
+  // instead of always taking over a table the DM already runs.
+  // One sentinel value and one set of helpers, shared by the
+  // own-story, shared-story, and starter flows so the three
+  // behave identically.
+  var START_NEW_TABLE = "__new__";
+
+  // The name field a start flow shows while the Party pick is
+  // New table…: prefilled with the story's title, editable.
+  function startNewTableNameHtml(wrapId, inputId, title) {
+    return '<div id="' + wrapId + '" class="hidden">' +
+      '<p><label>New table name <input type="text" id="' + inputId + '" value="' + escapeHtml(title || "") + '" autocomplete="off"></label></p>' +
+      '<p class="hint">A fresh table is made for this story, with you as its DM. Your other tables keep the campaigns they are running.</p></div>';
+  }
+
+  // Show the new-table name field only while the Party pick is
+  // the new-table option. Called when a start review opens and
+  // whenever its Party pick changes.
+  function startSyncNewTableField(wrapId, selectEl) {
+    var wrap = $(wrapId);
+    if (wrap) wrap.classList.toggle("hidden", !selectEl || selectEl.value !== START_NEW_TABLE);
+  }
+
+  function startFlowNewTableName(inputId) {
+    var el = $(inputId);
+    return el ? el.value.trim() : "";
+  }
+
+  // Create the brand-new table a start flow's New table… pick
+  // asks for: the same create_party RPC the Campaign Settings
+  // create button goes through (see createParty), so the
+  // creator becomes its DM the same way and no creation logic
+  // is duplicated. (createParty itself reports by appAlert and
+  // reloads the parties section — Settings-page glue — where a
+  // start flow needs the new id and its own note element, so
+  // the flows call the RPC here, the same way the starter
+  // flow's fresh-party path already did.) Returns the new
+  // party's id, or null on failure with the reason on the
+  // flow's note element.
+  async function startFlowCreateTable(name, note) {
+    var res;
+    try {
+      res = await db.rpc("create_party", { p_name: name, p_code: null });
+    } catch (e) { res = { error: e }; }
+    if (res.error) {
+      var msg = String((res.error && res.error.message) || "");
+      if (note) {
+        note.className = "error";
+        note.textContent = /could not find the function/i.test(msg)
+          ? "Could not make the table. " + PARTY_UNAVAILABLE
+          : "Could not make the table: " + (msg || "try again.");
+      }
+      return null;
+    }
+    await loadMyParties();
+    return res.data;
+  }
+
   // Run the picked character choice for a story that has just been
   // created on partyId. Notes land in startFlowCharacterNote for the
   // start's Done screen; picking "new" sets
@@ -11852,22 +11912,25 @@ function noteAchievements() {
           missing.map(function (d) { return "<li>" + escapeHtml(d.label) + "</li>"; }).join("") + "</ul>" +
           "<p>These are only a warning. Not every story needs every one of these to be interesting and fun, but a fully checked-off list makes a stronger start. You can start anyway, or go back and fill in what is missing.</p>";
       }
-      if (!storyStartDmParties.length) {
-        html += "<p>You need a party first. Make one in Campaign Settings, then start this story for it.</p>";
-      } else if (storyStartDmParties.length === 1) {
-        html += "<p>Party: " + escapeHtml(storyStartDmParties[0].name || "Party") + "</p>";
-      } else {
-        html += '<p><label>Party <select id="story-start-party">' +
-          storyStartDmParties.map(function (p) { return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name || "Party") + "</option>"; }).join("") +
-          "</select></label></p>";
-      }
+      // The Party pick (v472): the DM's parties, plus New
+      // table… — a story can start on a fresh table instead of
+      // taking over a table that already has a campaign. With
+      // no DM parties the new-table pick is the only option and
+      // starts selected, so the review offers the inline path
+      // instead of sending the DM to Campaign Settings first.
+      html += '<p><label>Party <select id="story-start-party">' +
+        storyStartDmParties.map(function (p) { return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name || "Party") + "</option>"; }).join("") +
+        '<option value="' + START_NEW_TABLE + '"' + (!storyStartDmParties.length ? " selected" : "") + ">New table\u2026</option>" +
+        "</select></label></p>";
+      html += startNewTableNameHtml("story-start-new-table-wrap", "story-start-new-table-name", storyStartSnapshot.title);
       // Your character for this story (v357): keep the seated one,
       // bring in a vault character instead, or make a new one. Only
-      // the starting player's own seat is ever changed.
-      if (storyStartDmParties.length) {
-        var storyStartPartyId = storyStartDmParties[0].id;
-        html += '<div id="story-start-character-choice-wrap">' + startCharacterChoiceHtml("story-start-character", storyStartPartyId) + "</div>";
-      }
+      // the starting player's own seat is ever changed. A new
+      // table has no seated character, so its choice renders for
+      // an empty table (null), like the starter flow's fresh
+      // party already did.
+      var storyStartPartyId = storyStartDmParties.length ? storyStartDmParties[0].id : null;
+      html += '<div id="story-start-character-choice-wrap">' + startCharacterChoiceHtml("story-start-character", storyStartPartyId) + "</div>";
       // Who can join: same choice as Campaign Settings, Invite.
       // Private is the default. Public means the campaign is listed
       // on the Mission Board; private means only the party can see it.
@@ -11906,17 +11969,28 @@ function noteAchievements() {
       });
       var storyPartySel = $("story-start-party");
       if (storyPartySel) storyPartySel.addEventListener("change", function () {
+        startSyncNewTableField("story-start-new-table-wrap", storyPartySel);
         var wrap = $("story-start-character-choice-wrap");
-        if (wrap) wrap.innerHTML = startCharacterChoiceHtml("story-start-character", storyPartySel.value);
+        if (wrap) wrap.innerHTML = startCharacterChoiceHtml("story-start-character", storyPartySel.value === START_NEW_TABLE ? null : storyPartySel.value);
       });
+      startSyncNewTableField("story-start-new-table-wrap", storyPartySel);
     }
     var goBtn = $("story-start-go-btn");
     if (goBtn) {
-      goBtn.disabled = !storyStartDmParties.length;
+      // Never disabled for want of a party (v472): the New
+      // table… pick can always start.
+      goBtn.disabled = false;
       goBtn.textContent = storyStartGoText;
     }
     var cancelBtn = $("story-start-cancel-btn");
-    if (cancelBtn) cancelBtn.classList.remove("hidden");
+    if (cancelBtn) {
+      cancelBtn.classList.remove("hidden");
+      // The exit label matches the entry (v472): from the
+      // editor, Keep editing goes back to the story being
+      // edited; from the story list card, this is a plain
+      // Cancel — "Keep editing" there read as no exit at all.
+      cancelBtn.textContent = story ? "Cancel" : "Keep editing";
+    }
     var modal = $("story-start-modal");
     if (modal) modal.classList.remove("hidden");
   }
@@ -11940,10 +12014,32 @@ function noteAchievements() {
       if (note) { note.className = "error"; note.textContent = "Pick a party first."; }
       return;
     }
+    // New table… (v472): the name is validated before anything
+    // is created, so a blank name starts nothing and the review
+    // stays open.
+    var newTableName = null;
+    if (partyId === START_NEW_TABLE) {
+      newTableName = startFlowNewTableName("story-start-new-table-name");
+      if (!newTableName) {
+        if (note) { note.className = "error"; note.textContent = "Give the new table a name first."; }
+        return;
+      }
+    }
     // The character choice is read before the switch prompt covers
     // the review; it only takes effect once the new campaign exists.
     var characterChoice = startCharacterChoiceValue("story-start-character");
     if (goBtn) { goBtn.disabled = true; goBtn.textContent = "Starting..."; }
+    if (newTableName !== null) {
+      // Make the table, then start on it like any other party:
+      // it has no active campaign, so the end-or-save prompt
+      // below can never fire for it. A failed creation leaves
+      // the review open and no campaign behind.
+      partyId = await startFlowCreateTable(newTableName, note);
+      if (!partyId) {
+        if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
+        return;
+      }
+    }
     var party = partyById(partyId);
     var oldAction = null;
     var oldId = party ? party.active_campaign_id : null;
@@ -12147,22 +12243,23 @@ function noteAchievements() {
       }
       if (nextParty) {
         html += "<p>Party: " + escapeHtml(nextParty.name || "Party") + " — starting the next campaign with this party.</p>";
-      } else if (!storyStartDmParties.length) {
-        html += "<p>You need a party first. Make one in Campaign Settings, then start this story for it.</p>";
-      } else if (storyStartDmParties.length === 1) {
-        html += "<p>Party: " + escapeHtml(storyStartDmParties[0].name || "Party") + "</p>";
       } else {
+        // The Party pick (v472): the DM's parties, plus New
+        // table…, exactly as in the own-story start. With no DM
+        // parties the new-table pick is the only option and
+        // starts selected.
         html += '<p><label>Party <select id="story-start-party">' +
           storyStartDmParties.map(function (p) { return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name || "Party") + "</option>"; }).join("") +
+          '<option value="' + START_NEW_TABLE + '"' + (!storyStartDmParties.length ? " selected" : "") + ">New table\u2026</option>" +
           "</select></label></p>";
+        html += startNewTableNameHtml("story-start-new-table-wrap", "story-start-new-table-name", sharedStoryStart.title);
       }
       // Your character for this story (v357): keep the seated one,
       // bring in a vault character instead, or make a new one. Only
-      // the starting player's own seat is ever changed.
-      if (nextParty || storyStartDmParties.length) {
-        var sharedStartPartyId = nextParty ? nextParty.id : storyStartDmParties[0].id;
-        html += '<div id="story-start-character-choice-wrap">' + startCharacterChoiceHtml("story-start-character", sharedStartPartyId) + "</div>";
-      }
+      // the starting player's own seat is ever changed. A new
+      // table renders its choice for an empty table (null).
+      var sharedStartPartyId = nextParty ? nextParty.id : (storyStartDmParties.length ? storyStartDmParties[0].id : null);
+      html += '<div id="story-start-character-choice-wrap">' + startCharacterChoiceHtml("story-start-character", sharedStartPartyId) + "</div>";
       // Your role in this campaign (v257): hosting does not equal
       // DMing. Player is the default: the AI runs the game unless
       // the host picks Dungeon Master.
@@ -12179,17 +12276,27 @@ function noteAchievements() {
       body.innerHTML = html;
       var sharedPartySel = $("story-start-party");
       if (sharedPartySel) sharedPartySel.addEventListener("change", function () {
+        startSyncNewTableField("story-start-new-table-wrap", sharedPartySel);
         var wrap = $("story-start-character-choice-wrap");
-        if (wrap) wrap.innerHTML = startCharacterChoiceHtml("story-start-character", sharedPartySel.value);
+        if (wrap) wrap.innerHTML = startCharacterChoiceHtml("story-start-character", sharedPartySel.value === START_NEW_TABLE ? null : sharedPartySel.value);
       });
+      startSyncNewTableField("story-start-new-table-wrap", sharedPartySel);
     }
     var goBtn = $("story-start-go-btn");
     if (goBtn) {
-      goBtn.disabled = !nextParty && !storyStartDmParties.length;
+      // Never disabled for want of a party (v472): the New
+      // table… pick can always start.
+      goBtn.disabled = false;
       goBtn.textContent = storyStartGoText;
     }
     var cancelBtn = $("story-start-cancel-btn");
-    if (cancelBtn) cancelBtn.classList.remove("hidden");
+    if (cancelBtn) {
+      cancelBtn.classList.remove("hidden");
+      // From the Mission Board this is a plain Cancel (v472):
+      // the static "Keep editing" label is the Story Creator
+      // editor's wording and read as no exit at all here.
+      cancelBtn.textContent = "Cancel";
+    }
     var modal = $("story-start-modal");
     if (modal) modal.classList.remove("hidden");
   }
@@ -12212,10 +12319,29 @@ function noteAchievements() {
       if (note) { note.className = "error"; note.textContent = "Pick a party first."; }
       return;
     }
+    // New table… (v472): same rule as the own-story start —
+    // the name is validated before anything is created, and
+    // the fresh table (no active campaign) never reaches the
+    // end-or-save prompt below.
+    var newTableName = null;
+    if (partyId === START_NEW_TABLE) {
+      newTableName = startFlowNewTableName("story-start-new-table-name");
+      if (!newTableName) {
+        if (note) { note.className = "error"; note.textContent = "Give the new table a name first."; }
+        return;
+      }
+    }
     // The character choice is read before the switch prompt covers
     // the review; it only takes effect once the new campaign exists.
     var characterChoice = startCharacterChoiceValue("story-start-character");
     if (goBtn) { goBtn.disabled = true; goBtn.textContent = "Starting..."; }
+    if (newTableName !== null) {
+      partyId = await startFlowCreateTable(newTableName, note);
+      if (!partyId) {
+        if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
+        return;
+      }
+    }
     var party = partyById(partyId);
     var oldAction = null;
     var oldId = party ? party.active_campaign_id : null;
@@ -12415,8 +12541,14 @@ function noteAchievements() {
         html += "<p>Party: " + escapeHtml(nextParty.name || "Party") + " — starting the next campaign with this party.</p>";
       } else {
         var options = starterStartDmParties.map(function (p) { return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name || "Party") + "</option>"; }).join("");
-        options += '<option value="__fresh__">Fresh party, just me</option>';
+        // The fresh-party pick (v472): the shared New table…
+        // option and name field, so all three start flows read
+        // and behave the same. (Before, the option was labelled
+        // "Fresh party, just me" and the table was silently
+        // named after the starter.)
+        options += '<option value="' + START_NEW_TABLE + '">New table\u2026</option>';
         html += '<p><label>Party <select id="starter-start-party">' + options + "</select></label></p>";
+        html += startNewTableNameHtml("starter-start-new-table-wrap", "starter-start-new-table-name", starter.title);
       }
       // Your character for this story (v357): keep the seated one,
       // bring in a vault character instead, or make a new one. Only
@@ -12452,10 +12584,14 @@ function noteAchievements() {
         if (n) { n.className = "hint"; n.textContent = "Copied."; }
       });
       var starterPartySel = $("starter-start-party");
-      if (starterPartySel) starterPartySel.addEventListener("change", function () {
-        var wrap = $("starter-start-character-choice-wrap");
-        if (wrap) wrap.innerHTML = startCharacterChoiceHtml("starter-start-character", starterPartySel.value === "__fresh__" ? null : starterPartySel.value);
-      });
+      if (starterPartySel) {
+        starterPartySel.addEventListener("change", function () {
+          startSyncNewTableField("starter-start-new-table-wrap", starterPartySel);
+          var wrap = $("starter-start-character-choice-wrap");
+          if (wrap) wrap.innerHTML = startCharacterChoiceHtml("starter-start-character", starterPartySel.value === START_NEW_TABLE ? null : starterPartySel.value);
+        });
+        startSyncNewTableField("starter-start-new-table-wrap", starterPartySel);
+      }
     }
     var goBtn = $("starter-start-go-btn");
     if (goBtn) { goBtn.disabled = false; goBtn.textContent = "Start campaign"; }
@@ -12475,21 +12611,22 @@ function noteAchievements() {
     // tapped on the completed campaign's Home page.
     var choice = nextCampaignPartyId && isPartyDm(nextCampaignPartyId)
       ? nextCampaignPartyId
-      : (sel ? sel.value : "__fresh__");
+      : (sel ? sel.value : START_NEW_TABLE);
     var partyId = null;
     var expectedActive = null;
     var party = null;
-    if (choice === "__fresh__") {
-      var pr;
-      try {
-        pr = await db.rpc("create_party", { p_name: starter.title, p_code: null });
-      } catch (e) { pr = { error: e }; }
-      if (pr.error) {
-        if (note) { note.className = "error"; note.textContent = "Could not make the party: " + (pr.error.message || "try again."); }
+    if (choice === START_NEW_TABLE) {
+      // New table… (v472): the name from the field (validated
+      // before anything is created), made through the shared
+      // helper, so the error lands on the note and the review
+      // stays open, exactly as the other two flows.
+      var tableName = startFlowNewTableName("starter-start-new-table-name");
+      if (!tableName) {
+        if (note) { note.className = "error"; note.textContent = "Give the new table a name first."; }
         return;
       }
-      partyId = pr.data;
-      await loadMyParties();
+      partyId = await startFlowCreateTable(tableName, note);
+      if (!partyId) return;
     } else {
       partyId = choice;
       party = partyById(partyId);
