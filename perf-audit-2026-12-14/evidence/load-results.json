@@ -1,0 +1,1573 @@
+[
+ {
+  "label": "cold-throttled-1",
+  "wallMs": 66821,
+  "nav": {
+   "ttfb": 611,
+   "domContentLoaded": 12265,
+   "loadEvent": 0,
+   "transferSize": 41385,
+   "decodedBodySize": 180232
+  },
+  "paints": {
+   "first-paint": 2752,
+   "first-contentful-paint": 2912
+  },
+  "lcp": 8960,
+  "cls": 0,
+  "longtasks": [
+   {
+    "start": 2123,
+    "dur": 50
+   },
+   {
+    "start": 11639,
+    "dur": 110
+   },
+   {
+    "start": 12160,
+    "dur": 106
+   },
+   {
+    "start": 27348,
+    "dur": 68
+   },
+   {
+    "start": 27562,
+    "dur": 51
+   },
+   {
+    "start": 27863,
+    "dur": 52
+   },
+   {
+    "start": 28258,
+    "dur": 57
+   },
+   {
+    "start": 29066,
+    "dur": 52
+   },
+   {
+    "start": 29158,
+    "dur": 56
+   },
+   {
+    "start": 29258,
+    "dur": 58
+   },
+   {
+    "start": 29757,
+    "dur": 58
+   },
+   {
+    "start": 30558,
+    "dur": 57
+   },
+   {
+    "start": 30762,
+    "dur": 55
+   },
+   {
+    "start": 31065,
+    "dur": 56
+   },
+   {
+    "start": 40364,
+    "dur": 53
+   }
+  ],
+  "longtaskTotal": 939,
+  "longtaskCount": 15,
+  "domNodes": 2368,
+  "heapMB": 9.5,
+  "title": "The Quest Table",
+  "bodyChildren": 54,
+  "requestCount": 43,
+  "totalEncoded": 13700942,
+  "totalDecoded": 16954003,
+  "requests": [
+   {
+    "url": "https://quest-table.pages.dev/",
+    "type": "Document",
+    "status": 200,
+    "encoded": 42051,
+    "decoded": 180232,
+    "ms": 822
+   },
+   {
+    "url": "https://quest-table.pages.dev/styles.css?v=274",
+    "type": "Stylesheet",
+    "status": 200,
+    "encoded": 59801,
+    "decoded": 226544,
+    "ms": 1375
+   },
+   {
+    "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+    "type": "Script",
+    "status": 200,
+    "encoded": 49278,
+    "decoded": 223103,
+    "ms": 1916
+   },
+   {
+    "url": "https://quest-table.pages.dev/config.js?v=5",
+    "type": "Script",
+    "status": 200,
+    "encoded": 1175,
+    "decoded": 496,
+    "ms": 1185
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/logo-mark-ink.png?v=2",
+    "type": "Image",
+    "status": 200,
+    "encoded": 89268,
+    "decoded": 88525,
+    "ms": 2188
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-icespire-peak.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 896007,
+    "decoded": 895266,
+    "ms": 16536
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/logo-mark.png?v=2",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null,
+    "failed": "net::ERR_ABORTED"
+   },
+   {
+    "url": "https://quest-table.pages.dev/dice3d.js?v=48",
+    "type": "Script",
+    "status": 200,
+    "encoded": 23035,
+    "decoded": 72528,
+    "ms": 1607
+   },
+   {
+    "url": "https://quest-table.pages.dev/random-class-data.js?v=1",
+    "type": "Script",
+    "status": 200,
+    "encoded": 6333,
+    "decoded": 21222,
+    "ms": 2343
+   },
+   {
+    "url": "https://quest-table.pages.dev/class-data.js?v=1",
+    "type": "Script",
+    "status": 200,
+    "encoded": 27089,
+    "decoded": 177211,
+    "ms": 2571
+   },
+   {
+    "url": "https://quest-table.pages.dev/levelup-logic.js?v=1",
+    "type": "Script",
+    "status": 200,
+    "encoded": 6983,
+    "decoded": 20352,
+    "ms": 2563
+   },
+   {
+    "url": "https://quest-table.pages.dev/app.js?v=465",
+    "type": "Script",
+    "status": 200,
+    "encoded": 444399,
+    "decoded": 1588984,
+    "ms": 10752
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/bg-opening-dark-left.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 234817,
+    "decoded": 234070,
+    "ms": 6221
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/bg-opening-dark-right.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 226503,
+    "decoded": 225766,
+    "ms": 6650
+   },
+   {
+    "url": "https://quest-table.pages.dev/vendor/three.module.js",
+    "type": "Script",
+    "status": 200,
+    "encoded": 272183,
+    "decoded": 1272972,
+    "ms": 6827
+   },
+   {
+    "url": "https://quest-table.pages.dev/vendor/cannon-es.js",
+    "type": "Script",
+    "status": 200,
+    "encoded": 78088,
+    "decoded": 346256,
+    "ms": 2963
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-frozen-sick.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 642879,
+    "decoded": 642130,
+    "ms": 18790
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-potent-brew.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 866893,
+    "decoded": 866150,
+    "ms": 25047
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-lost-mine-phandelver.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 970035,
+    "decoded": 969292,
+    "ms": 27489
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-dragons-stormwreck-isle.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 877861,
+    "decoded": 877120,
+    "ms": 25304
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-delian-tomb.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 896509,
+    "decoded": 895768,
+    "ms": 25662
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-peril-pinebrook.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 918081,
+    "decoded": 917336,
+    "ms": 51495
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-moon-graymoor.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 558865,
+    "decoded": 558124,
+    "ms": 41708
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-borderlands-dagger-danger.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 883575,
+    "decoded": 882830,
+    "ms": 52474
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-wolves-welton.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 881969,
+    "decoded": 881222,
+    "ms": 52781
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-death-house.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 664337,
+    "decoded": 663600,
+    "ms": 49455
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-wild-sheep-chase.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 467556,
+    "decoded": 469056,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-prisoner-13.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 451842,
+    "decoded": 453342,
+    "ms": null
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at%2Cis_public%2Ccategories%2Ccompleted_at&order=created_at.desc",
+    "type": "Fetch",
+    "status": 401,
+    "encoded": 732,
+    "decoded": 105,
+    "ms": 1166
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at%2Cis_public%2Ccategories%2Ccompleted_at&order=created_at.desc",
+    "type": "Other",
+    "status": 200,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": 769
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/home-bg-left.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 823146,
+    "decoded": 822405,
+    "ms": 41907
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/home-bg-right.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 843118,
+    "decoded": 842371,
+    "ms": 30184
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/unifraktur-maguntia.woff2",
+    "type": "Font",
+    "status": 200,
+    "encoded": 23110,
+    "decoded": 22372,
+    "ms": 6730
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/felt-rose.png",
+    "type": "Image",
+    "status": 200,
+    "encoded": 196059,
+    "decoded": 197559,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-marble.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 104558,
+    "decoded": 106058,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 66692,
+    "decoded": 68192,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-brushed.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 63607,
+    "decoded": 65107,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-pearl.jpg?v=2",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter-metal.png",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter-rough.png",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at&order=created_at.desc",
+    "type": "Fetch",
+    "status": 401,
+    "encoded": 452,
+    "decoded": 105,
+    "ms": 458
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at&order=created_at.desc",
+    "type": "Other",
+    "status": 200,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": 145
+   },
+   {
+    "url": "https://quest-table.pages.dev/index.html?_vcheck=1797278464424",
+    "type": "Fetch",
+    "status": 200,
+    "encoded": 42056,
+    "decoded": 180232,
+    "ms": 7590
+   }
+  ]
+ },
+ {
+  "label": "cold-throttled-2",
+  "wallMs": 66592,
+  "nav": {
+   "ttfb": 376,
+   "domContentLoaded": 11726,
+   "loadEvent": 0,
+   "transferSize": 41385,
+   "decodedBodySize": 180232
+  },
+  "paints": {
+   "first-paint": 2488,
+   "first-contentful-paint": 2580
+  },
+  "lcp": 8768,
+  "cls": 0,
+  "longtasks": [
+   {
+    "start": 11295,
+    "dur": 90
+   },
+   {
+    "start": 11669,
+    "dur": 58
+   }
+  ],
+  "longtaskTotal": 148,
+  "longtaskCount": 2,
+  "domNodes": 2368,
+  "heapMB": 9.5,
+  "title": "The Quest Table",
+  "bodyChildren": 54,
+  "requestCount": 43,
+  "totalEncoded": 13712188,
+  "totalDecoded": 16965058,
+  "requests": [
+   {
+    "url": "https://quest-table.pages.dev/",
+    "type": "Document",
+    "status": 200,
+    "encoded": 42044,
+    "decoded": 180232,
+    "ms": 576
+   },
+   {
+    "url": "https://quest-table.pages.dev/styles.css?v=274",
+    "type": "Stylesheet",
+    "status": 200,
+    "encoded": 59824,
+    "decoded": 226544,
+    "ms": 1912
+   },
+   {
+    "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+    "type": "Script",
+    "status": 200,
+    "encoded": 49278,
+    "decoded": 223103,
+    "ms": 1945
+   },
+   {
+    "url": "https://quest-table.pages.dev/config.js?v=5",
+    "type": "Script",
+    "status": 200,
+    "encoded": 1173,
+    "decoded": 496,
+    "ms": 953
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/logo-mark-ink.png?v=2",
+    "type": "Image",
+    "status": 200,
+    "encoded": 89268,
+    "decoded": 88525,
+    "ms": 2229
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-icespire-peak.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 896007,
+    "decoded": 895266,
+    "ms": 17178
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/logo-mark.png?v=2",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null,
+    "failed": "net::ERR_ABORTED"
+   },
+   {
+    "url": "https://quest-table.pages.dev/dice3d.js?v=48",
+    "type": "Script",
+    "status": 200,
+    "encoded": 23029,
+    "decoded": 72528,
+    "ms": 1386
+   },
+   {
+    "url": "https://quest-table.pages.dev/random-class-data.js?v=1",
+    "type": "Script",
+    "status": 200,
+    "encoded": 6365,
+    "decoded": 21222,
+    "ms": 2356
+   },
+   {
+    "url": "https://quest-table.pages.dev/class-data.js?v=1",
+    "type": "Script",
+    "status": 200,
+    "encoded": 27101,
+    "decoded": 177211,
+    "ms": 2520
+   },
+   {
+    "url": "https://quest-table.pages.dev/levelup-logic.js?v=1",
+    "type": "Script",
+    "status": 200,
+    "encoded": 6991,
+    "decoded": 20352,
+    "ms": 2503
+   },
+   {
+    "url": "https://quest-table.pages.dev/app.js?v=465",
+    "type": "Script",
+    "status": 200,
+    "encoded": 444315,
+    "decoded": 1588984,
+    "ms": 10685
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/bg-opening-dark-left.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 234815,
+    "decoded": 234070,
+    "ms": 6310
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/bg-opening-dark-right.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 226513,
+    "decoded": 225766,
+    "ms": 6346
+   },
+   {
+    "url": "https://quest-table.pages.dev/vendor/three.module.js",
+    "type": "Script",
+    "status": 200,
+    "encoded": 272373,
+    "decoded": 1272972,
+    "ms": 6895
+   },
+   {
+    "url": "https://quest-table.pages.dev/vendor/cannon-es.js",
+    "type": "Script",
+    "status": 200,
+    "encoded": 78085,
+    "decoded": 346256,
+    "ms": 2976
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at%2Cis_public%2Ccategories%2Ccompleted_at&order=created_at.desc",
+    "type": "Other",
+    "status": 200,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": 549
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-frozen-sick.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 642869,
+    "decoded": 642130,
+    "ms": 18578
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-potent-brew.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 866891,
+    "decoded": 866150,
+    "ms": 25086
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-lost-mine-phandelver.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 970039,
+    "decoded": 969292,
+    "ms": 27533
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-dragons-stormwreck-isle.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 877857,
+    "decoded": 877120,
+    "ms": 25287
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-delian-tomb.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 896513,
+    "decoded": 895768,
+    "ms": 25715
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-peril-pinebrook.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 918083,
+    "decoded": 917336,
+    "ms": 51141
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-moon-graymoor.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 558873,
+    "decoded": 558124,
+    "ms": 41621
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-borderlands-dagger-danger.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 883571,
+    "decoded": 882830,
+    "ms": 52463
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-wolves-welton.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 881965,
+    "decoded": 881222,
+    "ms": 52871
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-death-house.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 664349,
+    "decoded": 663600,
+    "ms": 50475
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-wild-sheep-chase.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 475312,
+    "decoded": 476812,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-prisoner-13.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 453092,
+    "decoded": 454592,
+    "ms": null
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at%2Cis_public%2Ccategories%2Ccompleted_at&order=created_at.desc",
+    "type": "Fetch",
+    "status": 401,
+    "encoded": 730,
+    "decoded": 105,
+    "ms": 838
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/home-bg-left.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 823152,
+    "decoded": 822405,
+    "ms": 41738
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/home-bg-right.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 843122,
+    "decoded": 842371,
+    "ms": 31024
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/unifraktur-maguntia.woff2",
+    "type": "Font",
+    "status": 200,
+    "encoded": 23116,
+    "decoded": 22372,
+    "ms": 7357
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/felt-rose.png",
+    "type": "Image",
+    "status": 200,
+    "encoded": 152688,
+    "decoded": 154188,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-marble.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 130576,
+    "decoded": 132076,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 84602,
+    "decoded": 86102,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-brushed.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 65099,
+    "decoded": 66599,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-pearl.jpg?v=2",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter-metal.png",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter-rough.png",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at&order=created_at.desc",
+    "type": "Fetch",
+    "status": 401,
+    "encoded": 454,
+    "decoded": 105,
+    "ms": 326
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at&order=created_at.desc",
+    "type": "Other",
+    "status": 200,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": 86
+   },
+   {
+    "url": "https://quest-table.pages.dev/index.html?_vcheck=1797278531620",
+    "type": "Fetch",
+    "status": 200,
+    "encoded": 42054,
+    "decoded": 180232,
+    "ms": 7493
+   }
+  ]
+ },
+ {
+  "label": "warm-reload-throttled",
+  "wallMs": 29138,
+  "nav": {
+   "ttfb": 287,
+   "domContentLoaded": 2275,
+   "loadEvent": 22979,
+   "transferSize": 41385,
+   "decodedBodySize": 180232
+  },
+  "paints": {
+   "first-paint": 1380,
+   "first-contentful-paint": 1380
+  },
+  "lcp": 2620,
+  "cls": 0,
+  "longtasks": [
+   {
+    "start": 1735,
+    "dur": 351
+   },
+   {
+    "start": 2280,
+    "dur": 104
+   },
+   {
+    "start": 6210,
+    "dur": 109
+   }
+  ],
+  "longtaskTotal": 564,
+  "longtaskCount": 3,
+  "domNodes": 2368,
+  "heapMB": 9.5,
+  "title": "The Quest Table",
+  "bodyChildren": 54,
+  "requestCount": 43,
+  "totalEncoded": 4217885,
+  "totalDecoded": 19706041,
+  "requests": [
+   {
+    "url": "https://quest-table.pages.dev/",
+    "type": "Document",
+    "status": 200,
+    "encoded": 42056,
+    "decoded": 180232,
+    "ms": 555
+   },
+   {
+    "url": "https://quest-table.pages.dev/styles.css?v=274",
+    "type": "Stylesheet",
+    "status": 304,
+    "encoded": 579,
+    "decoded": 226544,
+    "ms": 612
+   },
+   {
+    "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+    "type": "Script",
+    "status": 200,
+    "encoded": 0,
+    "decoded": 223103,
+    "ms": 1
+   },
+   {
+    "url": "https://quest-table.pages.dev/config.js?v=5",
+    "type": "Script",
+    "status": 304,
+    "encoded": 573,
+    "decoded": 496,
+    "ms": 815
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/logo-mark-ink.png?v=2",
+    "type": "Image",
+    "status": 304,
+    "encoded": 579,
+    "decoded": 88525,
+    "ms": 707
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-icespire-peak.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 581,
+    "decoded": 895266,
+    "ms": 958
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/logo-mark.png?v=2",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null,
+    "failed": "net::ERR_ABORTED"
+   },
+   {
+    "url": "https://quest-table.pages.dev/dice3d.js?v=48",
+    "type": "Script",
+    "status": 304,
+    "encoded": 577,
+    "decoded": 72528,
+    "ms": 485
+   },
+   {
+    "url": "https://quest-table.pages.dev/random-class-data.js?v=1",
+    "type": "Script",
+    "status": 304,
+    "encoded": 577,
+    "decoded": 21222,
+    "ms": 1124
+   },
+   {
+    "url": "https://quest-table.pages.dev/class-data.js?v=1",
+    "type": "Script",
+    "status": 304,
+    "encoded": 577,
+    "decoded": 177211,
+    "ms": 1027
+   },
+   {
+    "url": "https://quest-table.pages.dev/levelup-logic.js?v=1",
+    "type": "Script",
+    "status": 304,
+    "encoded": 577,
+    "decoded": 20352,
+    "ms": 1048
+   },
+   {
+    "url": "https://quest-table.pages.dev/app.js?v=465",
+    "type": "Script",
+    "status": 304,
+    "encoded": 573,
+    "decoded": 1588984,
+    "ms": 1133
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/bg-opening-dark-left.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 579,
+    "decoded": 234070,
+    "ms": 464
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/bg-opening-dark-right.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 577,
+    "decoded": 225766,
+    "ms": 569
+   },
+   {
+    "url": "https://quest-table.pages.dev/vendor/three.module.js",
+    "type": "Script",
+    "status": 304,
+    "encoded": 575,
+    "decoded": 1272972,
+    "ms": 512
+   },
+   {
+    "url": "https://quest-table.pages.dev/vendor/cannon-es.js",
+    "type": "Script",
+    "status": 304,
+    "encoded": 577,
+    "decoded": 346256,
+    "ms": 863
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at%2Cis_public%2Ccategories%2Ccompleted_at&order=created_at.desc",
+    "type": "Other",
+    "status": 200,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": 472
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-frozen-sick.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 573,
+    "decoded": 642130,
+    "ms": 656
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-potent-brew.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 579,
+    "decoded": 866150,
+    "ms": 393
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-lost-mine-phandelver.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 583,
+    "decoded": 969292,
+    "ms": 484
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-dragons-stormwreck-isle.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 581,
+    "decoded": 877120,
+    "ms": 383
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-delian-tomb.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 577,
+    "decoded": 895768,
+    "ms": 476
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-peril-pinebrook.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 581,
+    "decoded": 917336,
+    "ms": 848
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-moon-graymoor.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 577,
+    "decoded": 558124,
+    "ms": 933
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-borderlands-dagger-danger.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 583,
+    "decoded": 882830,
+    "ms": 905
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-wolves-welton.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 579,
+    "decoded": 881222,
+    "ms": 1084
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-death-house.webp",
+    "type": "Image",
+    "status": 304,
+    "encoded": 579,
+    "decoded": 663600,
+    "ms": 1004
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-wild-sheep-chase.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 995371,
+    "decoded": 994628,
+    "ms": 20947
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-prisoner-13.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 750241,
+    "decoded": 749504,
+    "ms": 19013
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at%2Cis_public%2Ccategories%2Ccompleted_at&order=created_at.desc",
+    "type": "Fetch",
+    "status": 401,
+    "encoded": 455,
+    "decoded": 105,
+    "ms": 934
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/home-bg-left.jpg",
+    "type": "Image",
+    "status": 304,
+    "encoded": 573,
+    "decoded": 822405,
+    "ms": 522
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/home-bg-right.jpg",
+    "type": "Image",
+    "status": 304,
+    "encoded": 571,
+    "decoded": 842371,
+    "ms": 513
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/unifraktur-maguntia.woff2",
+    "type": "Font",
+    "status": 304,
+    "encoded": 577,
+    "decoded": 22372,
+    "ms": 465
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/felt-rose.png",
+    "type": "Image",
+    "status": 200,
+    "encoded": 913637,
+    "decoded": 912897,
+    "ms": 20413
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-marble.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 329129,
+    "decoded": 328382,
+    "ms": 10341
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 307182,
+    "decoded": 306437,
+    "ms": 9805
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-brushed.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 92630,
+    "decoded": 91888,
+    "ms": 3926
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-pearl.jpg?v=2",
+    "type": "Image",
+    "status": 200,
+    "encoded": 32295,
+    "decoded": 31551,
+    "ms": 5133
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter-metal.png",
+    "type": "Image",
+    "status": 200,
+    "encoded": 322775,
+    "decoded": 322027,
+    "ms": 13830
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter-rough.png",
+    "type": "Image",
+    "status": 200,
+    "encoded": 374784,
+    "decoded": 374038,
+    "ms": 17949
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at&order=created_at.desc",
+    "type": "Fetch",
+    "status": 401,
+    "encoded": 453,
+    "decoded": 105,
+    "ms": 906
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at&order=created_at.desc",
+    "type": "Other",
+    "status": 200,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": 320
+   },
+   {
+    "url": "https://quest-table.pages.dev/index.html?_vcheck=1797278654302",
+    "type": "Fetch",
+    "status": 200,
+    "encoded": 41863,
+    "decoded": 180232,
+    "ms": 1526
+   }
+  ]
+ },
+ {
+  "label": "cold-unthrottled",
+  "wallMs": 15664,
+  "nav": {
+   "ttfb": 1061,
+   "domContentLoaded": 3611,
+   "loadEvent": 10486,
+   "transferSize": 41385,
+   "decodedBodySize": 180232
+  },
+  "paints": {
+   "first-paint": 2084,
+   "first-contentful-paint": 2084
+  },
+  "lcp": 2784,
+  "cls": 0,
+  "longtasks": [],
+  "longtaskTotal": 0,
+  "longtaskCount": 0,
+  "domNodes": 2368,
+  "heapMB": 9.5,
+  "title": "The Quest Table",
+  "bodyChildren": 54,
+  "requestCount": 42,
+  "totalEncoded": 16427304,
+  "totalDecoded": 19525809,
+  "requests": [
+   {
+    "url": "https://quest-table.pages.dev/",
+    "type": "Document",
+    "status": 200,
+    "encoded": 42046,
+    "decoded": 180232,
+    "ms": 1257
+   },
+   {
+    "url": "https://quest-table.pages.dev/styles.css?v=274",
+    "type": "Stylesheet",
+    "status": 200,
+    "encoded": 59839,
+    "decoded": 226544,
+    "ms": 755
+   },
+   {
+    "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+    "type": "Script",
+    "status": 200,
+    "encoded": 49598,
+    "decoded": 223103,
+    "ms": 935
+   },
+   {
+    "url": "https://quest-table.pages.dev/config.js?v=5",
+    "type": "Script",
+    "status": 200,
+    "encoded": 1181,
+    "decoded": 496,
+    "ms": 841
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/logo-mark-ink.png?v=2",
+    "type": "Image",
+    "status": 200,
+    "encoded": 89268,
+    "decoded": 88525,
+    "ms": 1192
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-icespire-peak.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 896009,
+    "decoded": 895266,
+    "ms": 1258
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/logo-mark.png?v=2",
+    "type": "Image",
+    "status": 0,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": null,
+    "failed": "net::ERR_ABORTED"
+   },
+   {
+    "url": "https://quest-table.pages.dev/dice3d.js?v=48",
+    "type": "Script",
+    "status": 200,
+    "encoded": 22959,
+    "decoded": 72528,
+    "ms": 726
+   },
+   {
+    "url": "https://quest-table.pages.dev/random-class-data.js?v=1",
+    "type": "Script",
+    "status": 200,
+    "encoded": 6358,
+    "decoded": 21222,
+    "ms": 1152
+   },
+   {
+    "url": "https://quest-table.pages.dev/class-data.js?v=1",
+    "type": "Script",
+    "status": 200,
+    "encoded": 27024,
+    "decoded": 177211,
+    "ms": 1193
+   },
+   {
+    "url": "https://quest-table.pages.dev/levelup-logic.js?v=1",
+    "type": "Script",
+    "status": 200,
+    "encoded": 6989,
+    "decoded": 20352,
+    "ms": 1203
+   },
+   {
+    "url": "https://quest-table.pages.dev/app.js?v=465",
+    "type": "Script",
+    "status": 200,
+    "encoded": 444410,
+    "decoded": 1588984,
+    "ms": 2084
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/bg-opening-dark-left.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 234817,
+    "decoded": 234070,
+    "ms": 687
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/bg-opening-dark-right.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 226513,
+    "decoded": 225766,
+    "ms": 681
+   },
+   {
+    "url": "https://quest-table.pages.dev/vendor/three.module.js",
+    "type": "Script",
+    "status": 200,
+    "encoded": 272545,
+    "decoded": 1272972,
+    "ms": 1188
+   },
+   {
+    "url": "https://quest-table.pages.dev/vendor/cannon-es.js",
+    "type": "Script",
+    "status": 200,
+    "encoded": 78138,
+    "decoded": 346256,
+    "ms": 705
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at%2Cis_public%2Ccategories%2Ccompleted_at&order=created_at.desc",
+    "type": "Other",
+    "status": 200,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": 757
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-frozen-sick.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 642879,
+    "decoded": 642130,
+    "ms": 1748
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-potent-brew.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 866895,
+    "decoded": 866150,
+    "ms": 2518
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-lost-mine-phandelver.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 970033,
+    "decoded": 969292,
+    "ms": 2732
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-dragons-stormwreck-isle.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 877867,
+    "decoded": 877120,
+    "ms": 2469
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-delian-tomb.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 896517,
+    "decoded": 895768,
+    "ms": 2377
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-peril-pinebrook.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 918079,
+    "decoded": 917336,
+    "ms": 2704
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-moon-graymoor.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 558861,
+    "decoded": 558124,
+    "ms": 4120
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-borderlands-dagger-danger.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 883567,
+    "decoded": 882830,
+    "ms": 4765
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-wolves-welton.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 881973,
+    "decoded": 881222,
+    "ms": 6223
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-death-house.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 664339,
+    "decoded": 663600,
+    "ms": 5800
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-wild-sheep-chase.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 995367,
+    "decoded": 994628,
+    "ms": 6469
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/campaign-prisoner-13.webp",
+    "type": "Image",
+    "status": 200,
+    "encoded": 750251,
+    "decoded": 749504,
+    "ms": 5940
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at%2Cis_public%2Ccategories%2Ccompleted_at&order=created_at.desc",
+    "type": "Fetch",
+    "status": 401,
+    "encoded": 708,
+    "decoded": 105,
+    "ms": 983
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/home-bg-left.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 823148,
+    "decoded": 822405,
+    "ms": 4286
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/home-bg-right.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 843122,
+    "decoded": 842371,
+    "ms": 3852
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/unifraktur-maguntia.woff2",
+    "type": "Font",
+    "status": 200,
+    "encoded": 23110,
+    "decoded": 22372,
+    "ms": 1855
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/felt-rose.png",
+    "type": "Image",
+    "status": 200,
+    "encoded": 913639,
+    "decoded": 912897,
+    "ms": 6271
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-marble.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 329119,
+    "decoded": 328382,
+    "ms": 5342
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 307180,
+    "decoded": 306437,
+    "ms": 6176
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-brushed.jpg",
+    "type": "Image",
+    "status": 200,
+    "encoded": 92632,
+    "decoded": 91888,
+    "ms": 5919
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-pearl.jpg?v=2",
+    "type": "Image",
+    "status": 200,
+    "encoded": 32291,
+    "decoded": 31551,
+    "ms": 5877
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter-metal.png",
+    "type": "Image",
+    "status": 200,
+    "encoded": 322771,
+    "decoded": 322027,
+    "ms": 6655
+   },
+   {
+    "url": "https://quest-table.pages.dev/assets/die-glitter-rough.png",
+    "type": "Image",
+    "status": 200,
+    "encoded": 374784,
+    "decoded": 374038,
+    "ms": 6872
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at&order=created_at.desc",
+    "type": "Fetch",
+    "status": 401,
+    "encoded": 478,
+    "decoded": 105,
+    "ms": 496
+   },
+   {
+    "url": "https://lstaouwvgalwceswnwvi.supabase.co/rest/v1/campaigns?select=id%2Cname%2Cowner_id%2Ccreated_at&order=created_at.desc",
+    "type": "Other",
+    "status": 200,
+    "encoded": 0,
+    "decoded": 0,
+    "ms": 111
+   }
+  ]
+ }
+]
