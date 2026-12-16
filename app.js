@@ -14755,56 +14755,133 @@ function noteAchievements() {
   // Dictation with the browser speech recognition (Chrome and Safari).
   // The transcript is appended to the message box, so the player can
   // check it before sending.
+  //
+  // v475 (fix-batch 114): two changes. (1) The button is a desktop
+  // feature: on phones and tablets the keyboard's own dictation key
+  // does this job (Nathan, 2026-12-16: "that button is only needed
+  // on a pc"), and iOS Safari's web speech recognition can wedge
+  // the whole page — so the button is hidden on coarse-pointer
+  // devices (styles.css) and aiChatDictate() refuses to start there
+  // too, in case the style is ever overridden. (2) The listening
+  // state is owned by the UI, never by the recognition object. The
+  // old code cleared its state only from rec.onend/rec.onerror, and
+  // its Stop branch just called stop() and returned — so a session
+  // that died without a terminal event (an iOS speciality) wedged
+  // the composer on "Stop / Listening..." for good, with Stop taps
+  // no-oping on the dead object. Now every exit runs
+  // aiChatDictateStop(), which clears the UI state FIRST,
+  // synchronously, and only then aborts the recognition object,
+  // defensively; a generation token keeps a torn-down session's
+  // late handlers from touching a new session's state; a watchdog
+  // bounds any session; closing the chat panel tears the session
+  // down; and recognition is (re)started ONLY from an explicit
+  // tap — no event handler in this block calls start().
   var aiChatRecognizing = false;
   var aiChatRecognition = null;
+  var aiChatDictateGen = 0;
+  var aiChatDictateWatchdog = null;
+  var AICHAT_DICTATE_MAX_MS = 120000;
+
+  function aiChatDictateUi(listening, note) {
+    var status = $("aichat-dictate-status");
+    var btn = $("aichat-dictate");
+    if (btn) btn.textContent = listening ? "Stop" : "Dictate";
+    if (status) status.textContent = note != null ? note : (listening ? "Listening... tap Stop to stop." : "");
+  }
+
+  // The single exit door for dictation: Stop tap, onend, onerror,
+  // watchdog, panel close. State and UI clear first, unconditionally;
+  // the recognition object is aborted afterwards as a best-effort
+  // courtesy and is never waited on. Text already recognised is in
+  // the message box and is never touched here.
+  function aiChatDictateStop(note) {
+    aiChatDictateGen++;
+    if (aiChatDictateWatchdog) { clearTimeout(aiChatDictateWatchdog); aiChatDictateWatchdog = null; }
+    var rec = aiChatRecognition;
+    aiChatRecognition = null;
+    aiChatRecognizing = false;
+    aiChatDictateUi(false, note);
+    if (rec) {
+      try { rec.onresult = null; rec.onend = null; rec.onerror = null; } catch (e) {}
+      try { rec.abort(); } catch (e) {
+        try { rec.stop(); } catch (e2) {}
+      }
+    }
+  }
 
   function aiChatDictate() {
     var status = $("aichat-dictate-status");
-    var btn = $("aichat-dictate");
+    // The Stop branch comes first, before every other check: a tap
+    // while listening ALWAYS stops, whatever the device reports.
+    if (aiChatRecognizing) {
+      aiChatDictateStop("");
+      return;
+    }
+    // Touch-primary devices use the keyboard's dictation key; the
+    // button is hidden there (styles.css) and a start is refused
+    // here as well, so the iOS recognition wedge cannot be entered.
+    if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+      if (status) status.textContent = "On this device, use your keyboard's dictation key to dictate a message.";
+      return;
+    }
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
       if (status) status.textContent = "Dictation is not supported in this browser. Type your message instead.";
       return;
     }
-    if (aiChatRecognizing && aiChatRecognition) {
-      aiChatRecognition.stop();
+    var gen = ++aiChatDictateGen;
+    var rec;
+    try {
+      rec = new SR();
+    } catch (e) {
+      if (status) status.textContent = "Dictation could not start in this browser.";
       return;
     }
-    var rec = new SR();
     aiChatRecognition = rec;
     rec.lang = "en-US";
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     rec.onresult = function (ev) {
+      if (gen !== aiChatDictateGen) return;
       var transcript = "";
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         if (ev.results[i].isFinal) transcript += ev.results[i][0].transcript;
       }
       if (transcript) {
         var box = $("aichat-body");
-        box.value = (box.value ? box.value + " " : "") + transcript.trim();
-        box.focus();
+        if (box) {
+          box.value = (box.value ? box.value + " " : "") + transcript.trim();
+          box.focus();
+        }
       }
     };
     rec.onend = function () {
-      aiChatRecognizing = false;
-      if (status) status.textContent = "";
-      if (btn) btn.textContent = "Dictate";
+      if (gen !== aiChatDictateGen) return;
+      aiChatDictateStop("");
     };
-    rec.onerror = function () {
-      aiChatRecognizing = false;
-      if (status) status.textContent = "Dictation did not hear anything. Try again.";
-      if (btn) btn.textContent = "Dictate";
+    rec.onerror = function (ev) {
+      if (gen !== aiChatDictateGen) return;
+      var kind = ev && ev.error ? String(ev.error) : "";
+      if (kind === "not-allowed" || kind === "service-not-allowed") {
+        aiChatDictateStop("Dictation needs microphone permission in this browser. Allow it, or type your message instead.");
+      } else if (kind === "no-speech") {
+        aiChatDictateStop("Dictation did not hear anything. Try again.");
+      } else {
+        aiChatDictateStop("Dictation stopped. Try again, or type your message instead.");
+      }
     };
     try {
       rec.start();
-      aiChatRecognizing = true;
-      if (status) status.textContent = "Listening... tap Dictate again to stop.";
-      if (btn) btn.textContent = "Stop";
     } catch (e) {
-      aiChatRecognizing = false;
-      if (status) status.textContent = "Dictation could not start in this browser.";
+      aiChatDictateStop("Dictation could not start in this browser.");
+      return;
     }
+    aiChatRecognizing = true;
+    aiChatDictateUi(true);
+    aiChatDictateWatchdog = setTimeout(function () {
+      if (gen !== aiChatDictateGen) return;
+      aiChatDictateStop("Dictation stopped after two minutes. Tap Dictate to go again.");
+    }, AICHAT_DICTATE_MAX_MS);
   }
 
   // ---------- Push notifications ----------
@@ -29322,6 +29399,8 @@ function noteAchievements() {
       // the dock is on screen; the panel's own Close button passes
       // force so it always works.
       if (!force && panelDockedLive("aichat")) return;
+      // v475: a dictation session never outlives the panel.
+      aiChatDictateStop("");
       aiChatPanel.classList.add("hidden");
       document.body.classList.remove("aichat-open");
       var drawer = $("aichat-settings");
