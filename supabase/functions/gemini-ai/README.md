@@ -14,12 +14,41 @@ the Vault secret id, and the browser never sees the key.
   `has_key` is true when a Vault secret or a pre-cutover plaintext
   key exists on the row.
 - `generate` — `{ prompt, json?, campaign_id? }` — checks the
-  caller is signed in, the host's connection is on, the paid-host
-  rule, campaign membership when a `campaign_id` is given, and the
+  caller is signed in, the connection is on, the paid-host rule,
+  campaign membership when a `campaign_id` is given, and the
   rate limits, then calls Gemini and returns `{ ok, text }` or
   `{ ok: false, message }`. Story drafting passes no campaign_id
-  (the caller is the host, using their own key); campaign-AI calls
-  pass one, and the caller must be a member of that campaign.
+  (the caller is the host, using their own key). Campaign-AI
+  calls pass one: the caller must be a member of that campaign,
+  and the call then runs on the CAMPAIGN HOST's connection —
+  host = `campaigns.owner_id` — so the host's key, on/off
+  switch, daily cap, image flag, and usage log are what govern,
+  whoever at the table asked. Refusals on that path name the
+  host as the one who can change things. ONE fallback (Nathan,
+  2026-12-12): only when the campaign owner has NO KEY
+  CONNECTED AT ALL, the TABLE owner's connection covers
+  instead — table = `campaigns.party_id`, owner =
+  `parties.created_by` (the app's own isTableHost definition) —
+  with that host's key, switch, cap, image flag, and bill. A
+  campaign owner whose key is off or capped never triggers it.
+  And the table owner counts only while they still SIT at the
+  table: a key can only ever serve a table its owner currently
+  sits at (Nathan, 2026-12-12), so the creator is the table's
+  host for key purposes only while a `party_members` row seats
+  them there (the same rows the app's table list is built
+  from). A creator who has left the table is never reached by
+  the fallback, and is never named in a refusal or reported by
+  `status` as a host who could cover or connect a key.
+  Every usage row also records the acting caller (`actor_id`,
+  needs `migrations/ai-usage-log-actor.sql`, run before this
+  function deploys) so the billed host can see who spent a call.
+- `status` with a `campaign_id` — the host-connection variant:
+  a campaign member gets `{ ok, has_key, enabled, is_own,
+  via_fallback, has_table_host }` for the EFFECTIVE connection
+  (the campaign host's, or the table host's when it covers by
+  fallback; booleans only), so campaign surfaces can tell
+  whether the AI can run at that table and whose switch governs
+  it. Non-members are refused.
 - `save_key` — `{ api_key }` — validates the key with one small
   Gemini call, then makes one `ai_key_save` RPC: the wrapper
   stores the key in Vault (updates in place on a re-save) and
