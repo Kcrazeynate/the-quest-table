@@ -9212,6 +9212,13 @@ body.light .panel-dock-btn[aria-pressed="true"] {
 .aichat-party-decision { display: block; margin: 4px 0; }
 .ai-dm-correction p { margin: 6px 0; }
 
+/* AI DM Phase 3: DM-seat State tools in the State tab. The
+   editor's fields ride the global input/textarea rules; this
+   only gives the tools block and its cards their spacing. */
+#state-tools { margin-top: 0.75rem; }
+#state-edit-box .card, #state-history-box .card { margin-top: 0.75rem; }
+#state-history-box p { margin: 6px 0; }
+
 /* ============================================================
    Button family sweep (fix-batch 117, flattened by fix-batch
    119, ruled 2026-12-16). One shape language for every standard
