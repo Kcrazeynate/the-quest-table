@@ -208,6 +208,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Performance Batch B — boot diet** — the 3D dice engine and class data load on first use. Cold load 22 requests / 2.36 MB. Shipped v467, phone-confirmed. Record: `perf-audit-2026-12-14/REPORT.md`; version-log.
 - **WebP backgrounds** — all 24 mood halves converted to WebP, 87% smaller. Shipped v212. Record: version-log.
 - **Cloudflare Pages is home** — the canonical site is https://quest-table.pages.dev; GitHub Pages serves the identical build as fallback; Supabase stays the backend. Shipped v455. Record: `cloudflare-rehearsal/SWITCH-REPORT.md`; version-log.
+- **Update notice that can be satisfied** — the "new version awaits" checker reads the running build from a `<meta name="qt-build">` stamp in the page itself, stamped together with version.json at every launch (styles-only included), so the two numbers can never drift apart and Reload always clears a genuine notice. Shipped v494 (fix-batch 125). Record: fix-batch 125; package `fix-rehearsal/2026-12-17-item125-update-notice/`.
 
 ## Copy & branding
 
