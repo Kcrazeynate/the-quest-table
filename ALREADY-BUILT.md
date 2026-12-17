@@ -82,7 +82,7 @@ If it isn't in this index, it doesn't count as remembered.
 ## Maps
 
 - **Eight worlds** — Valenor plus Aethoria, Thalindor, Pyravane, Sylvaris, Caelumere, Kharadune, and Isilmere, each with traced region masks. Shipped v342–v376 series. Record: version-log; `region-masks-*.json`; `world-map-catalog.md`.
-- **Map persistence** — a world map persists per world + table; a new story in the same world does not start the map fresh. Shipped v317. Record: version-log.
+- **Map persistence** — a world map persists per world + table; a new story in the same world does not start the map fresh. Shipped v317. Record: version-log. **Superseded in part by v492** (Batch A below): campaign starts no longer inherit the table's explored state — see the character-knowledge entries.
 - **Fog of war** — one painted mask (not squares or circles), with a reveal/hide brush. Shipped v326–v332 series. Record: version-log.
 - **Markers** — markers stack into a seniority chain only inside the same grid square and fan out biggest-to-smallest; adjacent squares stay separate; one square is 12 miles. Shipped v371, v380. Record: version-log; `quest-table-business-dm-ai.md` (Map markers).
 - **Party location** — the party's place is unmistakable on the map (the ★ label shows on tap of the party marker), and the party banner no longer blocks the place it stands on. Shipped v348, v353, v396. Record: version-log.
@@ -92,6 +92,8 @@ If it isn't in this index, it doesn't count as remembered.
 - **Maps is pinnable** — see Buttons/UI patterns. Shipped v311.
 - **Story-place auto-placement** — tightened so places don't land in the water. Shipped v362. Record: version-log.
 - **AI DM party tracking** — AI DM resolutions write the party's location (validated against the campaign's own markers), and a starting location is seeded at campaign start. Shipped v484 (fix-batch 121, folded into Phase 3). Record: fix-batch 121; package `fix-rehearsal/2026-12-16-ai-dm-phase3/`.
+- **No cross-table map leak** — `copyTableWorldState` is deleted; a campaign start seeds only its own story's geography plus the seated characters' materialised knowledge, never another table's explored state. The Story Creator's merged view reads a place's visited flag from the canonical campaign's row only. Shipped v492 (Map Overhaul Batch A, fix-batch 122 finding 1). Record: version-log v492; package `fix-rehearsal/2026-12-17-map-batch-a/`.
+- **Character map knowledge (the memory layer)** — knowledge lives per character per world in `character_map_knowledge`; `computeMapMemory` sets capacity from the sheet (8 + INT mod + WIS mod, floored at 8, proficiency/trait bonuses), place costs by kind, essentials exempt, overflow demotes to faded and is never deleted, told-about places are always faded and never essential. Materialisation runs at every campaign start and on map switch; visits write back via the log-location save and the DM fog brush; a newly approved character's knowledge joins only on the DM's yes to a by-name prompt. DMs get a "Map memory trait" override select on the character sheet. Shipped v492 (Map Overhaul Batch A). Record: version-log v492; `map-overhaul-design.md` (direction 8); package `fix-rehearsal/2026-12-17-map-batch-a/`.
 
 ## Music
 
@@ -222,14 +224,14 @@ These are designed, ruled, or discussed only. Listing them here so the index isn
 - **Subscriptions engine** — master on/off switch, free-tier limits, promo cohorts, Stripe. Ruled in shape (switch is Site Owner only; Management can only comp); **not built**. Record: `quest-table-business-dm-ai.md`.
 - **Admin ladder enforcement + admin UI screen** — the three-level ladder (Tech Support / Management / Site Owner) is ruled; server-side enforcement and the admin screen are **not built**. (Data-level site-admin access for Nathan's account exists.)
 - **AI narration voices** — Gemini TTS read-aloud for posts; designed, all 10 recommendations ruled A; **build not started** (needs its own go). Record: `ai-narration-voices-design.md`.
-- **Map overhaul batches A–J + character-memory layer** — designed and approved ("I want all this," 2026-12-16); **no batch built yet** (Batch A build go given 2026-12-17, queued). Record: `map-overhaul-design.md`; fix-batch 122.
+- **Map overhaul batches B–J** — designed and approved ("I want all this," 2026-12-16); **Batch A shipped as v492 on 2026-12-17** (see its entries above); batches B–J not built yet. Record: `map-overhaul-design.md`; fix-batch 122.
 - **Multi-provider AI** — provider dropdown for the Your AI slot (one key working at a time); settled shape, **not designed or built**. Record: `quest-table-business-dm-ai.md` (Phase 1 entry).
 - **Founders Pass and referral codes** — **not built**; they come with subscription coding. Record: `quest-table-business-dm-ai.md`.
 - **Performance Batches C and D** — proposed in the 2026-12-14 audit; **not ruled on, not built**. Record: `perf-audit-2026-12-14/REPORT.md`.
 - **DM user guide** — for after the features are final; **not built**. Record: `quest-table-business-dm-ai.md`.
 - **Humanoid swarm rules** — Nathan's own swarm rules idea; **not built**. Record: `quest-table-business-dm-ai.md`.
 - **"Sign in with email code"** — **not built**; needs Nathan's go-ahead. Record: `quest-table-account-recovery.md`.
-- **Phase 2's two database webhooks** — the function door is built and proven (v10/v11); the two dashboard webhooks themselves are **Nathan's to create**, still outstanding — until then the app door carries the flow. Record: `quest-table-business-dm-ai.md` (Phase 2 launch).
+- ~~Phase 2's two database webhooks~~ — **DONE 2026-12-17**: Nathan created both dashboard webhooks (`ai-dm-messages`, `ai-dm-collection-answers`, timeout 10000); verified live and enabled. No longer outstanding.
 
 ---
 
