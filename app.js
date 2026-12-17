@@ -29146,8 +29146,12 @@ function noteAchievements() {
       // Every card is one room, so this is always the room-leave
       // flow (rooms rule, 2026-12-04). Leaving a room never touches
       // another room; the group-level Leave party action lives on
-      // the party card.
-      leaveBtn = '<div class="actions"><button type="button" class="small-danger" data-leave-campaign="' + c.id + '">Leave campaign</button></div>';
+      // the party card. An ended campaign (completed_at set) offers
+      // no Leave — there is nothing left to leave (fix-batch 105,
+      // Nathan's ruling 2026-12-14).
+      if (!c.completed_at) {
+        leaveBtn = '<div class="actions"><button type="button" class="small-danger" data-leave-campaign="' + c.id + '">Leave campaign</button></div>';
+      }
       return '<div class="card"><p class="title">' + escapeHtml(c.name) + '</p>' +
         '<p class="meta">Your role: ' + escapeHtml(role || "player") + (active && !party ? ' · Current campaign' : '') + stateNote + '</p>' +
         switchBtn + leaveBtn +
