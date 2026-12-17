@@ -2,60 +2,59 @@
 == Sign-in & tables (DM) ==
 PASS Sign-in lands in the app shell
 PASS Campaign list shows Main Campaign
-PASS Campaign list shows AI Campaign
-PASS Campaign list shows Starter Campaign
-PASS Campaign list shows Ended Campaign
-PASS Campaign list shows Exit Campaign
-PASS Ended campaign card has NO Leave button (item 105) — {"found":true,"hasLeave":false}
-PASS Active campaign card DOES offer Leave (control) — {"cards":3,"withLeave":true}
+FAIL Campaign list shows AI Campaign
+FAIL Campaign list shows Starter Campaign
+FAIL Campaign list shows Ended Campaign
+FAIL Campaign list shows Exit Campaign
+FAIL Ended campaign card has NO Leave button (item 105) — {"found":false}
+FAIL Active campaign card DOES offer Leave (control) — {"cards":0,"withLeave":false}
 
-== Pending joiner view (Pendina's owner) ==
-FAIL Joiner sees their own character waiting for DM approval
+== Pending joiner signs in (Pendina's owner) ==
+FAIL Joiner signs in and sees the campaign they are joining
 
 == Characters & sheet (DM, main campaign) ==
 FAIL DM lands on the main campaign
 PASS DM auto-mode is DM on a table where they have no character
-PASS Party list shows Rigwald
-PASS Party list shows Rigella
-PASS Companion Rigpip listed
+FAIL Party list shows Rigwald
+FAIL Party list shows Rigella
+FAIL Companion Rigpip listed
 PASS Rigwald card opens
-PASS Open card hides duplicated compact header (item 124) — {"found":true,"picVisible":false,"detailsVisible":true}
-PASS 'How <name> works' help panel button present
-PASS Help panel opens with sheet-derived content
-FAIL HP stepper buttons exist for Rigwald
+FAIL Open card hides duplicated compact header (item 124) — {"found":true,"picVisible":false,"detailsVisible":false}
+FAIL 'How <name> works' help panel button present
+FAIL HP stepper buttons exist for Rigwald (DM party status)
 
 == Pending approval (DM, Home) ==
 FAIL DM sees Pendina under 'Waiting for DM approval' on Home
 
+== Approved joiner view (Pendina's owner, after approval) ==
+FAIL Approved Pendina now appears in the joiner's party view
+
 == Campaign log (DM) ==
 PASS Log effect add button present (DM mode)
-PASS Effect row appears
-FAIL Log location picker offers Rig Ruins — {"ok":false}
-PASS Log entry saves and renders
+FAIL Effect row appears
+PASS Log location picker offers Rig Ruins — {"ok":true}
+FAIL Log entry saves and renders
 
 == Level-up owed (P2 owns Rigella) ==
 FAIL P2 lands on the main campaign
-PASS Rigella shows the level-up owed state after the XP award — {"found":true,"owed":true,"xp":null}
+FAIL Rigella shows the level-up owed state after the XP award — {"found":true,"owed":false,"xp":null}
 
 == Battle tracker (DM) ==
-PASS Seeded battle is live (round 2)
-FAIL Battle tracker (DM): section completed — Error: setValue not found: #combatant-init
-    at Session.setValue (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:228:20)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:307:5
-    at async section 
+FAIL Seeded battle is live (round 2)
+FAIL Combatant can be added mid-battle
+FAIL Next Turn advances the battle — Round 2 · Rigella's turnLast thing that happened: Rig DM: We -> Round 2 · Rigella's turnLast thing that happened: Rig DM: We
+FAIL Battle can be ended (clear)
 
 == Quests (DM) ==
-PASS Seeded active quest listed
-FAIL Quest giver picker present
-FAIL Quests (DM): section completed — Error: waitFor timed out
-    at waitFor (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:114:42)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:353:19
-    at async section (/home/hatch/workspace/dnd
+FAIL Seeded active quest listed
+FAIL Quest can be added
+PASS Quest list has an Edit list toggle
+FAIL Quest delete control appears in edit mode — {"found":false}
 
 == Message board (DM) ==
 FAIL Message board (DM): section completed — Error: setValue not found: #post-body
     at Session.setValue (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:228:20)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:382:5
+    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:405:5
     at async section (/hom
 
 == World map (DM) ==
@@ -66,48 +65,43 @@ FAIL Fog covers most of the map, party area revealed — {"fogged":0,"open":0}
 
 == Music (DM) ==
 PASS Music tab offers Play — Play
-PASS Music starts (Play becomes Pause)
+FAIL Music starts (Play becomes Pause)
 PASS Music panel offers Vote to skip — Vote to skip (0/2)
-FAIL Music (DM): section completed — Error: waitFor timed out
-    at waitFor (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:114:42)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:433:23
-    at async section (/home/hatch/workspace/dnd
+FAIL Skip vote registers (button shows Voted)
 
 == Dice (DM) ==
 FAIL Dice panel opens
-FAIL Dice (DM): section completed — Error: waitFor timed out
-    at waitFor (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:114:42)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:459:20
-    at async section (/home/hatch/workspace/dnd
+FAIL Flat dice roll produces a result
+FAIL 3D dice tray loads (canvas in the tray) — {"status":"The 3D dice could not start. The dice roller below still works.","canvas":false}
 
 == Settings surfaces (DM) ==
 FAIL AI connection settings render — {"conn":false,"key":true}
 FAIL Discord settings show the saved-webhook state — {"saved":false,"testBtn":false}
 PASS Notifications device list shows the seeded device
 PASS Device row has a remove (trash) control
-FAIL Settings surfaces (DM): section completed — Error: waitFor timed out
-    at waitFor (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:114:42)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:517:9
-    at async section (/home/hatch/workspace/dnd-
+FAIL Remove asks first, naming the device (item 98) — null
+FAIL Device removed with no second restating dialog (item 101)
+PASS Profile scorecard opens with an Achievements tab — none
+PASS Achievements render on the scorecard (rig users earn badges from the seed) — Campaign CreatorFirst campaign createdCampaign HostedFirst campaign hostedFriend MakerFirst friendPlaying with FriendsFull Party of FriendsFirst CharacterQuesti
 
 == Character create (P1) ==
 FAIL P1 lands on the main campaign
-PASS Character create opens — Make a new character
+FAIL Character create opens — null
 FAIL Create form takes a name — {"ok":false,"ids":[]}
 
 == AI Chat (P1, outside-AI path) ==
 PASS AI Chat panel opens
 FAIL AI Chat (P1, outside-AI path): section completed — Error: setValue not found: #aichat-input
     at Session.setValue (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:228:20)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:597:5
+    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:624:5
     at async section (/
 
 == Role flip & starter campaign (DM) ==
-PASS DM opens the starter campaign
-PASS On a table where the DM plays a character, auto-mode is Player
+FAIL DM opens the starter campaign
+FAIL On a table where the DM plays a character, auto-mode is Player
 PASS Settings offers the DM-mode test override
 PASS Override flips the session to DM mode
-PASS Override releases back to auto (Player here)
+FAIL Override releases back to auto (Player here)
 FAIL Starter campaign State shows the seeded framework stand
 PASS Settings recognises the starter framework (no 'no framework' card) — 
         AI DM
@@ -116,19 +110,14 @@ PASS Settings recognises the starter framework (no 'no framework' card) —
 == Starter start, live (DM) ==
 FAIL Mission board offers Frozen Sick as a campaign start
 FAIL Start flow offers the Player role
-FAIL Starter start, live (DM): section completed — Error: waitFor timed out
-    at waitFor (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:114:42)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:659:21
-    at async section (/home/hatch/workspace/dnd
+FAIL Starter campaign starts
+FAIL Framework generation result is reported honestly
 
 == Custom campaign start (DM) ==
-PASS Start-a-campaign opens from the campaigns tab
+FAIL Start-a-campaign opens from the campaigns tab
 FAIL Custom start takes a name
 FAIL Custom start takes a new table name
-FAIL Custom campaign start (DM): section completed — Error: waitFor timed out
-    at waitFor (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:114:42)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:692:18
-    at async section (/home/hatch/workspace/dnd
+FAIL Custom campaign is created and listed
 
 == AI DM turn (P1 + P2) ==
 FAIL P1 opens the AI campaign
@@ -138,13 +127,13 @@ PASS P1 opens the AI DM panel
 PASS P2 opens the AI DM panel
 FAIL AI DM turn (P1 + P2): section completed — Error: setValue not found: #aichat-input
     at Session.setValue (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:228:20)
-    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:710:5
+    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:735:5
     at async section (/
 
 == Help pages (DM) ==
-PASS Help opens from Settings
-PASS Help covers Discord voice + music
-PASS Help covers the AI DM
+FAIL Help opens from Settings
+FAIL Help covers Discord voice + music
+FAIL Help covers the AI DM
 
 == Leave / full exit + friend rejoin (item 102) ==
 FAIL P2 opens the Exit campaign
@@ -155,4 +144,4 @@ PASS No page exceptions (p2 session)
 PASS No page exceptions (pend session)
 PASS No production API traffic from any session (clone only) — all API traffic stayed on the clone; prod-host image URLs in seeded data are ignored
 
-==== WALK SUMMARY: 46/82 checks passed in 254.4s ====
+==== WALK SUMMARY: 24/90 checks passed in 155.6s ====
