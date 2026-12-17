@@ -1640,9 +1640,23 @@
       var renameHtml = "";
       if (dm) {
         renameHtml = '<div class="party-rename"><label>Table name</label>' +
-          '<input type="text" data-party-rename-name="' + p.id + '" value="' + escapeHtml(p.name) + '" maxlength="60" autocomplete="off">' +
-          '<div class="actions"><button type="button" data-party-rename="' + p.id + '">Rename table</button></div>' +
-          '<p class="hint" data-party-rename-note="' + p.id + '"></p></div>';
+          '<input type="text" data-party-rename-name="' + p.id + '" value="' + escapeHtml(p.name) + '" maxlength="60" autocomplete="off"></div>';
+      }
+      // Button organisation (fix-batch 117): the card's everyday
+      // actions sit in one even grid under the name field — Rename
+      // table and Copy invite link share a row, Start a new
+      // campaign spans the full width under them — instead of
+      // three stacked one-button rows. The rename note follows
+      // the grid, under the buttons it reports on. Same buttons,
+      // same data attributes, same handlers; layout only.
+      var actionsHtml = "";
+      if (dm) {
+        actionsHtml = '<div class="party-actions-grid">' +
+          '<button type="button" data-party-rename="' + p.id + '">Rename table</button>' +
+          '<button type="button" data-party-invite="' + p.id + '">Copy invite link</button>' +
+          '<button type="button" class="party-action-span primary" data-party-start-campaign="' + p.id + '">Start a new campaign</button>' +
+          '</div>' +
+          '<p class="hint" data-party-rename-note="' + p.id + '"></p>';
       }
       // Transfer DM is a privilege, and it only renders for the
       // current DM. Anyone else sees no button, no select, and no
@@ -1662,10 +1676,9 @@
         memberHtml + campHtml +
         (dm && p.join_code ? '<p class="meta">Join code: ' + escapeHtml(p.join_code) + '</p>' : '') +
         renameHtml +
-        (dm ? '<div class="actions"><button type="button" data-party-invite="' + p.id + '">Copy invite link</button></div>' : '') +
-        (dm ? '<div class="actions"><button type="button" data-party-start-campaign="' + p.id + '">Start a new campaign</button></div>' : '') +
+        actionsHtml +
         transferHtml +
-        '<div class="actions"><button type="button" class="small-danger" data-party-leave="' + p.id + '">Leave party</button></div>' +
+        '<div class="actions party-leave-row"><button type="button" class="small-danger" data-party-leave="' + p.id + '">Leave party</button></div>' +
         '</div>';
     }).join("");
     list.querySelectorAll("[data-party-invite]").forEach(function (btn) {
@@ -29103,11 +29116,11 @@ function noteAchievements() {
         if (active) stateNote += ' · Current campaign';
         else if (c.completed_at && isPartyDm(party.id)) stateNote += ' · Ended';
         if (!active && !c.completed_at && isPartyDm(party.id)) {
-          switchBtn = '<div class="actions"><button type="button" data-switch-campaign="' + c.id + '">Switch to this campaign</button></div>';
+          switchBtn = '<div class="actions"><button type="button" class="primary" data-switch-campaign="' + c.id + '">Switch to this campaign</button></div>';
         }
       } else {
         if (!active) {
-          switchBtn = '<div class="actions"><button type="button" data-switch-campaign="' + c.id + '">Switch to this campaign</button></div>';
+          switchBtn = '<div class="actions"><button type="button" class="primary" data-switch-campaign="' + c.id + '">Switch to this campaign</button></div>';
         }
       }
       // Every card is one room, so this is always the room-leave
