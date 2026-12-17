@@ -476,10 +476,20 @@
   // button is a placeholder for now: it explains that starting will
   // send the campaign prompt to the group's AI DM. The AI handoff
   // itself is a separate step and is not wired yet.
+  //
+  // always_free (Phase 3, Nathan's added ruling 2026-12-16):
+  // starters that are published adventures — an existing work by
+  // Wizards of the Coast or a commercial publisher, carried here
+  // as a premise — are always free, never gated by subscription
+  // limits: the subscription buys hosting and infrastructure,
+  // never content. Free community creations carry no flag. The
+  // per-starter derivation is recorded in the Phase 3 package's
+  // BUILD-NOTES.md. The flag changes no catalogue text or card.
 
   var STARTER_CAMPAIGNS = [
     {
       id: "frozen-sick",
+      always_free: true,
       title: "Frozen Sick",
       levels: "Levels 1-3",
       source: "Free on D&D Beyond",
@@ -492,6 +502,7 @@
     },
     {
       id: "potent-brew",
+      always_free: true,
       title: "A Most Potent Brew",
       levels: "Level 1",
       source: "Winghorn Press, free",
@@ -503,6 +514,7 @@
     },
     {
       id: "icespire-peak",
+      always_free: true,
       title: "Dragon of Icespire Peak",
       levels: "Levels 1-6",
       source: "Free version",
@@ -525,6 +537,7 @@
     },
     {
       id: "lost-mine-phandelver",
+      always_free: true,
       title: "Lost Mine of Phandelver",
       levels: "Levels 1-5",
       source: "Free version",
@@ -536,6 +549,7 @@
     },
     {
       id: "dragons-stormwreck-isle",
+      always_free: true,
       title: "Intro to Stormwreck Isle",
       levels: "Level 1",
       source: "Free version",
@@ -559,6 +573,7 @@
     },
     {
       id: "peril-pinebrook",
+      always_free: true,
       title: "Peril in Pinebrook",
       levels: "Level 1",
       source: "Free",
@@ -581,6 +596,7 @@
     },
     {
       id: "borderlands-dagger-danger",
+      always_free: true,
       title: "Borderlands Quest: Dagger Danger",
       levels: "Level 1",
       source: "Free",
@@ -592,6 +608,7 @@
     },
     {
       id: "wolves-welton",
+      always_free: true,
       title: "The Wolves of Welton",
       levels: "Levels 2-3",
       source: "Free",
@@ -603,6 +620,7 @@
     },
     {
       id: "death-house",
+      always_free: true,
       title: "Death House",
       levels: "Levels 1-3",
       source: "Free",
@@ -614,6 +632,7 @@
     },
     {
       id: "wild-sheep-chase",
+      always_free: true,
       title: "A Wild Sheep Chase",
       levels: "Levels 4-5",
       source: "Free",
@@ -625,6 +644,7 @@
     },
     {
       id: "prisoner-13",
+      always_free: true,
       title: "Prisoner 13",
       levels: "Level 4",
       source: "Free",
@@ -12902,6 +12922,10 @@ function noteAchievements() {
   var starterStartStarter = null;
   var starterStartDmParties = [];
   var starterStartIsDone = false;
+  // Phase 3: set when a Player-pick starter start could not get
+  // its framework written; the completion screen says so plainly
+  // (the campaign still started, with the site AI off).
+  var starterStartFrameworkFailed = false;
 
   function starterHideStartModal() {
     startFlowEndWait();
@@ -12917,6 +12941,7 @@ function noteAchievements() {
     if (title) title.textContent = "Start this starter";
     starterStartIsDone = false;
     starterStartStarter = null;
+    starterStartFrameworkFailed = false;
     startFlowCharacterNote = "";
     startFlowNewCharacterPending = false;
     // Cancelling a start cancels the next-campaign pick too, so a
@@ -12928,6 +12953,7 @@ function noteAchievements() {
     if (!starter || !currentUser) return;
     starterStartStarter = starter;
     starterStartIsDone = false;
+    starterStartFrameworkFailed = false;
     var title = $("starter-start-title");
     if (title) title.textContent = "Start " + starter.title;
     var note = $("starter-start-note");
@@ -12981,28 +13007,25 @@ function noteAchievements() {
       html += '<p><textarea id="starter-start-premise" readonly rows="8">' + escapeHtml(starter.description || starter.synopsis || "") + "</textarea></p>" +
         '<div class="row"><button type="button" id="starter-start-copy-btn">Copy premise</button></div>';
       body.innerHTML = html;
-      // v475: starters have no framework snapshot, so the site AI
-      // cannot run this campaign from the start screen's switch —
-      // the start block says so plainly rather than presenting a
-      // choice that cannot write. BOTH boxes are disabled and
-      // unchecked here (checker F12): leaving the AI DM box
-      // checked would claim the site AI is on for a campaign that
-      // writes nothing. And the wording promises nothing unbuilt:
-      // no "coming later" — the choice simply lives in Campaign
-      // Settings once a framework is saved.
-      var starterBooks = $("starter-start-books");
-      if (starterBooks) {
-        starterBooks.checked = false;
-        starterBooks.disabled = true;
-        var starterBooksHint = starterBooks.closest("label") ? starterBooks.closest("label").nextElementSibling : null;
-        if (starterBooksHint) starterBooksHint.textContent = "Starters have no framework saved, so your table keeps the books by hand. If a framework is saved for this campaign, this choice is yours in Campaign Settings.";
-      }
+      // Phase 3: the starter card's switches are real now. A
+      // starter picked as Player gets a framework written from
+      // its premise inside the start wait (starterStartDoInner),
+      // so the "Who runs the story" card means what it says, the
+      // same as a story start. The shared card renders the AI DM
+      // box checked but disabled (there it only restates the
+      // Player pick); here it is a live switch the host can turn
+      // off on the card, and the start honours that. The books
+      // box is live in the shared markup already. The AI DM
+      // choice also gains the starter-honest line: the site AI
+      // runs its own version of the premise. (This replaces the
+      // v475 block, which disabled and unchecked both boxes
+      // because no framework could be written from here.)
       var starterAiDm = $("starter-start-aidm");
       if (starterAiDm) {
-        starterAiDm.checked = false;
-        starterAiDm.disabled = true;
+        starterAiDm.checked = true;
+        starterAiDm.disabled = false;
         var starterAiDmHint = starterAiDm.closest("label") ? starterAiDm.closest("label").nextElementSibling : null;
-        if (starterAiDmHint) starterAiDmHint.textContent = "Starters have no framework saved, so the site AI cannot run one from here. Your table runs the story; if a framework is saved for this campaign, who runs it is your choice in Campaign Settings.";
+        if (starterAiDmHint) starterAiDmHint.textContent = "The site AI answers in AI Chat as AI DM. For a starter, it runs its own version of the premise: when the campaign starts, it writes a story framework from the premise below and runs from that. You can read and edit the framework in the Story Creator.";
       }
       var copyBtn = $("starter-start-copy-btn");
       if (copyBtn) copyBtn.addEventListener("click", function () {
@@ -13118,6 +13141,30 @@ function noteAchievements() {
       return;
     }
     var newCampaignId = res.data;
+    // Phase 3: the host picked Player, so the site AI writes this
+    // starter's framework from its premise now — inside this same
+    // start wait, on the host's connection — and the AI DM is
+    // then enabled exactly as story starts enable it. A host who
+    // picked Dungeon Master gets no call and no framework, as
+    // before. A failed framework never blocks the start: the
+    // campaign stands, the site AI stays off, and the completion
+    // screen says the choice can be made later in Campaign
+    // Settings (where the switch runs the handoff).
+    // Fix pass F6 (design §3.3): generation happens only when it
+    // is wanted. A Player-pick host who unchecked the starter
+    // card's AI DM box gets no generation call and no billing:
+    // the campaign simply starts with the site AI off, like a
+    // by-hand start, and no failure line is owed. The gate reads
+    // only the role pick and the AI DM box — the books box does
+    // not affect it. (A missing box reads as wanted, matching
+    // starterEnableAiDmAtStart's existing missing-box rule.)
+    var starterAiDmBox = $("starter-start-aidm");
+    var starterAiDmWanted = !(starterAiDmBox && !starterAiDmBox.checked);
+    if (startRoleChoice("starter-start-role") === "player" && starterAiDmWanted) {
+      var fw = await callStarterFramework(newCampaignId, starter, "start");
+      if (fw.ok) await starterEnableAiDmAtStart(newCampaignId);
+      else starterStartFrameworkFailed = true;
+    }
     // A campaign was just started: check for the "first campaign
     // created" and "first campaign DM'd" achievements.
     await noteAchievements();
@@ -13160,6 +13207,7 @@ function noteAchievements() {
     var starter = starterStartStarter;
     var body = $("starter-start-body");
     if (body) body.innerHTML = "<p>Started as a campaign. You are now on the new campaign.</p>" +
+      (starterStartFrameworkFailed ? "<p>The story framework could not be written, so the site AI is off for this campaign for now. You can make the choice later in Campaign Settings.</p>" : "") +
       (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") + (startFlowPlaceNote ? "<p>" + escapeHtml(startFlowPlaceNote) + "</p>" : "") +
       (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this story.</p>" : "") +
       (starter ? '<p><textarea id="starter-start-premise" readonly rows="8">' + escapeHtml(starter.description || starter.synopsis || "") + "</textarea></p>" +
@@ -15074,6 +15122,55 @@ function noteAchievements() {
   // new write path is invented for corrections.
   var aiDmAuditTurns = [];
 
+  // The State footprint of a turn (Phase 3): the server stores
+  // the State delta a resolution applied on the turn record as
+  // state_delta_applied, and the audit shows it alongside the
+  // turn's effects, in the same list style. Rendered only when
+  // the field is present — Phase 2 turn records have none. The
+  // delta's inner spellings are read defensively
+  // (retired_facts/facts_retired, npcs_met/met, a consolidation
+  // outcome as a string or an object), so a spelling difference
+  // costs lines, never the whole audit.
+  function aiDmStateDeltaLines(sd) {
+    if (!sd) return "";
+    var lines = [];
+    if (Array.isArray(sd)) {
+      sd.forEach(function (item) { if (item) lines.push(String(item)); });
+    } else {
+      ["location", "situation", "current_goal"].forEach(function (key) {
+        if (sd[key]) lines.push(key + " \u2192 " + String(sd[key]));
+      });
+      var retired = sd.retired_facts || sd.facts_retired || [];
+      if (typeof retired === "string") retired = [retired];
+      retired.forEach(function (f) { lines.push("retired the fact '" + String(f) + "'"); });
+      var met = sd.npcs_met || sd.met || [];
+      if (typeof met === "string") met = [met];
+      met.forEach(function (n) { lines.push("marked " + (typeof n === "string" ? n : (n.name || "someone")) + " as met"); });
+      if (sd.consolidation) {
+        var cons = sd.consolidation;
+        var outcome = typeof cons === "string" ? cons : (cons.outcome || cons.note || cons.status || "");
+        if (outcome) lines.push("consolidation: " + String(outcome));
+      }
+    }
+    if (!lines.length) return "";
+    return lines.map(function (l) { return "<li>State: " + escapeHtml(l) + "</li>"; }).join("");
+  }
+
+  // Party location moves (fix-batch 121): the server records
+  // every party_move a resolution attempted on the turn record,
+  // written and unwritten alike, and the audit shows each one —
+  // a written move names the place the party now stands; an
+  // unwritten one says plainly that no marker matched, so the
+  // map was left as it was. Rendered only when the field is
+  // present — older turn records have none.
+  function aiDmPartyMoveLines(pm) {
+    if (!pm || !Array.isArray(pm.moves)) return "";
+    return pm.moves.map(function (m) {
+      if (m.written) return "<li>Party moved to " + escapeHtml(String(m.marker_name || m.destination || "")) + "</li>";
+      return "<li>Party move to " + escapeHtml(String(m.destination || "")) + " not written \u2014 no matching marker</li>";
+    }).join("");
+  }
+
   async function loadAiDmAudit() {
     var box = $("ai-dm-audit");
     if (!box) return;
@@ -15103,6 +15200,8 @@ function noteAchievements() {
         return "<li>" + escapeHtml(String(c.verdict)) + ": " + escapeHtml(String(c.claim)) +
           " (" + escapeHtml(String(c.grounds || "")) + ")</li>";
       }).join("");
+      var stateDelta = aiDmStateDeltaLines(t.state_delta_applied);
+      var partyMove = aiDmPartyMoveLines(t.party_move);
       var ch = t.challenge
         ? '<p class="hint">Challenge: ' + escapeHtml(t.challenge.status) + " — " + escapeHtml(t.challenge.reason) + "</p>"
         : '<button type="button" class="small" data-ai-dm-challenge="' + ti + '">Challenge this decision</button>';
@@ -15114,6 +15213,8 @@ function noteAchievements() {
       }
       return '<div class="card"><p class="title">AI turn — ' + escapeHtml(fmtTime(t.created_at)) + " (" + escapeHtml(t.status) + ")</p>" +
         (fx ? "<p>Applied:</p><ul>" + fx + "</ul>" : "<p>No effects applied.</p>") +
+        (stateDelta ? "<p>State changes:</p><ul>" + stateDelta + "</ul>" : "") +
+        (partyMove ? "<p>Party location:</p><ul>" + partyMove + "</ul>" : "") +
         (ledger ? "<p>Check ledger:</p><ul>" + ledger + "</ul>" : "") +
         ch + correct + "</div>";
     }).join("");
@@ -15904,6 +16005,38 @@ function noteAchievements() {
     return await res.json();
   }
 
+  // Phase 3: an AI DM campaign's State lives in the database and
+  // is read through get_campaign_state (any member). Returns the
+  // RPC's answer, or null when the RPC is unavailable — callers
+  // then fall back to the file, which stays the source for every
+  // campaign the site AI does not DM.
+  async function fetchDbCampaignState() {
+    try {
+      var res = await db.rpc("get_campaign_state", { p_campaign_id: campaignId() });
+      if (!res.error && res.data) return res.data;
+    } catch (e) { /* no database State answer: the file decides */ }
+    return null;
+  }
+
+  // The quiet writer line under an AI DM campaign's State
+  // (design 6.2): whose hand the current version is in, in
+  // generic words — never a name.
+  function stateWriterLine(writer) {
+    if (!writer) return "";
+    if (writer === "dm_edit" || writer === "restore") return "Last corrected by the DM";
+    return "Kept by the site AI";
+  }
+  function stateWriterWords(writer) {
+    if (writer === "dm_edit") return "corrected by the DM";
+    if (writer === "restore") return "restored by the DM";
+    return "kept by the site AI";
+  }
+
+  // One-line feedback for the DM seat's State tools, shown once
+  // at the top of the tools after a save or a restore re-renders
+  // the tab.
+  var stateTabNote = "";
+
   async function loadState() {
     var wrap = $("state-current");
     var arch = $("state-archive");
@@ -15916,11 +16049,36 @@ function noteAchievements() {
       if (!found) { showCampaignResolveFailed(wrap, loadState, "state-retry-btn"); return; }
     }
     wrap.innerHTML = '<p class="empty">Loading state...</p>';
-    try {
-      var s = await fetchCampaignState(campaignId());
-      wrap.innerHTML = renderState(s);
-    } catch (e) {
-      wrap.innerHTML = '<p class="empty">No campaign state yet for this story. The State is written as you play; check back after the next scene.</p>';
+    // Phase 3: when the site AI DMs this campaign, the database
+    // State is the truth and the tab reads it there. A
+    // found:false answer falls back to the file fetch below
+    // (transition honesty: a campaign may have a published file
+    // before it has a database version), and a campaign the site
+    // AI does not DM takes the file path exactly as before. The
+    // Archive below stays on the file for every campaign — the
+    // publisher keeps that file current for AI DM campaigns, and
+    // the DM seat's version history also carries the database
+    // Archive records.
+    var dbState = null;
+    if (currentCampaign && currentCampaign.ai_dm_enabled) {
+      dbState = await fetchDbCampaignState();
+    }
+    if (dbState && dbState.is_ai_dm && dbState.found && dbState.state) {
+      var st = dbState.state;
+      if (!st.updated_at && dbState.updated_at) st.updated_at = dbState.updated_at;
+      var stateHtml = renderState(st);
+      var writerLine = stateWriterLine(dbState.writer);
+      if (writerLine) stateHtml += '<p class="hint">' + escapeHtml(writerLine) + '</p>';
+      stateHtml += '<div id="state-tools"></div>';
+      wrap.innerHTML = stateHtml;
+      await renderStateTools(dbState);
+    } else {
+      try {
+        var s = await fetchCampaignState(campaignId());
+        wrap.innerHTML = renderState(s);
+      } catch (e) {
+        wrap.innerHTML = '<p class="empty">No campaign state yet for this story. The State is written as you play; check back after the next scene.</p>';
+      }
     }
     if (!arch) return;
     try {
@@ -15929,6 +16087,172 @@ function noteAchievements() {
     } catch (e) {
       arch.innerHTML = '<p class="empty">No archive for this campaign yet.</p>';
     }
+  }
+
+  // ---------- DM-seat State tools (Phase 3) ----------
+  //
+  // Settings-side referee tools, inside the State tab and off the
+  // play path: the DM seat (the same can_control gate as the AI
+  // DM switch and the audit view) can correct the State's prose
+  // directly — every save a new, attributed version — and read
+  // the version history with a restore per older version. Data
+  // fields (party numbers, quest statuses) are never edited
+  // here: they are read from the record, and the record is what
+  // gets fixed, by the ordinary tools.
+
+  async function renderStateTools(dbState) {
+    var box = $("state-tools");
+    if (!box) return;
+    var canControl = false;
+    if (aiDmInfoCache && typeof aiDmInfoCache.can_control === "boolean") {
+      canControl = aiDmInfoCache.can_control;
+    } else {
+      // The Settings card may not have run yet this session; ask
+      // the same RPC it reads, and keep its cache honest.
+      try {
+        var res = await db.rpc("get_ai_dm_info", { p_campaign_id: campaignId() });
+        if (!res.error && res.data) {
+          aiDmInfoCache = res.data;
+          canControl = !!res.data.can_control;
+        }
+      } catch (e) { /* no answer, no tools */ }
+    }
+    if (!canControl) { box.innerHTML = ""; return; }
+    box.innerHTML =
+      (stateTabNote ? '<p class="hint">' + escapeHtml(stateTabNote) + '</p>' : "") +
+      '<div class="row"><button type="button" id="state-edit-btn">Edit State</button> ' +
+      '<button type="button" id="state-history-btn">Version history</button></div>' +
+      '<div id="state-edit-box"></div>' +
+      '<div id="state-history-box"></div>';
+    stateTabNote = "";
+    $("state-edit-btn").addEventListener("click", function () { openStateEditor(dbState); });
+    $("state-history-btn").addEventListener("click", function () { openStateHistory(dbState); });
+  }
+
+  // A prose list as textarea text: one entry per line, the app's
+  // standing list-edit shape (the character editor's fields).
+  function stateLines(value) {
+    if (Array.isArray(value)) return value.map(function (v) { return String(v); }).join("\n");
+    return value === null || value === undefined ? "" : String(value);
+  }
+  function stateReadLines(id) {
+    var el = $(id);
+    if (!el) return [];
+    return el.value.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 0; });
+  }
+
+  function openStateEditor(dbState) {
+    var box = $("state-edit-box");
+    if (!box) return;
+    var s = (dbState && dbState.state) || {};
+    box.innerHTML =
+      '<div class="card"><p class="title">Edit the State</p>' +
+      '<p class="hint">Only the words are editable here. Party numbers and quest statuses come from the record, so if one of those looks wrong, the record is what to fix. Saving writes a new version — the old one stays in the history — and the site AI is told about the correction.</p>' +
+      '<p><label>Location <input type="text" id="state-edit-location" value="' + escapeHtml(s.location || "") + '"></label></p>' +
+      '<p><label>Situation <textarea id="state-edit-situation" rows="3">' + escapeHtml(s.situation || "") + '</textarea></label></p>' +
+      '<p><label>Current goal <input type="text" id="state-edit-goal" value="' + escapeHtml(s.current_goal || "") + '"></label></p>' +
+      '<p><label>Open threads (one per line) <textarea id="state-edit-threads" rows="4">' + escapeHtml(stateLines(s.open_threads)) + '</textarea></label></p>' +
+      '<p><label>Waiting on (one per line) <textarea id="state-edit-waiting" rows="2">' + escapeHtml(stateLines(s.waiting_on)) + '</textarea></label></p>' +
+      '<p><label>Key facts (one per line) <textarea id="state-edit-facts" rows="4">' + escapeHtml(stateLines(s.key_facts)) + '</textarea></label></p>' +
+      '<p><label>Canon facts (one per line) <textarea id="state-edit-canon" rows="4">' + escapeHtml(stateLines(s.canon_facts)) + '</textarea></label></p>' +
+      '<div class="row"><button type="button" id="state-edit-save">Save State</button> ' +
+      '<button type="button" id="state-edit-cancel">Cancel</button></div>' +
+      '<p class="hint" id="state-edit-note"></p></div>';
+    $("state-edit-cancel").addEventListener("click", function () { box.innerHTML = ""; });
+    $("state-edit-save").addEventListener("click", async function () { await saveStateEditor(dbState); });
+  }
+
+  async function saveStateEditor(dbState) {
+    var s = (dbState && dbState.state) || {};
+    var waitingLines = stateReadLines("state-edit-waiting");
+    // Only the prose keys are sent — update_campaign_state
+    // accepts nothing else. waiting_on keeps the shape it
+    // arrived in: a list stays a list, a line of text stays text.
+    var fields = {
+      location: ($("state-edit-location") || {}).value || "",
+      situation: ($("state-edit-situation") || {}).value || "",
+      current_goal: ($("state-edit-goal") || {}).value || "",
+      open_threads: stateReadLines("state-edit-threads"),
+      waiting_on: Array.isArray(s.waiting_on) ? waitingLines : waitingLines.join("\n"),
+      key_facts: stateReadLines("state-edit-facts"),
+      canon_facts: stateReadLines("state-edit-canon")
+    };
+    var res;
+    try { res = await db.rpc("update_campaign_state", { p_campaign_id: campaignId(), p_fields: fields }); }
+    catch (e) { res = { error: e }; }
+    if (res.error) {
+      appAlert(res.error.message || "The State could not be saved.");
+      return;
+    }
+    stateTabNote = "State saved.";
+    await loadState();
+  }
+
+  function stateChangesText(changes) {
+    var parts = [];
+    if (changes.xp) parts.push("XP: " + changes.xp);
+    if (changes.gold) parts.push("Gold: " + changes.gold);
+    if (changes.items && changes.items.length) changes.items.forEach(function (it) { parts.push(String(it)); });
+    return parts.join("; ");
+  }
+
+  async function openStateHistory(dbState) {
+    var box = $("state-history-box");
+    if (!box) return;
+    box.innerHTML = '<p class="hint">Loading history...</p>';
+    var res;
+    try { res = await db.rpc("get_campaign_state_history", { p_campaign_id: campaignId() }); }
+    catch (e) { res = { error: e }; }
+    if (res.error || !res.data) {
+      box.innerHTML = '<p class="hint">The version history is not available yet.</p>';
+      return;
+    }
+    var versions = res.data.versions || [];
+    var current = dbState ? dbState.version : null;
+    var html = '<div class="card"><p class="title">Version history</p>';
+    if (!versions.length) html += '<p class="hint">No versions yet.</p>';
+    html += versions.map(function (v) {
+      var line = '<p>Version ' + escapeHtml(String(v.version)) + ' — ' + escapeHtml(stateWriterWords(v.writer)) +
+        (v.created_at ? ', ' + escapeHtml(fmtTime(v.created_at)) : '') +
+        (v.note ? ' — ' + escapeHtml(v.note) : '');
+      if (current !== null && current !== undefined && v.version < current) {
+        line += ' <button type="button" class="small" data-state-restore="' + escapeHtml(String(v.version)) + '">Restore</button>';
+      }
+      return line + '</p>';
+    }).join("");
+    var archive = res.data.archive || [];
+    if (archive.length) {
+      html += '<p class="title">Archive</p>' + archive.map(function (a) {
+        var h = '<p>' + escapeHtml(a.scene_name || "Scene") + (a.created_at ? ', ' + escapeHtml(fmtTime(a.created_at)) : '') + '</p>';
+        var retired = a.facts_retired || [];
+        if (typeof retired === "string") retired = [retired];
+        if (retired.length) h += '<ul>' + retired.map(function (f) { return '<li>' + escapeHtml(String(f)) + '</li>'; }).join("") + '</ul>';
+        if (a.changes) h += '<p class="hint">' + escapeHtml(typeof a.changes === "string" ? a.changes : stateChangesText(a.changes)) + '</p>';
+        return h;
+      }).join("");
+    }
+    html += '</div>';
+    box.innerHTML = html;
+    box.querySelectorAll("[data-state-restore]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        await restoreStateVersion(parseInt(btn.getAttribute("data-state-restore"), 10));
+      });
+    });
+  }
+
+  async function restoreStateVersion(version) {
+    if (version === null || version === undefined || isNaN(version)) return;
+    var ok = await appConfirm("Restore State version " + version + "? The current State stays in the history.", "Restore");
+    if (!ok) return;
+    var res;
+    try { res = await db.rpc("restore_campaign_state", { p_campaign_id: campaignId(), p_version: version }); }
+    catch (e) { res = { error: e }; }
+    if (res.error) {
+      appAlert(res.error.message || "That version could not be restored.");
+      return;
+    }
+    stateTabNote = "State restored to version " + version + ".";
+    await loadState();
   }
 
   function renderState(s) {
@@ -15943,8 +16267,46 @@ function noteAchievements() {
     if (s.key_facts && s.key_facts.length) {
       h += '<div class="card"><p class="title">Key facts</p><ul>' + s.key_facts.map(function (t) { return '<li>' + escapeHtml(t) + '</li>'; }).join("") + '</ul></div>';
     }
+    // Phase 3 fields: the database State carries canon facts,
+    // structured quests, and the people the party has met. The
+    // file shape has none of these keys, so a file State renders
+    // exactly as it always has — each card appears only when its
+    // field is present.
+    if (s.canon_facts && s.canon_facts.length) {
+      h += '<div class="card"><p class="title">Canon facts</p><ul>' + s.canon_facts.map(function (t) { return '<li>' + escapeHtml(t) + '</li>'; }).join("") + '</ul></div>';
+    }
+    if (s.quests && s.quests.length) {
+      h += '<div class="card"><p class="title">Quests</p><ul>' + s.quests.map(function (q) {
+        if (typeof q === "string") return '<li>' + escapeHtml(q) + '</li>';
+        var qLine = escapeHtml(q.name || q.title || "Quest");
+        if (q.status) qLine += ' — ' + escapeHtml(q.status);
+        if (q.hook || q.description) qLine += ': ' + escapeHtml(q.hook || q.description);
+        return '<li>' + qLine + '</li>';
+      }).join("") + '</ul></div>';
+    }
+    if (s.npcs_met && s.npcs_met.length) {
+      h += '<div class="card"><p class="title">People met</p><ul>' + s.npcs_met.map(function (n) {
+        if (typeof n === "string") return '<li>' + escapeHtml(n) + '</li>';
+        var nLine = escapeHtml(n.name || "Someone");
+        var nWhere = n.where || n.met_where;
+        if (nWhere) nLine += ' — ' + escapeHtml(nWhere);
+        return '<li>' + nLine + '</li>';
+      }).join("") + '</ul></div>';
+    }
     if (s.party && s.party.length) {
-      h += '<div class="card"><p class="title">Party</p><ul>' + s.party.map(function (p) { return '<li>' + escapeHtml(p.name) + ', HP ' + escapeHtml(p.hp) + ', XP ' + p.xp + ', level ' + p.level + '</li>'; }).join("") + '</ul></div>';
+      h += '<div class="card"><p class="title">Party</p><ul>' + s.party.map(function (p) {
+        // The database State's party entries carry class,
+        // played-by, and gold; the file shape's do not, and their
+        // line renders byte-for-byte as it always has.
+        if (p.class || p.played_by) {
+          return '<li>' + escapeHtml(p.name) +
+            (p.class ? ', ' + escapeHtml(p.class) : '') +
+            (p.played_by ? ', played by ' + escapeHtml(p.played_by) : '') +
+            ', HP ' + escapeHtml(p.hp) + ', XP ' + p.xp + ', level ' + p.level +
+            (p.gold === null || p.gold === undefined ? '' : ', ' + escapeHtml(p.gold) + ' gold') + '</li>';
+        }
+        return '<li>' + escapeHtml(p.name) + ', HP ' + escapeHtml(p.hp) + ', XP ' + p.xp + ', level ' + p.level + '</li>';
+      }).join("") + '</ul></div>';
     }
     if (s.last_scene) h += '<p class="hint">Last scene: ' + escapeHtml(s.last_scene) + (s.updated_at ? ', updated ' + escapeHtml(fmtTime(s.updated_at)) : '') + '</p>';
     return h || '<p class="empty">No state yet.</p>';
@@ -15963,6 +16325,7 @@ function noteAchievements() {
         if (sc.changes.xp) h += '<li>XP: ' + escapeHtml(sc.changes.xp) + '</li>';
         if (sc.changes.gold) h += '<li>Gold: ' + escapeHtml(sc.changes.gold) + '</li>';
         if (sc.changes.items) sc.changes.items.forEach(function (it) { h += '<li>' + escapeHtml(it) + '</li>'; });
+        if (sc.changes.summary) h += '<li>' + escapeHtml(sc.changes.summary) + '</li>';
         h += '</ul>';
       }
       h += '</div>';
@@ -28970,6 +29333,140 @@ function noteAchievements() {
   // playing) and may flip it. The flip itself goes through
   // set_ai_dm_enabled, which enforces the same gate server-side —
   // hiding the checkbox here is presentation, not the rule.
+
+  // ---------- AI DM Phase 3: starter frameworks ----------
+  //
+  // The starter object the gemini-ai function's starter_framework
+  // action runs from: the catalogue entry's premise fields, in the
+  // function's shape. level_range is the catalogue's levels line;
+  // opening_quests rides along only for the starter that lists
+  // them.
+  function starterFrameworkPayload(starter) {
+    if (!starter) return null;
+    var payload = {
+      id: starter.id,
+      title: starter.title,
+      synopsis: starter.synopsis || "",
+      description: starter.description || "",
+      level_range: starter.levels || "",
+      source: starter.source || ""
+    };
+    if (starter.quests && starter.quests.length) payload.opening_quests = starter.quests;
+    return payload;
+  }
+
+  // Ask the function to write a starter campaign's framework.
+  // Mode "start" builds from the premise alone (a brand-new
+  // campaign); mode "handoff" also reads the campaign's own
+  // record server-side (quests, sheets, log, State file, recent
+  // conversation) for a campaign already in progress. Returns the
+  // function's answer — {ok:true, story_id, sources} or
+  // {ok:false, reason} — and every transport failure is folded
+  // into {ok:false, reason:null}: callers treat any failure as
+  // "no framework", never as a blocked start or a stuck switch.
+  async function callStarterFramework(campaignId, starter, mode) {
+    var payload = starterFrameworkPayload(starter);
+    if (!campaignId || !payload) return { ok: false, reason: null };
+    var invoked;
+    try {
+      invoked = await db.functions.invoke("gemini-ai", { body: { action: "starter_framework", campaign_id: campaignId, starter: payload, mode: mode } });
+    } catch (e) {
+      return { ok: false, reason: null };
+    }
+    if (!invoked || invoked.error || !invoked.data) return { ok: false, reason: null };
+    if (invoked.data.ok) return { ok: true, story_id: invoked.data.story_id || null, sources: invoked.data.sources || [] };
+    return { ok: false, reason: invoked.data.reason || null };
+  }
+
+  // The campaign's starter id, read from the campaigns row
+  // itself: get_ai_dm_info does not carry it, and the column has
+  // existed since create_party_campaign began writing it. Any
+  // failure reads as "not a starter campaign".
+  async function campaignStarterId() {
+    if (!currentCampaign) return null;
+    try {
+      var res = await db.from("campaigns").select("starter_id").eq("id", currentCampaign.id).single();
+      if (!res.error && res.data) return res.data.starter_id || null;
+    } catch (e) { /* treated as not a starter campaign */ }
+    return null;
+  }
+
+  // The no-framework starter card (Phase 3): the same "Who runs
+  // the story" card the other branch renders, with the AI DM off
+  // and the switch live. Flipping it on runs the handoff first —
+  // the switch is the retry as well as the trigger, so a failed
+  // handoff simply leaves this card standing with the reason in
+  // its note line.
+  function renderAiDmHandoffCard(box, starter) {
+    box.innerHTML =
+      '<div class="card">' +
+        '<p class="title">Who runs the story</p>' +
+        '<label><input type="checkbox" id="ai-dm-enabled"> AI DM — the site AI runs the story</label>' +
+        '<p class="hint">This campaign started from a starter, so no story framework is saved yet. Turning this on writes one first: the site AI builds it from the starter\'s premise and from what this campaign has played so far — its quests, its party, and its record — on the campaign host\'s AI connection. The site AI runs its own version of the premise, not the published adventure itself.</p>' +
+        '<label><input type="checkbox" id="ai-dm-books-enabled" checked disabled> The AI keeps the books</label>' +
+        '<p class="hint">Damage, gold, XP, items and quest changes are worked out by the AI and written to the sheets as you play. Turn this off and your table keeps the books by hand.</p>' +
+        '<p class="hint" id="ai-dm-note"></p>' +
+      '</div>';
+    $("ai-dm-enabled").addEventListener("change", async function () {
+      var sw = $("ai-dm-enabled");
+      if (!sw || !sw.checked) return;
+      await aiDmRunHandoff(starter);
+    });
+  }
+
+  // The switch-on handoff (Phase 3): write the framework, then
+  // enable through the ordinary switch RPC — by then the
+  // snapshot exists, so the gate passes. On success the card
+  // reloads into the ordinary AI DM card, with the handoff
+  // confirmation in front of it: what the site AI was given,
+  // verbatim from the function's answer, so the DM seat can
+  // judge the handoff and edit the framework before play.
+  async function aiDmRunHandoff(starter) {
+    var sw = $("ai-dm-enabled");
+    if (sw) sw.disabled = true;
+    // The card's wait treatment: one funny line in the note line
+    // while the framework is written — the v481 rule, one line
+    // per wait, in the note and never in a control.
+    var stopWait = startLoadingLines(function (line) {
+      var n = $("ai-dm-note");
+      if (n) n.textContent = line;
+    });
+    var fw = await callStarterFramework(currentCampaign.id, starter, "handoff");
+    if (!fw.ok) {
+      stopWait();
+      await loadAiDmSection();
+      var failNote = $("ai-dm-note");
+      if (failNote) failNote.textContent = "The framework could not be written, so the site AI is still off for this campaign." + (fw.reason ? " " + fw.reason : "") + " Flip the switch again to retry.";
+      return;
+    }
+    var res2;
+    try { res2 = await db.rpc("set_ai_dm_enabled", { p_campaign_id: currentCampaign.id, p_enabled: true }); }
+    catch (e) { res2 = { error: e }; }
+    stopWait();
+    if (res2.error) {
+      appAlert(res2.error.message || "Could not change who DMs this campaign.");
+      await loadAiDmSection();
+      return;
+    }
+    currentCampaign.ai_dm_enabled = true;
+    myCampaigns.forEach(function (c) { if (c.id === currentCampaign.id) c.ai_dm_enabled = true; });
+    await loadAiDmSection();
+    var note = $("ai-dm-note");
+    if (note) note.textContent = "The site AI is DMing this campaign now. It answers in AI Chat as AI DM.";
+    var confirmCard = document.createElement("div");
+    confirmCard.className = "card";
+    confirmCard.innerHTML =
+      '<p class="title">The site AI was given:</p>' +
+      (fw.sources && fw.sources.length
+        ? '<ul>' + fw.sources.map(function (s) { return '<li>' + escapeHtml(String(s)) + '</li>'; }).join("") + '</ul>'
+        : '<p class="hint">The starter\'s premise.</p>') +
+      '<p class="hint">The framework can be read and edited in the Story Creator.</p>';
+    var box = $("campaign-ai-dm");
+    var audit = $("ai-dm-audit");
+    if (box && audit) box.insertBefore(confirmCard, audit);
+    else if (box) box.appendChild(confirmCard);
+  }
+
   async function loadAiDmSection() {
     var box = $("campaign-ai-dm");
     if (!box) return;
@@ -28999,7 +29496,21 @@ function noteAchievements() {
       }
     });
     if (!info.has_snapshot) {
-      box.innerHTML = '<div class="card"><p class="hint">This campaign has no story framework saved, so the site AI has nothing to run yet. A framework is saved when a campaign is started from a story in the Story Creator. Until then the campaign is DMed by a person, or by an outside AI through the AI Guide.</p></div>';
+      // Phase 3: a starter campaign with no framework yet is the
+      // one no-snapshot case with a way forward from this card —
+      // for the DM seat, the switch itself runs the handoff
+      // (renderAiDmHandoffCard). Everyone else, and every
+      // non-starter campaign, gets the refusal, worded as the
+      // general truth: a framework is saved when a campaign
+      // starts from a story, or written for a starter when its
+      // table asks the site AI to run it.
+      var noSnapStarterId = await campaignStarterId();
+      var noSnapStarter = noSnapStarterId ? findCampaign(noSnapStarterId) : null;
+      if (noSnapStarter && info.can_control) {
+        renderAiDmHandoffCard(box, noSnapStarter);
+        return;
+      }
+      box.innerHTML = '<div class="card"><p class="hint">This campaign has no story framework saved, so the site AI has nothing to run yet. A framework is saved when a campaign is started from a story, or written for a starter when its table asks the site AI to run it. Until then the campaign is DMed by a person, or by an outside AI through the AI Guide.</p></div>';
       return;
     }
     // The labels here are the SAME labels the start flows use
@@ -29084,6 +29595,36 @@ function noteAchievements() {
       // writes exactly what the screen said, through the same RPC
       // family Campaign Settings uses.
       var booksBox = $("story-start-books");
+      var books = booksBox ? !!booksBox.checked : true;
+      var res = await db.rpc("set_ai_dm_start_choice", { p_campaign_id: newCampaignId, p_ai_dm: true, p_books: books });
+      if (res.error) {
+        // Older database without the start-choice RPC: fall back
+        // to the Phase 1 switch so the start still honours the
+        // screen's main choice.
+        res = await db.rpc("set_ai_dm_enabled", { p_campaign_id: newCampaignId, p_enabled: true });
+        if (res.error) return;
+      }
+      myCampaigns.forEach(function (c) { if (c.id === newCampaignId) { c.ai_dm_enabled = true; c.ai_dm_books_enabled = books; } });
+      if (currentCampaign && currentCampaign.id === newCampaignId) {
+        currentCampaign.ai_dm_enabled = true;
+        currentCampaign.ai_dm_books_enabled = books;
+      }
+    } catch (e) { /* the toggle in Campaign Settings covers it */ }
+  }
+
+  // The starter start's twin of maybeEnableAiDmAtStart (Phase 3):
+  // the same RPC family and the same best-effort rule, reading the
+  // starter modal's own boxes. Called only after the framework
+  // call succeeded, so the server's snapshot gate passes. The AI
+  // DM box is a live switch on the starter card, so an unchecked
+  // box is the host changing their mind on the card — the start
+  // honours it and leaves the site AI off.
+  async function starterEnableAiDmAtStart(newCampaignId) {
+    try {
+      if (startRoleChoice("starter-start-role") !== "player") return;
+      var aiBox = $("starter-start-aidm");
+      if (aiBox && !aiBox.checked) return;
+      var booksBox = $("starter-start-books");
       var books = booksBox ? !!booksBox.checked : true;
       var res = await db.rpc("set_ai_dm_start_choice", { p_campaign_id: newCampaignId, p_ai_dm: true, p_books: books });
       if (res.error) {
