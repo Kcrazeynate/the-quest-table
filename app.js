@@ -1159,6 +1159,7 @@
     // v405: a pause bookmark belongs to the campaign it was paused in.
     musicPausedFile = null;
     musicPausedPos = 0;
+    musicClearBookmark();
     // A hand-picked music mood belongs to the campaign it was picked
     // in (it lives on that campaign's music_state row), so this
     // device's mirror clears on a switch; the new campaign's own
@@ -24936,6 +24937,56 @@ function noteAchievements() {
   // landed mid-song or at the beginning instead of where it paused.
   var musicPausedFile = null;
   var musicPausedPos = 0;
+  // Fix-batch 97 Part B: the bookmark also lives in localStorage,
+  // so an iOS page discard while paused (which throws the whole
+  // page away, and these two variables with it) no longer costs
+  // the listener their paused spot. The stored copy is a mirror,
+  // never a second source: the helpers below write it wherever the
+  // bookmark is set and remove it wherever the bookmark is
+  // cleared, and loadMusicState adopts it back (campaign-checked)
+  // when a fresh page loads. Pause stays per-device: the stored
+  // copy never leaves this device's storage.
+  var MUSIC_PAUSED_KEY = "hub-music-paused";
+  function musicSaveBookmark() {
+    try {
+      if (musicPausedFile) {
+        localStorage.setItem(MUSIC_PAUSED_KEY, JSON.stringify({ file: musicPausedFile, pos: musicPausedPos, campaignId: campaignId(), savedAt: Date.now() }));
+      } else {
+        localStorage.removeItem(MUSIC_PAUSED_KEY);
+      }
+    } catch (e) { /* storage unavailable: the in-memory bookmark still covers this page's lifetime */ }
+  }
+  function musicClearBookmark() {
+    try { localStorage.removeItem(MUSIC_PAUSED_KEY); } catch (e) { /* ignore */ }
+  }
+  function musicRestoreBookmark() {
+    // Adopt-if-empty: a live in-memory bookmark always wins; the
+    // stored copy exists for the page that was discarded.
+    if (musicPausedFile) return;
+    var raw = null;
+    try { raw = localStorage.getItem(MUSIC_PAUSED_KEY); } catch (e) { return; }
+    if (!raw) return;
+    var saved = null;
+    try { saved = JSON.parse(raw); } catch (e) { musicClearBookmark(); return; }
+    // Guards: the bookmark belongs to the campaign it was paused in
+    // (the v405 rule the campaign-switch clear enforces); a copy
+    // older than a day is a leftover, not a listening position; and
+    // a position at or past the track's end, when the length is
+    // known (the track's buffer already decoded on this device),
+    // resumes nothing. A failed guard discards the stored copy so
+    // it is not re-judged on every load.
+    if (!saved || typeof saved.file !== "string" || !saved.file ||
+        typeof saved.pos !== "number" || !isFinite(saved.pos) || saved.pos < 0 ||
+        saved.campaignId !== campaignId() ||
+        typeof saved.savedAt !== "number" || !isFinite(saved.savedAt) || (Date.now() - saved.savedAt) > 24 * 60 * 60 * 1000) {
+      musicClearBookmark();
+      return;
+    }
+    var savedBuf = musicBufCache[saved.file];
+    if (savedBuf && saved.pos >= savedBuf.duration) { musicClearBookmark(); return; }
+    musicPausedFile = saved.file;
+    musicPausedPos = saved.pos;
+  }
   // v421: wedged-element recovery state (see musicResumeIfInterrupted
   // and musicReloadCurrentTrack below). An element can die or stall
   // mid-session without pausing and without firing any event the old
@@ -26263,6 +26314,7 @@ function noteAchievements() {
     // v405: a fresh track start invalidates any pause bookmark.
     musicPausedFile = null;
     musicPausedPos = 0;
+    musicClearBookmark();
     if (!isFollow) musicWriteTrackState(track);
     // Buffer playback (fix-batch 88): the start itself is async now —
     // the track is fetched and decoded, then started as a buffer
@@ -26731,6 +26783,7 @@ function noteAchievements() {
     if (musicPausedFile && musicSharedTrack && musicPausedFile !== musicSharedTrack) {
       musicPausedFile = null;
       musicPausedPos = 0;
+      musicClearBookmark();
     }
     if (musicPausedFile && musicSharedTrack === musicPausedFile && !musicIsDisabled(musicPausedFile)) {
       var resumeEl = musicActive === "A" ? musicAudioA : musicAudioB;
@@ -26746,6 +26799,7 @@ function noteAchievements() {
         var resumePos = musicPausedPos;
         musicPausedFile = null;
         musicPausedPos = 0;
+        musicClearBookmark();
         musicCurrentFile = resumeFile;
         musicCurrentTitle = resumeTrack.title || resumeTrack.file;
         musicCurrentGain = (typeof resumeTrack.gain === "number" && resumeTrack.gain > 0) ? resumeTrack.gain : 1;
@@ -26842,6 +26896,7 @@ function noteAchievements() {
             musicCurrentFile = "";
             musicPausedFile = resumeFile;
             musicPausedPos = resumePos;
+            musicSaveBookmark();
             musicUpdateUI();
           });
           musicFade(resumeEl, musicTargetVolume(), 800);
@@ -26931,6 +26986,7 @@ function noteAchievements() {
       musicPausedFile = null;
       musicPausedPos = 0;
     }
+    musicSaveBookmark();
     musicCurrentFile = "";
     // Stop both slots' vehicles: a buffer source is thrown away (the
     // bookmark is its resume point; a fresh source starts there on
@@ -27041,6 +27097,11 @@ function noteAchievements() {
     var changed = mood !== musicMood;
     musicMood = mood;
     musicReady = true;
+    // Fix-batch 97 Part B: adopt a pause bookmark this device
+    // persisted before its page was discarded (see
+    // musicSaveBookmark); adopt-if-empty and campaign-checked
+    // inside the helper.
+    musicRestoreBookmark();
     // (fix-batch 91) Adopt the table's standing direct pick, if any:
     // from here on this device's Auto defers to it like its own.
     musicAdoptManualMood(res.data.manual_mood);
