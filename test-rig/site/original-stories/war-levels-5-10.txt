@@ -1,0 +1,254 @@
+Title: The Ashen Road
+
+One-sentence premise: In the border province of the Grey Marches, the party must get a supply convoy through enemy-held country to the besieged front at Ashenford, then track the conspiracy that started the war in the first place.
+
+Player-facing description: War has come to Valenor's Grey Marches. The border town of Ashenford holds the last pass into the kingdom, and its garrison is down to three days of food, arrows, and bandages. The party has been hired to escort a supply convoy along the Ashen Road and keep the front alive. But the quartermaster accused of selling the last convoy's supplies swears she is innocent, three trails lead into the truth, and the first suspect is not the whole story.
+
+Lowest level: 5
+Highest level: 10
+Party size: 4
+Starting level: 5
+Setting / world: Valenor, a kingdom at war. The Grey Marches, a border province of farming villages, pine forest, and hill forts, seized in the opening weeks of the war by the invading Thornvale host. The front line runs along the Ashen Road between the depot town of Dunmere and the besieged border town of Ashenford.
+Tone and genre: Grounded heroic war adventure with intrigue, hard choices, and a hopeful ending earned through sacrifice.
+Estimated length: Three to four sessions
+Structure: Node-based
+Status: Ready to run
+
+Hook: The party is hired at the Dunmere supply depot to escort a wagon convoy of grain, arrows, and medicine along the Ashen Road to Ashenford, where the garrison is besieged and running out of everything. Before the convoy leaves, the depot commander arrests Quartermaster Sergeant Brenna Kade for selling the previous convoy's supplies to the enemy, and begs the party to find the truth on the road, because without supplies the front falls in three days.
+
+Alternative hook: A wounded scout staggers into Dunmere carrying a captured enemy dispatch that names a traitor inside Valenor's own army, and dies before he can say who wrote it. The dispatch is addressed to someone called "the Patron."
+
+What the players know at the start: Ashenford holds the last pass into Valenor and its garrison will fall without supplies. Quartermaster Brenna Kade is the first suspect in the theft of the last convoy. Three places need investigation: the ambushed convoy wreck on the Ashen Road, the occupied village of Millbrook, and the enemy-held hill fort of Crowsnest. They may investigate in any order, but the convoy must reach Ashenford before the garrison's food runs out.
+
+DM-only background (what really happened): The war was not started by the Thornvale host alone. Valenor's own War Minister, Lord Corvin Hale, conspired with the Thornvale commander, General Ysolde Varr, to stage the invasion. Hale wanted a war he could win on paper: a short, glorious campaign that would let him declare martial law, seize the regency while the young king is still a minor, and hand the Grey Marches' iron mines to his own merchant houses once the fighting ended. Varr wanted the border province and a war she could blame on Valenor if it went badly. Their agreement was written in the Treaty of Crowsnest, signed in secret and carried by courier between the two camps. To keep the war going long enough for Hale to seize power, Hale's agent inside the army, Captain Anselm Rook, has been sabotaging Valenor's own supply lines: he arranged the ambush of the last convoy, forged the quartermaster's ledgers to frame Brenna Kade, and has been feeding Ashenford's troop positions to the enemy. Brenna did not sell the supplies. She diverted a small part of one shipment, grain and medicine, to the starving refugees hiding in the Millbrook mill, and she has been lying about where she was on the night of the ambush to protect them. Rook is the saboteur. Hale is the conspiracy. Varr is a willing partner who now fears Hale will betray her first, and she has begun keeping her own copies of their letters as insurance.
+
+Antagonist name: Lord Corvin Hale, War Minister of Valenor
+
+Antagonist goal: Use a staged, winnable war to seize the regency, impose martial law, and take the Grey Marches' iron mines for his own houses, while blaming the invasion on the Thornvale host.
+
+Antagonist plan: Keep the war burning just long enough to justify emergency powers, sabotage Valenor's own supply lines through Captain Anselm Rook so the front looks desperate and the king's council begs for a strong hand, then arrive at Ashenford with a relief army at the last moment as the kingdom's savior and demand the regency as his price.
+
+Antagonist motivation: Hale believes Valenor is weak because it is ruled by a child king and a squabbling council, and that only he has the will to make it strong. He sees the soldiers and villagers of the Grey Marches as pieces to be spent for that strength, and he is convinced history will thank him for it.
+
+Stakes: If the party fails, Ashenford falls, the Grey Marches are lost, thousands of villagers are driven from their homes or left under occupation, and Hale uses the defeat to seize the regency and prolong a war he started. If the party succeeds, the front holds and the conspiracy can be exposed before Hale takes power.
+
+Failure condition: The convoy never reaches Ashenford, or the front falls before the truth is exposed. Nobody has to die for the party to lose. The garrison surrenders for lack of food, the province is ceded in a negotiated peace, the party is blamed for the lost convoy and dismissed in disgrace, and Hale takes the regency anyway on the back of the defeat.
+
+Climax: At Crowsnest Fort, the party finds the Treaty of Crowsnest and Hale's letters, and must choose how to use them. General Varr offers a ceasefire in exchange for the treaty, because Hale plans to betray her next. Captain Rook arrives with loyal soldiers to burn the evidence and kill the witnesses. The party must get the proof to Ashenford, decide whether to trust Varr's ceasefire, and choose what the truth will cost before Hale's relief army arrives and rewrites the story.
+
+Rewards: The garrison of Ashenford offers 1,200 gold pieces from the war chest, a commendation from the king's council if the conspiracy is exposed, and the Banner of the Grey Marches, a rare wondrous item. While carried into battle, the banner grants allies within 30 feet who can see it advantage on saving throws against being frightened, and once per day its bearer can use an action to grant up to six allies within 30 feet 10 temporary hit points. If the party diverts supplies to Millbrook, the gold reward is reduced to 600 gold pieces. If the party exposes Hale, the king's council grants each party member a land grant in the Grey Marches instead of gold.
+
+Progression: Use milestone progression. Award a milestone when the convoy reaches Ashenford, and another when the conspiracy behind the invasion is exposed or the ceasefire is secured. The party should reach level 7 by the end of the convoy leg and level 10 by the end of the adventure if the DM wants the consequence to carry into the next story.
+
+Locations / scenes:
+
+Location 1
+Name: The Dunmere Supply Depot
+Description: A muddy walled depot crowded with wagons, wounded soldiers, and frightened refugees. Quartermaster Brenna Kade is held in a stockade tent while Captain Rook loudly demands a quick trial. Forged ledger pages, a missing courier's satchel, and Brenna's refusal to explain where she was on the night of the ambush provide the first signs that the theft is not what it seems.
+Read-aloud text: Dunmere smells of wet canvas, horse sweat, and woodsmoke. Wagons are loaded by lantern light while wounded men wait for stretchers that never come. In the stockade tent, a quartermaster in a torn uniform sits with her hands bound and her jaw set, refusing to answer the captain who calls her a traitor.
+Read-aloud trigger: When the party arrives at the depot.
+
+Location 2
+Name: The Ambushed Convoy Wreck
+Description: The burned wagons of the last convoy lie in a pine hollow, picked clean in a way that looks wrong. The attackers took the grain and arrows but left the medicine, and the wheel ruts show a second set of wagons leaving toward Millbrook, not toward the enemy lines. A dead courier's satchel, hidden under a wagon seat, holds a torn letter signed only with a hawk seal. This lead points toward the saboteur and proves the ambush was arranged from inside Valenor's own army.
+Read-aloud text: Charred wagon beds tilt in the pine needles, and crows pick at scattered grain. The attack came from the treeline, but the tracks tell a stranger story: one set of wheels went east, toward the enemy, and another went west, toward the villages, carrying something heavy and carefully covered.
+Read-aloud trigger: When the party reaches the wreck.
+
+Location 3
+Name: The Occupied Village of Millbrook
+Description: Millbrook is held by a small enemy garrison, but the villagers are not prisoners in their own homes; they are hiding refugees in the old mill, including the families Brenna fed with diverted grain. The miller, Tomas Wren, lies to the party at first, claiming the mill is empty, because he is protecting the refugees and Brenna. This lead points toward Brenna's real crime, which was mercy, and toward the refugees who saw the ambush from the hills.
+Read-aloud text: Millbrook is quiet in a way no village should be. Shutters are closed at noon, smoke rises from only one chimney, and the mill wheel turns slowly, grinding nothing. An old miller watches you from the doorway with his arms crossed, and behind him, from somewhere inside the mill, a child coughs and is quickly hushed.
+Read-aloud trigger: When the party enters Millbrook.
+
+Location 4
+Name: The Ashen Road and the Ford of Crows
+Description: A narrow stretch of road where the convoy must cross a shallow ford under the eyes of enemy scouts. The crossing is the most dangerous point on the route: the wagons move slowly, the banks offer no cover, and a signal fire on the far hill will call a raiding party if the party is spotted. A wounded enemy scout left behind here knows the fort's password and the time of the guard change, if the party spares him and earns his trust.
+Read-aloud text: The road narrows to a ford of black stones and cold, fast water. On the far bank, a signal fire waits unlit on a hill, and the pines stand close enough to hide an army. Somewhere upstream, a wounded man is calling for water in a language you were told is the enemy's.
+Read-aloud trigger: When the party reaches the ford.
+
+Location 5
+Name: The Besieged Town of Ashenford
+Description: Ashenford's walls are scarred by siege engines, its granary is nearly empty, and its garrison commander, Lady Maren Sol, is holding the town with half her soldiers sick and the other half hungry. She wants the party's supplies for her soldiers and wants the gates held at all costs, which puts her at odds with anyone who would spend supplies on civilians. Her war room holds the garrison's own records, which prove the enemy always knew exactly where Valenor's patrols would be.
+Read-aloud text: Ashenford's gates close behind you with a sound like a door shutting on the world. Inside, soldiers share thin soup in silence, a blacksmith hammers arrowheads from broken ploughshares, and on the wall above the gate, a commander in a dented breastplate counts the remaining sacks of grain on her fingers and does not like the number.
+Read-aloud trigger: When the party enters Ashenford.
+
+Location 6
+Name: Crowsnest Fort
+Description: An enemy-held hill fort where General Varr keeps her war room, her copies of the Treaty of Crowsnest, and her letters from Hale. Captain Rook arrives here with loyal soldiers to destroy the evidence, and Varr must decide whether to hand the treaty to the party in exchange for a ceasefire or keep it as her own insurance. The proof of the conspiracy is here, and so is the choice of what to do with it.
+Read-aloud text: Crowsnest Fort squats on the hill like a crow on a fence post, its banner snapping in the wind. Inside the war room, maps of the Grey Marches cover the table, and beside them lies a sealed treaty in a language you recognize, signed by a hand you have seen on orders from your own War Minister.
+Read-aloud trigger: When the party enters the fort's war room.
+
+NPCs:
+
+NPC 1
+Name: Quartermaster Sergeant Brenna Kade
+Role: Quartermaster of the Dunmere depot and first suspect
+Appearance and personality: A broad-shouldered human woman in a patched uniform with ink-stained hands and a steady, exhausted stare. She is blunt, loyal, and refuses to defend herself if defending herself would endanger someone else.
+What they want: Brenna wants the refugees in Millbrook protected, the real saboteur caught, and the convoy to reach Ashenford. She wants her name cleared, but not at the cost of the people she fed.
+What they know: She diverted grain and medicine to the Millbrook refugees. She knows the forged ledger pages are not in her handwriting. She does not know who framed her, but she saw Captain Rook's men near the depot stores on the night of the ambush.
+
+NPC 2
+Name: Captain Anselm Rook
+Role: Supply officer and Hale's agent inside the army
+Appearance and personality: A polished human officer with a neat beard, a hawk seal ring, and a manner that is always reasonable and always in a hurry. He is charming to superiors, cold to subordinates, and quick to call for a trial before anyone can ask questions.
+What they want: Rook wants Brenna convicted quickly, the convoy delayed or destroyed, and the evidence at Crowsnest burned before anyone reads it. He wants something different from the party: a quiet failure he can blame on the enemy.
+What they know: He arranged the ambush, forged the ledgers, and feeds troop positions to the enemy. He knows Hale's plan and the Treaty of Crowsnest exists. He does not know that Varr has kept her own copies of their letters.
+
+NPC 3
+Name: Tomas Wren
+Role: Miller of Millbrook
+Appearance and personality: An elderly human man with flour-white hair, a stooped back, and hands that never stop moving. He is warm to strangers until they ask about the mill, and then he becomes a wall.
+What they want: Tomas wants the refugees in his mill kept safe and fed, and the enemy garrison kept away from his door. He wants the war to pass his village by.
+What they know: He hides the refugees Brenna fed. He saw the ambush from the hills and knows the attackers were led by a Valenor officer, not an enemy scout. He lies at first and says the mill is empty, because telling the truth would put the refugees, Brenna, and his own family in danger. His lie has a good reason: he is protecting people who have nowhere else to go.
+
+NPC 4
+Name: Lady Maren Sol
+Role: Commander of the Ashenford garrison
+Appearance and personality: A stern human woman in a dented breastplate with a scar across one cheek and a voice worn hoarse from giving orders. She is fair, exhausted, and unwilling to spend a single sack of grain on anything but holding the wall.
+What they want: Maren wants the convoy's supplies for her soldiers, the gates held, and Ashenford standing when the relief army arrives. She wants something different from the party: victory at the wall, not justice in the capital, and she will argue against any plan that risks the town for the sake of exposing a conspiracy.
+What they know: She knows the enemy has always known her patrol routes and guard changes. She knows her garrison has three days of food left. She does not know about the treaty or Hale's plan.
+
+NPC 5
+Name: General Ysolde Varr
+Role: Commander of the Thornvale host
+Appearance and personality: A tall, grey-haired human woman in plain, practical armor with no ornament but a single iron crow at her throat. She is disciplined, unsentimental, and tired of a war she no longer trusts.
+What they want: Varr wants the Grey Marches and a war she can end on her own terms. She now fears Hale will betray her first, so she wants insurance: her copies of the treaty and letters, and a ceasefire she can trade them for.
+What they know: She signed the Treaty of Crowsnest with Hale. She knows Rook is Hale's agent and has been sabotaging Valenor's supplies. She knows Hale plans to arrive with a relief army and claim the regency, and she knows that once he has it, he will not need her alive.
+
+Encounters:
+
+Encounter 1
+Type: Social
+Objective: Question Brenna, Rook, and the depot clerks; discover that the forged ledgers, Brenna's silence, and Rook's haste do not agree.
+Creatures: None
+CR: None
+Terrain and tactics: The depot is crowded, muddy, and full of people with opinions. Rook pressures the party to accept Brenna's guilt and leave at once. Brenna refuses to explain where she was. The clerks will admit the ledger handwriting is wrong only if the party earns their trust.
+
+Encounter 2
+Type: Combat
+Objective: Search the ambushed convoy wreck and survive the scavengers and the ambush party left to watch it.
+Creatures: 4 hobgoblins, 1 hobgoblin captain
+CR: 1/2 and 3
+Terrain and tactics: Burned wagons, pine cover, and a steep hollow shape the fight. The hobgoblins fight from cover and try to drive the party away from the wreck before the hidden satchel is found. They retreat if their captain falls.
+
+Encounter 3
+Type: Exploration
+Objective: Slip into Millbrook, find the refugees in the mill, and learn what they saw on the night of the ambush without bringing the enemy garrison down on the village.
+Creatures: None
+CR: None
+Terrain and tactics: Closed shutters, a patrolling enemy squad, and Tomas's lies make the village a puzzle of trust. A wrong move brings the garrison; a right one earns the refugees' testimony and Brenna's true story.
+
+Encounter 4
+Type: Combat
+Objective: Get the convoy across the Ford of Crows before the signal fire calls a raiding party.
+Creatures: 2 ogres, 4 orcs
+CR: 2 and 1/2
+Terrain and tactics: Shallow water, black stones, and steep banks slow the wagons and give the raiders the high ground. The ogres try to overturn a wagon into the ford. The raiders break off if the signal fire is lit against them, if their leader is captured, or if the party negotiates safe passage by offering the wounded scout's freedom.
+
+Encounter 5
+Type: Combat
+Objective: Hold Ashenford's sally gate against a night assault while the convoy is unloaded.
+Creatures: 1 hill giant, 6 veterans
+CR: 5 and 3
+Terrain and tactics: The gatehouse, the wall walk, and the courtyard shape a desperate defense. The hill giant batters the gate while veterans climb the walls. The assault can be ended without killing everyone: capturing or driving off the giant breaks the attack, and the veterans withdraw if their siege ladder is destroyed.
+
+Encounter 6
+Type: Social
+Objective: Confront Rook, negotiate with General Varr, and decide what to do with the Treaty of Crowsnest before Hale's relief army arrives.
+Creatures: General Varr, represented by a knight if combat begins; Captain Rook, represented by a veteran if combat begins
+CR: 3 and 3
+Terrain and tactics: The war room, the treaty, and Varr's letters surround the negotiation. Fighting can drive Rook off and seize the evidence, but only the treaty itself, delivered to Ashenford or the king's council, can expose Hale. Varr will trade a ceasefire for safe passage and the return of her letters, and Rook will burn the treaty if the party lets him reach it.
+
+Secrets and clues:
+
+Secret or clue 1
+Text: The forged ledger pages are not in Brenna's handwriting, and the ink is fresher than the rest of the depot books.
+What conclusion it supports: Brenna was framed by someone inside the depot.
+How it can be found: Compare the ledgers at Dunmere or ask the depot clerks.
+
+Secret or clue 2
+Text: The ambushers took the grain and arrows but left the medicine, and a second set of wagon ruts leads toward Millbrook, not toward enemy lines.
+What conclusion it supports: The ambush was arranged, and part of the convoy was diverted to civilians rather than sold to the enemy.
+How it can be found: Search the convoy wreck on the Ashen Road.
+
+Secret or clue 3
+Text: The refugees in the Millbrook mill saw the ambush led by a Valenor officer wearing a hawk seal ring, not by an enemy scout.
+What conclusion it supports: The saboteur is inside Valenor's own army, and Brenna was protecting the witnesses.
+How it can be found: Earn Tomas Wren's trust and speak to the refugees.
+
+Secret or clue 4
+Text: Ashenford's patrol routes and guard changes were always known to the enemy, and the only people who held the full schedule were the depot officers.
+What conclusion it supports: Someone at Dunmere has been feeding information to the enemy.
+How it can be found: Compare the garrison records at Ashenford with the enemy's movements.
+
+Secret or clue 5
+Text: A torn letter in the dead courier's satchel is signed with a hawk seal and mentions "the Patron" and a payment to be made after the front falls.
+What conclusion it supports: The saboteur answers to someone powerful in Valenor, not to the enemy.
+How it can be found: Search the convoy wreck or the courier's body.
+
+Secret or clue 6
+Text: The Treaty of Crowsnest, kept in General Varr's war room, is signed by Lord Corvin Hale and promises him the regency in exchange for a staged war.
+What conclusion it supports: The invasion was arranged by Valenor's own War Minister, and the enemy commander is his partner, not his master.
+How it can be found: Enter Crowsnest Fort and search the war room, or persuade Varr to show her copies of the letters.
+
+Quests / objectives:
+
+Quest 1
+Giver: The depot commander at Dunmere
+Goal: Escort the supply convoy along the Ashen Road and deliver it to Ashenford before the garrison's food runs out.
+Completion condition: At least half the wagons reach Ashenford intact.
+Reward: 600 gold pieces, and the gratitude of the Ashenford garrison.
+
+Quest 2
+Giver: Quartermaster Sergeant Brenna Kade
+Goal: Find out who really stole the last convoy's supplies and clear Brenna's name.
+Completion condition: The party finds the forged ledgers, the courier's letter, or the refugees' testimony and names the real saboteur.
+Reward: Brenna gives the party her own commendation and the location of a hidden cache of healing supplies worth 300 gold pieces.
+
+Quest 3
+Giver: Tomas Wren
+Goal: Protect the refugees hidden in the Millbrook mill and get them food without bringing the enemy garrison down on the village.
+Completion condition: The refugees are fed and the mill is not searched by the enemy garrison.
+Reward: The refugees give the party a hand-drawn map of the enemy patrols and the password to Crowsnest Fort.
+
+Quest 4
+Giver: Lady Maren Sol
+Goal: Hold Ashenford until the truth about the war can be exposed, and bring proof of the conspiracy to the garrison.
+Completion condition: The party delivers the Treaty of Crowsnest or Varr's letters to Ashenford or to the king's council.
+Reward: 1,200 gold pieces from the war chest, the Banner of the Grey Marches, and a land grant in the Grey Marches for each party member.
+
+Adventure checklist evidence:
+
+Three separate leads: The convoy wreck trail, the Millbrook refugees, and the Ashenford garrison records can each be investigated in any order. Each lead independently points toward the saboteur, Brenna's innocence, or the conspiracy behind the invasion.
+
+Twist in the middle and twist at the end: In the middle, the party learns that Brenna did not sell the supplies; she diverted grain and medicine to starving refugees, and the ambush was arranged by a Valenor officer. At the end, the party learns that the invasion itself was staged by Valenor's own War Minister, Lord Corvin Hale, in a secret treaty with General Varr. The first suspect, Brenna, is not the villain and is not the whole story.
+
+Choice with a real cost: The convoy carries only enough grain for one need. The party must choose whether to deliver it all to Ashenford's soldiers, keeping the front alive, or divert part of it to the starving refugees and villagers of Millbrook, saving civilians but leaving the garrison short. Later, the party must choose whether to trade the treaty to Varr for a ceasefire, ending the killing now but letting Hale keep his secrets, or carry the treaty to the king's council to expose him, which prolongs the fighting while the truth travels. Every option saves someone at a real cost to someone else.
+
+Non-combat way to win and way to lose without dying: The party can win without combat by exposing the forged ledgers, winning the refugees' testimony, negotiating a ceasefire with Varr, and delivering the treaty to the king's council, ending the war by truth instead of by battle. They can lose without dying if the convoy is lost, Ashenford surrenders for lack of food, the province is ceded, and the party is blamed and dismissed in disgrace while Hale takes the regency.
+
+NPC who wants something different and NPC who lies for a good reason: Lady Maren Sol wants the supplies spent on holding the wall and the town saved, not on exposing a conspiracy in the capital, and she will argue against risking Ashenford for justice. Tomas Wren lies about the mill being empty because he is protecting the refugees, Brenna, and his own family from the enemy garrison.
+
+Consequence that carries forward: The choices made on the Ashen Road change the Grey Marches after the war. If the party feeds Millbrook, the village survives and its people remember who saved them. If the party lets the garrison go short, Ashenford holds but its soldiers remember the hunger. If the treaty is exposed, Hale falls and the king's council must reckon with a war its own minister started. If the treaty is traded for a ceasefire, the war ends but Hale remains in power, and the truth becomes the seed of the next adventure. If the party fails, the lost province and the disgraced escort become the seed of the next adventure.
+
+Endings:
+
+Ending 1
+Kind: Victory
+Text: The convoy reaches Ashenford, the treaty is delivered to the king's council, and Hale is arrested before his relief army can crown him savior. The front holds, the refugees of Millbrook are fed, and Brenna Kade is cleared and promoted. The war ends because the truth ended it.
+
+Ending 2
+Kind: Negotiation
+Text: The party trades the treaty to General Varr for a ceasefire and safe passage for the refugees. The killing stops at once, the Grey Marches are divided by a new border, and Hale remains War Minister, smiling, with his secret intact. The party has saved lives today and left a reckoning for tomorrow.
+
+Ending 3
+Kind: Compromise
+Text: Ashenford holds, but the price is visible. Either the garrison went hungry so Millbrook could eat, or Millbrook went hungry so the wall could hold. The conspiracy is exposed, yet the province must rebuild from empty granaries and broken trust. The war is over, but the Grey Marches will remember what saving them cost.
+
+Ending 4
+Kind: Retreat
+Text: The party escapes the fort with their lives but without the treaty, or the convoy is lost on the road. Ashenford surrenders for lack of food. Nobody in the party dies, but the province is ceded, the party is blamed for the lost convoy and dismissed in disgrace, and Hale takes the regency on the back of the defeat.
+
+Ending 5
+Kind: Tragic
+Text: The treaty is burned by Rook before anyone can read it, or the party delivers it too late. Hale arrives at Ashenford with his relief army as the kingdom's savior and takes the regency as his price. The war he started becomes the war he is thanked for ending, and the party knows the truth with no proof left to show anyone.
