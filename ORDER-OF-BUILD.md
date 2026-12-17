@@ -3,7 +3,7 @@
 The standing queue: one list of everything to fix, do, or build, in the most sensible order, including things already promised — "and stick to that." Working rule: work top to bottom; new ideas join the bottom unless Nathan moves them; the assembly line and launch gates still apply to every item as before. Builds do NOT start from this list alone — each still needs his go as usual, except items already under a go.
 
 **In progress now**
-0. Map Overhaul Batch A — built, checked, and rehearsed; report delivered in the Quest Table thread 2026-12-17 ~08:24 PT; launch waits for Nathan's go. The separate Emberford clean-up decision rides with that report, not part of the build.
+0. Map Overhaul Batch A — LAUNCHED as v492 on 2026-12-17 (Nathan's Go ~09:12 PT). The separate Emberford clean-up decision rides with the Batch A report, not part of the build — still Nathan's to make.
 
 **Must-fix defects and foundations**
 1. Stuck update notice (fix-batch 125) — small, live, hits every user, and poisons trust in every later launch's update flow.
@@ -26,7 +26,7 @@ The standing queue: one list of everything to fix, do, or build, in the most sen
 16. Subscriptions build (master switch, admin ladder, promo windows, cohort rules) — only after item 14, and its own performance-polish gate still stands before anyone is charged.
 
 **Standing items in Nathan's hands**
-- **FIRST task for Nathan: the two Phase 2 database webhooks** (Supabase dashboard). Moved up by Nathan 2026-12-17 ~08:36 PT: "That should be one of the first things I do because that's holding up something that's already been completed." They finish the already-launched Phase 2/3 AI DM work rather than starting anything new, and come before the new builds on this list.
+- ~~FIRST task for Nathan: the two Phase 2 database webhooks~~ **DONE 2026-12-17 ~09:26 PT** — Nathan created both in the Supabase dashboard (`ai-dm-messages`, `ai-dm-collection-answers`, timeout 10000); verified live and enabled from the database side. Phase 2 is fully wired; the app door is no longer the only path.
 - Phone checks (full list in the Quest Table Testing thread).
 
 **Long-range**
