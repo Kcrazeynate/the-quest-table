@@ -6,7 +6,7 @@ The standing queue: one list of everything to fix, do, or build, in the most sen
 0. Map Overhaul Batch A — LAUNCHED as v492 on 2026-12-17 (Nathan's Go ~09:12 PT). The separate Emberford clean-up decision rides with the Batch A report, not part of the build — still Nathan's to make.
 
 **Must-fix defects and foundations**
-1. Stuck update notice (fix-batch 125) — small, live, hits every user, and poisons trust in every later launch's update flow.
+1. ~~Stuck update notice (fix-batch 125)~~ **SHIPPED v494 on 2026-12-17** (Nathan's go; page carries its own qt-build stamp, all version numbers move together at every deploy). Phone check still his: Reload once and the notice stays gone. Also shipped the same day on his go, outside this queue's order: fix-batch 141 (NPC leave fix) as **v495** — phone check #13 unblocked, retest his.
 2. Silent delete failures (126) and the battle delete / Clear Battle resurrection (128) — same trust theme, small.
 3. Campaign password actually enforces joining (sweep Lens 2 A1) — private must mean private before more users arrive.
 4. Server-side move: push senders AND the Campaign State publisher off Rick's VM, server-side. Target state per Nathan: the product depends on nothing running on Rick's machine; Rick only writes and updates code. Also resolves the Home-reads-file vs State-tab-reads-database disagreement.
@@ -31,3 +31,7 @@ The standing queue: one list of everything to fix, do, or build, in the most sen
 
 **Long-range**
 17. Other tabletop systems support (the standing personal goal) — resolves the landing-copy vs 5e-only-build gap (Lens 2 A3) by building, not rewording.
+
+**Joined the bottom 2026-12-17 (phone-check findings, awaiting Nathan's placement/go — not reordered into the queue above)**
+- Anon-all policy fix (advisor triage 2026-12-17): five tables (`battle_state`, `log_effects`, `party_locations`, `area_markers`, `music_state`) let anyone with the public anon key read/write/delete every row. Proposed at the TOP of must-fix beside items 1–3; Nathan's decision still pending (the original ask's "buttons first" option is moot — button sweep shipped v493, item 1 shipped v494).
+- Fix-batch 135 (friend invite dropdown), 136 (Join Voice visibility), 137 (profile tables ordering, builds with 131), 138 (Campaign Settings navigation + no Delete campaign control — design first), 139 (delete-control findability), 140 (pop-up titles name their purpose), 142 (Story Creator rolling-d20 loading state), 143 (Story Creator "?" buttons borderless), 144 (auto-fill Enemies for existing stories — proposed, awaiting go), 145 (character sheet close arrow + tap-outside), 146 (AI Chat read-aloud playing state), 147 (AI Chat jump-to-bottom three taps), 148 (AI Chat top edge under iOS frosted strip), 149 (Campaign Log composer docked to bottom, auto-collapse on leave), 150 (Turn Log Posting-as omits tablemates), 151 (Campaign Log opens on newest entry; builds against 149's dock).
