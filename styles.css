@@ -9,6 +9,37 @@
      this falls back to the 18px edge. */
   --float-right: max(18px, env(safe-area-inset-right), calc(50% - 484px));
   --float-left: max(18px, env(safe-area-inset-left), calc(50% - 420px));
+  /* Button family (fix-batch 117, F Brushed Bronze + Shape 4
+     Engraved Plaque, ruled 2026-12-16): layered gradients carry a
+     soft specular band near the top, a darker waist and a lit
+     lower edge so the fill reads as metal, not a flat wash. (A
+     repeating brushed-striping layer was removed in the
+     2026-12-16 fix pass — at real size it read as pinstripes,
+     not brushed metal.) The engraved hairline is an inset ring in
+     --btn-hairline (the surface's own colour family: charcoal on
+     the dark theme, parchment on the light theme). */
+  --btn-bronze:
+    linear-gradient(180deg, rgba(255,248,224,0.55) 0%, rgba(255,248,224,0) 26%),
+    linear-gradient(180deg, #d8ba7d 0%, #c2a05e 30%, #a5813f 52%, #8f6f35 68%, #b28c48 88%, #c8a55c 100%);
+  --btn-bronze-hover:
+    linear-gradient(180deg, rgba(255,250,230,0.65) 0%, rgba(255,250,230,0) 26%),
+    linear-gradient(180deg, #e2c488 0%, #cbaa66 30%, #b08c46 52%, #9a783c 68%, #bd9750 88%, #d2af64 100%);
+  --btn-gold:
+    linear-gradient(180deg, rgba(255,252,238,0.75) 0%, rgba(255,252,238,0) 28%),
+    linear-gradient(180deg, #f4d98c 0%, #eec96e 30%, #dfae45 52%, #c9962e 68%, #e3b654 88%, #f0cd76 100%);
+  --btn-gold-hover:
+    linear-gradient(180deg, rgba(255,253,242,0.85) 0%, rgba(255,253,242,0) 28%),
+    linear-gradient(180deg, #f8e096 0%, #f2d278 30%, #e5b84e 52%, #d2a136 68%, #e9bf5e 88%, #f4d680 100%);
+  --btn-red:
+    linear-gradient(180deg, rgba(255,235,225,0.4) 0%, rgba(255,235,225,0) 26%),
+    linear-gradient(180deg, #b96a58 0%, #a34a3a 32%, #8c3a2d 55%, #7c3327 72%, #96453a 90%, #a34f3e 100%);
+  --btn-edge: #6d5427;
+  --btn-edge-primary: #7a5c1e;
+  --btn-edge-danger: #5f2a20;
+  --btn-hairline: rgba(33, 25, 16, 0.55);
+  --btn-text: #2b2113;
+  --btn-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px var(--btn-hairline), inset 0 1px 0 rgba(255,250,230,0.65), inset 0 -2px 3px rgba(59,42,10,0.35), 0 1px 3px rgba(0,0,0,0.4);
+  --btn-shadow-primary: inset 0 0 0 1px var(--btn-edge-primary), inset 0 0 0 3px var(--btn-hairline), inset 0 1px 0 rgba(255,253,240,0.8), inset 0 -2px 3px rgba(90,64,12,0.35), 0 2px 5px rgba(0,0,0,0.45);
 }
 
 * {
@@ -1479,19 +1510,33 @@ textarea {
 }
 
 button {
-  background: #d9a441;
-  color: #211910;
+  background: var(--btn-bronze);
+  color: var(--btn-text);
   border: none;
-  border-radius: 8px;
-  padding: 0.6rem 1.1rem;
-  font-size: 1rem;
+  border-radius: 5px;
+  padding: 0.55rem 1rem;
+  font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
   margin-top: 0.75rem;
+  box-shadow: var(--btn-shadow);
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.35);
 }
 
 button:hover {
-  background: #e8b957;
+  background: var(--btn-bronze-hover);
+}
+
+/* Primary (fix-batch 117): the ONE main commit action in a
+   context takes the bright gold plaque; everything else stays
+   brushed bronze. Designations live in SURFACE-INVENTORY.md §3. */
+button.primary, .roll-btn, .home-signup-btn {
+  background: var(--btn-gold);
+  box-shadow: var(--btn-shadow-primary);
+}
+
+button.primary:hover, .roll-btn:hover, .home-signup-btn:hover {
+  background: var(--btn-gold-hover);
 }
 
 /* Button rule (fix-batch #35): every action button looks pressed
@@ -1513,12 +1558,16 @@ button:active {
 }
 
 button.danger {
-  background: #a33327;
-  color: #fff;
+  background: var(--btn-red);
+  color: #fdf3ec;
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-hairline), inset 0 1px 0 rgba(255,240,230,0.5), inset 0 -2px 3px rgba(50,15,8,0.4), 0 1px 3px rgba(0,0,0,0.4);
+  text-shadow: 0 1px 0 rgba(40,10,5,0.35);
 }
 
 button.danger:hover {
-  background: #8c2b21;
+  background: var(--btn-red);
+  filter: none;
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-hairline), inset 0 1px 0 rgba(255,240,230,0.65), inset 0 -2px 3px rgba(50,15,8,0.4), 0 1px 4px rgba(0,0,0,0.45);
 }
 
 .row {
@@ -1707,6 +1756,8 @@ button.danger:hover {
 /* Button rule (fix-batch #35): the Notifications card kept its dark
    background in light mode, so its dark text was unreadable. In light
    mode it matches the other cards: white parchment, dark text. */
+body.light { --btn-hairline: rgba(255, 253, 246, 0.6); }
+
 body.light .push-card {
   background: #fffdf6;
   border-color: #e3d6b8;
@@ -1846,8 +1897,9 @@ body.light .push-card {
 }
 
 .card .actions button.small-danger {
-  background: #a33327;
-  color: #fff;
+  background: var(--btn-red);
+  color: #fdf3ec;
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-hairline), inset 0 1px 0 rgba(255,240,230,0.5), 0 1px 3px rgba(0,0,0,0.4);
 }
 
 /* Party member rows on the party card: one row per member, with the
@@ -1878,29 +1930,74 @@ body.light .push-card {
 }
 
 .party-member-actions button.small-danger {
-  background: #a33327;
-  color: #fff;
+  background: var(--btn-red);
+  color: #fdf3ec;
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-hairline), inset 0 1px 0 rgba(255,240,230,0.5), 0 1px 3px rgba(0,0,0,0.4);
 }
 
-/* Transfer DM: a quiet control, only rendered for the current DM. */
+/* Transfer DM: a quiet control, only rendered for the current DM.
+   Button organisation (fix-batch 117): the label, the picker and
+   the Transfer button sit on one aligned row, the picker taking
+   the spare width, instead of inline pieces wrapping loosely. */
 .party-transfer {
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
   font-size: 0.85rem;
   color: #b3a284;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.party-transfer label {
+  flex: none;
 }
 
 .party-transfer select {
-  display: inline-block;
+  flex: 1 1 auto;
+  min-width: 0;
   width: auto;
-  margin: 0 0.4rem;
+  margin: 0;
   padding: 0.3rem;
   font-size: 0.85rem;
 }
 
 .party-transfer button {
+  flex: none;
   padding: 0.3rem 0.7rem;
   font-size: 0.85rem;
   margin-top: 0;
+}
+
+/* Table-card action grid (fix-batch 117): the DM's everyday
+   actions — Rename table, Copy invite link, Start a new
+   campaign — in one even two-column grid of same-size buttons,
+   the Start button spanning the full width. Layout only: the
+   buttons keep the shared button look; this rule only places
+   them. The grid replaces the three stacked one-button .actions
+   rows the card used to render. */
+.party-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.party-actions-grid button {
+  margin-top: 0;
+  width: 100%;
+}
+
+.party-actions-grid .party-action-span {
+  grid-column: 1 / -1;
+}
+
+/* Leave party sits apart at the card's foot, below the transfer
+   row, with clear air above it (fix-batch 117). The selector
+   carries .card.actions so it outranks the generic card-actions
+   margin (0,2,0) that otherwise wins. */
+.card .actions.party-leave-row {
+  margin-top: 1rem;
 }
 
 /* Character cards */
@@ -4921,11 +5018,12 @@ body.light .card-chevron { color: #7a5c1e; }
    above it once a picture is up. */
 .story-upload-btn {
   display: inline-block;
-  background: #d9a441;
-  color: #211910;
+  background: var(--btn-bronze);
+  color: var(--btn-text);
   border: none;
-  border-radius: 8px;
-  padding: 0.6rem 1.1rem;
+  border-radius: 5px;
+  box-shadow: var(--btn-shadow);
+  padding: 0.55rem 1rem;
   font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
@@ -9113,3 +9211,248 @@ body.light .panel-dock-btn[aria-pressed="true"] {
 .ai-dm-endorse.selected { outline: 2px solid var(--gold, #c9a227); font-weight: 700; }
 .aichat-party-decision { display: block; margin: 4px 0; }
 .ai-dm-correction p { margin: 6px 0; }
+
+/* ============================================================
+   Button family sweep (fix-batch 117, F Brushed Bronze +
+   Shape 4 Engraved Plaque, ruled 2026-12-16 ~16:59 PT).
+   One shape language for every standard button: near-square
+   5px corners, the .55rem 1rem / .95rem rhythm (compact
+   .35rem .7rem / .88rem), brushed bronze plaque for ordinary
+   actions, bright gold plaque for the ONE primary per context
+   and for a toggle's ON state, muted red plaque for
+   destructive. This block sits last so it outranks the
+   per-surface rules and light-theme twins above it; the base
+   `button` rule carries the same values, so a button no rule
+   names still lands in the family.
+   Toggle OFF state is a DIMMER bronze (darker waist, weaker
+   specular) so OFF vs ON is a metal-to-bright-gold difference,
+   never a shade apart. The :active sink stays the inset-shadow
+   vocabulary of fix-batch 99 — no transform, no filter.
+   ============================================================ */
+:root {
+  --btn-bronze-dim:
+    linear-gradient(180deg, rgba(255,248,224,0.28) 0%, rgba(255,248,224,0) 24%),
+    linear-gradient(180deg, #a68c54 0%, #8f7440 32%, #77602f 55%, #665126 72%, #7d6535 90%, #8a6f3a 100%);
+}
+
+/* Shape unification: every boxed toggle/segmented family takes
+   the plaque radius and rhythm. Circles keep their shape where
+   the shape is the meaning ("?" help, close, switch hardware,
+   floating buttons — all out of scope or kind-shaped). */
+.theme-option, .bg-test-option, #tab-settings .mode-option,
+.mood-btn, .dice-buttons button, .map-tab, .mode-btn,
+.edit-toggle-btn, .music-track-toggle, .ai-dm-endorse,
+.pinned-toggle, .aichat-play, .heal-picker-row,
+#role-test-auto, #role-test-dm, #role-test-player {
+  border-radius: 5px;
+  border: none;
+  background: var(--btn-bronze-dim);
+  color: #f7ecd2;
+  text-shadow: 0 1px 0 rgba(30, 22, 8, 0.45);
+  box-shadow: var(--btn-shadow);
+}
+.theme-option:hover, .bg-test-option:hover, #tab-settings .mode-option:hover,
+.mood-btn:hover, .dice-buttons button:hover, .map-tab:hover, .mode-btn:hover,
+.edit-toggle-btn:hover, .music-track-toggle:hover, .ai-dm-endorse:hover,
+.pinned-toggle:hover, .aichat-play:hover, .heal-picker-row:hover,
+#role-test-auto:hover, #role-test-dm:hover, #role-test-player:hover {
+  background: var(--btn-bronze-dim);
+  box-shadow: var(--btn-shadow-primary);
+  border: none;
+}
+/* Light theme: dim bronze keeps cream text readable on
+   parchment; the hairline variable already flipped above. */
+body.light .theme-option, body.light .bg-test-option,
+body.light #tab-settings .mode-option, body.light .mood-btn,
+body.light .dice-buttons button, body.light .map-tab,
+body.light .mode-btn, body.light .edit-toggle-btn,
+body.light .music-track-toggle, body.light .ai-dm-endorse,
+body.light .pinned-toggle, body.light .aichat-play,
+body.light .heal-picker-row, body.light #role-test-auto,
+body.light #role-test-dm, body.light #role-test-player {
+  color: #fdf6e0;
+}
+
+/* Toggle ON: bright gold plaque, dark text — unmistakable
+   against the dim bronze OFF, and distinct from a press (the
+   press is the inset sink, which still applies on :active). */
+.push-switch[aria-pressed="true"],
+#role-test-auto[aria-pressed="true"], #role-test-dm[aria-pressed="true"],
+#role-test-player[aria-pressed="true"],
+.dice-buttons button.selected, .map-tab.active, .mode-btn.selected,
+.edit-toggle-btn.selected, .theme-option.active, .bg-test-option.active,
+#tab-settings .mode-option.active, .mood-btn.active,
+.music-track-toggle[aria-pressed="true"], .music-skip-btn.voted,
+.panel-dock-btn[aria-pressed="true"], .ai-dm-endorse.selected,
+.how-works-row button.active, .npc-toggle.active {
+  background: var(--btn-gold);
+  color: var(--btn-text);
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.35);
+  box-shadow: var(--btn-shadow-primary);
+  border: none;
+}
+/* Pinned toggle keeps its deliberate state-is-not-a-press
+   design (v380 comment above): ON reads as a gold RING inside
+   the dim plaque plus full-bright text, never the gold fill. */
+.pinned-toggle[aria-pressed="true"] {
+  background: var(--btn-bronze-dim);
+  color: #ffe9a8;
+  box-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px var(--btn-hairline), inset 0 0 0 5px rgba(240, 201, 106, 0.9), inset 0 1px 0 rgba(255,250,230,0.4), 0 1px 3px rgba(0,0,0,0.4);
+  border: none;
+}
+/* Message-only open state stays quieter than any action:
+   dim bronze with a brightened edge, no gold fill. */
+button.spell-help.active, .story-help-btn.active {
+  background: var(--btn-bronze-dim);
+  color: #ffe9a8;
+  box-shadow: inset 0 0 0 1px rgba(240, 201, 106, 0.85);
+}
+/* Music skip vote: the button itself joins the toggle family
+   (today it is gold in both states and .voted is invisible). */
+.music-skip-btn {
+  background: var(--btn-bronze-dim);
+  color: #f7ecd2;
+  border: none;
+  border-radius: 5px;
+  box-shadow: var(--btn-shadow);
+  text-shadow: 0 1px 0 rgba(30, 22, 8, 0.45);
+}
+/* Switch hardware keeps its pill body (the pill is the
+   switch, not a button silhouette); only its ON colour moves
+   to the family gold, knob stays dark. */
+.push-switch[aria-pressed="true"] .push-switch-knob {
+  background: #4a3a16;
+}
+/* Compact rhythm for the small rows. */
+button.small, .card .actions button, .party-member-actions button,
+.party-transfer button {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.88rem;
+  border-radius: 5px;
+}
+/* Board / Log cards stay warm-dark under the light theme, and
+   #home is parchment in both themes: the hairline follows the
+   SURFACE, per the ruling (charcoal line on dark surfaces,
+   parchment line on light ones). */
+body.light #tab-board, body.light #tab-log { --btn-hairline: rgba(33, 25, 16, 0.55); }
+#home { --btn-hairline: rgba(255, 253, 246, 0.6); }
+/* The green Saved flip is the confirmation pattern, not a
+   family fill — restated last so no sweep rule can wash it. */
+button.story-save-saved, button.story-save-saved:hover,
+button.profile-save-saved, button.profile-save-saved:hover {
+  background: #a8d5a8;
+  color: #1d3319;
+  box-shadow: var(--btn-shadow);
+}
+
+/* Checker fixes (fix-batch 117, independent check round 1):
+   the body.light twins above carry an extra class+element of
+   specificity, so the sweep alone did not outrank them — light
+   OFF toggles were cream text on parchment (1.06:1) and light
+   ON toggles kept the flat #d9a441 fill. These body.light
+   rules mirror the twins' specificity and sit last. Also:
+   a generic small-danger rule (destructive sites outside the
+   two scoped contexts were falling back to bronze), the last
+   radius stragglers, and a real :active sink on ON toggles. */
+button.small-danger {
+  background: var(--btn-red);
+  color: #fdf3ec;
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-hairline), inset 0 1px 0 rgba(255,240,230,0.5), inset 0 -2px 3px rgba(50,15,8,0.4), 0 1px 3px rgba(0,0,0,0.4);
+  text-shadow: 0 1px 0 rgba(40,10,5,0.35);
+}
+.panel-dock-btn, .npc-toggle, .music-btn { border-radius: 5px; }
+.music-btn {
+  background: var(--btn-bronze);
+  color: var(--btn-text);
+  border: none;
+  box-shadow: var(--btn-shadow);
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.35);
+}
+body.light .music-btn {
+  background: var(--btn-bronze);
+  color: var(--btn-text);
+  border: none;
+  box-shadow: var(--btn-shadow);
+}
+/* Light OFF: dim bronze plaque, cream text (never parchment). */
+body.light .theme-option, body.light .bg-test-option,
+body.light #tab-settings .mode-option, body.light .mood-btn,
+body.light .dice-buttons button, body.light .map-tab,
+body.light .mode-btn, body.light .edit-toggle-btn,
+body.light .music-track-toggle, body.light .ai-dm-endorse,
+body.light .pinned-toggle, body.light .aichat-play,
+body.light .heal-picker-row, body.light #role-test-auto,
+body.light #role-test-dm, body.light #role-test-player,
+body.light .panel-dock-btn, body.light .npc-toggle {
+  background: var(--btn-bronze-dim);
+  color: #fdf6e0;
+  border: none;
+  box-shadow: var(--btn-shadow);
+}
+body.light #role-test-auto:hover, body.light #role-test-dm:hover,
+body.light #role-test-player:hover {
+  background: var(--btn-bronze-dim);
+  box-shadow: var(--btn-shadow-primary);
+}
+/* Light ON: the bright gold plaque, same as dark. */
+body.light .push-switch[aria-pressed="true"],
+body.light #role-test-auto[aria-pressed="true"],
+body.light #role-test-dm[aria-pressed="true"],
+body.light #role-test-player[aria-pressed="true"],
+body.light .dice-buttons button.selected, body.light .map-tab.active,
+body.light .mode-btn.selected, body.light .edit-toggle-btn.selected,
+body.light .theme-option.active, body.light .bg-test-option.active,
+body.light #tab-settings .mode-option.active, body.light .mood-btn.active,
+body.light .music-track-toggle[aria-pressed="true"],
+body.light .music-skip-btn.voted,
+body.light .panel-dock-btn[aria-pressed="true"],
+body.light .ai-dm-endorse.selected, body.light .how-works-row button.active,
+body.light .npc-toggle.active {
+  background: var(--btn-gold);
+  color: var(--btn-text);
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.35);
+  box-shadow: var(--btn-shadow-primary);
+  border: none;
+}
+body.light .pinned-toggle[aria-pressed="true"] {
+  background: var(--btn-bronze-dim);
+  color: #ffe9a8;
+  box-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px var(--btn-hairline), inset 0 0 0 5px rgba(240, 201, 106, 0.9), inset 0 1px 0 rgba(255,250,230,0.4), 0 1px 3px rgba(0,0,0,0.4);
+  border: none;
+}
+/* Press feedback on ON toggles: the ON box-shadow outranked
+   button:active's sink, so restate the sink at ON specificity. */
+.dice-buttons button.selected:active, .map-tab.active:active,
+.mode-btn.selected:active, .edit-toggle-btn.selected:active,
+.theme-option.active:active, .bg-test-option.active:active,
+#tab-settings .mode-option.active:active, .mood-btn.active:active,
+.music-track-toggle[aria-pressed="true"]:active,
+.ai-dm-endorse.selected:active, .music-skip-btn.voted:active {
+  box-shadow: var(--btn-shadow-primary), inset 0 2px 5px rgba(0, 0, 0, 0.3), inset 0 0 0 999px rgba(0, 0, 0, 0.08);
+}
+/* Hairline resolution fix (checker round 1 follow-up): a var()
+   inside another custom property resolves where that property
+   is DEFINED (:root), so --btn-shadow always carried the
+   charcoal line. Redefine the two shadow vars per theme/scope
+   with the hairline colour inlined, so the engraved line truly
+   follows the surface: parchment on light surfaces, charcoal
+   on dark ones. */
+body.light {
+  --btn-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px rgba(255, 253, 246, 0.6), inset 0 1px 0 rgba(255,250,230,0.65), inset 0 -2px 3px rgba(59,42,10,0.35), 0 1px 3px rgba(0,0,0,0.4);
+  --btn-shadow-primary: inset 0 0 0 1px var(--btn-edge-primary), inset 0 0 0 3px rgba(255, 253, 246, 0.6), inset 0 1px 0 rgba(255,253,240,0.8), inset 0 -2px 3px rgba(90,64,12,0.35), 0 2px 5px rgba(0,0,0,0.45);
+}
+body.light #tab-board, body.light #tab-log {
+  --btn-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px rgba(33, 25, 16, 0.55), inset 0 1px 0 rgba(255,250,230,0.65), inset 0 -2px 3px rgba(59,42,10,0.35), 0 1px 3px rgba(0,0,0,0.4);
+  --btn-shadow-primary: inset 0 0 0 1px var(--btn-edge-primary), inset 0 0 0 3px rgba(33, 25, 16, 0.55), inset 0 1px 0 rgba(255,253,240,0.8), inset 0 -2px 3px rgba(90,64,12,0.35), 0 2px 5px rgba(0,0,0,0.45);
+}
+#home {
+  --btn-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px rgba(255, 253, 246, 0.6), inset 0 1px 0 rgba(255,250,230,0.65), inset 0 -2px 3px rgba(59,42,10,0.35), 0 1px 3px rgba(0,0,0,0.4);
+  --btn-shadow-primary: inset 0 0 0 1px var(--btn-edge-primary), inset 0 0 0 3px rgba(255, 253, 246, 0.6), inset 0 1px 0 rgba(255,253,240,0.8), inset 0 -2px 3px rgba(90,64,12,0.35), 0 2px 5px rgba(0,0,0,0.45);
+}
+/* Saved flip restated last again (see sweep note). */
+button.story-save-saved, button.story-save-saved:hover,
+button.profile-save-saved, button.profile-save-saved:hover {
+  background: #a8d5a8;
+  color: #1d3319;
+  box-shadow: var(--btn-shadow);
+}
