@@ -11914,20 +11914,26 @@ function noteAchievements() {
     return row;
   }
 
-  // ---------- Funny loading lines (v473) ----------
+  // ---------- Funny loading lines (v473; one line per wait, v480) ----------
   //
-  // One shared list and rotator for the app's genuinely long
-  // waits: the campaign-start "Starting..." state and the AI DM
-  // turn wait in AI Chat. The first line shows at once, then a
-  // new one every 1200 ms until the wait ends; the returned stop
-  // function is idempotent, and every wait below stops it on
-  // every exit path (success, error, cancel, modal close). The
-  // lines live in the wait's note/status line, never in a button:
-  // a busy button keeps its own state label (the locked button
-  // rule, and the Story Creator's 2026-12-08 precedent). The
-  // Story Creator's own AI waits keep their separate static
-  // one-line pick (STORY_AI_BUSY_MESSAGES) — Nathan ruled that
-  // surface static, so it is deliberately not rotated.
+  // One shared list for the app's genuinely long waits: the
+  // campaign-start "Starting..." state and the AI DM turn wait
+  // in AI Chat. Each wait picks ONE line at random when it
+  // starts and shows that same line until the wait ends (v473
+  // cycled through the list every 1200 ms; Nathan, 2026-12-16:
+  // "it cycles through all the funny loading sayings instead
+  // of just showing one"). No timer runs during a wait, so
+  // nothing can ever write over whatever replaces the line when
+  // the wait finishes; the returned stop function is an
+  // idempotent no-op kept so every wait below still calls it on
+  // every exit path (success, error, cancel, modal close)
+  // exactly as before. The lines live in the wait's note/status
+  // line, never in a button: a busy button keeps its own state
+  // label (the locked button rule, and the Story Creator's
+  // 2026-12-08 precedent). The Story Creator's own AI waits
+  // keep their separate static one-line pick
+  // (STORY_AI_BUSY_MESSAGES) — Nathan ruled that surface
+  // static, so it is deliberately not shared.
   var LOADING_LINES = [
     "Rolling for initiative\u2026",
     "Bribing the goblin\u2026",
@@ -11944,24 +11950,35 @@ function noteAchievements() {
     "Consulting the ancient tomes\u2026",
     "Checking for traps\u2026",
     "Asking the bard to keep it down\u2026",
-    "Feeding the mimic, just in case\u2026"
+    "Feeding the mimic, just in case\u2026",
+    "Rolling up a new hero\u2026",
+    "Bribing the innkeeper\u2026",
+    "Polishing the tavern mugs\u2026",
+    "Measuring fifty feet of rope\u2026",
+    "Brewing something that might be a potion\u2026",
+    "Shaking out the wizard's hat\u2026",
+    "Lighting the lanterns\u2026",
+    "Stoking the campfire\u2026",
+    "Counting the rations\u2026",
+    "Negotiating with the bridge troll\u2026",
+    "Saddling the horses\u2026",
+    "Reading the quest board\u2026",
+    "Hiding the treasure\u2026",
+    "Teaching the skeleton to dance\u2026",
+    "Oiling the secret door's hinges\u2026",
+    "Warming the tavern stew\u2026"
   ];
   function startLoadingLines(onLine) {
     var idx = Math.floor(Math.random() * LOADING_LINES.length);
     onLine(LOADING_LINES[idx]);
-    var timer = setInterval(function () {
-      idx = (idx + 1) % LOADING_LINES.length;
-      onLine(LOADING_LINES[idx]);
-    }, 1200);
     var stopped = false;
     return function stopLoadingLines() {
       if (stopped) return;
       stopped = true;
-      clearInterval(timer);
     };
   }
 
-  // The start flows' wait: the rotating line rides in the start
+  // The start flows' wait: the picked line rides in the start
   // modal's note line while the Go button shows "Starting...".
   // One handle covers both start modals (they never wait at the
   // same time); beginning a wait ends any wait before it.
@@ -14709,11 +14726,14 @@ function noteAchievements() {
     if (!currentCampaign || !currentCampaign.ai_dm_enabled || !currentUser) return;
     aiDmTurnBusy = true;
     var cid = currentCampaign.id;
-    // While the turn runs, the banner rotates the funny loading
-    // lines (v473) instead of sitting on one static "thinking"
-    // line. The rotator stops in the finally below, which every
-    // exit path passes through; the tick re-checks the campaign,
-    // so it can never write into another campaign's banner.
+    // While the turn runs, the banner shows the one funny
+    // loading line picked for this wait (v473; one line per
+    // wait since v480) instead of a static "thinking" line. The
+    // line is written once, when the wait starts, and no timer
+    // runs behind it; the stop call in the finally below, which
+    // every exit path passes through, is a no-op kept for
+    // symmetry. The callback re-checks the campaign, so it can
+    // never write into another campaign's banner.
     var stopDmWait = startLoadingLines(function (line) {
       if (currentCampaign && currentCampaign.id === cid && aiDmTurnBusy) {
         aiDmSetStatus(line, cid);
