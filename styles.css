@@ -9528,3 +9528,15 @@ body.light button.trash-btn:hover { background: rgba(156, 58, 38, 0.10); }
 body.light #app-dialog-modal .modal-box {
   background: #fffdf6;
 }
+
+/* Character card (fix-batch 124): while a card is open, the compact
+   header's duplicated pieces go away — the small portrait, the
+   name/class/HP lines, and the header ability grid all repeat inside
+   the sheet (large portrait, sheet head, sheet scores), so the open
+   card reads as one enlarged sheet instead of two copies stacked.
+   The summary bar itself stays as the tap-to-minimize strip (its
+   chevron and any HP buttons remain); collapsing restores the
+   compact header exactly as it was. */
+.card.sheet.card-open:not(.pending-card) .npc-summary .npc-pic,
+.card.sheet.card-open:not(.pending-card) .npc-summary .npc-id,
+.card.sheet.card-open:not(.pending-card) .card-scores { display: none; }
