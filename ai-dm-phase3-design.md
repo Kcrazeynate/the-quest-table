@@ -20,9 +20,19 @@ gaps both phases deliberately left:
    machinery that only exists for one table on the outside-AI
    path. An AI DM campaign's State is nobody's job today.
 
-**Status: DESIGN — written 2026-12-16 for Nathan to rule on. No
-code was changed for this study.** The recommendations are §10;
-everything before them is the ground they stand on.
+**Status: RULED — Nathan ruled all 10 recommendations "A" on
+2026-12-16 (~20:54 PT) and gave the build go the same evening
+(~20:58 PT, "Build Phase 3"). Build in progress, report-first
+(Rec 10A); build package:
+`fix-rehearsal/2026-12-16-ai-dm-phase3/`.** Added ruling
+(2026-12-16 ~20:57 PT): for published-adventure starters, the
+framework generation does what it does from the premise — no
+forced clean-room renaming — and those starters are ALWAYS
+FREE, never gated by subscription limits (the subscription
+buys hosting/infrastructure only, never content); the honest
+copy line stays — the site AI runs its own version of the
+premise. The recommendations are §10; everything before them
+is the ground they stand on.
 
 **Code and data read for this study:** `ai-dm-live-design.md`
 (Phase 1) and `ai-dm-phase2-design.md` (Phase 2, as launched);
