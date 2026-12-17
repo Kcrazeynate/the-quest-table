@@ -1376,7 +1376,15 @@
         res = await db.rpc("leave_party", { p_party_id: partyId });
       } catch (e) {}
     }
-    if (res.error) { appAlert("Could not leave the table: " + (res.error.message || "try again.")); return; }
+    if (res.error) {
+      // Fix-batch 141: never show the raw database error to the
+      // user — in phone check #13 a Postgres constraint message
+      // reached the screen word for word. The real error goes to
+      // the console for diagnosis; the user gets plain language.
+      console.error("leave_party failed:", res.error);
+      appAlert("Could not leave the table. Please try again.");
+      return;
+    }
     location.reload();
   }
 
@@ -1411,8 +1419,13 @@
     try { res = await db.rpc("leave_campaign", { p_campaign_id: campaignId }); } catch (e) { res = { error: e }; }
     if (res.error) {
       var msg = String((res.error && res.error.message) || "");
+      // Fix-batch 141: same plain-language rule as the table leave
+      // above — leave_campaign's sole-owner path deletes the table
+      // too, so the same database failure could arrive through this
+      // door word for word. Console keeps the real error.
+      console.error("leave_campaign failed:", res.error);
       if (/could not find the function/i.test(msg)) appAlert("Could not leave the campaign. " + PARTY_UNAVAILABLE);
-      else appAlert("Could not leave the campaign: " + msg);
+      else appAlert("Could not leave the campaign. Please try again.");
       return;
     }
     location.reload();
@@ -2342,7 +2355,7 @@
       : "Leave the table with " + label + "? They go back to your vault and leave this party's story.";
     if (!(await appConfirm(ask))) return;
     var res = await db.rpc("leave_table_character", { p_character_id: charId });
-    if (res.error) { appAlert(gateErrorMessage(res.error) || ("Could not leave the table: " + (res.error.message || "try again."))); return; }
+    if (res.error) { console.error("leave_table_character failed:", res.error); appAlert(gateErrorMessage(res.error) || "Could not leave the table. Please try again."); return; }
     location.reload();
   }
 
