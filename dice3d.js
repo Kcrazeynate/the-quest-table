@@ -1704,7 +1704,14 @@ function buildPickers() {
   }
   var rm = document.getElementById("design-remove");
   if (rm) {
-    rm.addEventListener("click", function () {
+    rm.addEventListener("click", async function () {
+      // Delete pattern (fix-batch 98): removing the design asks
+      // first — the app's styled confirm when it is loaded (the
+      // window.appConfirm bridge in app.js), native confirm
+      // otherwise.
+      var msg = "Remove your custom dice design? You can upload it again any time.";
+      var ok = window.appConfirm ? await window.appConfirm(msg, "Remove", "Keep it") : window.confirm(msg);
+      if (!ok) return;
       removeCustomDesign();
       setStyle({ feltDesign: "plain" });
       updateCustomDesignUI();
