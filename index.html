@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=282">
+<link rel="stylesheet" href="styles.css?v=283">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -79,7 +79,7 @@
         <label for="auth-gamertag">Gamer tag</label>
         <input type="text" id="auth-gamertag" placeholder="Your gamer tag" autocomplete="nickname" maxlength="30">
       </div>
-      <button type="button" id="auth-signin-btn">Sign in</button>
+      <button type="button" id="auth-signin-btn" class="primary">Sign in</button>
       <p class="hint"><button type="button" id="auth-toggle-mode" class="link-btn">Create one</button></p>
       <p class="hint"><button type="button" id="auth-forgot-btn" class="link-btn">Forgot password?</button></p>
       <p id="auth-error" class="error hidden"></p>
@@ -500,7 +500,7 @@
         <label for="message-body">Message</label>
         <textarea id="message-body" rows="3" placeholder="Write a message"></textarea>
         <div class="row">
-          <button type="submit">Post</button>
+          <button type="submit" class="primary">Post</button>
           <button type="button" id="messages-refresh">Refresh</button>
         </div>
       </form>
@@ -542,7 +542,7 @@
             <p class="hint">The Maps tab shows the latest entry's map as the current area.</p>
           </div>
         </div>
-        <button type="submit">Add entry</button>
+        <button type="submit" class="primary">Add entry</button>
       </form>
     </section>
 
@@ -2144,7 +2144,7 @@
       <label class="aichat-party-decision"><input type="checkbox" id="aichat-party-decision"> This post states a party decision</label>
       <p class="hint">Tick it only when the group has actually decided together — a post marked as a party decision ends the round and the AI resolves it at once.</p>
       <div class="row aichat-composer-row">
-        <button type="submit">Send</button>
+        <button type="submit" class="primary">Send</button>
         <button type="button" id="aichat-dictate">Dictate</button>
         <button type="button" id="aichat-refresh">Refresh</button>
       </div>
@@ -2366,7 +2366,7 @@
     <h2 id="story-start-title">Start this story</h2>
     <div id="story-start-body"></div>
     <div class="row">
-      <button type="button" id="story-start-go-btn">Start campaign</button>
+      <button type="button" id="story-start-go-btn" class="primary">Start campaign</button>
       <button type="button" id="story-start-cancel-btn">Keep editing</button>
     </div>
     <p class="hint" id="story-start-note"></p>
@@ -2701,7 +2701,7 @@
     <p id="app-dialog-text"></p>
     <input id="app-dialog-input" type="text" class="hidden" autocomplete="off">
     <div class="row">
-      <button type="button" id="app-dialog-ok">OK</button>
+      <button type="button" id="app-dialog-ok" class="primary">OK</button>
       <button type="button" id="app-dialog-cancel" class="hidden">Cancel</button>
     </div>
   </div>
@@ -2827,6 +2827,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=478"></script>
+<script src="app.js?v=479"></script>
 </body>
 </html>
