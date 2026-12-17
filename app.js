@@ -32768,18 +32768,28 @@ function noteAchievements() {
 // keep running the old build with no sign of it (the pre-v380 copy
 // behind the "missing pins" report).
 //
-// How it works: the build number is the app.js?v=NNN this page loaded
-// with (every deploy bumps it in index.html). On boot, every few
-// minutes, and whenever the tab becomes visible again, the checker
-// fetches version.json with the cache bypassed and reads the build
-// number the live site serves (falling back to reading index.html
-// if version.json is missing). version.json is written at deploy
-// time with the same number. If the served build is NEWER than the running
-// one, the notice appears. Dismissing remembers that build number
-// only: if a still newer build lands later, the notice may return.
-// Nothing ever auto-reloads and nothing blocks input; Reload is the
-// user's own tap, so a half-typed message or a battle in progress is
-// never interrupted by the notice itself.
+// How it works: the build number is the qt-build meta stamp in
+// index.html (<meta name="qt-build" content="NNN">). Every deploy —
+// full or styles-only — bumps that stamp and version.json to the
+// same new number, so the stamp names the build of the page itself,
+// whatever files the release changed. (Before v494 the running
+// build was read from the app.js?v=NNN cache-buster, which a
+// styles-only release deliberately leaves alone; the two numbers
+// then disagreed forever, the notice returned every few minutes,
+// and its own Reload could never clear it — fix-batch 125. The
+// app.js?v= parse remains below as a fallback for a page whose
+// index.html predates the meta stamp.) On boot, every few minutes,
+// and whenever the tab becomes visible again, the checker fetches
+// version.json with the cache bypassed and reads the build number
+// the live site serves (falling back to reading index.html if
+// version.json is missing). version.json is written at deploy time
+// with the same number as the meta stamp. If the served build is
+// NEWER than the running one, the notice appears. Dismissing
+// remembers that build number only: if a still newer build lands
+// later, the notice may return. Nothing ever auto-reloads and
+// nothing blocks input; Reload is the user's own tap, so a
+// half-typed message or a battle in progress is never interrupted
+// by the notice itself.
 (function () {
   var DISMISS_KEY = "qt-update-dismissed-version";
   var CHECK_EVERY_MS = 4 * 60 * 1000;
@@ -32788,7 +32798,27 @@ function noteAchievements() {
   var noticeEl = null;
   var pendingVersion = 0;
 
+  // The build stamp: the qt-build meta tag carried in index.html.
+  // The launcher bumps it on EVERY deploy, in lockstep with
+  // version.json, so it names the build even when the release did
+  // not touch app.js.
+  function buildStamp(html) {
+    var m = /<meta[^>]*name="qt-build"[^>]*content="(\d+)"/.exec(html || "");
+    if (!m) m = /<meta[^>]*content="(\d+)"[^>]*name="qt-build"/.exec(html || "");
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
+  function appJsStamp(html) {
+    var m = /app\.js\?v=(\d+)/.exec(html || "");
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
   function runningVersion() {
+    var meta = document.querySelector('meta[name="qt-build"]');
+    var v = meta ? parseInt(meta.getAttribute("content") || "", 10) : 0;
+    if (v) return v;
+    // Fallback for a document that predates the meta stamp: the
+    // app.js?v= cache-buster this page loaded with.
     var scripts = document.querySelectorAll('script[src*="app.js?v="]');
     for (var i = 0; i < scripts.length; i++) {
       var m = /app\.js\?v=(\d+)/.exec(scripts[i].getAttribute("src") || "");
@@ -32798,8 +32828,7 @@ function noteAchievements() {
   }
 
   function servedVersion(html) {
-    var m = /app\.js\?v=(\d+)/.exec(html || "");
-    return m ? parseInt(m[1], 10) : 0;
+    return buildStamp(html) || appJsStamp(html);
   }
 
   function dismissedVersion() {
