@@ -1,0 +1,161 @@
+[
+  {
+    "changes": {},
+    "date": "2026-12-06",
+    "facts": [
+      "Dragon of Icespire Peak opened in Riverton, morning at the Lantern Inn; Ferol and Emric resting by a fire, Verla back at her shop, stones back in the ring.",
+      "A trader reports a white dragon, Cryovain, over the ridge at dusk, seen settling on Icespire Peak north of Riverton.",
+      "The guard captain's board lists three jobs: Dwarven Excavation (east), Gnomengarde (southeast), Umbrage Hill (southwest).",
+      "The party chose Gnomengarde first and left Riverton southeast with the cart and horse."
+    ],
+    "scene": "Dragon of Icespire Peak opens in Riverton"
+  },
+  {
+    "scene": "The Mimic Attacks",
+    "date": "2026-12-11",
+    "facts": [
+      "The suspect barrel in the north alcove was untested; the poke with the wand was still the test and nothing had fought back yet.",
+      "The party was waiting on its own call: who pokes the suspect barrel and who stands ready."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Combat in Gnomengarde",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was waiting on Milo and Sylvie to roll Initiative for the mimic fight; those rolls are now in and corrected (Milo 12, Sylvie 3).",
+      "The mimic was at full health (58) before Round 1; Liora's Guiding Bolt and Finn's Fire Bolt brought it to 39.",
+      "Liora's skin was its normal colour before the wild magic surge turned it blue for an hour."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Defeating the Mimic",
+    "date": "2026-12-11",
+    "facts": [
+      "The mimic was alive at 4 of 58 health in the north alcove, its pseudopod grappling Bram; Milo's Round 2 turn was still to come.",
+      "Bram was grappled by the mimic (speed 0, stuck to its pseudopod).",
+      "The party was at 711 XP, 189 from level 3."
+    ],
+    "changes": {
+      "xp": "90 each to Milo, Sylvie, Liora, Finn, Bram (mimic CR 2, 450 total split 5 ways). Milo and Sylvie went from 711 to 801 on their sheets."
+    }
+  },
+  {
+    "scene": "Gathering Mimic Proof",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was still to take proof of the dead mimic; Ulla had only said a tooth or piece would be proof enough for Korboz.",
+      "The mimic's remains had not yet been searched, and Milo's first wand was stuck with no known way to free it yet."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Searching the Mimic and Wine Room",
+    "date": "2026-12-11",
+    "facts": [
+      "Whether anything of Orryn and Warryn or any treasure remained in the wine room was unknown before the search.",
+      "The wine bottle was only an offer from Ulla, not yet taken, and the kings' door was the stated next stop."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "The Pantry",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was in the wine room with the kings' door as the stated next stop; they stopped at the pantry on the way, which is where Warryn was last seen.",
+      "Whether the furniture between the wine room and the pantry was safe was untested before Milo poked it all with his remaining wand."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Searching the Pantry",
+    "date": "2026-12-10",
+    "facts": [
+      "The pantry was still unsearched at a first look, with no sign of a struggle by the door and the flour scoop hanging by the flour bin \u2014 superseded by the proper search, which found the scoop on the floor behind a crate and the pressed-flat patch and empty crate space at the back."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Back at the kings' door",
+    "date": "2026-12-10",
+    "facts": [
+      "The kings' door in the throne room was still locked and chained, with King Gnerkli shut in with King Korboz, before Milo showed Korboz the proof and Korboz opened it.",
+      "Milo's first poking wand was still stuck fast in the dead mimic in the wine room before Korboz sent solvent to free it.",
+      "The Gnomengarde quest was still Active before the kings were freed and the treasury gifts were laid out."
+    ],
+    "changes": {
+      "xp": "90 each to Milo, Sylvie, Liora, Finn, Bram (ending the shapechanger's hold on Gnomengarde and bringing the kings back, the same weight as the mimic fight itself). Milo and Sylvie went from 801 to 891 XP on their sheets; Level 3 is at 900, nine XP to go."
+    }
+  },
+  {
+    "scene": "Gnomengarde rewards split",
+    "date": "2026-12-11",
+    "facts": [
+      "The four Gnomengarde gifts were laid out in the treasury unassigned, and who would carry each was undecided.",
+      "Milo still held both thin wooden poking wands, to return to Fibblestib."
+    ],
+    "changes": {
+      "items": [
+        "Milo gained the Wand of Pyrotechnics (7 charges) and returned the Wooden wands x2 to Fibblestib.",
+        "Sylvie gained and wears the Clockwork Amulet.",
+        "Finn (NPC companion) received the hat of wizardry."
+      ]
+    }
+  },
+  {
+    "scene": "The pole of collapsing goes to Finn too",
+    "date": "2026-12-11",
+    "facts": [
+      "The pole of collapsing was unclaimed on the treasury table, with Bram or the cart as the suggested carriers."
+    ],
+    "changes": {
+      "items": [
+        "Finn (NPC companion) took the pole of collapsing; all four gifts are now carried."
+      ]
+    }
+  },
+  {
+    "scene": "A short rest at Gnomengarde, then the road home",
+    "date": "2026-12-11",
+    "facts": [
+      "Bram was at 21 of 24 HP after the mimic fight.",
+      "Liora still had blue skin and butterfly wings from Gnomengarde's wild magic.",
+      "Finn's hat of wizardry was not yet attuned.",
+      "The party was still at Gnomengarde, with the road back to Riverton and the captain's report ahead of them."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Gnomengarde turn-in: LEVEL 3",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was still to give the guard captain the Gnomengarde report in Riverton market square, and Milo still held the wrapped gnome tooth.",
+      "The party was level 2 at 891 XP, nine XP from level 3."
+    ],
+    "changes": {
+      "xp": "40 each to Milo, Sylvie, Liora, Finn, Bram (Gnomengarde turn-in, Sylvie's report sung in the square, Performance 17). Milo and Sylvie went from 891 to 931 on their sheets and everyone leveled to 3: Milo HP 30, Sylvie HP 24, Liora HP 25, Finn HP 20, Bram HP 33."
+    }
+  },
+  {
+    "scene": "Long rest at the Lantern Inn",
+    "date": "2026-12-11",
+    "facts": [
+      "The party was in Riverton market square after the Gnomengarde turn-in, still needing a long rest before the next job.",
+      "Sylvie's three College of Lore proficiencies and two Expertise skills were all still unpicked.",
+      "Spell slots and daily resources spent at Gnomengarde had not yet been restored by a long rest."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Sylvie plays the Lantern common room",
+    "date": "2026-12-11",
+    "facts": [
+      "Sylvie's Performance roll for the common-room tale and hat had not been made yet; the outcome tiers were set (+7 vs DC 12).",
+      "Sylvie had 19 GP before the hat was counted."
+    ],
+    "changes": {
+      "gold": "9 GP to Sylvie (Angela): hat held 8 GP worth in mixed coin, innkeeper added 1 GP. Sylvie went from 19 to 28 GP on her sheet."
+    }
+  }
+]
