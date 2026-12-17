@@ -1144,3 +1144,46 @@ Nathan: item 119 (v480) misunderstood him — "I wanted it to be the flat color 
 In the party list, a character card's compact header already shows the small portrait, name, class/level, HP/AC, and the six ability boxes. Opening the card expands the full sheet directly underneath, which repeats the portrait (large), the name and class line, and the same six ability boxes — so the player sees the basic stats twice, stacked. Nathan's ask: opening the card should read as the card enlarging, not a second copy appearing — "make the little one go away." Fix shape: when a character card is expanded, hide the compact header's duplicated elements (small portrait + header ability grid; keep whatever the collapse affordance needs so the card can still be closed), leaving the full sheet as the single copy; collapsing restores the compact header exactly as today. Verify against the live sheet renderer which header elements the expanded sheet duplicates (portrait, name/class line, HP/AC, ability grid) and hide exactly those, no more. Batched per the small-fix rule; build only when Nathan says to fix it. Clarification (Nathan, 2026-12-16 ~23:31 PT): the little header stays hidden the whole time the card is open — "until it's minimized again."
 
 SHIPPED as v490, 2026-12-17 (package fix-rehearsal/2026-12-16-loop-item124-card-dup-stats/): styles.css only, one appended block — while a sheet card carries .card-open, the compact header's .npc-pic, .npc-id, and .card-scores are display:none; the summary bar itself stays (chevron + any HP buttons) as the tap-to-minimize strip, and the class-driven hide restores the compact header exactly on minimize. Independent checker: Items 1/2/3/5 PASS, Item 4 FAIL on a collateral leak — pendingCharCard shares the .card-open markup but its expanded view has no duplicates, so opening a pending card would have hidden its only portrait and name; fix pass added :not(.pending-card) to the three selectors → delta check PASS 5/5. Clone rehearsal PASS 6/6 (closed/open/minimized states exact on player + NPC cards; an opened pending card keeps portrait and name at runtime; cleanup zero). Phone check still Nathan's: open Milo's card — one set of stats; minimize — compact header back; a pending-approval card still shows portrait and name when opened.
+
+---
+
+## IDEA (unnumbered — not a build item, no build slot): Parental controls
+
+Raised by Nathan by voice while driving, 2026-12-17 ~07:50 PT, verbatim: "Something that I just thought about that the site doesn't have especially if it gets turned into an app is parental controls." IDEA ONLY — logged for a later design conversation on Nathan's word; nothing designed, nothing built.
+
+Why it matters, the real surface: kids already play at tables (Nathan's own boys are 13 and 12); profile characters are public and the friends/Mission Board system means strangers can find and invite accounts; AI DM narration and AI Chat have no content-level control; Discord voice links take players off-platform; and if the site becomes an app, the app stores will ask about kids' safety and parental controls directly (age gate, parent-managed accounts). Pieces a later design would likely consider: age declaration at signup; a parent-managed child account type; a per-table family-friendly/content-level setting the AI DM honours; parent control over invites, friends, and off-platform links for child accounts.
+
+Added by Nathan, same conversation (~07:50 PT), verbatim: "Perhaps there has to be some kind of disclaimer that you have to be certain age to use it by yourself because most AIs have to be used only by the right age of people anyways." So the idea gains an age disclaimer/gate: a stated minimum age to hold an account and use the site (especially its AI features) on your own, with younger players only under a parent-managed account. Design note for later: the AI features run on providers (Gemini) whose own terms already set age minimums, so the site's minimum should be checked against the providers' terms when this is designed, not invented.
+
+## 125. Update notice can never be satisfied after a styles-only release (sweep 2026-12-17, Lens 1 #1)
+The update checker compares version.json's appVersion against the app.js?v=NNN stamp; styles-only releases (v483, v486, v490) deliberately drive them apart, so a fully current user is told an update awaits and the notice's own Reload button can never clear it — only the × dismiss works. Evidence: live tree has version.json 490 vs app.js?v=489; sweep report ~/workspace/dnd-hub/sweep-2026-12-17/REPORT.md. Size S.
+
+## 126. Several v485 delete handlers never check the delete result (sweep 2026-12-17, Lens 1 #2)
+DM animation, quest, NPC, map place, places-list deletes and the world unsave await the delete and reload the list without reading the result — an RLS denial or offline drop looks exactly like a delete that "didn't take," with no message (a silent tap under the locked button rule). The vault/story/device deletes do check; these were left behind by the sweep. Size S.
+
+## 127. Pending AI DM roll request never expires and is not tied to its campaign (sweep 2026-12-17, Lens 1 #3)
+qtPendingRollRequest in localStorage is set by the collection Roll button and consumed by ANY later Dice-tab roll in ANY books-on campaign, with the fulfilment invoke fired un-awaited after the key is already deleted — a stale request can fulfil with the wrong roll, and a failed invoke loses the trigger silently. Size S–M.
+
+## 128. Battle deletes ignore combatRetry's returned error (sweep 2026-12-17, Lens 1 #4)
+Combatant remove and Clear Battle discard the retry helper's error return and proceed as if cleared; a non-deadlock failure resurrects the "cleared" battle at round 1 with no message. Possibly the mechanism behind the parked fix-batch 55 report. Size S.
+
+## 129. NPC met flag has no client surface (sweep 2026-12-17, Lens 1 #5; also Lens 3 #5)
+Phase 3's npcs.met/met_where is written only by the Edge Function; the client never reads or writes it, the NPC list shows no met state or toggle, and the State tab's "People met" is read-only — a wrong AI flip is invisible and uncorrectable in-app, and re-enters the State from the rows. Size S–M.
+
+## 130. State tools vanish when an AI DM campaign has no DB State version yet (sweep 2026-12-17, Lens 1 #6)
+loadState renders Edit State / Version history only inside the found-State branch; a newly enabled or failed-handoff campaign falls into the file branch and the DM gets no tools and no explanation. Size S.
+
+## 131. Ended campaigns still offer "Leave table" on Profile cards (sweep 2026-12-17, Lens 1 #7)
+The v482/item-105 ruling was applied to the My Campaigns cards only; Profile campaign cards render Leave table unconditionally and can route an ended campaign into the leave flow. Flagged in the v482 build report as needing a ruling; recorded here as an open item. Size S.
+
+## 132. Full-exit confirm's last-character count can disagree with the server's (sweep 2026-12-17, Lens 1 #8, latent)
+The client counts remaining characters skipping pending rows; the v488 server function counts them all. In an approved-plus-pending same-table state the confirm can promise a full exit the server does not perform. No current flow produces the state; latent. Size S.
+
+## 133. In Player mode the DM's forms stay visible but silently no-op (sweep 2026-12-17, test-rig walk finding)
+When an owner who also plays is auto-derived into Player mode, DM-gated actions (log entry save, battle Next Turn, approvals) render their forms but submission silently returns — a dead control with no message, the exact trap the rig's DM fixture fell into. Either hide/disable the forms in Player mode or say why a tap did nothing. Evidence: test-rig walk run 1 adjudication (addLogEntry/nextTurn early-return on isActingDm while the forms render under data-mode="interact"). Size S–M.
+
+---
+
+## PINNED (unnumbered — do not build yet): AI DM full-cycle test campaign
+
+Pinned by Nathan 2026-12-17 ~08:29 PT ("pin that for a little bit later"). A short purpose-built test campaign for the AI DM full cycle: three or four turns, then a short battle, then awards — nice and short, NOT a multi-day campaign — covering all the basic steps the AI DM should handle. It must also exercise the new status effects (e.g. a character gets poisoned), so it gets built/run AFTER the conditions/concentration tracker exists, specifically to prove conditions work end to end. Build only on Nathan's later word.
