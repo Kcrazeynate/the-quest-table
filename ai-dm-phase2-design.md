@@ -8,7 +8,7 @@ Nobody approves damage, gold, XP, items, or quest progress by tapping
 a card. The DM/owner's human check comes afterwards, through an
 audit-and-challenge path that never blocks play.
 
-**Status: DESIGN — RULED by Nathan on 2026-12-16: all 10 recommendations "A", with two amendments.** Recommendation 7A stands with his instruction "as automatic as we can make it" (battle bookkeeping fully automatic — tracker-owned HP during battle, deferred XP/temp HP applied automatically when the battle ends, no manual steps). Recommendation 8 is amended: the second switch exists, but it defaults to ON whenever the AI DM is enabled — a group that wants to do its own bookkeeping turns it off deliberately. (Reading applied: at Phase 2 launch, campaigns whose AI DM is already on get bookkeeping on by default, DM seat free to turn it off.) Build mode is report-first (10A). **LAUNCHED as v477 on 2026-12-16** on Nathan's authorization (~14:08 PT: the mid-battle deferral deviation signed off, launch order ruled — small fixes first, then Phase 2; v475 Dictate and v476 safe-area launched ahead of it, and the Phase 2 client was rebased onto the live v476 tree with the rebase proven by diff in both directions). Build, six checker passes, three clone rehearsals (live model), and the start-flow screenshot walk are complete in `fix-rehearsal/2026-12-16-ai-dm-phase2/` (REPORT.md carries the launch record). The named deviation stands as launched: mid-battle gold/item/quest effects defer to the first post-battle resolution instead of applying mid-battle. Still Nathan's by hand: the two database webhooks (messages INSERT; ai_dm_collection_answers INSERT/UPDATE/DELETE → the gemini-ai function, service-role Authorization header, body {"action": "dm_hook"} merged with the payload) — until they exist, the app door carries the full flow.
+**Status: DESIGN — RULED by Nathan on 2026-12-16: all 10 recommendations "A", with two amendments.** Recommendation 7A stands with his instruction "as automatic as we can make it" (battle bookkeeping fully automatic — tracker-owned HP during battle, deferred XP/temp HP applied automatically when the battle ends, no manual steps). Recommendation 8 is amended: the second switch exists, but it defaults to ON whenever the AI DM is enabled — a group that wants to do its own bookkeeping turns it off deliberately. (Reading applied: at Phase 2 launch, campaigns whose AI DM is already on get bookkeeping on by default, DM seat free to turn it off.) Build mode is report-first (10A). **LAUNCHED as v477 on 2026-12-16** on Nathan's authorization (~14:08 PT: the mid-battle deferral deviation signed off, launch order ruled — small fixes first, then Phase 2; v475 Dictate and v476 safe-area launched ahead of it, and the Phase 2 client was rebased onto the live v476 tree with the rebase proven by diff in both directions). Build, six checker passes, three clone rehearsals (live model), and the start-flow screenshot walk are complete in `fix-rehearsal/2026-12-16-ai-dm-phase2/` (REPORT.md carries the launch record). The named deviation stands as launched: mid-battle gold/item/quest effects defer to the first post-battle resolution instead of applying mid-battle. Still Nathan's by hand: the two database webhooks (messages INSERT; ai_dm_collection_answers INSERT/UPDATE/DELETE → the gemini-ai function, service-role Authorization header — the standard dashboard payload, NO custom body: the dashboard form cannot add one; since function v9/v10 the door routes on the payload's table + event type and recognises the service role by env-key equality or the bearer's JWT role claim, the discord-notify pattern) — until they exist, the app door carries the full flow.
 
 ## Superseded design — read this first
 
@@ -1567,6 +1567,22 @@ gate for the hook action only:
   the round, it still triggers the resolution. This is the event
   the old design's single messages hook could not see, and it is
   why Phase 2 needs the second hook.
+
+  *As-built correction (2026-12-16, function v9/v10):* the
+  dashboard sends a fixed payload (`{type, table, schema, record,
+  old_record}`) and offers no way to add an `action` field, so the
+  door admits a call when the payload's table is one of the two
+  hook tables and its type is INSERT/UPDATE/DELETE (the explicit
+  `{action: "dm_hook"}` body still works too). The service-role
+  check is also not a bare string compare against the env key:
+  the deployed env holds a different service-role credential form
+  than the legacy JWT the hooks carry, so — following
+  discord-notify's documented pattern — the caller is recognised
+  by env-key equality OR by a JWT role claim of `service_role`
+  (the gateway has already verified the signature; verify_jwt is
+  on). Production probes verified the door through both an
+  external call and a pg_net call carrying the Discord hooks' own
+  stored header. Full record in the Phase 2 package REPORT.md.
 
 Two doors knocking for the same event is the normal case, and it
 is safe for the Phase 1 reasons, extended: the campaign turn lock
