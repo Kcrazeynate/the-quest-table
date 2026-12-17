@@ -1371,7 +1371,7 @@
       // Pending member/character: seat character back to vault, retry.
       try {
         var mine = await db.from("characters").select("id").eq("party_id", partyId).eq("user_id", currentUser.id);
-        for (var i = 0; i < ((mine.data || []).length); i++) await db.rpc("leave_table_character", { p_character_id: mine.data[i].id });
+        for (var i = 0; i < ((mine.data || []).length); i++) await db.rpc("leave_table_character", { p_character_id: mine.data[i].id, p_exit_membership: false });
         res = await db.rpc("leave_party", { p_party_id: partyId });
       } catch (e) {}
     }
@@ -2328,7 +2328,18 @@
   async function leaveTableCharacter(charId, charName) {
     if (!charId) return;
     var label = charName || "this character";
-    if (!(await appConfirm("Leave the table with " + label + "? They go back to your vault and leave this party's story."))) return;
+    // Full exit (fix-batch 102): with no other character of yours
+    // at this table, leaving ends your membership too (the server
+    // does the same count), so the confirm says so plainly.
+    var others = 0;
+    Object.keys(charByPlayer).forEach(function (k) {
+      var c = charByPlayer[k];
+      if (c && c.id !== charId && currentUser && c.user_id === currentUser.id) others++;
+    });
+    var ask = others === 0
+      ? "Leave the table with " + label + "? They go back to your vault. This is your last character here, so you leave the table too, and it will no longer show for you. You can come back with a fresh invite, or an invite from a friend at the table."
+      : "Leave the table with " + label + "? They go back to your vault and leave this party's story.";
+    if (!(await appConfirm(ask))) return;
     var res = await db.rpc("leave_table_character", { p_character_id: charId });
     if (res.error) { appAlert(gateErrorMessage(res.error) || ("Could not leave the table: " + (res.error.message || "try again."))); return; }
     location.reload();
@@ -4875,7 +4886,7 @@
     box.innerHTML = "";
     if (!viewedProfileId || !currentUser || viewedProfileId === currentUser.id) return;
     var hostCampaigns = (myCampaigns || []).filter(function (c) {
-      return c.owner_id === currentUser.id || (c.party_id && isPartyDm(c.party_id));
+      return c.owner_id === currentUser.id || (c.party_id && isPartyDm(c.party_id)) || (c.party_id && (myParties || []).some(function (p) { return p.id === c.party_id; }));
     });
     if (!hostCampaigns.length) return;
     box.innerHTML = '<div class="row"><select id="profile-invite-campaign" aria-label="Campaign to invite to">' +
@@ -5772,7 +5783,7 @@ async function loadProfileRecord() {
   async function sendMyCharacterToVault(charId) {
     var res;
     try {
-      res = await db.rpc("leave_table_character", { p_character_id: charId });
+      res = await db.rpc("leave_table_character", { p_character_id: charId, p_exit_membership: false });
     } catch (e) { res = { error: e }; }
     if (res.error) return (res.error && res.error.message) || "try again.";
     return "";
@@ -5945,14 +5956,14 @@ function noteAchievements() {
       return;
     }
     var hostCampaigns = myCampaigns.filter(function (c) {
-      return c.owner_id === currentUser.id || (c.party_id && isPartyDm(c.party_id));
+      return c.owner_id === currentUser.id || (c.party_id && isPartyDm(c.party_id)) || (c.party_id && myParties.some(function (p) { return p.id === c.party_id; }));
     });
     list.innerHTML = friendsCache.map(function (f) {
       var invite = hostCampaigns.length
         ? '<div class="row"><select data-friend-invite-campaign="' + escapeHtml(f.user_id) + '">' +
             hostCampaigns.map(function (c) { return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</option>'; }).join("") +
           '</select><button type="button" data-friend-invite="' + escapeHtml(f.user_id) + '">Invite to campaign</button><span class="hint" data-friend-invite-note="' + escapeHtml(f.user_id) + '"></span></div>'
-        : '<p class="hint">You host no campaigns yet, so there is nothing to invite them to.</p>';
+        : '<p class="hint">You are not playing in a campaign yet, so there is nothing to invite them to.</p>';
       return '<div class="card"><p class="title">' + escapeHtml(f.display_name || "Player") + '</p>' +
         '<div class="actions"><button type="button" data-friend-view="' + escapeHtml(f.user_id) + '">View profile</button>' +
         '<button type="button" data-friend-remove="' + escapeHtml(f.user_id) + '">Unfriend</button></div>' +
