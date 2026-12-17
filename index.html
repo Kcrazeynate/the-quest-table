@@ -6,7 +6,7 @@
 <!-- Build stamp: bumped on EVERY deploy, in lockstep with
      version.json (fix-batch 125). The new-version checker in
      app.js reads this number as the running build. -->
-<meta name="qt-build" content="496">
+<meta name="qt-build" content="497">
 <title>The Quest Table</title>
 <link rel="icon" href="assets/icon-180.png?v=2">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
@@ -420,6 +420,13 @@
         <p class="hint">Dungeon Master view. Only you see this; players see the normal Home.</p>
         <h3>Party status</h3>
         <div id="dm-party-status" class="list"></div>
+        <!-- Pending character approvals (fix-batch 159): on the
+             player Home this list sits under "Your party"; here it
+             sits under Party status, filled by the same
+             renderPendingCharacters from refreshDmScreen. It renders
+             its own heading and stays empty unless someone is
+             waiting for approval. -->
+        <div id="dm-pending-list"></div>
         <h3>Current quest and story</h3>
         <div id="dm-quest-state" class="list"></div>
         <h3>Battle</h3>
@@ -2840,6 +2847,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=496"></script>
+<script src="app.js?v=497"></script>
 </body>
 </html>
