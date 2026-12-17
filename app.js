@@ -10349,7 +10349,7 @@ function noteAchievements() {
       }
       return '<option value="">?</option>';
     }
-    var keys = Object.keys(QT_CLASS_DATA.crXp).sort(function (a, b) {
+    var keys = Object.keys(QT_CLASS_DATA.crXp).filter(function (k) { return k.charAt(0) !== "_"; }).sort(function (a, b) {
       return (QT_CLASS_DATA.crXp[a].xp || 0) - (QT_CLASS_DATA.crXp[b].xp || 0);
     });
     return keys.map(function (k) {
