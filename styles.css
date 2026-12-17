@@ -10,19 +10,27 @@
   --float-right: max(18px, env(safe-area-inset-right), calc(50% - 484px));
   --float-left: max(18px, env(safe-area-inset-left), calc(50% - 420px));
   /* Button family (fix-batch 117, flattened by fix-batch 119,
-     ruled 2026-12-16): FLAT solids only. Nathan's phone review
-     of the v479 engraved-plaque finish: "All the highlighting
-     is distracting" — so no gradients, no specular band, no
-     striping, no engraved hairline, and no text-shadow on any
-     button label. The F palette survives as flat solids, each
-     taken from a stop of the v479 gradient it replaces: muted
-     bronze for ordinary actions, bright gold for the ONE
-     primary per context and for a toggle's ON state, muted red
-     for destructive, dim bronze for a toggle's OFF state — OFF
-     vs ON is carried by the fill colour alone. Shape stays
-     Shape 4's geometry minus the engraving: near-square 5px
-     corners, a thin darker edge (a 1px inset ring), and one
-     soft neutral drop shadow. */
+     frame restored by fix-batch 123, ruled 2026-12-16): the F
+     palette as FLAT solids, each taken from a stop of the v479
+     gradient it replaces: muted bronze for ordinary actions,
+     bright gold for the ONE primary per context and for a
+     toggle's ON state, muted red for destructive, dim bronze
+     for a toggle's OFF state — OFF vs ON is carried by the
+     fill colour alone. Nathan's v479 phone review killed the
+     HIGHLIGHTING ("All the highlighting is distracting"): no
+     gradients, no specular band, no striping, and no
+     text-shadow on any button label. But the flat build also
+     removed Shape 4's plaque FRAME, which he never asked to
+     lose — clarified 2026-12-16 ~22:43 PT ("I wanted it to be
+     the flat color of F and the design", over the Shape 4
+     mock: "Like that"). So the frame is back as a LINE ONLY:
+     the outer rim (a 1px inset ring) plus the inner hairline
+     frame (--btn-line, a translucent dark-bronze line painted
+     as a 3px inset ring so it reads just inside the rim), on
+     near-square 5px corners, with one soft neutral drop
+     shadow. The line tone is per-theme (see the body.light
+     block at the sweep): warm dark bronze on the dark theme,
+     charcoal on the light theme. */
   --btn-bronze: #b28c48;
   --btn-bronze-hover: #c2a05e;
   --btn-gold: #dfae45;
@@ -32,8 +40,9 @@
   --btn-edge-primary: #7a5c1e;
   --btn-edge-danger: #5f2a20;
   --btn-text: #2b2113;
-  --btn-shadow: inset 0 0 0 1px var(--btn-edge), 0 1px 3px rgba(0,0,0,0.4);
-  --btn-shadow-primary: inset 0 0 0 1px var(--btn-edge-primary), 0 2px 5px rgba(0,0,0,0.45);
+  --btn-line: rgba(40, 28, 8, 0.5);
+  --btn-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px var(--btn-line), 0 1px 3px rgba(0,0,0,0.4);
+  --btn-shadow-primary: inset 0 0 0 1px var(--btn-edge-primary), inset 0 0 0 3px var(--btn-line), 0 2px 5px rgba(0,0,0,0.45);
 }
 
 * {
@@ -1554,13 +1563,13 @@ button:active {
 button.danger {
   background: var(--btn-red);
   color: #fdf3ec;
-  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), 0 1px 3px rgba(0,0,0,0.4);
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-line), 0 1px 3px rgba(0,0,0,0.4);
 }
 
 button.danger:hover {
   background: var(--btn-red);
   filter: none;
-  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), 0 1px 4px rgba(0,0,0,0.45);
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-line), 0 1px 4px rgba(0,0,0,0.45);
 }
 
 .row {
@@ -1890,7 +1899,7 @@ body.light .push-card {
 .card .actions button.small-danger {
   background: var(--btn-red);
   color: #fdf3ec;
-  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), 0 1px 3px rgba(0,0,0,0.4);
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-line), 0 1px 3px rgba(0,0,0,0.4);
 }
 
 /* Party member rows on the party card: one row per member, with the
@@ -1923,7 +1932,7 @@ body.light .push-card {
 .party-member-actions button.small-danger {
   background: var(--btn-red);
   color: #fdf3ec;
-  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), 0 1px 3px rgba(0,0,0,0.4);
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-line), 0 1px 3px rgba(0,0,0,0.4);
 }
 
 /* Transfer DM: a quiet control, only rendered for the current DM.
@@ -9282,12 +9291,13 @@ body.light #role-test-dm, body.light #role-test-player {
    design (v380 comment above): ON reads as a gold RING inside
    the dim fill plus full-bright text, never the gold fill.
    The ring is a state mark, not a decoration: fix-batch 119
-   keeps it as one flat gold band and drops the specular and
-   hairline layers it used to sit behind. */
+   keeps it as one flat gold band; fix-batch 123 sets the
+   plaque frame line just inside it (a 4px ring under the
+   band's 3px), like every other family button. */
 .pinned-toggle[aria-pressed="true"] {
   background: var(--btn-bronze-dim);
   color: #ffe9a8;
-  box-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px rgba(240, 201, 106, 0.9), 0 1px 3px rgba(0,0,0,0.4);
+  box-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px rgba(240, 201, 106, 0.9), inset 0 0 0 4px var(--btn-line), 0 1px 3px rgba(0,0,0,0.4);
   border: none;
 }
 /* Message-only open state stays quieter than any action:
@@ -9295,7 +9305,7 @@ body.light #role-test-dm, body.light #role-test-player {
 button.spell-help.active, .story-help-btn.active {
   background: var(--btn-bronze-dim);
   color: #ffe9a8;
-  box-shadow: inset 0 0 0 1px rgba(240, 201, 106, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(240, 201, 106, 0.85), inset 0 0 0 3px var(--btn-line);
 }
 /* Music skip vote: the button itself joins the toggle family
    (today it is gold in both states and .voted is invisible). */
@@ -9340,7 +9350,7 @@ button.profile-save-saved, button.profile-save-saved:hover {
 button.small-danger {
   background: var(--btn-red);
   color: #fdf3ec;
-  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), 0 1px 3px rgba(0,0,0,0.4);
+  box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-line), 0 1px 3px rgba(0,0,0,0.4);
 }
 .panel-dock-btn, .npc-toggle, .music-btn { border-radius: 5px; }
 .music-btn {
@@ -9397,7 +9407,7 @@ body.light .npc-toggle.active {
 body.light .pinned-toggle[aria-pressed="true"] {
   background: var(--btn-bronze-dim);
   color: #ffe9a8;
-  box-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px rgba(240, 201, 106, 0.9), 0 1px 3px rgba(0,0,0,0.4);
+  box-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px rgba(240, 201, 106, 0.9), inset 0 0 0 4px var(--btn-line), 0 1px 3px rgba(0,0,0,0.4);
   border: none;
 }
 /* Press feedback on ON toggles: the ON box-shadow outranked
@@ -9410,9 +9420,21 @@ body.light .pinned-toggle[aria-pressed="true"] {
 .ai-dm-endorse.selected:active, .music-skip-btn.voted:active {
   box-shadow: var(--btn-shadow-primary), inset 0 2px 5px rgba(0, 0, 0, 0.3), inset 0 0 0 999px rgba(0, 0, 0, 0.08);
 }
-/* (The fix-batch 117 hairline-resolution blocks that stood
-   here are gone with the hairline itself — fix-batch 119: one
-   flat shadow variable now serves every surface and theme.) */
+/* Light theme frame line (fix-batch 123): the line turns
+   charcoal on parchment. --btn-line is redeclared here for the
+   family's INLINE shadows (a var() in a regular property
+   resolves on the element, so those pick the charcoal up
+   directly), and the two shadow variables are redefined with
+   the same values as :root because a custom property's var()
+   resolves where the property is defined — :root's copies
+   carry the dark theme's line no matter what body.light does
+   to --btn-line (the trap fix-batch 117's resolution blocks
+   existed for). */
+body.light {
+  --btn-line: rgba(33, 25, 16, 0.55);
+  --btn-shadow: inset 0 0 0 1px var(--btn-edge), inset 0 0 0 3px var(--btn-line), 0 1px 3px rgba(0,0,0,0.4);
+  --btn-shadow-primary: inset 0 0 0 1px var(--btn-edge-primary), inset 0 0 0 3px var(--btn-line), 0 2px 5px rgba(0,0,0,0.45);
+}
 /* Saved flip restated last again (see sweep note). */
 button.story-save-saved, button.story-save-saved:hover,
 button.profile-save-saved, button.profile-save-saved:hover {
