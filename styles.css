@@ -9507,3 +9507,24 @@ body.light button.trash-btn:hover { background: rgba(156, 58, 38, 0.10); }
 /* Card action rows carry their own button padding; the trash can
    keeps its snug square padding there too. (Fix pass 2.) */
 .card .actions button.trash-btn { padding: 0.35rem; }
+
+/* Confirm dialog placement (fix-batch 100): the shared are-you-sure
+   dialog (#app-dialog-modal) anchored to the very top of the
+   screen, so on the home-screen app its box top — title included —
+   sat under the frosted status strip (47-59px) and read ghosted
+   (the v476 safe-area fix deliberately left modals alone; this is
+   the modal's own fix). Push the dialog's top padding past the
+   safe area: the box top moves from 32px to 32px + the inset,
+   fully below the strip; where the inset is 0 nothing moves. The
+   box background is also pinned at this specificity in both themes
+   (the same opaque values .modal-box already carries) so the
+   dialog can never wash out. */
+#app-dialog-modal {
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+}
+#app-dialog-modal .modal-box {
+  background: #342f27;
+}
+body.light #app-dialog-modal .modal-box {
+  background: #fffdf6;
+}
