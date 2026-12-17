@@ -20,7 +20,18 @@ gaps both phases deliberately left:
    machinery that only exists for one table on the outside-AI
    path. An AI DM campaign's State is nobody's job today.
 
-**Status: RULED — Nathan ruled all 10 recommendations "A" on
+**Status: LAUNCHED as v484 on 2026-12-17 — Nathan's
+conditional go (2026-12-16 ~23:41 PT) discharged: the
+independent checker came back clean (CHECKER-REPORT.md incl.
+both delta checks, CHECKER-121.md — all PASS) and the clone
+rehearsal came back clean (REHEARSAL.md S1–S13 with defects
+D1/D2 fixed and re-proven live in REHEARSAL-2.md R1/R2; item
+121 live-proven R3–R8; no unresolved critical or major
+findings). Production: SQL applied twice + read-back verified,
+gemini-ai function v11 ACTIVE, site v484 hash-verified on both
+origins, State publisher + watcher hook live. Launch record:
+`fix-rehearsal/2026-12-16-ai-dm-phase3/REPORT.md`. Earlier
+status: RULED — Nathan ruled all 10 recommendations "A" on
 2026-12-16 (~20:54 PT) and gave the build go the same evening
 (~20:58 PT, "Build Phase 3"). Build in progress, report-first
 (Rec 10A); build package:
