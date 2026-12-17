@@ -1,0 +1,264 @@
+Title: The Dead of Emberford
+
+One-sentence premise: In the farming village of Emberford, the dead have begun climbing out of their graves, the autumn caravan is two days overdue, and the party must find what is raising the dead before dawn breaks on the third night.
+
+Player-facing description: Emberford is a quiet farming village in Valenor, and its dead are supposed to stay buried. For three nights, they have not. Graves open on their own, the newly dead shamble back toward the houses they left, and the caravan carrying the village's winter grain and wages has vanished on the old road. The gravedigger has already been arrested, but the dead keep rising. Three trails lead into the mystery, and the first suspect is not the whole story.
+
+Lowest level: 1
+Highest level: 3
+Party size: 4
+Starting level: 1
+Setting / world: Emberford, a small farming village in Valenor, surrounded by wheat fields, an old barrow field, and the mill road.
+Tone and genre: Cozy-creepy beginner mystery with shambling dead, village secrets, and a hopeful ending.
+Estimated length: One-shot (about 4 to 5 hours, or two short sessions)
+Structure: Node-based
+Status: Ready to run
+
+Hook: The party arrives in Emberford at dusk, hired as road guards or simply passing through, and finds the village green in an uproar. Reeve Aldous Crane has arrested Old Tomas Brann, the gravedigger, because a dead man's ring was found in Tomas's hut and the dead began rising the night Tomas was seen digging after dark. As the party listens, a fresh grave behind the chapel splits open and a zombie claws its way out in front of the whole village.
+
+Alternative hook: A frightened girl named Lina Brann begs the party for help because her grandfather, the gravedigger, has been locked in the village storehouse and the dead keep rising anyway. She says her grandfather is innocent, but she will not say what she saw the night the trouble started.
+
+What the players know at the start: The dead have been rising for three nights. The autumn caravan, carrying winter grain and the village's wages, is two days overdue and was last seen on the old road. Old Tomas Brann is the first suspect. The party has until dawn, when the caravan master was expected to leave the district for good, and three places need investigation: the graveyard, the chapel crypt, and the old road where the caravan vanished. They may investigate in any order.
+
+DM-only background (what really happened): Centuries ago, the founders of Emberford cut a pale, warm-glowing stone, the Ember Stone, from the old barrow field and set it in a socket beneath the chapel. As long as the stone rested in its socket, the dead of Emberford slept undisturbed. The stone was never magic the village talked about; it was simply the reason the graveyard was quiet, and most villagers had forgotten it existed.
+
+Three nights ago, Harlan Voss, master of the autumn caravan, pried the Ember Stone out of its socket and stole it. Harlan owes a large debt to a moneylender in the city of Dunmere, and a collector there offered him enough coin for the stone to clear the debt and keep his wagons, his house, and his family. Harlan learned the stone's value from a tomb-robber's tale and its hiding place from a careless remark by the chapel keeper. He took it during the caravan's last stop in Emberford, while the village was busy loading grain.
+
+The night the stone left the crypt, the dead began to rise. They are not commanded by anyone. They are simply dead who can no longer rest, and they shamble toward the warmth and light of the living because that is all they remember wanting. One of the caravan guards died of fright on the old road when the first dead rose near the waystation, and his corpse rose as a ghoul.
+
+Harlan staged the caravan's disappearance to cover the theft. He told the village that bandits attacked the caravan on the old road, hid the wagons at the abandoned mill on the mill road, and paid off the two surviving guards to keep quiet. He plans to slip away with the stone and the caravan's pay-chest at dawn, before anyone connects the empty socket to the rising dead.
+
+Old Tomas Brann, the gravedigger, found the first risen dead and has spent the last three nights quietly reburying them so the village would not panic. The dead man's ring in his hut belonged to a corpse Tomas reburied, not one he robbed. Tomas's granddaughter Lina saw Harlan leaving the chapel crypt with a glowing bundle the night the stone vanished, and Harlan threatened her family if she told anyone. Lina is lying to protect her grandfather and herself.
+
+Reeve Aldous Crane does not know about the theft. He wants a culprit quickly, before fear empties the village, and Tomas is the easiest answer.
+
+Antagonist name: Harlan Voss
+
+Antagonist goal: Sell the Ember Stone to a collector in Dunmere, pay off his debt, and disappear with the caravan's pay-chest before Emberford learns the stone is gone.
+
+Antagonist plan: Keep the wagons hidden at the old mill, let the village blame Tomas for the rising dead, and slip away at dawn with the stone and the pay-chest. If the party finds the mill, he will offer them a bargain, and if they refuse, he will set the mill alight with the caravan's grain inside rather than be caught.
+
+Antagonist motivation: Harlan is a proud man who fell into debt after two bad harvests and a wrecked wagon. He believes the stone is a forgotten rock nobody will miss, that the dead rising is a coincidence he did not cause, and that one theft is a fair price for keeping his family from ruin.
+
+Stakes: If the party fails, the dead will keep rising every night, Emberford will have to abandon its homes and its graveyard, and the village's winter grain and wages will be gone with Harlan. The Ember Stone will be sold in Dunmere, and the dead of Emberford will never rest.
+
+Failure condition: Dawn arrives with the Ember Stone still missing from its socket. Nobody has to die for the party to lose. Harlan escapes with the stone and the pay-chest, the dead keep rising, and the village must evacuate to the chapel or abandon Emberford altogether.
+
+Climax: At the abandoned mill on the mill road, the party finds the hidden caravan wagons and Harlan Voss with the Ember Stone, which is cracked from where he pried it out. Risen dead close in on the mill, drawn by the stone's light. The party must get the stone back, decide how to mend it, and decide what happens to Harlan before dawn. They may fight Harlan and his chained dead, sneak the stone away, persuade him to give it up, or strike a bargain with him. Then the stone must be carried back through the rising dead and set in its socket before dawn.
+
+Rewards: The village offers 150 gold pieces from the village purse and a potion of healing for each party member. Brother Anselm gives the party the Ember Lantern, an uncommon wondrous item. While lit, the lantern sheds warm light in a 20-foot radius. Once each dawn, a creature holding it can use an action to give allies within 10 feet advantage on saving throws against being frightened for 1 minute. If the party spends the caravan's pay-chest silver to mend the Ember Stone, the gold reward is reduced to 50 gold pieces, because the village must make up the lost wages.
+
+Progression: Use milestone progression. Award a milestone, reaching level 2, when the party discovers the middle twist: that the dead rise because the Ember Stone was stolen, not because of Tomas. Award another milestone, reaching level 3, when the ward is restored or the adventure ends. In a one-shot, the party levels up after the adventure if the DM wants the consequence to carry into the next story.
+
+Locations / scenes:
+
+Location 1
+Name: Emberford Village Green and the Embered Hearth Inn
+Description: Villagers argue in frightened knots around the well while Reeve Aldous guards the storehouse where Tomas is locked up. The inn's common room is the party's base, and the first risen dead may shamble onto the green at dusk. Lina watches from the inn doorway, waiting to see whether the party can be trusted.
+Read-aloud text: Smoke rises from chimneys into a cold, starless dusk, and every door in Emberford is barred before dark. Villagers cluster around the well in low, frightened voices, and behind the chapel, fresh earth is already heaped beside an open grave.
+Read-aloud trigger: When the party arrives in Emberford.
+
+Location 2
+Name: The Graveyard and Tomas's Hut
+Description: Fresh graves stand open and empty, older graves are undisturbed, and drag marks in the damp earth lead from the newest graves toward the village, not away from it. Tomas's hut holds his shovel, a spade, clean grave dirt, and the dead man's ring in a cloth bundle beside a half-written letter. A small pair of boot prints, Lina's, runs from the hut toward the chapel.
+Read-aloud text: The graveyard smells of turned earth and cold rain. Half a dozen fresh graves gape open, their headstones still leaning where they were set this week, while the old graves beside them lie quiet and untouched.
+Read-aloud trigger: When the party enters the graveyard.
+
+Location 3
+Name: The Chapel and the Crypt
+Description: The chapel is small, whitewashed, and cold. Beneath it, the crypt holds the empty socket where the Ember Stone rested, its edges freshly chipped, with stone dust on the floor and a dropped pry bar hidden behind a burial slab. Brother Anselm can explain what the stone was and what its absence means, if the party earns his trust.
+Read-aloud text: Candlelight barely reaches the corners of the little chapel, and the air below smells of dust and old flowers. In the crypt, an empty stone socket gapes in the wall like a missing tooth, its edges chipped and bright against the dark.
+Read-aloud trigger: When the party enters the crypt beneath the chapel.
+
+Location 4
+Name: The Old Road and the Waystation
+Description: The caravan's wheel ruts leave the old road and turn toward the mill road instead of continuing toward Dunmere. At the ruined waystation, a broken wagon wheel, scattered grain, and a guard's dropped spear mark where the caravan stopped. The dead guard's corpse has risen as a ghoul and still paces the waystation, guarding nothing.
+Read-aloud text: The old road runs straight and empty between the wheat fields, but the caravan's wheel ruts do not follow it. They turn aside at the waystation, where a broken wheel leans against a roofless wall and scattered grain glints in the mud.
+Read-aloud trigger: When the party follows the caravan's trail to the waystation.
+
+Location 5
+Name: The Barrow Field
+Description: Low grassy mounds stretch across the field where Emberford's oldest dead were buried centuries ago. The dead rise thickest here, drawn toward the village, and the largest barrow is open, its capstone cracked where the Ember Stone was cut from it long ago. The field shows what the village will face every night if the ward is not restored.
+Read-aloud text: The barrow field rolls away under a grey sky, mound after mound of old grass and older stone. The largest barrow stands open, its capstone split, and fresh footprints in the dew lead from its dark mouth toward Emberford.
+Read-aloud trigger: When the party crosses the barrow field.
+
+Location 6
+Name: The Abandoned Mill
+Description: The mill's wheel is broken and its sails hang still, but fresh wagon tracks lead inside, and the caravan wagons are hidden behind stacked grain sacks. Harlan has chained two zombies by the door as a warning, and oil lanterns hang near the dry grain. The Ember Stone glows weakly in a sack by Harlan's bedroll, cracked down one side.
+Read-aloud text: The old mill leans over the dry millpond, its broken wheel creaking in the wind. Inside, behind a wall of grain sacks, the missing caravan wagons stand in a row, and a pale light glows from a sack beside a bedroll, like a coal that will not go out.
+Read-aloud trigger: When the party enters the abandoned mill.
+
+NPCs:
+
+NPC 1
+Name: Old Tomas Brann
+Role: Gravedigger and first suspect
+Appearance and personality: A stooped human man in his sixties with mud on his boots, big gentle hands, and a voice worn down to a whisper. He is tired, frightened, and too proud to beg, and he keeps looking toward the inn doorway where his granddaughter waits.
+What they want: Tomas wants to be freed, his name cleared, and his granddaughter kept safe. He has been reburying the risen dead at night and wants the village to know he was protecting them, not robbing them.
+What they know: He found the first risen dead three nights ago and has reburied five of them since. He knows the dead rise only from fresh graves, not old ones. He does not know who stole the Ember Stone, but he saw lamplight in the chapel crypt the night the trouble started.
+
+NPC 2
+Name: Reeve Aldous Crane
+Role: Reeve of Emberford and the village's law
+Appearance and personality: A broad human man in a patched wool cloak, carrying a cudgel he has never used. He is blunt, worried, and desperate to look in control. He becomes angry whenever anyone suggests the village's trouble is his fault or that Tomas might be innocent.
+What they want: Aldous wants the dead put down, the caravan found, and a culprit named before fear empties the village. He wants something different from the party: a quick, quiet ending with Tomas blamed, not a long investigation that exposes how little the village guard was watching.
+What they know: He knows Tomas was seen digging after dark and that a dead man's ring was found in Tomas's hut. He knows the caravan is overdue and that Harlan is a respected trader. He does not know about the Ember Stone or the empty socket.
+
+NPC 3
+Name: Lina Brann
+Role: Tomas's granddaughter
+Appearance and personality: A brave human girl of twelve with muddy boots, her grandfather's shovel slung over one shoulder. She is quick, stubborn, and watchful, and she goes quiet whenever Harlan's name is mentioned.
+What they want: Lina wants her grandfather freed and her family kept safe from Harlan's threats.
+What they know: She saw Harlan leaving the chapel crypt with a glowing bundle the night the stone vanished, and Harlan threatened her family if she told anyone. She lies at first and says she saw her grandfather digging up graves, because blaming Tomas keeps Harlan from coming after her family. Her lie has a good reason: she is protecting the people she loves from a man who threatened them.
+
+NPC 4
+Name: Brother Anselm
+Role: Chapel keeper
+Appearance and personality: A gentle, forgetful old human priest with ink-stained fingers and a habit of talking to the chapel mice. He is embarrassed about the crypt and slow to admit what he does not know.
+What they want: Anselm wants the Ember Stone returned to its socket, the dead at rest, and the village to forgive him for forgetting to guard the crypt.
+What they know: He knows the Ember Stone kept the dead at rest, that its socket is empty, and that the stone was cut from the largest barrow centuries ago. He knows the stone is cracked and that the crack must be sealed with silver before the ward will hold. He does not know who took it, though he remembers Harlan asking strange questions about the crypt's old stones.
+
+NPC 5
+Name: Harlan Voss
+Role: Caravan master and the real thief
+Appearance and personality: A confident human man in a fine traveler's coat that is starting to fray at the cuffs. He is charming, quick with a smile, and frightened underneath it. He talks like a man who has already decided his story and is only waiting for others to believe it.
+What they want: Harlan wants to pay his debt, keep his wagons and his family, and leave Emberford at dawn with the stone and the pay-chest. He will bargain, lie, or burn the mill rather than be caught.
+What they know: He stole the Ember Stone from the chapel crypt, staged the bandit attack, hid the wagons at the old mill, and paid the surviving guards to keep quiet. He knows the stone is cracked and that a collector in Dunmere is waiting for it. He does not believe the dead rising has anything to do with him.
+
+Encounters:
+
+Encounter 1
+Type: Social
+Objective: Question Tomas, Reeve Aldous, and Lina; discover that their stories do not agree.
+Creatures: None
+CR: None
+Terrain and tactics: The village green is crowded and frightened. Aldous pressures the party to blame Tomas quickly. Tomas refuses to explain the ring until he believes the party will protect Lina. Lina lies badly when asked what she saw the night the trouble started.
+
+Encounter 2
+Type: Combat
+Objective: Put down the risen dead in the graveyard and learn that only fresh graves are opening.
+Creatures: 3 zombies
+CR: 1/4
+Terrain and tactics: Open graves, headstones, and soft earth create difficult terrain. The zombies shamble toward the nearest living creature and do not use tactics. The fight teaches new players how combat works and ends quickly.
+
+Encounter 3
+Type: Exploration
+Objective: Search the chapel crypt, find the empty socket and the hidden pry bar, and learn what the Ember Stone was.
+Creatures: 2 skeletons
+CR: 1/4
+Terrain and tactics: The crypt is narrow, dark, and dusty. Two skeletons of long-dead chapel guardians rise when the socket is touched. They stop fighting if the party speaks the name of the Ember Stone aloud or returns the pry bar to its hiding place, showing that the crypt's dead are guardians, not enemies.
+
+Encounter 4
+Type: Combat
+Objective: Follow the caravan's trail to the waystation and survive the dead guard.
+Creatures: 1 ghoul, 2 zombies
+CR: 1 and 1/4
+Terrain and tactics: The ruined waystation has broken walls, a collapsed roof, and scattered grain. The ghoul, once a caravan guard, hides among the rubble and tries to paralyze one party member before the zombies close in. The encounter can be avoided by approaching quietly and circling the waystation.
+
+Encounter 5
+Type: Combat
+Objective: Cross the barrow field and reach the mill road without being overwhelmed by the rising dead.
+Creatures: 4 zombies, 1 ogre zombie
+CR: 1/4 and 2
+Terrain and tactics: Low mounds, tall grass, and mist limit sight. The ogre zombie is slow and can be lured away, outrun, or avoided entirely by skirting the largest barrow. The party does not need to fight this encounter; reaching the mill road is the goal.
+
+Encounter 6
+Type: Social
+Objective: Confront Harlan Voss at the abandoned mill, recover the Ember Stone, and decide what happens to him and the caravan's goods.
+Creatures: Harlan Voss, represented by a bandit captain, and 2 zombies
+CR: 2 and 1/4
+Terrain and tactics: The mill is full of dry grain, oil lanterns, and stacked sacks. Harlan keeps two zombies chained by the door as a warning and threatens to drop a lantern into the grain if the party attacks. Fighting can drive him off, but only getting the stone back and returning it to the crypt before dawn can put the dead to rest.
+
+Secrets and clues:
+
+Secret or clue 1
+Text: Only fresh graves are opening. The old graves in the graveyard and the ancient barrows are undisturbed except for the largest barrow, whose capstone was cracked long ago.
+What conclusion it supports: The dead are not being raised by a spell that targets the graveyard. Something that used to keep the newly dead at rest has stopped working.
+How it can be found: Search the graveyard or ask Tomas.
+
+Secret or clue 2
+Text: A dead man's ring was found in Tomas's hut beside a half-written letter, and the grave dirt on his shovel is clean, not freshly turned.
+What conclusion it supports: Tomas reburied the dead instead of robbing them, and the ring was taken from a corpse he put back to rest.
+How it can be found: Search Tomas's hut or earn Tomas's trust.
+
+Secret or clue 3
+Text: The chapel crypt holds an empty socket with freshly chipped edges, stone dust on the floor, and a pry bar hidden behind a burial slab.
+What conclusion it supports: Something was pried out of the crypt three nights ago, the night the dead began to rise.
+How it can be found: Search the crypt or earn Brother Anselm's trust.
+
+Secret or clue 4
+Text: The caravan's wheel ruts leave the old road and turn toward the mill road, and the waystation shows a broken wheel and scattered grain but no sign of a bandit fight.
+What conclusion it supports: The caravan was never attacked by bandits. It was diverted on purpose.
+How it can be found: Follow the caravan's trail or search the waystation.
+
+Secret or clue 5
+Text: Lina saw lamplight in the chapel crypt and a man leaving with a glowing bundle the night the trouble started, and she is frightened whenever Harlan's name is mentioned.
+What conclusion it supports: Lina is lying to protect her family from the man who took the stone.
+How it can be found: Earn Lina's trust, notice her fear when Harlan is named, or confront her gently about what she really saw.
+
+Secret or clue 6
+Text: The missing caravan wagons are hidden at the abandoned mill, and the Ember Stone, cracked and glowing weakly, lies in a sack beside Harlan's bedroll.
+What conclusion it supports: Harlan staged the bandit attack, stole the Ember Stone, and plans to leave at dawn with the stone and the pay-chest.
+How it can be found: Follow the wheel ruts to the mill or track Harlan from the village.
+
+Quests / objectives:
+
+Quest 1
+Giver: Reeve Aldous Crane
+Goal: Find the missing caravan and put down the rising dead.
+Completion condition: The party follows the caravan's trail to the waystation and the mill, and the dead stop rising before dawn.
+Reward: 150 gold pieces from the village purse and the gratitude of Emberford.
+
+Quest 2
+Giver: Lina Brann
+Goal: Prove her grandfather Tomas is innocent and find out what really happened the night the dead began to rise.
+Completion condition: The party discovers the empty socket, the pry bar, or the hidden wagons, and clears Tomas's name in front of the village.
+Reward: Lina gives the party her grandfather's silver spade, and Tomas teaches the party the burial prayer, granting advantage on checks to calm or turn the risen dead during the climax.
+
+Quest 3
+Giver: Brother Anselm
+Goal: Restore the Ember Stone to its socket before dawn so the dead can rest.
+Completion condition: The party recovers the stone, mends or sets it, and places it in the crypt socket before dawn breaks.
+Reward: Brother Anselm gives the party the Ember Lantern and a potion of healing for each party member.
+
+Quest 4
+Giver: Old Tomas Brann
+Goal: Protect Lina and rebury the risen dead with dignity instead of burning them.
+Completion condition: The party puts down or lays to rest at least three risen dead without burning the graveyard, and keeps Harlan from harming Lina's family.
+Reward: Tomas gives the party his spare set of gravedigger's tools and tells them where the old barrow road leads, a safe route toward Dunmere for the next adventure.
+
+Adventure checklist evidence:
+
+Three separate leads: The graveyard trail, the chapel crypt trail, and the caravan road trail can each be investigated in any order. Each lead independently points toward the stolen Ember Stone, Harlan's staged attack, or Tomas's innocence.
+
+Twist in the middle and twist at the end: In the middle, the party learns that Tomas did not raise the dead; the dead rise because the Ember Stone was stolen from the chapel crypt, and Tomas has been quietly reburying them. At the end, the party learns that the caravan was never attacked by bandits; Harlan staged the attack, stole the stone to pay a debt, and hid the wagons at the old mill. The first suspect, Tomas, is not the villain and is not the whole story.
+
+Choice with a real cost: The Ember Stone is cracked and must be sealed with silver before the ward will hold. The party must choose: melt down the caravan's pay-chest silver to mend the stone, saving the village but leaving Emberford without its winter wages; set the stone cracked, so the dead rest tonight but the ward will fail again within a year; or accept Harlan's bargain and let him leave with the pay-chest in exchange for the stone, saving the village but letting the thief go free. Every option saves Emberford at a real cost.
+
+Non-combat way to win and way to lose without dying: The party can win without combat by sneaking the stone out of the mill, persuading Harlan to give it up, exposing him to Reeve Aldous, luring the dead away from the crypt, and setting the stone in its socket before dawn. When the ward is restored, the risen dead collapse where they stand. They can lose without dying if dawn arrives with the stone still missing: Harlan escapes, the dead keep rising, and the village must evacuate or abandon Emberford.
+
+NPC who wants something different and NPC who lies for a good reason: Reeve Aldous wants a quick, quiet ending with Tomas blamed and the investigation closed, not the truth about the stone. Lina lies about seeing her grandfather digging up graves because Harlan threatened her family if she told what she really saw.
+
+Consequence that carries forward: The price paid changes Emberford after the adventure. If the pay-chest silver is spent, the village faces a hungry winter and must find new work. If the stone is set cracked, the ward will fail again within a year and the village will need a new stone. If Harlan escapes, he and the collector in Dunmere remain a threat, and the moneylender's debt is still unpaid. If Harlan is caught, the village must decide what justice means for a thief who stole to save his family. Tomas's cleared name, Lina's trust, and the open barrow road toward Dunmere all carry into the next adventure.
+
+Endings:
+
+Ending 1
+Kind: Victory
+Text: The Ember Stone is mended and set in its socket before dawn. The risen dead collapse gently where they stand, and the villagers carry them back to their graves with dignity. Tomas is freed and cleared in front of the whole village, Lina runs to hug him, and the caravan's grain comes home. Emberford wakes to a quiet graveyard.
+
+Ending 2
+Kind: Negotiation
+Text: The party strikes a bargain with Harlan. He hands over the stone and the wagons, and the party lets him leave Emberford with his family and a little coin, but without the pay-chest. The ward is restored, the village is saved, and Harlan rides toward Dunmere owing a debt he still cannot pay. The collector is still waiting.
+
+Ending 3
+Kind: Compromise
+Text: The stone is restored, but the price is visible. Either the winter wages are gone, the stone is set cracked and will fail again within a year, or Harlan has gone free. The dead rest tonight, yet Emberford must live with what saving the village cost.
+
+Ending 4
+Kind: Retreat
+Text: The party escapes the mill without the stone. Dawn breaks, Harlan is gone with the stone and the pay-chest, and the dead keep rising. Nobody dies, but the villagers barricade themselves in the chapel, and by midday the first families begin leaving Emberford with whatever they can carry.
+
+Ending 5
+Kind: Tragic
+Text: The mill burns with the caravan's grain inside, or the party is driven off and the stone is lost. Emberford's dead rise night after night, the village is abandoned to the fields and the barrows, and the party carries the news to Dunmere, where a collector is still waiting to buy a stone that no longer belongs to anyone.
