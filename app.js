@@ -1803,6 +1803,13 @@
     profileLoadGen++; // invalidate pending profile loads (belt; reload follows)
     try { await db.auth.signOut(); } catch (e) {}
     try { localStorage.removeItem(ACTIVE_CAMPAIGN_KEY); } catch (e) {}
+    // A fresh sign-in always lands on Home (fix-batch 156): the
+    // remembered tab and Home sub-view live in sessionStorage,
+    // which survives this reload, so clear both here. A plain
+    // reload without signing out keeps them, and still puts you
+    // back where you were.
+    try { sessionStorage.removeItem("hub-current-tab"); } catch (e) {}
+    try { sessionStorage.removeItem(HOME_VIEW_KEY); } catch (e) {}
     location.reload();
   }
 
@@ -2818,7 +2825,20 @@
       var b = $(id);
       if (b) b.addEventListener("click", function () {
         var gate = $("gate");
-        if (gate && !gate.classList.contains("hidden")) enterApp();
+        if (!gate || gate.classList.contains("hidden")) return;
+        // The signed-in views are gated on a live session
+        // (fix-batch 152): a signed-in user at the gate (the join
+        // box, or the site admin previewing the visitor side)
+        // enters the app, but a signed-out visitor goes back to
+        // the landing page instead of into an app shell whose
+        // loaders can only fail. The recovery step counts as an
+        // auth surface even when a recovery session is live:
+        // leaving it lands on the landing page too, never
+        // mid-reset inside the app.
+        var recovery = $("auth-recovery");
+        var inRecovery = recovery && !recovery.classList.contains("hidden");
+        if (currentUser && !inRecovery) enterApp();
+        else showStore();
       });
     });
     // Store window buttons: sign up or sign in opens the gate, and
