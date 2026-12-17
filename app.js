@@ -439,6 +439,17 @@
       .replace(/'/g, "&#39;");
   }
 
+  // Delete pattern (fix-batch 98, Nathan's standing rule): every
+  // delete/remove control is this small trash-can icon button, never
+  // a big block; the are-you-sure dialog that follows it always
+  // names the target, so the words live in the dialog, not the
+  // button. attrs is a raw attribute string (the data-* hooks the
+  // binders use); label becomes the aria-label and tooltip.
+  var TRASH_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
+  function trashButton(attrs, label) {
+    return '<button type="button" class="trash-btn" ' + attrs + ' aria-label="' + escapeHtml(label) + '" title="' + escapeHtml(label) + '">' + TRASH_ICON + '</button>';
+  }
+
   function fmtTime(iso) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -1955,6 +1966,10 @@
   // native alert if it has not. Perf Batch B: the module itself no
   // longer loads at boot — see ensureDice3D below.
   window.appAlert = appAlert;
+  // Same bridge, for the one destructive action in dice3d.js
+  // (Remove my design, fix-batch 98): it asks through this confirm
+  // when the app has loaded, native confirm otherwise.
+  window.appConfirm = appConfirm;
 
   // ---------- Modal scroll seam (v473) ----------
   //
@@ -2097,7 +2112,7 @@
       }
       var s = document.createElement("script");
       s.type = "module";
-      s.src = "dice3d.js?v=49";
+      s.src = "dice3d.js?v=50";
       s.onload = function () { done(true); };
       s.onerror = function () { done(false); };
       document.head.appendChild(s);
@@ -5419,7 +5434,7 @@ async function loadProfileRecord() {
         '<div class="actions" data-mode="interact">' +
         '<button type="button" data-vault-view="' + escapeHtml(c.id) + '">Full sheet</button>' +
         '<button type="button" data-vault-edit="' + escapeHtml(c.id) + '">Edit</button>' +
-        '<button type="button" data-vault-delete="' + escapeHtml(c.id) + '">Delete</button>' +
+        trashButton('data-vault-delete="' + escapeHtml(c.id) + '"', 'Delete ' + (c.name || 'this character')) +
         '</div>' + bring + '</div>';
     }).join("");
     list.querySelectorAll("[data-vault-view]").forEach(function (btn) {
@@ -5451,7 +5466,11 @@ async function loadProfileRecord() {
       });
     });
     list.querySelectorAll("[data-vault-delete]").forEach(function (btn) {
-      btn.addEventListener("click", function () { deleteVaultCharacter(btn.dataset.vaultDelete); });
+      btn.addEventListener("click", function () {
+        var row = null;
+        rows.forEach(function (r) { if (r.id === btn.dataset.vaultDelete) row = r; });
+        deleteVaultCharacter(btn.dataset.vaultDelete, row ? row.name : null);
+      });
     });
     list.querySelectorAll("[data-vault-new-table]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
@@ -5685,9 +5704,9 @@ async function loadProfileRecord() {
     if (modal) modal.classList.add("hidden");
   }
 
-  async function deleteVaultCharacter(charId) {
+  async function deleteVaultCharacter(charId, charName) {
     if (!currentUser) return;
-    if (!(await appConfirm("Delete this character from your vault? This cannot be undone."))) return;
+    if (!(await appConfirm("Delete " + (charName || "this character") + " from your vault? This cannot be undone."))) return;
     var res = await db.from("characters").delete().eq("id", charId).eq("user_id", currentUser.id);
     if (res.error) {
       appAlert("Could not delete the character. Check the connection and try again.");
@@ -10520,7 +10539,7 @@ function noteAchievements() {
         else html += '<img class="story-img-preview" data-story-private-img="' + escapeHtml(value) + '" alt="" onerror="this.style.display=\'none\'">';
       }
       html += '<span class="row"><label class="story-upload-btn">Upload ' + f.label.toLowerCase() + '<input type="file" accept="image/*" data-story-image-upload data-list="' + key + '" data-idx="' + idx + '" data-field="' + f.key + '" style="display:none;"></label>';
-      if (value) html += '<button type="button" data-story-image-remove data-list="' + key + '" data-idx="' + idx + '" data-field="' + f.key + '">Remove image</button>';
+      if (value) html += trashButton('data-story-image-remove data-list="' + key + '" data-idx="' + idx + '" data-field="' + f.key + '"', 'Remove image');
       html += '</span><p class="hint" data-story-image-note data-list="' + key + '" data-idx="' + idx + '" data-field="' + f.key + '"></p>';
     } else if (f.type === "enemies") {
       html += storyEnemiesFieldHtml(key, idx, row);
@@ -10547,7 +10566,7 @@ function noteAchievements() {
       if (key === "locations" || key === "npcs" || key === "quests") {
         html += '<label><input type="checkbox" data-f="hidden"' + ((row.hidden === true || row.hidden === "true") ? " checked" : "") + '> Hide from board</label>';
       }
-      html += '<div class="actions"><button type="button" class="small-danger" data-story-remove="' + key + '" data-idx="' + idx + '">Remove this ' + def.singular + '</button></div></div>';
+      html += '<div class="actions">' + trashButton('data-story-remove="' + key + '" data-idx="' + idx + '"', 'Remove this ' + def.singular) + '</div></div>';
     });
     html += '<div class="row"><button type="button" data-story-add="' + key + '">Add ' + def.singular + '</button></div>';
     return html;
@@ -10846,7 +10865,7 @@ function noteAchievements() {
       '<p class="hint">The picture on the story\'s board card. It is player-facing, so pick something that sells the adventure without giving away a twist.</p>';
     if (cover) html += '<img class="story-cover-preview" src="' + escapeHtml(storyPublicImageUrl(cover)) + '" alt="Cover photo" onerror="this.style.display=\'none\'">';
     html += '<span class="row"><label class="story-upload-btn">Upload cover photo<input type="file" accept="image/*" data-story-cover-upload style="display:none;"></label>';
-    if (cover) html += '<button type="button" data-story-cover-remove>Remove cover</button>';
+    if (cover) html += trashButton('data-story-cover-remove', 'Remove cover');
     html += '</span><p class="hint" id="story-cover-note"></p></div>';
     return html;
   }
@@ -10932,7 +10951,7 @@ function noteAchievements() {
     // it already serves that spot, so a second button looked like
     // a duplicate.
     html += '<div class="row"><button type="button" id="story-save-btn" class="story-save-btn">Save story</button>';
-    if (s.id) html += '<button type="button" class="small-danger" id="story-delete-btn">Delete story</button>';
+    if (s.id) html += trashButton('id="story-delete-btn"', 'Delete the story ' + (s.title || s.name || 'this story'));
     html += '<span class="story-save-status"><label for="story-status-bottom">Status</label><select id="story-status-bottom">' +
       '<option value="draft"' + (s.status !== "ready" ? " selected" : "") + '>Draft</option>' +
       '<option value="ready"' + (s.status === "ready" ? " selected" : "") + '>Ready to run</option></select></span>';
@@ -11399,7 +11418,7 @@ function noteAchievements() {
 
   async function deleteStory() {
     if (!currentStory || !currentStory.id) return;
-    if (!(await appConfirm("Delete this story? This cannot be undone."))) return;
+    if (!(await appConfirm("Delete the story " + (currentStory.title || currentStory.name || "this story") + "? This cannot be undone."))) return;
     var res = await db.from("stories").delete().eq("id", currentStory.id);
     if (res.error) {
       var note = $("story-save-note");
@@ -11430,7 +11449,7 @@ function noteAchievements() {
     } else if (s.status !== "ready") {
       html += '<p class="hint">Mark the story Ready to run before sharing it on the Mission Board.</p>';
     } else if (s.shared) {
-      html += '<p>This story is shared on the Mission Board.</p><div class="row"><button type="button" id="story-unshare-btn">Remove from the Mission Board</button></div>';
+      html += '<p>This story is shared on the Mission Board.</p><div class="row">' + trashButton('id="story-unshare-btn"', 'Remove ' + (s.title || s.name || 'this story') + ' from the Mission Board') + '</div>';
     } else {
       html += '<div class="row"><button type="button" id="story-share-btn">Share to the Mission Board</button></div>';
     }
@@ -11440,6 +11459,7 @@ function noteAchievements() {
 
   async function storyShareToggle(unshare) {
     if (!currentStory || !currentStory.id || currentStory.status !== "ready") return;
+    if (unshare && !(await appConfirm("Remove " + (currentStory.title || currentStory.name || "this story") + " from the Mission Board? Campaigns already running from this story keep their own copy.", "Remove", "Keep it shared"))) return;
     var note = $("story-share-note");
     // Sharing goes through the share_story function, which checks
     // ownership, the Ready to run status, and the adventure
@@ -13516,6 +13536,7 @@ function noteAchievements() {
         if (status) { status.className = "error"; status.textContent = "Sign in to clear the key."; }
         return;
       }
+      if (!(await appConfirm("Remove your saved AI key? The site AI will stop working until you save a key again.", "Remove key", "Keep it"))) return;
       // Clear goes through the Edge Function too, so the Vault
       // secret is deleted with the row instead of orphaned.
       var cleared = await db.functions.invoke("gemini-ai", { body: { action: "clear_key" } });
@@ -15789,7 +15810,7 @@ function noteAchievements() {
       var mine = myEndpoint && d.endpoint === myEndpoint;
       return '<div class="row push-device-row"><span>' + escapeHtml(d.label) + (mine ? ' <span class="hint">(this device)</span>' : '') + '</span>' +
         '<button type="button" class="push-switch" data-push-id="' + escapeHtml(String(d.id)) + '" aria-pressed="' + on + '"' + (pushEnabledColumn ? '' : ' disabled') + '><span class="push-switch-knob"></span><span class="push-switch-label">' + (on ? "On" : "Off") + '</span></button>' +
-        '<button type="button" class="small-danger" data-push-remove="' + escapeHtml(String(d.id)) + '" data-push-label="' + escapeHtml(d.label) + '" data-push-endpoint="' + escapeHtml(d.endpoint) + '">Remove</button></div>';
+        trashButton('data-push-remove="' + escapeHtml(String(d.id)) + '" data-push-label="' + escapeHtml(d.label) + '" data-push-endpoint="' + escapeHtml(d.endpoint) + '"', 'Remove ' + d.label) + '</div>';
     }).join("");
     if (note) note.textContent = pushEnabledColumn ? "" : "Device toggles are not available on this site yet.";
     list.querySelectorAll("[data-push-id]").forEach(function (btn) {
@@ -18297,8 +18318,8 @@ function noteAchievements() {
 
   async function rejectPendingCharacter(player) {
     if (!isActingDm()) return;
-    if (!(await appConfirm("Reject this character? It goes back to its owner's vault."))) return;
-    var rowRes = await db.from("characters").select("id").eq("party_id", tableId()).eq("player", player).single();
+    var rowRes = await db.from("characters").select("id,name").eq("party_id", tableId()).eq("player", player).single();
+    if (!(await appConfirm("Reject " + ((rowRes.data && rowRes.data.name) || "this character") + "? It goes back to its owner's vault."))) return;
     if (rowRes.error || !rowRes.data) { appAlert("Could not reject. Check the connection and try again."); return; }
     var res = await db.rpc("kick_character", { p_character_id: rowRes.data.id });
     if (res.error) { appAlert(gateErrorMessage(res.error) || "Could not reject. Check the connection and try again."); return; }
@@ -19804,7 +19825,7 @@ function noteAchievements() {
         manage.innerHTML = dmAnimations.map(function (a) {
           return '<div class="dm-anim-row">' +
             '<button type="button" class="dm-anim-fire" data-dm-fire="' + a.id + '">' + escapeHtml(a.name) + '</button>' +
-            '<button type="button" class="small" data-dm-delete="' + a.id + '" aria-label="Delete ' + escapeHtml(a.name) + '">Delete</button>' +
+            trashButton('data-dm-delete="' + a.id + '" data-dm-name="' + escapeHtml(a.name) + '"', 'Delete ' + a.name) +
             '</div>';
         }).join("");
         wireDmAnimRows(manage);
@@ -19824,7 +19845,7 @@ function noteAchievements() {
     });
     box.querySelectorAll("[data-dm-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
-        if (!(await appConfirm("Delete this animation?"))) return;
+        if (!(await appConfirm("Delete the animation " + (btn.dataset.dmName || "this animation") + "?"))) return;
         await db.from("dm_animations").delete().eq("id", btn.dataset.dmDelete);
         loadDmAnimations();
       });
@@ -23184,7 +23205,7 @@ function noteAchievements() {
         // PHASE-1-DESIGN.md): players see the list, the DM gets the buttons.
         (isActingDm() ? '<div class="actions">' +
         '<button type="button" data-mode="interact" data-quest-toggle="' + quest.id + '" data-status="' + quest.status + '">' + (done ? "Mark Active" : "Mark Done") + '</button>' +
-        '<button type="button" class="small-danger" data-mode="interact" data-quest-delete="' + quest.id + '">Delete</button>' +
+        trashButton('data-mode="interact" data-quest-delete="' + quest.id + '" data-quest-name="' + escapeHtml(quest.title) + '"', 'Delete the quest ' + quest.title) +
         '</div>' : '') + '</div>';
     }).join("");
     bindQuestButtons();
@@ -23203,7 +23224,7 @@ function noteAchievements() {
     document.querySelectorAll("[data-quest-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         if (!isActingDm()) return; // quests are DM-only
-        if (!(await appConfirm("Delete this quest?"))) return;
+        if (!(await appConfirm("Delete the quest " + (btn.dataset.questName || "this quest") + "?"))) return;
         await db.from("quests").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.questDelete);
         loadQuests();
       });
@@ -23257,12 +23278,12 @@ function noteAchievements() {
         '<p class="title">' + escapeHtml(n.name) + ' <span class="badge">' + escapeHtml(n.kind) + '</span></p>' +
         '<p>' + escapeHtml(n.notes || "") + '</p>' +
         '<div class="actions">' +
-        '<button type="button" class="small-danger" data-mode="dm" data-npc-delete="' + n.id + '">Delete</button>' +
+        trashButton('data-mode="dm" data-npc-delete="' + n.id + '" data-npc-name="' + escapeHtml(n.name) + '"', 'Delete ' + n.name) +
         '</div></div>';
     }).join("");
     document.querySelectorAll("[data-npc-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
-        if (!(await appConfirm("Delete this entry?"))) return;
+        if (!(await appConfirm("Delete " + (btn.dataset.npcName || "this entry") + "?"))) return;
         await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.npcDelete);
         loadNpcs();
       });
@@ -24153,7 +24174,7 @@ function noteAchievements() {
     var actions = dm
       ? '<div class="actions">' +
         ((typeof c.grid_x !== "number" || typeof c.grid_y !== "number") && currentAreaMapUrl ? '<button type="button" class="small" data-mode="interact" data-combat-place="' + c.id + '">Place on map</button>' : '') +
-        '<button type="button" class="small-danger" data-mode="interact" data-combat-delete="' + c.id + '">Remove</button>' +
+        trashButton('data-mode="interact" data-combat-delete="' + c.id + '"', 'Remove ' + c.name) +
         '</div>'
       : '';
     var word = combatantHealthWord(c);
@@ -24278,6 +24299,7 @@ function noteAchievements() {
       btn.addEventListener("click", async function () {
         var id = btn.dataset.combatDelete;
         var target = combatants.find(function (x) { return x.id === id; });
+        if (!(await appConfirm("Remove " + (target ? target.name : "this combatant") + " from the battle?" + (target && combatants.length === 1 ? " They are the last fighter, so removing them ends the battle." : ""), "Remove", "Keep them"))) return;
         if (target && combatants.length === 1) {
           // Step 3: last fighter, so the battle ends. Write its HP
           // back first; if that cannot be resolved, the fighter stays.
@@ -28475,7 +28497,7 @@ function noteAchievements() {
         '<p class="title">' + iconHtml + escapeHtml(mk.label) + questBadge + '</p>' +
         '<p class="meta">' + metaBits + '</p>' +
         areaBtn + chainCtl +
-        '<div class="actions"><button type="button" class="small-danger" data-mode="dm" data-marker-delete="' + mk.id + '">Delete</button></div></div>';
+        '<div class="actions">' + trashButton('data-mode="dm" data-marker-delete="' + mk.id + '" data-marker-name="' + escapeHtml(mk.label) + '"', 'Delete ' + mk.label) + '</div></div>';
     }).join("");
     list.querySelectorAll(".place-card").forEach(function (card) {
       card.addEventListener("click", function () {
@@ -28492,7 +28514,7 @@ function noteAchievements() {
     document.querySelectorAll("[data-marker-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function (e) {
         e.stopPropagation();
-        if (!(await appConfirm("Delete this place?"))) return;
+        if (!(await appConfirm("Delete " + (btn.dataset.markerName || "this place") + "?"))) return;
         await db.from("map_markers").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.markerDelete);
         loadMapView();
       });
@@ -28655,7 +28677,7 @@ function noteAchievements() {
         '<p class="title">' + escapeHtml(n.name) + '</p>' +
         '<p>' + escapeHtml(n.notes || "") + '</p>' +
         areaBtn +
-        '<div class="actions"><button type="button" class="small-danger" data-mode="dm" data-place-delete="' + n.id + '">Delete</button></div></div>';
+        '<div class="actions">' + trashButton('data-mode="dm" data-place-delete="' + n.id + '" data-place-name="' + escapeHtml(n.name) + '"', 'Delete ' + n.name) + '</div></div>';
     }).join("");
     list.querySelectorAll("[data-area-map]").forEach(function (btn) {
       btn.addEventListener("click", function (e) {
@@ -28665,7 +28687,7 @@ function noteAchievements() {
     });
     list.querySelectorAll("[data-place-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
-        if (!(await appConfirm("Delete this place?"))) return;
+        if (!(await appConfirm("Delete " + (btn.dataset.placeName || "this place") + "?"))) return;
         await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.placeDelete);
         loadMapView();
       });
@@ -29072,7 +29094,7 @@ function noteAchievements() {
           btns = '<div class="actions">' +
             '<button type="button" data-world-open="' + w.id + '">' + (has ? "Open" : "Start here") + "</button>" +
             (saved[w.id]
-              ? '<button type="button" data-world-unsave="' + w.id + '">Remove saved</button>'
+              ? trashButton('data-world-unsave="' + w.id + '"', 'Remove ' + w.name)
               : '<button type="button" data-world-save="' + w.id + '">Save for later</button>') +
             (has ? '<button type="button" class="small-danger" data-world-clear="' + w.id + '">Clear data</button>' : "") +
             "</div>";
@@ -29091,6 +29113,8 @@ function noteAchievements() {
       });
       box.querySelectorAll("[data-world-unsave]").forEach(function (btn) {
         btn.addEventListener("click", async function () {
+          var w = worldMapById(btn.dataset.worldUnsave);
+          if (!(await appConfirm("Remove " + (w ? w.name : "this world") + " from this table's saved worlds? The world itself, and everything uncovered on it, stays as it is.", "Remove", "Keep it"))) return;
           await db.from("table_saved_maps").delete().eq("party_id", pid).eq("world_id", btn.dataset.worldUnsave);
           loadTableWorlds();
         });
@@ -29210,7 +29234,7 @@ function noteAchievements() {
         '<input type="text" id="discord-voice-input" placeholder="https://discord.gg/\u2026" autocomplete="off" value="' + escapeHtml(party.discord_voice_url || "") + '">' +
         '<div class="row">' +
           '<button type="button" id="discord-voice-save">Save voice link</button>' +
-          '<button type="button" id="discord-voice-clear">Clear</button>' +
+          '<button type="button" class="trash-btn" id="discord-voice-clear" aria-label="Clear the voice link" title="Clear the voice link">' + TRASH_ICON + '</button>' +
         '</div>' +
         '<p class="hint">In Discord, open the voice channel your table uses, choose Invite People, and paste that link here. Set the invite to never expire. An invite made from the voice channel puts everyone straight into voice.</p>' +
         '<p class="hint" id="discord-voice-note"></p>' +
@@ -29221,7 +29245,7 @@ function noteAchievements() {
         '<input type="password" id="discord-webhook-input" placeholder="Paste the webhook URL from Discord" autocomplete="off">' +
         '<div class="row">' +
           '<button type="button" id="discord-webhook-save">Save webhook</button>' +
-          '<button type="button" id="discord-webhook-clear">Remove webhook</button>' +
+          '<button type="button" class="trash-btn" id="discord-webhook-clear" aria-label="Remove the webhook" title="Remove the webhook">' + TRASH_ICON + '</button>' +
           '<button type="button" id="discord-test-btn">Send test message</button>' +
         '</div>' +
         '<p class="hint">The webhook is a secret, like a password: it is stored write-only and never shown again. In Discord: Edit Channel, Integrations, Webhooks, New Webhook, then copy its URL.</p>' +
