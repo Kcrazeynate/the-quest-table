@@ -4,14 +4,14 @@
   "canon_facts": [],
   "current_goal": "Find out what the villagers know about Harlan Voss and the missing caravan.",
   "key_facts": [
-    "Borg entered the common room of the Embered Hearth Inn to question the villagers."
+    "Villagers saw Harlan Voss loading his wagons behind the chapel in a hurry three nights ago, right before the dead began rising."
   ],
   "last_scene": "The Embered Hearth Inn Common Room",
   "location": "Emberford Village Green and the Embered Hearth Inn",
   "npcs_met": [],
   "open_threads": [
     "Investigate the chapel crypt",
-    "Talk to the villagers in the inn"
+    "Follow the caravan's trail or search for Harlan"
   ],
   "party": [
     {
@@ -33,7 +33,7 @@
       "status": "Active"
     }
   ],
-  "situation": "Borg is inside the inn common room speaking with the frightened villagers.",
-  "updated_at": "2026-12-17T18:04:20.718Z",
+  "situation": "Borg is speaking with the villagers inside the inn about Harlan Voss and the missing caravan.",
+  "updated_at": "2026-12-17T18:04:41.325Z",
   "waiting_on": "Borg's next action in the inn"
 }
