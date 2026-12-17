@@ -1,6 +1,8 @@
 # Map overhaul — design and batch plan
 
-Status: DESIGN ONLY, no code changed. Written 2026-12-16. Source: the map review
+Status: DESIGN ONLY, no code changed. Written 2026-12-16; amended the same night
+(~23:23 PT) with the character-memory layer Nathan approved — see governing
+direction 8 and the memory subsections under Character knowledge. Source: the map review
 (`~/workspace/dnd-hub/map-review-2026-12-16/REPORT.md`, fix-batch item 122, run against live
 v482) and Nathan's ruling 2026-12-16 ~23:05 PT — "I want all this": all 18 findings approved
 in scope, in the review's suggested order, governed by his directions on findings 1–7
@@ -29,6 +31,15 @@ on Nathan's Go, one launch at a time.
 7. **More generated area-map variety** via the prior generator/blueprint approach;
    templates stay generic, instances bind per campaign/table — no global hard-coded
    named locations.
+8. **Character memory governs what travels, never what the party knows at home**
+   (approved 2026-12-16 ~23:23 PT). A character's stats and training decide how much
+   of a world they *carry* into another campaign or table — portable memory. Inside
+   a campaign, the shared party map records where the party has been, full stop:
+   nobody forgets the adventure they are currently playing. Memory is never erased:
+   what falls out of a character's carried set fades to half-remembered instead of
+   vanishing, recent and repeated visits hold memory up, going back refreshes it,
+   and even the lowest-stat character keeps a floor that leaves them fully playable
+   solo.
 
 ## Data model — the new pieces
 
@@ -44,9 +55,10 @@ Knowledge has to survive marker rows being per-campaign copies, so it keys on th
 - `character_map_knowledge` — one row per character per world:
   `character_id`, `world_key` (the map's world name, normalised — the same identity the
   catalogue worlds already use), `known_places` (jsonb array of
-  `{label, x, y, kind}` — place identity is the normalised label, coordinates as a
-  sanity check), `revealed_cells` (jsonb array of `[x, y]` pairs the character has seen
-  uncovered), `updated_at`.
+  `{label, x, y, kind, memory_state, last_visited, visit_count, learned_via}` — place
+  identity is the normalised label, coordinates as a sanity check; the four memory
+  fields are the character-memory layer, below), `revealed_cells` (jsonb array of
+  `[x, y]` pairs the character has seen uncovered), `updated_at`.
 - **Seeding is materialised, not live-joined.** At campaign start (and when a character
   joins a campaign mid-stream, with a DM confirm), the union of the seated characters'
   knowledge for that world is written into the campaign's own map state: matching
@@ -60,6 +72,71 @@ Knowledge has to survive marker rows being per-campaign copies, so it keys on th
   neither bring nor take knowledge (stated limit, not a bug).
 - A character who has never been in a world has no row — Borg's Emberford starts
   covered with only the story's own unvisited places, exactly as Nathan described.
+
+#### Character memory: full, faded, and never gone (direction 8)
+
+Each known place carries a `memory_state` — `full` or `faded` — plus the fields the
+ranking runs on: `last_visited` (date of the most recent visit), `visit_count`, and
+`learned_via` (`visited`, `campaign` for places discovered with a party, or `told`
+for places only heard about). Being told about a place can raise it to `faded`,
+never to `full` — only going there does that.
+
+- **What memory governs is portability only.** The capacity and ranking below run
+  over `character_map_knowledge` — what a character carries between campaigns and
+  tables. They never touch a live campaign's own map state: inside a campaign the
+  party map is complete (direction 8), so a demotion in a character's carried set
+  can never un-reveal a square or un-visit a place in a campaign underway.
+- **Capacity** is computed from the character sheet: memory points from ability
+  modifiers plus relevant proficiencies and features (Survival and History
+  proficiency, cartographer's tools, and their like — defaults below). Places cost
+  points by kind: major settlements and minor landmarks are cheap, dungeons and
+  hidden places dearer. **Essentials never count and never fade**: the character's
+  current location, home/base, the last safe settlement they rested in, and active
+  quest objectives.
+- **Ranking** decides what stays `full` when a character is over capacity. It
+  weighs, in order: essentials (exempt), story/quest importance, **recency**
+  (`last_visited`), **frequency** (`visit_count`), and stat/skill affinity (a
+  Survival-trained character holds routes, trails, and natural landmarks longer;
+  a History-trained one holds settlements and ruins). The lowest-ranked places
+  over capacity demote to `faded` — name and approximate area still known, but no
+  exact pin precision and no revealed route. Nothing is ever deleted for capacity.
+- **Revisiting refreshes.** Any visit sets `memory_state` back to `full`, updates
+  `last_visited`, and increments `visit_count` — for every seated character, via
+  the same write-back that records the visit. A faded place is always still on
+  the map as a vague marker, so a character can navigate back to refresh it; the
+  system can never strand anyone away from a place they half-remember.
+- **Where the computation lives:** one routine, `computeMapMemory(character)`,
+  reading the character row (ability scores, proficiencies, features), run at
+  exactly two moments — materialisation (Batch A: campaign start / mid-campaign
+  join) and the write-back ranking pass after a visit. All knowledge writes flow
+  through those client paths, so one routine is the seam; the AI DM function
+  never recomputes capacity, it only reads the stored `memory_state`.
+- **Materialisation with memory (Batch A):** a place materialises exactly
+  (visited marker, revealed cells, revealed route) only if at least one seated
+  character holds it `full`. If the best any seated character holds is `faded`,
+  it materialises as a faded marker — approximate position, no cells revealed, no
+  route — layered with the campaign's own party knowledge, which always wins
+  where the party has actually been in this campaign.
+- **One shared map, memory shown (Batch D rendering, Batch H legend):** there
+  are no per-player maps. A place renders as a solid pin when the party knows it
+  well (campaign knowledge, or any seated character's `full` memory) and as a
+  faded pin when the best memory of it is `faded`. The tooltip says so in plain
+  words and names the rememberer: "Milo remembers this place well." / "Milo
+  half-remembers this — somewhere near here." Faded pins are a second sanctioned
+  sight through fog, weaker than objectives: they show an approximate area only,
+  never the terrain or the places around it.
+- **Solo floor:** effective capacity never drops below the floor in the defaults,
+  whatever a character's modifiers say — and between the floor, the exempt
+  essentials, and faded markers that never disappear, a solo character with the
+  worst stats in the world can always find their way back to anywhere they have
+  ever been. Unplayable-by-forgetting is a designed-out failure mode.
+- **What the AI DM may claim:** for a `full` place, normal knowledge — it can
+  give directions and treat the place as known. For a `faded` place, only
+  half-knowledge colour: "Borg half-remembers a ruin somewhere north of the
+  river" — no exact directions, distances, or routes, and never narrating the
+  place as visited or precisely located. For a place nobody holds at all, the AI
+  treats it as unknown (rumours and NPC directions can raise it to `faded` via
+  `learned_via: told`, which is the honest way new half-knowledge arrives).
 
 ### Campaign party knowledge (findings 1, 2, 14, 15)
 
@@ -94,7 +171,9 @@ shared record — that part of today's model is right. Changes:
 - Player rendering: a marker whose square is unrevealed renders as nothing (not even a
   dot) — the labelled atlas is the defect being fixed. DM view unchanged (DM sees all,
   as with fog itself). Objective markers exempt (above). The party banner exempt
-  (it sits on revealed ground by construction).
+  (it sits on revealed ground by construction). Faded-memory markers exempt in
+  their weaker form (direction 8): an approximate pin only, no terrain, no
+  neighbouring places.
 - `autoPlaceStoryMarkers()` stops pre-revealing its 3×3 patches for unvisited places.
   A place's patch is revealed when the party arrives (via `recordPartyLocation`) or
   when a character who knows it seeds the campaign.
@@ -186,6 +265,28 @@ shared record — that part of today's model is right. Changes:
   the campaign log so the fall-back is never silent.
 - **Mid-campaign character join:** their knowledge merge is offered, not forced —
   the DM confirms "Add what <character> knows of this world?" once, at seating.
+- **Memory capacity (direction 8):** memory points = 8 + Intelligence modifier +
+  Wisdom modifier, **floored at 8 points** whatever the modifiers say (the solo
+  floor), +2 each for Survival proficiency, History proficiency, and cartographer's
+  tools proficiency. Place costs: settlement 1, minor landmark 1, other place 2,
+  dungeon or hidden place 3. Essentials (current location, home/base, last safe
+  settlement, active objectives) cost nothing and never fade. These numbers are a
+  starting tune, not a balance verdict — the rehearsal pass in Batch A includes a
+  worked example on Milo's and Borg's real sheets so Nathan sees the counts before
+  anything ships.
+- **Memory traits:** a character with Keen Mind holds everything seen in the last
+  30 days at `full` regardless of capacity (the feat's own terms). A character
+  with an Outlander-style map-memory background feature gets +4 points and their
+  travelled routes never fade. Traits are detected by name match against the
+  character's features/background text, with a DM-settable override flag on the
+  character row for the cases the text match misses — a missed trait costs a
+  smaller carry set, never a broken one.
+- **Faded rendering:** a faded place shows as a translucent pin at its square
+  with no label precision beyond its name — "approximate area" in v1 means the
+  right square, uncertain footing: no revealed cells, no route line, and the
+  tooltip's "somewhere near here" wording. (A coarser rendering — snapping the
+  pin to a 3×3 block centre — is a one-line change if the exact square reads as
+  too precise in rehearsal.)
 
 ## Per-finding fix shapes
 
@@ -200,7 +301,11 @@ The Story Creator's merged marker view (`loadStoryMapMarkers`) stops stamping
 "visited if visited on any row" across campaigns — visited is read per campaign.
 **Consequence Nathan should see:** the Help line "Worlds stay explored… across
 stories at the same table" is retired by his ruling — carry-over now travels with
-characters, and the Help copy is rewritten in this batch to say so. **Emberford's
+characters, and the Help copy is rewritten in this batch to say so. The
+character-memory layer (direction 8) is part of this batch's materialisation:
+`computeMapMemory` runs here, full places materialise exactly, faded places
+materialise as faded markers, and this batch's rehearsal carries the worked
+capacity example from the defaults. **Emberford's
 already-copied rows are a separate data decision**: Batch A's report will offer a
 one-off reset (clear the foreign markers/visited/revealed squares, keep Borg's
 campaign state) for his separate Go; nothing is cleaned silently.
@@ -223,7 +328,10 @@ files, so they ride here instead of waiting for Batch J.
 **3. Fog, objectives, travel (Batch D, two slices).** D1: fog gating for player
 marker rendering + objectives table/layer + DM "Set as objective" + arrival/path
 reveal using the *recorded straight route* (the squares between the previous and
-new location, walked by the router in pass-through mode — no terrain yet).
+new location, walked by the router in pass-through mode — no terrain yet). D1
+also renders the memory layer's faded pins (direction 8): solid vs faded is a
+rendering state computed from campaign knowledge + seated characters' stored
+`memory_state`, with the naming tooltip — no new storage in this batch.
 D2: terrain storage + DM terrain brush + A* costs + boat toggle + travel-time
 display + measure-tool route readout. Splitting keeps the fog ruling (the visible
 behaviour change) from waiting on the terrain tooling.
@@ -283,7 +391,8 @@ live party location is the one destructive case with no safe fall-back.
 
 **10. Legend + Help (Batch H).** A compact legend on the Maps tab (★ the party;
 gold ring: objective — where the current quest points; number badge: places
-inside this one; fog: places show once the party has seen the ground) and a
+inside this one; fog: places show once the party has seen the ground; faded
+pin: a place someone in the party half-remembers) and a
 Help paragraph covering chains and their three-tap cycle, the banner tap, and
 the Follow picker. Generic copy throughout, per the standing rule.
 
