@@ -1258,46 +1258,6 @@
     await switchCampaignInPlace(newCampaignId);
   }
 
-  // Start a new campaign for a party (DM only). The party's players
-  // are already in: the server adds every party member, so nobody
-  // rejoins and nobody needs an invite code. When the party has a
-  // current campaign still going, the DM picks end or save for it
-  // first, the same as switching.
-  async function createPartyCampaign(partyId, name, role) {
-    if (!partiesAvailable) { appAlert(PARTY_UNAVAILABLE); return; }
-    var party = partyById(partyId);
-    if (!party || !isPartyDm(partyId)) return;
-    var oldAction = null;
-    var oldId = party.active_campaign_id;
-    if (oldId) {
-      var oldCampaign = null;
-      myCampaigns.forEach(function (c) { if (c.id === oldId) oldCampaign = c; });
-      if (oldCampaign && !oldCampaign.completed_at) {
-        oldAction = await askPartySwitchChoice(oldCampaign.name);
-        if (!oldAction) return;
-      }
-    }
-    var res;
-    try {
-      res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: name, p_old_action: oldAction, p_expected_active_id: oldId });
-    } catch (e) { res = { error: e }; }
-    if (res.error) {
-      var msg = String((res.error && res.error.message) || "");
-      if (/could not find the function/i.test(msg)) appAlert("Could not start the campaign. " + PARTY_UNAVAILABLE);
-      else appAlert("Could not start the campaign: " + msg);
-      return;
-    }
-    setActiveCampaign(res.data);
-    // A campaign was just started with this party: check for the
-    // "first campaign created" and "first campaign DM'd" achievements.
-    await noteAchievements();
-    // The host's role in this campaign (v257), picked when starting
-    // it. Saved before the switch, so the mode derives from the
-    // pick, not from ownership.
-    if (role) setMyRoleChoice(role, partyId);
-    await switchCampaignInPlace(res.data);
-  }
-
   // Create a party. The creator becomes its DM.
   async function createParty(name, code) {
     var res;
@@ -1703,7 +1663,7 @@
         (dm && p.join_code ? '<p class="meta">Join code: ' + escapeHtml(p.join_code) + '</p>' : '') +
         renameHtml +
         (dm ? '<div class="actions"><button type="button" data-party-invite="' + p.id + '">Copy invite link</button></div>' : '') +
-        (dm ? '<div><label>Start a new campaign for this party</label><input type="text" data-party-new-name="' + p.id + '" placeholder="Campaign name" autocomplete="off"><label>Your role <select data-party-new-role="' + p.id + '"><option value="player" selected>Player: the AI runs the game</option><option value="dm">Dungeon Master: you run the game</option></select></label><div class="actions"><button type="button" data-party-new-campaign="' + p.id + '">Start new campaign</button></div></div>' : '') +
+        (dm ? '<div class="actions"><button type="button" data-party-start-campaign="' + p.id + '">Start a new campaign</button></div>' : '') +
         transferHtml +
         '<div class="actions"><button type="button" class="small-danger" data-party-leave="' + p.id + '">Leave party</button></div>' +
         '</div>';
@@ -1718,16 +1678,8 @@
         setTimeout(function () { btn.textContent = label; }, 2000);
       });
     });
-    list.querySelectorAll("[data-party-new-campaign]").forEach(function (btn) {
-      btn.addEventListener("click", async function () {
-        var pid = btn.dataset.partyNewCampaign;
-        var input = list.querySelector('[data-party-new-name="' + pid + '"]');
-        var name = input ? (input.value || "").trim() : "";
-        if (!name) { appAlert("Give the campaign a name."); return; }
-        var roleSel = list.querySelector('[data-party-new-role="' + pid + '"]');
-        var role = roleSel && roleSel.value === "dm" ? "dm" : "player";
-        await createPartyCampaign(pid, name, role);
-      });
+    list.querySelectorAll("[data-party-start-campaign]").forEach(function (btn) {
+      btn.addEventListener("click", function () { blankOpenStart(btn.dataset.partyStartCampaign); });
     });
     list.querySelectorAll("[data-party-leave]").forEach(function (btn) {
       btn.addEventListener("click", function () { leavePartyFlow(btn.dataset.partyLeave); });
@@ -12033,11 +11985,205 @@ function noteAchievements() {
     storyStartIsDone = false;
     storyStartSnapshot = null;
     sharedStoryStart = null;
+    blankStartPartyId = null;
     startFlowCharacterNote = "";
     startFlowNewCharacterPending = false;
     // Cancelling a start cancels the next-campaign pick too, so a
     // later start is not locked to the old party.
     nextCampaignPartyId = null;
+  }
+
+  // ---------- Starting a blank campaign from a table card ----------
+  //
+  // The table (party) card's "Start a new campaign" button opens
+  // this review in the shared story-start modal: the same modal,
+  // the same character choice, and the same role picker with its
+  // "Who runs the story" card as every other start flow. Only two
+  // things differ: the table is already picked (it is the card
+  // the button sits on), and there is no story — the campaign
+  // starts blank, with no framework snapshot, which is exactly
+  // what the card's old inline form made before this review
+  // replaced it. Starting runs through the same
+  // create_party_campaign RPC the story starts use, with the
+  // same end-or-save prompt when the table has a campaign still
+  // going, and the same AI DM start write when the host picks
+  // Player, so the review's promises are kept word for word.
+  var blankStartPartyId = null;
+
+  async function blankOpenStart(partyId) {
+    if (!partiesAvailable) { appAlert(PARTY_UNAVAILABLE); return; }
+    var party = partyById(partyId);
+    if (!party || !isPartyDm(partyId) || !currentUser) return;
+    blankStartPartyId = partyId;
+    storyStartSnapshot = null;
+    sharedStoryStart = null;
+    storyStartIsDone = false;
+    var title = $("story-start-title");
+    if (title) title.textContent = "Start a new campaign";
+    var note = $("story-start-note");
+    if (note) { note.className = "hint"; note.textContent = ""; }
+    await loadMyParties();
+    await loadAiConnection();
+    await loadStartFlowCharacters();
+    startFlowCharacterNote = "";
+    startFlowNewCharacterPending = false;
+    party = partyById(partyId);
+    if (!party) { blankStartPartyId = null; return; }
+    var body = $("story-start-body");
+    if (body) {
+      var html = '<p>Table: ' + escapeHtml(party.name || "Table") + ' — the new campaign starts on this table.</p>';
+      html += '<p><label>Campaign name <input type="text" id="blank-start-name" placeholder="Campaign name" autocomplete="off"></label></p>' +
+        '<p class="hint">A blank campaign: no story is attached. Everyone at the table is already in — the server adds every party member, so nobody needs an invite.</p>';
+      // Your character for this campaign (v357): keep the seated
+      // one, bring in a vault character instead, or make a new
+      // one. Only the starting player's own seat is ever changed.
+      html += startCharacterChoiceHtml("story-start-character", partyId);
+      // Your role in this campaign (v257) with the "Who runs the
+      // story" card: the same shared picker (and the same labels)
+      // the story and starter starts render.
+      html += startRolePickerHtml("story-start-role");
+      if (aiKeyAvailable()) {
+        html += "<p>Your connected AI will be this campaign's AI. Nothing else to set up.</p>";
+      } else {
+        html += "<p>No AI is connected, or it is switched off. Connect one in Settings, Your AI, and the campaign AI will use it.</p>";
+      }
+      body.innerHTML = html;
+    }
+    // A blank campaign has no story framework saved, and the
+    // server refuses to switch the site AI on for a campaign with
+    // nothing for it to run (set_ai_dm_enabled raises). Say so
+    // inside the player half of the shared card, where the choice
+    // is made, rather than letting the pick look like it took
+    // effect; the campaign starts with the site AI off, exactly
+    // as campaigns from the old inline form always did.
+    var blankPlayerHalf = document.querySelector('[data-start-aidm-player="story-start"]');
+    if (blankPlayerHalf) {
+      var blankAiNote = document.createElement("p");
+      blankAiNote.className = "hint";
+      blankAiNote.textContent = "A blank campaign has no story saved, so the site AI has nothing to run yet — it stays off for this campaign. To play with the site AI running the game, start from a story instead.";
+      blankPlayerHalf.appendChild(blankAiNote);
+    }
+    var goBtn = $("story-start-go-btn");
+    if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
+    var cancelBtn = $("story-start-cancel-btn");
+    if (cancelBtn) {
+      cancelBtn.classList.remove("hidden");
+      // The exit label matches the entry (v472): from a table
+      // card, this is a plain Cancel.
+      cancelBtn.textContent = "Cancel";
+    }
+    var modal = $("story-start-modal");
+    if (modal) modal.classList.remove("hidden");
+  }
+
+  // The same try/finally wrapper shape as the other start
+  // handlers (v473): the wait always stops, and a thrown step
+  // restores the review instead of stranding it.
+  async function blankDoStart() {
+    try {
+      await blankDoStartInner();
+    } catch (e) {
+      if (!storyStartIsDone) {
+        var note = $("story-start-note");
+        if (note) { note.className = "error"; note.textContent = "Something went wrong while starting. If the campaign is in your list, it started — close this and check. Otherwise try again."; }
+        var goBtn = $("story-start-go-btn");
+        if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
+      }
+    } finally {
+      startFlowEndWait();
+    }
+  }
+
+  async function blankDoStartInner() {
+    var goBtn = $("story-start-go-btn");
+    var note = $("story-start-note");
+    if (!blankStartPartyId || !currentUser) return;
+    var partyId = blankStartPartyId;
+    var nameEl = $("blank-start-name");
+    var name = nameEl ? nameEl.value.trim() : "";
+    if (!name) {
+      if (note) { note.className = "error"; note.textContent = "Give the campaign a name first."; }
+      return;
+    }
+    // The character choice is read before the switch prompt
+    // covers the review; it only takes effect once the new
+    // campaign exists.
+    var characterChoice = startCharacterChoiceValue("story-start-character");
+    if (goBtn) { goBtn.disabled = true; goBtn.textContent = "Starting..."; }
+    startFlowBeginWait("story-start-note");
+    var party = partyById(partyId);
+    var oldAction = null;
+    var oldId = party ? party.active_campaign_id : null;
+    if (oldId) {
+      var oldCampaign = null;
+      myCampaigns.forEach(function (c) { if (c.id === oldId) oldCampaign = c; });
+      if (oldCampaign && !oldCampaign.completed_at) {
+        oldAction = await askPartySwitchChoice(oldCampaign.name);
+        if (!oldAction) {
+          startFlowEndWait();
+          if (note) { note.className = "hint"; note.textContent = ""; }
+          if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
+          return;
+        }
+      }
+    }
+    var res;
+    try {
+      res = await db.rpc("create_party_campaign", { p_party_id: partyId, p_name: name, p_old_action: oldAction, p_expected_active_id: oldId });
+    } catch (e) { res = { error: e }; }
+    if (res.error) {
+      startFlowEndWait();
+      var msg = String((res.error && res.error.message) || "");
+      if (note) {
+        note.className = "error";
+        note.textContent = /could not find the function/i.test(msg)
+          ? "Could not start the campaign. " + PARTY_UNAVAILABLE
+          : "Could not start the campaign: " + (msg || "try again.");
+      }
+      if (goBtn) { goBtn.disabled = false; goBtn.textContent = storyStartGoText; }
+      return;
+    }
+    var newCampaignId = res.data;
+    // A campaign was just started: check for the "first campaign
+    // created" and "first campaign DM'd" achievements.
+    await noteAchievements();
+    // Your character for this campaign (v357): the new campaign
+    // is the table's active one now, so the picked choice runs
+    // exactly as it does in the story starts.
+    await applyStartFlowCharacterChoice(partyId, characterChoice);
+    // The host's role in this campaign (v257), picked in the
+    // review. Saved before the switch, so the mode derives from
+    // the pick, not from ownership.
+    setMyRoleChoice(startRoleChoice("story-start-role"), partyId);
+    // The framework is absent by design (a blank start), but the
+    // rest of the review's promise is the story starts' promise:
+    // if the host picked Player, the site AI DM starts on, with
+    // the books choice the review showed.
+    await maybeEnableAiDmAtStart(newCampaignId);
+    setActiveCampaign(newCampaignId);
+    await switchCampaignInPlace(newCampaignId);
+    blankShowStartDone();
+  }
+
+  function blankShowStartDone() {
+    startFlowEndWait();
+    // The success state replaces the form in the same modal:
+    // start it at the top, or its heading renders scrolled off
+    // (v473).
+    resetModalScroll("story-start-modal");
+    var body = $("story-start-body");
+    if (body) body.innerHTML = "<p>Started as a campaign on this table, with no story attached. You are now on the new campaign.</p>" +
+      (startFlowCharacterNote ? "<p>" + escapeHtml(startFlowCharacterNote) + "</p>" : "") +
+      (startFlowNewCharacterPending ? "<p>Tap Done and the character builder will open, so you can make your new character for this campaign.</p>" : "");
+    var title = $("story-start-title");
+    if (title) title.textContent = "Campaign started";
+    var note = $("story-start-note");
+    if (note) { note.className = "hint"; note.textContent = ""; }
+    var goBtn = $("story-start-go-btn");
+    if (goBtn) { goBtn.disabled = false; goBtn.textContent = "Done"; }
+    var cancelBtn = $("story-start-cancel-btn");
+    if (cancelBtn) cancelBtn.classList.add("hidden");
+    storyStartIsDone = true;
   }
 
   // Open the Start review: save first so the snapshot and the
@@ -12056,6 +12202,7 @@ function noteAchievements() {
       if (!ok) return;
     }
     storyStartSnapshot = JSON.parse(JSON.stringify(src));
+    blankStartPartyId = null;
     storyStartIsDone = false;
     var title = $("story-start-title");
     if (title) title.textContent = "Start this story";
@@ -12421,6 +12568,7 @@ function noteAchievements() {
     if (!story || !currentUser) return;
     sharedStoryStart = story;
     storyStartSnapshot = null;
+    blankStartPartyId = null;
     storyStartIsDone = false;
     var title = $("story-start-title");
     if (title) title.textContent = "Start this story";
@@ -30405,6 +30553,7 @@ function noteAchievements() {
         if (wantsNew) openCharacterCreatorForCurrentTable();
         return;
       }
+      if (blankStartPartyId) { blankDoStart(); return; }
       if (sharedStoryStart) { sharedStoryDoStart(); return; }
       storyDoStart();
     });
