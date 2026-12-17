@@ -2304,7 +2304,6 @@
       return;
     }
     setMyPlayerKey(char.player);
-    await appAlert(label + " moved here. It is pending the DM's approval.");
     location.reload();
   }
 
@@ -2321,7 +2320,6 @@
       appAlert("Could not kick out " + label + ": " + (res.error.message || "try again."));
       return;
     }
-    await appAlert(label + " is out of " + currentCampaign.name + " and back in their vault.");
     location.reload();
   }
 
@@ -2333,7 +2331,6 @@
     if (!(await appConfirm("Leave the table with " + label + "? They go back to your vault and leave this party's story."))) return;
     var res = await db.rpc("leave_table_character", { p_character_id: charId });
     if (res.error) { appAlert(gateErrorMessage(res.error) || ("Could not leave the table: " + (res.error.message || "try again."))); return; }
-    await appAlert(label + " left the table and is back in your vault.");
     location.reload();
   }
 
@@ -4883,13 +4880,14 @@
     if (!hostCampaigns.length) return;
     box.innerHTML = '<div class="row"><select id="profile-invite-campaign" aria-label="Campaign to invite to">' +
       hostCampaigns.map(function (c) { return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</option>'; }).join("") +
-      '</select><button type="button" id="profile-invite-btn">Invite to campaign</button></div>';
+      '</select><button type="button" id="profile-invite-btn">Invite to campaign</button></div><p class="hint" id="profile-invite-note"></p>';
     var btn = $("profile-invite-btn");
     if (btn) btn.addEventListener("click", async function () {
       var sel = $("profile-invite-campaign");
       if (!sel || !sel.value) return;
       if (await sendCampaignInvite(sel.value, viewedProfileId)) {
-        appAlert("Invite sent. They will find it in Notifications.");
+        var note = $("profile-invite-note");
+        if (note) note.textContent = "Invite sent. They will find it in Notifications.";
       }
     });
   }
@@ -5953,7 +5951,7 @@ function noteAchievements() {
       var invite = hostCampaigns.length
         ? '<div class="row"><select data-friend-invite-campaign="' + escapeHtml(f.user_id) + '">' +
             hostCampaigns.map(function (c) { return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</option>'; }).join("") +
-          '</select><button type="button" data-friend-invite="' + escapeHtml(f.user_id) + '">Invite to campaign</button></div>'
+          '</select><button type="button" data-friend-invite="' + escapeHtml(f.user_id) + '">Invite to campaign</button><span class="hint" data-friend-invite-note="' + escapeHtml(f.user_id) + '"></span></div>'
         : '<p class="hint">You host no campaigns yet, so there is nothing to invite them to.</p>';
       return '<div class="card"><p class="title">' + escapeHtml(f.display_name || "Player") + '</p>' +
         '<div class="actions"><button type="button" data-friend-view="' + escapeHtml(f.user_id) + '">View profile</button>' +
@@ -5974,7 +5972,8 @@ function noteAchievements() {
         var sel = list.querySelector('[data-friend-invite-campaign="' + btn.dataset.friendInvite + '"]');
         if (!sel || !sel.value) return;
         if (await sendCampaignInvite(sel.value, btn.dataset.friendInvite)) {
-          appAlert("Invite sent. They will find it in Notifications.");
+          var note = list.querySelector('[data-friend-invite-note="' + btn.dataset.friendInvite + '"]');
+          if (note) note.textContent = "Invite sent. They will find it in Notifications.";
         }
       });
     });
@@ -18093,7 +18092,6 @@ function noteAchievements() {
           var leaveErr = await sendMyCharacterToVault(seated.id);
           if (leaveErr) { appAlert("Could not move " + seatedName + " back to your vault: " + leaveErr); return; }
           if (await bringVaultCharacter(btn.dataset.swapVaultCharacter, tableId(), true)) {
-            await appAlert(targetName + " is at this table now" + (isPartyDm(tableId()) ? "." : ", waiting for the DM to approve them.") + " " + seatedName + " is back in your vault.");
             location.reload();
           } else {
             await appAlert(seatedName + " is back in your vault, but " + targetName + " could not be brought in. Try again from the card on this tab.");
@@ -29038,9 +29036,15 @@ function noteAchievements() {
   // means to return to is listed first and easy to find again.
   // Counts take the most-explored row of each world, not the sum:
   // the same world on two stories is the same ground.
+  // One-shot note rendered at the top of the worlds list by the
+  // next loadTableWorlds (fix-batch 101: the clear-world success
+  // counts ride through the re-render instead of a modal).
+  var worldsListNote = "";
   async function loadTableWorlds() {
     var box = $("map-worlds-list");
     if (!box) return;
+    var note = worldsListNote;
+    worldsListNote = "";
     var pid = tableId();
     if (!pid) { box.innerHTML = '<p class="empty">No table selected.</p>'; return; }
     box.innerHTML = '<p class="empty">Loading worlds…</p>';
@@ -29082,7 +29086,7 @@ function noteAchievements() {
       var ordered = WORLD_MAPS.slice().sort(function (a, b) {
         return ((saved[b.id] ? 1 : 0) - (saved[a.id] ? 1 : 0)) || ((byWorld[b.id].maps.length ? 1 : 0) - (byWorld[a.id].maps.length ? 1 : 0));
       });
-      box.innerHTML = ordered.map(function (w) {
+      box.innerHTML = (note ? '<p class="hint">' + escapeHtml(note) + '</p>' : '') + ordered.map(function (w) {
         var st = byWorld[w.id];
         var has = st.maps.length > 0;
         var status = !has ? "Not started on this table" : (saved[w.id] ? "Saved for later" : "Explored on this table");
@@ -29153,9 +29157,11 @@ function noteAchievements() {
       if (!uRes.error && uRes.data) placesReset += uRes.data.length;
     }
     await db.from("table_saved_maps").delete().eq("party_id", tableId()).eq("world_id", worldId);
-    await appAlert(failed
-      ? "Cleared what could be cleared on " + w.name + " (" + cellsCleared + " squares, " + placesReset + " places), but " + failed + " map row(s) could not be cleared — the DM may not have rights on an older story. The rest is unchanged."
-      : "Cleared " + w.name + ": " + cellsCleared + " squares back under fog, " + placesReset + " places unvisited.");
+    if (failed) {
+      await appAlert("Cleared what could be cleared on " + w.name + " (" + cellsCleared + " squares, " + placesReset + " places), but " + failed + " map row(s) could not be cleared — the DM may not have rights on an older story. The rest is unchanged.");
+    } else {
+      worldsListNote = "Cleared " + w.name + ": " + cellsCleared + " squares back under fog, " + placesReset + " places unvisited.";
+    }
     loadMaps();
   }
 
