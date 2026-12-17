@@ -311,6 +311,18 @@ about half a cent (see §3.3).
 
 ### Phase 3 — the full handoff
 
+> **Expanded into its own design (2026-12-16):** `ai-dm-phase3-design.md`
+> is the full Phase 3 design — status: DESIGN, awaiting Nathan's rulings
+> on the ten recommendations inside it. Two corrections to the sketch
+> below, verified against the live code: there is **no starter "full
+> text"** anywhere in the system (starters carry a premise only), so a
+> starter's framework must be an original framework generated from the
+> premise, not built from a text that doesn't exist; and the state-file
+> upgrade the Phase 2 note leaned on keeps State as files with the
+> outside hook as writer — it does not move State into the database, so
+> Phase 3 decides State's home itself (database record, published to
+> the file). The sketch below is kept as the original outline.
+
 - **Starter campaigns:** their Start flow saves a real framework (built
   from the starter's full text) and hands over to the AI DM, retiring
   the "not wired yet" placeholder — this is the landing page's promise,
