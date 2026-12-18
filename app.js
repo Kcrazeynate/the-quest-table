@@ -4073,7 +4073,8 @@
     }
     glance.innerHTML = '<p class="empty">Loading...</p>';
     try {
-      var s = await fetchCampaignState(campaignId());
+      var s = await fetchDbStateFor(currentCampaign);
+      if (!s) s = await fetchCampaignState(campaignId());
       glance.innerHTML = renderGlance(s);
     } catch (e) {
       glance.innerHTML = '<p class="empty">No campaign state yet for this story.</p>';
@@ -5916,7 +5917,8 @@ async function loadProfileRecord() {
       try {
         var stateLoaded = false;
         try {
-          var s = await fetchCampaignState(c.id);
+          var s = await fetchDbStateFor(c);
+          if (!s) s = await fetchCampaignState(c.id);
           if (s.situation) story = truncateText(s.situation, 160);
           if (s.location) where = s.location;
           stateLoaded = true;
@@ -16442,11 +16444,29 @@ function noteAchievements() {
   // RPC's answer, or null when the RPC is unavailable — callers
   // then fall back to the file, which stays the source for every
   // campaign the site AI does not DM.
-  async function fetchDbCampaignState() {
+  async function fetchDbCampaignState(id) {
     try {
-      var res = await db.rpc("get_campaign_state", { p_campaign_id: campaignId() });
+      var res = await db.rpc("get_campaign_state", { p_campaign_id: id || campaignId() });
       if (!res.error && res.data) return res.data;
     } catch (e) { /* no database State answer: the file decides */ }
+    return null;
+  }
+
+  // Piece 1 (server-side move): the database State for a
+  // campaign, in the shape the file carried. Returns the State
+  // object when the campaign is AI-DM'd and has a database
+  // version, or null — not AI-DM'd, no version yet, or the RPC
+  // did not answer — so callers fall back to the file exactly
+  // as before (transition honesty: a campaign may have a
+  // published file before it has a database version).
+  async function fetchDbStateFor(campaign) {
+    if (!campaign || !campaign.ai_dm_enabled) return null;
+    var dbs = await fetchDbCampaignState(campaign.id);
+    if (dbs && dbs.is_ai_dm && dbs.found && dbs.state) {
+      var st = dbs.state;
+      if (!st.updated_at && dbs.updated_at) st.updated_at = dbs.updated_at;
+      return st;
+    }
     return null;
   }
 
@@ -16486,11 +16506,11 @@ function noteAchievements() {
     // found:false answer falls back to the file fetch below
     // (transition honesty: a campaign may have a published file
     // before it has a database version), and a campaign the site
-    // AI does not DM takes the file path exactly as before. The
-    // Archive below stays on the file for every campaign — the
-    // publisher keeps that file current for AI DM campaigns, and
-    // the DM seat's version history also carries the database
-    // Archive records.
+    // AI does not DM takes the file path exactly as before.
+    // Piece 1 (server-side move): the Archive below comes from
+    // the database too when the State did — get_campaign_state
+    // carries the archive records in the published file's shape.
+    // The DM seat's version history also carries them.
     var dbState = null;
     if (currentCampaign && currentCampaign.ai_dm_enabled) {
       dbState = await fetchDbCampaignState();
@@ -16513,11 +16533,15 @@ function noteAchievements() {
       }
     }
     if (!arch) return;
-    try {
-      var a = await fetchCampaignArchive(campaignId());
-      arch.innerHTML = renderArchive(a);
-    } catch (e) {
-      arch.innerHTML = '<p class="empty">No archive for this campaign yet.</p>';
+    if (dbState && dbState.is_ai_dm && dbState.found && Array.isArray(dbState.archive)) {
+      arch.innerHTML = renderArchive(dbState.archive);
+    } else {
+      try {
+        var a = await fetchCampaignArchive(campaignId());
+        arch.innerHTML = renderArchive(a);
+      } catch (e) {
+        arch.innerHTML = '<p class="empty">No archive for this campaign yet.</p>';
+      }
     }
   }
 
