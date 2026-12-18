@@ -292,12 +292,18 @@ a:focus-visible {
   display: inline;
 }
 
-/* Plain-text button, for the sign-in / create-account toggle. */
+/* Plain-text button, for the sign-in / create-account toggle.
+   fix-batch 134: the padding is the family rhythm (0.55rem 1rem),
+   not 0 — this class never cleared the base button rule's plaque
+   frame (box-shadow), so at padding 0 the frame painted right on
+   the letters. No fill on purpose: these are message/navigation
+   controls, and a message-only button must not look like an
+   action button; the frame plus room is the whole treatment. */
 .link-btn {
   background: none;
   border: none;
   color: #f0c96a;
-  padding: 0;
+  padding: 0.55rem 1rem;
   margin: 0;
   width: auto;
   font-size: 0.9rem;
@@ -6375,7 +6381,7 @@ body.store #home .home-built-for {
   background: none;
   border: none;
   color: #f0c96a;
-  padding: 0;
+  padding: 0.55rem 1rem; /* fix-batch 134: same tight-frame fix as .link-btn */
   margin: 0.35rem 0 0;
   width: auto;
   font-size: 0.9rem;
@@ -9540,3 +9546,25 @@ body.light #app-dialog-modal .modal-box {
 .card.sheet.card-open:not(.pending-card) .npc-summary .npc-pic,
 .card.sheet.card-open:not(.pending-card) .npc-summary .npc-id,
 .card.sheet.card-open:not(.pending-card) .card-scores { display: none; }
+
+/* ============================================================
+   Tight-button sweep (fix-batch 134, Nathan 2026-12-17): the
+   gate's link-buttons sat under the form width rules
+   (#auth-form button / #gate-join button at width: 100%), which
+   stretched them into long thin bars while their padding was 0.
+   The .link-btn rule now carries the family padding; this block
+   gives the gate's six back their content width and centres
+   each in its hint line — the same intent as the recovery
+   card's existing #auth-recovery .link-btn width exception,
+   which the sign-in form and the join panel never got.
+   Specificity (1,1,0) outranks the form rules (1,0,1), and
+   sitting last it also outranks the recovery exception (1,1,0).
+   Margin-top is deliberately untouched: the form rhythm
+   (0.9rem) and the recovery exception (0) both stand.
+   ============================================================ */
+#gate .link-btn {
+  display: block;
+  width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
+}
