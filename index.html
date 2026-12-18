@@ -6,7 +6,7 @@
 <!-- Build stamp: bumped on EVERY deploy, in lockstep with
      version.json (fix-batch 125). The new-version checker in
      app.js reads this number as the running build. -->
-<meta name="qt-build" content="498">
+<meta name="qt-build" content="499">
 <title>The Quest Table</title>
 <link rel="icon" href="assets/icon-180.png?v=2">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
@@ -16,7 +16,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=498">
+<link rel="stylesheet" href="styles.css?v=499">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -370,6 +370,27 @@
         <div id="profile-panel-campaigns" class="profile-panel hidden">
           <div id="profile-campaigns-list" class="list"></div>
           <div class="row"><button type="button" id="profile-new-campaign-btn">New table</button></div>
+          <!-- Moved from Campaign Settings (fix-batch 138): the
+               campaign list and the create form cover every
+               campaign you are in, not the one campaign Campaign
+               Settings is about, so they live here with the table
+               cards. Same ids, same handlers, same renderers. -->
+          <h3>My campaigns</h3>
+          <div id="campaigns-list" class="list"></div>
+          <h3>Start a new campaign</h3>
+          <form id="campaign-create-form" class="form">
+            <label for="campaign-create-name">Campaign name</label>
+            <input type="text" id="campaign-create-name" placeholder="Campaign name">
+            <label for="campaign-create-visibility">Who can find it</label>
+            <select id="campaign-create-visibility">
+              <option value="public">Public: listed for anyone looking for a game</option>
+              <option value="private">Private: invite only</option>
+            </select>
+            <label for="campaign-create-password">Campaign password</label>
+            <input type="password" id="campaign-create-password" placeholder="Password for players joining" autocomplete="off">
+            <p class="hint">The password is saved as the host's intent. For now, anyone who can sign in can join.</p>
+            <button type="submit">Create campaign</button>
+          </form>
         </div>
       </div>
       <div id="home-campaign-view">
@@ -386,9 +407,33 @@
           <span id="home-next-campaign-slot"></span>
         </div>
         <div id="home-next-campaign-row"></div>
+        <div id="home-invite-block" class="hidden">
+          <h3>Invite to this table</h3>
+          <div class="card">
+            <label for="home-invite-link">Invite link</label>
+            <input type="text" id="home-invite-link" readonly>
+            <div class="row">
+              <button type="button" id="home-invite-copy">Copy invite link</button>
+            </div>
+            <div id="home-invite-code-row">
+              <label for="home-invite-code">Join code</label>
+              <input type="text" id="home-invite-code" readonly>
+              <div class="row">
+                <button type="button" id="home-invite-code-copy">Copy join code</button>
+              </div>
+            </div>
+            <p class="hint hidden" id="home-invite-nocode">This table has no join code. Anyone with the invite link can join it.</p>
+            <p class="hint">Give a new player the link and the code together: the link brings them to the table, and the code lets them in.</p>
+          </div>
+        </div>
         <h3>Your party</h3>
         <div id="home-party" class="list"></div>
         <div id="pending-list"></div>
+        <div id="home-character-block">
+          <h3>My character</h3>
+          <p class="hint">Which character is yours in this campaign. The dice roller uses it to name you.</p>
+          <select id="home-my-character-select"></select>
+        </div>
         <h3>What's going on</h3>
         <div id="home-glance"></div>
         <h3>Last few moves</h3>
@@ -415,6 +460,30 @@
                from anywhere they normally stand. Same switchTab path
                as the player button. -->
           <button type="button" id="dm-settings-btn">Campaign settings</button>
+        </div>
+        <div id="dm-invite-block" class="hidden">
+          <h3>Invite to this table</h3>
+          <div class="card">
+            <label for="dm-invite-link">Invite link</label>
+            <input type="text" id="dm-invite-link" readonly>
+            <div class="row">
+              <button type="button" id="dm-invite-copy">Copy invite link</button>
+            </div>
+            <div id="dm-invite-code-row">
+              <label for="dm-invite-code">Join code</label>
+              <input type="text" id="dm-invite-code" readonly>
+              <div class="row">
+                <button type="button" id="dm-invite-code-copy">Copy join code</button>
+              </div>
+            </div>
+            <p class="hint hidden" id="dm-invite-nocode">This table has no join code. Anyone with the invite link can join it.</p>
+            <p class="hint">Give a new player the link and the code together: the link brings them to the table, and the code lets them in.</p>
+          </div>
+        </div>
+        <div id="dm-character-block">
+          <h3>My character</h3>
+          <p class="hint">Which character is yours in this campaign. The dice roller uses it to name you.</p>
+          <select id="dm-my-character-select"></select>
         </div>
         <div id="dm-campaign-picker"></div>
         <p class="hint">Dungeon Master view. Only you see this; players see the normal Home.</p>
@@ -1448,125 +1517,132 @@
     <section id="tab-campaigns" class="tab-panel">
       <h2>Campaign Settings</h2>
       <p class="hint" id="campaigns-account"></p>
-      <h3>Current campaign</h3>
-      <div id="campaigns-current"></div>
-      <div id="campaign-rename-section" class="hidden">
-        <h3>Campaign name</h3>
-        <div class="card">
-          <label for="campaign-name-input">Campaign name</label>
-          <input type="text" id="campaign-name-input" placeholder="Campaign name" autocomplete="off">
-          <div class="row">
-            <button type="button" id="campaign-name-save">Save campaign name</button>
-          </div>
-          <p class="hint" id="campaign-name-note"></p>
-        </div>
+      <!-- Folder tabs (fix-batch 138): Campaign Settings is about
+           the one campaign picked on Home, so its sections are
+           grouped the way the Settings page groups its own. The
+           lobby blocks that covered every campaign (My campaigns,
+           Start a new campaign) moved to the Tables panel on the
+           profile, and the My character picker moved to Home
+           (fix-batch 160). -->
+      <div class="campaigns-tabs" role="tablist" aria-label="Campaign Settings sections">
+        <button type="button" class="campaigns-tab active" data-campaigns-tab="campaign" role="tab" aria-selected="true">Campaign</button>
+        <button type="button" class="campaigns-tab" data-campaigns-tab="people" role="tab" aria-selected="false">People</button>
+        <button type="button" class="campaigns-tab" data-campaigns-tab="table" role="tab" aria-selected="false">Table</button>
+        <button type="button" class="campaigns-tab" data-campaigns-tab="ai" role="tab" aria-selected="false">AI DM</button>
+        <button type="button" class="campaigns-tab" data-campaigns-tab="discord" role="tab" aria-selected="false">Discord</button>
       </div>
-      <div id="campaign-invite-section">
-        <h3>Invite</h3>
-        <p class="hint">Share this table with an invite link. Joining still needs the table's join code.</p>
-        <div class="card">
-          <label for="campaign-invite-link">Invite link</label>
-          <input type="text" id="campaign-invite-link" readonly>
-          <div class="row">
-            <button type="button" id="campaigns-share-btn">Copy invite link</button>
-          </div>
-          <div id="campaign-invite-settings">
-            <label for="campaign-join-code">Join code</label>
-            <input type="text" id="campaign-join-code" placeholder="Join code, for example quest-123" autocomplete="off">
-            <label for="campaign-is-public">Who can join with the link</label>
-            <select id="campaign-is-public">
-              <option value="private">Private: needs the join code</option>
-              <option value="public">Public: anyone with the link can join</option>
-            </select>
-            <div class="row">
-              <button type="button" id="campaign-invite-save">Save invite settings</button>
+      <div class="campaigns-page">
+        <div class="campaigns-group" data-campaigns-group="campaign">
+          <h3>Current campaign</h3>
+          <div id="campaigns-current"></div>
+          <div id="campaign-rename-section" class="hidden">
+            <h3>Campaign name</h3>
+            <div class="card">
+              <label for="campaign-name-input">Campaign name</label>
+              <input type="text" id="campaign-name-input" placeholder="Campaign name" autocomplete="off">
+              <div class="row">
+                <button type="button" id="campaign-name-save">Save campaign name</button>
+              </div>
+              <p class="hint" id="campaign-name-note"></p>
             </div>
           </div>
-          <div id="campaign-invite-friend" class="hidden">
-            <label for="campaign-invite-friend-select">Invite a friend to this campaign</label>
-            <div class="row">
-              <select id="campaign-invite-friend-select"></select>
-              <button type="button" id="campaign-invite-friend-btn">Send invite</button>
+          <div id="campaign-board-section">
+            <h3>Mission Board listing</h3>
+            <p class="hint">Only public campaigns are listed on the Mission Board. Set the categories below so players looking for a game can find this campaign. The DM sets them, or their AI picks the best fit.</p>
+            <div class="card">
+              <p class="hint hidden" id="campaign-board-unavailable"></p>
+              <div id="campaign-board-categories"></div>
+              <div class="row">
+                <button type="button" id="campaign-board-save">Save listing</button>
+              </div>
+              <p class="hint" id="campaign-board-note"></p>
+              <div class="row">
+                <button type="button" id="campaign-board-complete">Mark campaign complete</button>
+              </div>
+              <p class="hint" id="campaign-board-complete-note"></p>
             </div>
-            <p class="hint" id="campaign-invite-friend-note"></p>
           </div>
-          <p class="hint" id="campaign-invite-note"></p>
+        </div>
+        <div class="campaigns-group hidden" data-campaigns-group="people">
+          <h3>Members</h3>
+          <div id="campaign-members"></div>
+        </div>
+        <div class="campaigns-group hidden" data-campaigns-group="table">
+          <div id="campaign-invite-section">
+            <h3>Invite</h3>
+            <p class="hint">Share this table with an invite link. Joining still needs the table's join code.</p>
+            <div class="card">
+              <label for="campaign-invite-link">Invite link</label>
+              <input type="text" id="campaign-invite-link" readonly>
+              <div class="row">
+                <button type="button" id="campaigns-share-btn">Copy invite link</button>
+              </div>
+              <div id="campaign-invite-settings">
+                <label for="campaign-join-code">Join code</label>
+                <input type="text" id="campaign-join-code" placeholder="Join code, for example quest-123" autocomplete="off">
+                <label for="campaign-is-public">Who can join with the link</label>
+                <select id="campaign-is-public">
+                  <option value="private">Private: needs the join code</option>
+                  <option value="public">Public: anyone with the link can join</option>
+                </select>
+                <div class="row">
+                  <button type="button" id="campaign-invite-save">Save invite settings</button>
+                </div>
+              </div>
+              <div id="campaign-invite-friend" class="hidden">
+                <label for="campaign-invite-friend-select">Invite a friend to this campaign</label>
+                <div class="row">
+                  <select id="campaign-invite-friend-select"></select>
+                  <button type="button" id="campaign-invite-friend-btn">Send invite</button>
+                </div>
+                <p class="hint" id="campaign-invite-friend-note"></p>
+              </div>
+              <p class="hint" id="campaign-invite-note"></p>
+            </div>
+          </div>
+          <h3>Parties</h3>
+          <p class="hint">A party is your group, and it plays more than one campaign together. When the DM starts a new campaign for the party, everyone is already in. The DM sets which campaign is active for the whole party.</p>
+          <div id="parties-section">
+            <p class="hint hidden" id="parties-unavailable"></p>
+            <div id="parties-list" class="list"></div>
+            <div id="party-create-box" class="card hidden">
+              <label for="party-create-name">Start a party</label>
+              <input type="text" id="party-create-name" placeholder="Party name" autocomplete="off">
+              <label for="party-create-code">Join code for the party</label>
+              <input type="text" id="party-create-code" placeholder="Join code, for example quest-123" autocomplete="off">
+              <div class="row">
+                <button type="button" id="party-create-btn">Create party</button>
+              </div>
+              <p class="hint">You become the party's DM. Share the join code and invite link so your players can join. Leave the code blank for one made up for you.</p>
+            </div>
+            <div id="party-join-box" class="card hidden">
+              <label for="party-join-id">Join a party</label>
+              <input type="text" id="party-join-id" placeholder="Party invite link or party id" autocomplete="off">
+              <label for="party-join-code">Join code</label>
+              <input type="text" id="party-join-code" placeholder="Join code" autocomplete="off">
+              <div class="row">
+                <button type="button" id="party-join-btn">Join party</button>
+              </div>
+              <p class="hint" id="party-join-note"></p>
+            </div>
+          </div>
+        </div>
+        <div class="campaigns-group hidden" data-campaigns-group="ai">
+          <div id="campaign-ai-dm-section">
+            <h3>AI DM</h3>
+            <p class="hint">Who runs the story, and whether the AI keeps the books, are chosen below — the same choices the start screen offered when this campaign began. A campaign has one DM at a time: while the site AI is DMing, an outside AI should not answer this campaign's AI Chat.</p>
+            <div id="campaign-ai-dm"></div>
+          </div>
+        </div>
+        <div class="campaigns-group hidden" data-campaigns-group="discord">
+          <div id="campaign-discord-section">
+            <h3>Discord</h3>
+            <p class="hint">Connect this table's Discord server: a Join Voice button in the header for the table's voice channel, and table news posted into a Discord text channel. The link and the settings belong to the table, so they stay when the story on the table changes.</p>
+            <p class="hint">Join Voice in the header opens this table's Discord voice channel. The table's music plays from this site, on each person's own device, in sync — Discord only carries your voices. If you join voice on the same phone you are playing music from, iOS stops your music while you are in voice; it keeps playing for everyone else, and tapping Play when you come back picks it up. Everyone who wants the music opens the table and presses Play.</p>
+            <div id="campaign-discord"></div>
+          </div>
         </div>
       </div>
-      <h3>My campaigns</h3>
-      <div id="campaigns-list" class="list"></div>
-      <h3>Parties</h3>
-      <p class="hint">A party is your group, and it plays more than one campaign together. When the DM starts a new campaign for the party, everyone is already in. The DM sets which campaign is active for the whole party.</p>
-      <div id="parties-section">
-        <p class="hint hidden" id="parties-unavailable"></p>
-        <div id="parties-list" class="list"></div>
-        <div id="party-create-box" class="card hidden">
-          <label for="party-create-name">Start a party</label>
-          <input type="text" id="party-create-name" placeholder="Party name" autocomplete="off">
-          <label for="party-create-code">Join code for the party</label>
-          <input type="text" id="party-create-code" placeholder="Join code, for example quest-123" autocomplete="off">
-          <div class="row">
-            <button type="button" id="party-create-btn">Create party</button>
-          </div>
-          <p class="hint">You become the party's DM. Share the join code and invite link so your players can join. Leave the code blank for one made up for you.</p>
-        </div>
-        <div id="party-join-box" class="card hidden">
-          <label for="party-join-id">Join a party</label>
-          <input type="text" id="party-join-id" placeholder="Party invite link or party id" autocomplete="off">
-          <label for="party-join-code">Join code</label>
-          <input type="text" id="party-join-code" placeholder="Join code" autocomplete="off">
-          <div class="row">
-            <button type="button" id="party-join-btn">Join party</button>
-          </div>
-          <p class="hint" id="party-join-note"></p>
-        </div>
-      </div>
-      <div id="campaign-board-section">
-        <h3>Mission Board listing</h3>
-        <p class="hint">Only public campaigns are listed on the Mission Board. Set the categories below so players looking for a game can find this campaign. The DM sets them, or their AI picks the best fit.</p>
-        <div class="card">
-          <p class="hint hidden" id="campaign-board-unavailable"></p>
-          <div id="campaign-board-categories"></div>
-          <div class="row">
-            <button type="button" id="campaign-board-save">Save listing</button>
-          </div>
-          <p class="hint" id="campaign-board-note"></p>
-          <div class="row">
-            <button type="button" id="campaign-board-complete">Mark campaign complete</button>
-          </div>
-          <p class="hint" id="campaign-board-complete-note"></p>
-        </div>
-      </div>
-      <div id="campaign-discord-section">
-        <h3>Discord</h3>
-        <p class="hint">Connect this table's Discord server: a Join Voice button in the header for the table's voice channel, and table news posted into a Discord text channel. The link and the settings belong to the table, so they stay when the story on the table changes.</p>
-        <p class="hint">Join Voice in the header opens this table's Discord voice channel. The table's music plays from this site, on each person's own device, in sync — Discord only carries your voices. If you join voice on the same phone you are playing music from, iOS stops your music while you are in voice; it keeps playing for everyone else, and tapping Play when you come back picks it up. Everyone who wants the music opens the table and presses Play.</p>
-        <div id="campaign-discord"></div>
-      </div>
-      <div id="campaign-ai-dm-section">
-        <h3>AI DM</h3>
-        <p class="hint">Who runs the story, and whether the AI keeps the books, are chosen below — the same choices the start screen offered when this campaign began. A campaign has one DM at a time: while the site AI is DMing, an outside AI should not answer this campaign's AI Chat.</p>
-        <div id="campaign-ai-dm"></div>
-      </div>
-      <h3>Members</h3>
-      <div id="campaign-members"></div>
-      <h3>My character</h3>
-      <p class="hint">Which character is yours in this campaign. The DM uses this to know whose sheet you may edit, and the dice roller uses it to name you.</p>
-      <select id="my-character-select"></select>
-      <h3>Start a new campaign</h3>
-      <form id="campaign-create-form" class="form">
-        <label for="campaign-create-name">Campaign name</label>
-        <input type="text" id="campaign-create-name" placeholder="Campaign name">
-        <label for="campaign-create-visibility">Who can find it</label>
-        <select id="campaign-create-visibility">
-          <option value="public">Public: listed for anyone looking for a game</option>
-          <option value="private">Private: invite only</option>
-        </select>
-        <label for="campaign-create-password">Campaign password</label>
-        <input type="password" id="campaign-create-password" placeholder="Password for players joining" autocomplete="off">
-        <p class="hint">The password is saved as the host's intent. For now, anyone who can sign in can join.</p>
-        <button type="submit">Create campaign</button>
-      </form>
       <div class="actions">
         <button type="button" id="campaign-signout-btn">Sign out</button>
       </div>
@@ -2847,6 +2923,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=498"></script>
+<script src="app.js?v=499"></script>
 </body>
 </html>
