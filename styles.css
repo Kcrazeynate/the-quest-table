@@ -7855,6 +7855,67 @@ body.light .settings-page {
   background: #fffdf6;
   border-color: #cbb98e;
 }
+
+/* Campaign Settings tabs (fix-batch 138): the Settings folder-tab
+   look above, under its own names. The classes are separate on
+   purpose: the Settings tab binding keys on the .settings-tab
+   class itself, so these buttons must never share it. */
+.campaigns-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x pan-y;
+  scrollbar-width: none;
+  gap: 0.25rem;
+  padding: 0 0.25rem;
+  align-items: flex-end;
+  margin: 0.75rem 0 -1px;
+  position: relative;
+  z-index: 1;
+}
+.campaigns-tabs::-webkit-scrollbar {
+  display: none;
+}
+.campaigns-tab {
+  flex: none;
+  margin-top: 6px;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.95rem;
+  color: #b3a284;
+  background: #211910;
+  border: 1px solid #57503f;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+}
+.campaigns-tab.active {
+  margin-top: 0;
+  color: #f2e9d5;
+  background: #342f27;
+}
+.campaigns-page {
+  background: #342f27;
+  border: 1px solid #57503f;
+  border-radius: 0 12px 12px 12px;
+  padding: 1rem;
+}
+.campaigns-page .campaigns-group h3:first-child {
+  margin-top: 0;
+}
+body.light .campaigns-tab {
+  color: #4a3413;
+  background: #e8dcc0;
+  border-color: #cbb98e;
+}
+body.light .campaigns-tab.active {
+  color: #2b2113;
+  background: #fffdf6;
+}
+body.light .campaigns-page {
+  background: #fffdf6;
+  border-color: #cbb98e;
+}
 .story-tabs {
   display: flex;
   flex-wrap: nowrap;
@@ -7918,26 +7979,31 @@ body.light .story-page {
    hiding it; touch devices keep the hidden scrollbar and swipe. */
 @media (hover: hover) and (pointer: fine) {
   .settings-tabs,
-  .story-tabs {
+  .story-tabs,
+  .campaigns-tabs {
     scrollbar-width: thin;
     scrollbar-color: #57503f transparent;
   }
   .settings-tabs::-webkit-scrollbar,
-  .story-tabs::-webkit-scrollbar {
+  .story-tabs::-webkit-scrollbar,
+  .campaigns-tabs::-webkit-scrollbar {
     display: block;
     height: 6px;
   }
   .settings-tabs::-webkit-scrollbar-thumb,
-  .story-tabs::-webkit-scrollbar-thumb {
+  .story-tabs::-webkit-scrollbar-thumb,
+  .campaigns-tabs::-webkit-scrollbar-thumb {
     background: #57503f;
     border-radius: 3px;
   }
   body.light .settings-tabs,
-  body.light .story-tabs {
+  body.light .story-tabs,
+  body.light .campaigns-tabs {
     scrollbar-color: #cbb98e transparent;
   }
   body.light .settings-tabs::-webkit-scrollbar-thumb,
-  body.light .story-tabs::-webkit-scrollbar-thumb {
+  body.light .story-tabs::-webkit-scrollbar-thumb,
+  body.light .campaigns-tabs::-webkit-scrollbar-thumb {
     background: #cbb98e;
   }
 }
