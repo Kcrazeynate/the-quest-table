@@ -3529,6 +3529,39 @@
     return myCampaigns.filter(function (c) { return !!c.completed_at && c.party_id === tid; });
   }
 
+  // Home everyday actions (fix-batch 160): the table's invite —
+  // the link and the join code presented together — lives on the
+  // table's Home in both layouts, instead of being dug out of
+  // Campaign Settings. The blocks show to exactly the audience
+  // that sees the Invite section in Campaign Settings today:
+  // loadInviteSection gates that section on isDm(), the campaign's
+  // owner or DM, and these blocks use the same gate, so nobody
+  // gains or loses sight of the code in this move. The link is the
+  // table's own invite link, the one Share this table copies; the
+  // code is the table's join code, the one the DM's party card in
+  // Campaign Settings shows.
+  function fillHomeInviteBlock(prefix) {
+    var block = $(prefix + "-invite-block");
+    if (!block) return;
+    var show = isDm() && !!currentParty;
+    block.classList.toggle("hidden", !show);
+    if (!show) return;
+    var linkEl = $(prefix + "-invite-link");
+    if (linkEl) linkEl.value = INVITE_BASE_URL + "?join-party=" + encodeURIComponent(currentParty.id);
+    var code = (currentParty.join_code || "").trim();
+    var codeRow = $(prefix + "-invite-code-row");
+    var codeEl = $(prefix + "-invite-code");
+    var noCode = $(prefix + "-invite-nocode");
+    if (codeRow) codeRow.classList.toggle("hidden", !code);
+    if (noCode) noCode.classList.toggle("hidden", !!code);
+    if (codeEl) codeEl.value = code;
+  }
+  function loadHomeActions() {
+    fillHomeInviteBlock("home");
+    fillHomeInviteBlock("dm");
+    fillMyCharacterSelects();
+  }
+
   async function loadHomeOverview() {
     var nameEl = $("home-campaign-name");
     var picker = $("home-campaign-picker");
@@ -3554,6 +3587,7 @@
     // DM screen instead of the player Home. Players keep the normal
     // Home. The profile view is still the front door for picking a
     // campaign.
+    if (view === "campaign") loadHomeActions();
     var dmView = $("home-dm-view");
     var isDmView = view === "campaign" && isActingDm();
     if (dmView) dmView.classList.toggle("hidden", !isDmView);
@@ -5849,6 +5883,10 @@ async function loadProfileRecord() {
   async function loadProfileCampaigns() {
     var list = $("profile-campaigns-list");
     if (!list) return;
+    // The campaign list that used to sit in Campaign Settings
+    // (fix-batch 138) lives under the table cards now; it is
+    // rendered by the same function the settings loader uses.
+    renderMyCampaignsList();
     // New campaign: only a DM/owner sees it. It opens the Mission
     // Board, where a DM picks a starter to start a new campaign.
     var newBtn = $("profile-new-campaign-btn");
@@ -7309,6 +7347,34 @@ function noteAchievements() {
     try { window.localStorage.setItem("hub-settings-tab", name); } catch (e) {}
   }
 
+  // Campaign Settings tabs (fix-batch 138): the same folder-tab
+  // shape as the Settings page above, grouping the selected
+  // campaign's own sections — Campaign, People, Table, AI DM,
+  // Discord — so nothing is a long scroll any more, and the AI DM
+  // challenges stop crowding the page. The last tab is remembered
+  // per device in localStorage as hub-campaigns-tab; Campaign is
+  // the default.
+  var CAMPAIGNS_TABS = ["campaign", "people", "table", "ai", "discord"];
+  function readCampaignsTabPref() {
+    var saved = null;
+    try { saved = window.localStorage.getItem("hub-campaigns-tab"); } catch (e) {}
+    return CAMPAIGNS_TABS.indexOf(saved) !== -1 ? saved : "campaign";
+  }
+  function showCampaignsTab(name) {
+    if (CAMPAIGNS_TABS.indexOf(name) === -1) name = "campaign";
+    var panel = $("tab-campaigns");
+    if (!panel) return;
+    panel.querySelectorAll(".campaigns-tab").forEach(function (btn) {
+      var on = btn.dataset.campaignsTab === name;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    panel.querySelectorAll(".campaigns-group").forEach(function (group) {
+      group.classList.toggle("hidden", group.dataset.campaignsGroup !== name);
+    });
+    try { window.localStorage.setItem("hub-campaigns-tab", name); } catch (e) {}
+  }
+
   // Settings has no list to load, but the Background test card is
   // DM/owner only, so its visibility is set when the page opens,
   // and the Account line shows who is signed in.
@@ -7473,6 +7539,8 @@ function noteAchievements() {
     // loadSettings runs the same call again through the loader
     // below; showSettingsTab is idempotent.
     if (name === "settings") showSettingsTab(readSettingsTabPref());
+    // Same pre-paint filter for Campaign Settings (fix-batch 138).
+    if (name === "campaigns") showCampaignsTab(readCampaignsTabPref());
     document.querySelectorAll(".tab-panel").forEach(function (p) {
       p.classList.toggle("active", p.id === "tab-" + name);
     });
@@ -30140,25 +30208,14 @@ function noteAchievements() {
     } catch (e) { /* the toggle in Campaign Settings covers it */ }
   }
 
-  async function loadCampaigns() {
-    var current = $("campaigns-current");
+  // The list of every campaign the signed-in user is in, with its
+  // Switch and Leave buttons. It used to sit in Campaign Settings;
+  // since the rescope (fix-batch 138) it lives on the Tables panel
+  // of the profile, under the table cards. Both loaders render it
+  // through here, so it is fresh whichever surface is open.
+  function renderMyCampaignsList() {
     var list = $("campaigns-list");
-    var membersBox = $("campaign-members");
-    var account = $("campaigns-account");
     if (!list) return;
-    if (account) account.textContent = currentUser ? ("Signed in as " + currentUser.email) : "";
-    if (current) {
-      current.innerHTML = currentCampaign
-        ? '<div class="card"><p class="title">' + escapeHtml(currentCampaign.name) + '</p><p class="meta">Your role: ' + escapeHtml(currentRole || "player") + (currentParty ? ' · Party: ' + escapeHtml(currentParty.name) : '') + '</p></div>'
-        : '<p class="empty">No campaign selected.</p>';
-    }
-    await loadInviteSection();
-    await loadBoardListingSection();
-    await loadDiscordSection();
-    await loadAiDmSection();
-    await loadPartiesSection();
-    loadRenameSection();
-    loadBackgroundTestSection();
     list.innerHTML = myCampaigns.map(function (c) {
       var role = "";
       myMemberships.forEach(function (m) { if (m.campaign_id === c.id) role = m.role; });
@@ -30202,6 +30259,79 @@ function noteAchievements() {
     list.querySelectorAll("[data-leave-campaign]").forEach(function (btn) {
       btn.addEventListener("click", function () { leaveCampaignFlow(btn.dataset.leaveCampaign); });
     });
+  }
+
+  // Which character is mine in this campaign (fix-batch 160): the
+  // picker moved from Campaign Settings to the table's Home, in
+  // both layouts, so it sits next to the party it names. One fill
+  // feeds both Home selects from one read — this is the settings
+  // picker's own logic, moved, not a copy of it. The DM uses the
+  // pick to know whose sheet you may edit, and the dice roller
+  // uses it to name you. Only my own characters are listed:
+  // another player's character is never mine, so it does not
+  // appear here at all.
+  async function fillMyCharacterSelects() {
+    var sels = [$("home-my-character-select"), $("dm-my-character-select")].filter(function (s) { return !!s; });
+    if (!sels.length || !currentCampaign) return;
+    var ownRes = await db.from("characters").select("player, name, user_id, join_mode").eq("party_id", tableId()).eq("dismissed", false);
+    var players = [];
+    var queryFailed = false;
+    if (!ownRes.error && ownRes.data) {
+      ownRes.data.forEach(function (c) {
+        if (isNpcPlayer(c.player)) return;
+        if (c.join_mode === "pending") return;
+        if (currentUser && c.user_id && c.user_id !== currentUser.id) return;
+        players.push({ player: c.player, label: c.name || c.player });
+      });
+    } else {
+      queryFailed = true;
+    }
+    if (queryFailed && charPlayers.length) {
+      players = charPlayers.slice();
+    }
+    var html = '<option value="">No character yet</option>' + players.map(function (p) {
+      var c = charByPlayer[p.player];
+      var name = c && c.name ? c.name : p.label;
+      return '<option value="' + escapeHtml(p.player) + '">' + escapeHtml(name) + '</option>';
+    }).join("");
+    var mine = myPlayerKey() || "";
+    if (!mine && !queryFailed && ownRes.data) {
+      // Same resolution the Home party loader and the Characters
+      // tab use: guess the key from these rows once and save it,
+      // so the picker names your character on first landing
+      // instead of waiting for another loader to save it first
+      // (the Settings picker only ever ran after those loaders).
+      var guessed = guessMyPlayerKey(ownRes.data);
+      if (guessed) { setMyPlayerKey(guessed); mine = guessed; }
+    }
+    sels.forEach(function (sel) {
+      sel.innerHTML = html;
+      sel.value = mine;
+      if (sel.value !== mine) sel.value = "";
+    });
+  }
+
+  async function loadCampaigns() {
+    var current = $("campaigns-current");
+    var list = $("campaigns-list");
+    var membersBox = $("campaign-members");
+    var account = $("campaigns-account");
+    if (!list) return;
+    showCampaignsTab(readCampaignsTabPref());
+    if (account) account.textContent = currentUser ? ("Signed in as " + currentUser.email) : "";
+    if (current) {
+      current.innerHTML = currentCampaign
+        ? '<div class="card"><p class="title">' + escapeHtml(currentCampaign.name) + '</p><p class="meta">Your role: ' + escapeHtml(currentRole || "player") + (currentParty ? ' · Party: ' + escapeHtml(currentParty.name) : '') + '</p></div>'
+        : '<p class="empty">No campaign selected.</p>';
+    }
+    await loadInviteSection();
+    await loadBoardListingSection();
+    await loadDiscordSection();
+    await loadAiDmSection();
+    await loadPartiesSection();
+    loadRenameSection();
+    loadBackgroundTestSection();
+    renderMyCampaignsList();
     // Members of this campaign, for the DM to manage. Emails are not
     // visible to the app (auth users are not queryable), so members show
     // by their profile display name (gamer tag), or "Player" when they
@@ -30234,37 +30364,6 @@ function noteAchievements() {
           });
         });
       }
-    }
-    // Which character is mine in this campaign. The DM uses this to know
-    // whose sheet you may edit, and the dice roller uses it to name you.
-    // Only my own characters are listed: another player's character is
-    // never mine, so it does not appear here at all.
-    var mySel = $("my-character-select");
-    if (mySel) {
-      var ownRes = await db.from("characters").select("player, name, user_id, join_mode").eq("party_id", tableId()).eq("dismissed", false);
-      var players = [];
-      var queryFailed = false;
-      if (!ownRes.error && ownRes.data) {
-        ownRes.data.forEach(function (c) {
-          if (isNpcPlayer(c.player)) return;
-          if (c.join_mode === "pending") return;
-          if (currentUser && c.user_id && c.user_id !== currentUser.id) return;
-          players.push({ player: c.player, label: c.name || c.player });
-        });
-      } else {
-        queryFailed = true;
-      }
-      if (queryFailed && charPlayers.length) {
-        players = charPlayers.slice();
-      }
-      mySel.innerHTML = '<option value="">No character yet</option>' + players.map(function (p) {
-        var c = charByPlayer[p.player];
-        var name = c && c.name ? c.name : p.label;
-        return '<option value="' + escapeHtml(p.player) + '">' + escapeHtml(name) + '</option>';
-      }).join("");
-      var mine = myPlayerKey() || "";
-      mySel.value = mine;
-      if (mySel.value !== mine) mySel.value = "";
     }
   }
 
@@ -31700,6 +31799,11 @@ function noteAchievements() {
     document.querySelectorAll(".settings-tab").forEach(function (btn) {
       btn.addEventListener("click", function () { showSettingsTab(btn.dataset.settingsTab); });
     });
+    // Campaign Settings tabs (fix-batch 138): the same folder
+    // tabs on the Campaign Settings page.
+    document.querySelectorAll(".campaigns-tab").forEach(function (btn) {
+      btn.addEventListener("click", function () { showCampaignsTab(btn.dataset.campaignsTab); });
+    });
 
     // Tab rows on a PC (fix-batch #48): the rows scroll by swipe
     // on a phone, but a mouse wheel scrolls the page vertically
@@ -31711,7 +31815,7 @@ function noteAchievements() {
     // so a wheel over a row that fits still scrolls the page.
     document.addEventListener("wheel", function (e) {
       if (!e.deltaY || e.deltaX) return;
-      var row = e.target && e.target.closest ? e.target.closest(".settings-tabs, .story-tabs") : null;
+      var row = e.target && e.target.closest ? e.target.closest(".settings-tabs, .story-tabs, .campaigns-tabs") : null;
       if (!row || row.scrollWidth <= row.clientWidth) return;
       e.preventDefault();
       row.scrollLeft += e.deltaY;
@@ -32336,8 +32440,31 @@ function noteAchievements() {
       if (!code) { if (note) note.textContent = "Enter the party's join code."; return; }
       await joinParty(id, code);
     });
-    var myCharSel = $("my-character-select");
-    if (myCharSel) myCharSel.addEventListener("change", function () { setMyPlayerKey(myCharSel.value || null); });
+    // My character pickers (fix-batch 160): one on the player Home
+    // and one on the DM screen, both storing the same key the
+    // Campaign Settings picker used to store.
+    ["home-my-character-select", "dm-my-character-select"].forEach(function (id) {
+      var sel = $(id);
+      if (sel) sel.addEventListener("change", function () { setMyPlayerKey(sel.value || null); });
+    });
+    // Home invite copy buttons (fix-batch 160): copy the table's
+    // invite link or its join code, confirming on the button that
+    // was tapped, the same feedback Share this table gives.
+    [["home-invite-copy", "home-invite-link", "Link copied", "Could not copy the link"],
+     ["dm-invite-copy", "dm-invite-link", "Link copied", "Could not copy the link"],
+     ["home-invite-code-copy", "home-invite-code", "Code copied", "Could not copy the code"],
+     ["dm-invite-code-copy", "dm-invite-code", "Code copied", "Could not copy the code"]].forEach(function (spec) {
+      var btn = $(spec[0]);
+      var input = $(spec[1]);
+      if (!btn || !input) return;
+      btn.addEventListener("click", async function () {
+        var ok = false;
+        try { ok = await copyText(input.value || ""); } catch (e) { ok = false; }
+        var label = btn.textContent;
+        btn.textContent = ok ? spec[2] : spec[3];
+        setTimeout(function () { btn.textContent = label; }, 2000);
+      });
+    });
     document.querySelectorAll(".map-modes .mode-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         document.querySelectorAll(".map-modes .mode-btn").forEach(function (b) {
