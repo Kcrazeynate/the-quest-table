@@ -37,6 +37,8 @@ If it isn't in this index, it doesn't count as remembered.
 - **Kick a character out** — the owner can kick a character back to its owner's vault while the player stays a member; no Kick on the DM's own characters. Shipped v253, v429. Record: version-log.
 - **A character is never stuck** — leave-campaign drops the character to its player, never strands it. Shipped v252. Record: version-log.
 - **Visibility = membership** — if you can see a campaign you are a member of it (Mission Board join path fixed to match). Shipped v302. Record: version-log.
+- **Campaign Settings: selected campaign only, in tabs** — Campaign Settings shows only the campaign picked on Home, grouped into folder tabs (Campaign / People / Table / AI DM / Discord, the AI DM challenges alone in their tab); My campaigns + Start a new campaign live on the profile Tables panel. Shipped v499 (fix-batch 138). Record: fix-batch 138; package `fix-rehearsal/2026-12-17-items138-160-settings-home/`.
+- **Home everyday actions** — both Home layouts (player Home and DM screen) carry the table invite (link + join code together, each with a copy button, shown to the same isDm() audience as the Campaign Settings Invite section) and the My character switcher next to the party. Shipped v499 (fix-batch 160). Record: fix-batch 160; package `fix-rehearsal/2026-12-17-items138-160-settings-home/`.
 
 ## Characters & sheets
 
