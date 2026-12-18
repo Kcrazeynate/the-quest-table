@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<!-- Build stamp: bumped on EVERY deploy, in lockstep with
+     version.json (fix-batch 125). The new-version checker in
+     app.js reads this number as the running build. -->
+<meta name="qt-build" content="496">
 <title>The Quest Table</title>
 <link rel="icon" href="assets/icon-180.png?v=2">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
@@ -827,8 +831,8 @@
         <p>Measure shows the distance and the travel time between two squares or two places. The scale sits under the map — it starts at 12 miles to a square — and can be changed. The map also goes full screen, where the compass button opens its menu: zoom, lock the position, jump to a location, or exit.</p>
       </div>
       <div class="card">
-        <p class="title">Worlds stay explored</p>
-        <p>A world keeps what the party uncovered on it, across stories at the same table. Start a new story in the same world and the fog stays lifted where you have been.</p>
+        <p class="title">Explored ground travels with characters</p>
+        <p>What a party uncovers belongs to that campaign's own map. When a character travels to a new story, they carry what they remember of its world with them: places they know well arrive marked as visited, with their ground uncovered, and places they only half-remember are marked down as faded: known of, but not visited, and with no ground uncovered around them. Memory fades with time, and with everything seen since — but a place is never forgotten outright, and going back refreshes it. A character who is new to a world starts with a covered map and only the new story's own places on it.</p>
       </div>
       <div class="card">
         <p class="title">Moving tokens</p>
@@ -2425,6 +2429,15 @@
       </div>
       <label for="char-background">Background</label>
       <input type="text" id="char-background">
+      <label for="char-map-memory-trait">Map memory (DM)</label>
+      <select id="char-map-memory-trait">
+        <option value="">From the sheet (automatic)</option>
+        <option value="keen_mind">Keen Mind</option>
+        <option value="outlander">Outlander memory</option>
+        <option value="keen_mind+outlander">Keen Mind and Outlander memory</option>
+        <option value="none">No memory traits</option>
+      </select>
+      <p class="hint">How much of a world this character carries between campaigns. Automatic reads the sheet's features and background; set it only when the sheet text misses a trait.</p>
       <div class="row">
         <div class="field">
           <label for="char-xp">Experience points</label>
@@ -2827,6 +2840,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=491"></script>
+<script src="app.js?v=496"></script>
 </body>
 </html>
