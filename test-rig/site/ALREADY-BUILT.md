@@ -32,6 +32,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Table-card start cleanup** — one "Start a new campaign" button per DM'd table card, opening the shared start window. Shipped v478 (fix-batch 116). Record: fix-batch 116.
 - **No "Leave campaign" on ended campaigns** — the button is hidden on ended campaign cards. Shipped v482 (fix-batch 105). Record: fix-batch 105; package `fix-rehearsal/2026-12-16-fix105-ended-campaign-leave/`.
 - **Full-exit leave** — leaving with your last character ends your membership too (the table disappears); getting back takes a fresh invite or a seated friend's invite (friend rejoin built in this item — invites were host-only before). Character swapping is the bring-in flow and never touches membership. Shipped v488 (fix-batch 102). Record: fix-batch 102; package `fix-rehearsal/2026-12-16-loop-item102-full-exit/`.
+- **Last member can leave a table that has NPCs** — the sole-member table delete cascades to the table's NPCs (npcs_party_id_fkey ON DELETE CASCADE), and the leave flows show plain-language errors instead of raw database text. Shipped v495 (fix-batch 141). Record: fix-batch 141; package `fix-rehearsal/2026-12-17-item141-npc-leave/`.
 - **Table host succession** — a departing host hands host-ship to the earliest-joined remaining member; a sole remaining member's leave deletes the empty table. Shipped v459. Record: version-log v459.
 - **Kick a character out** — the owner can kick a character back to its owner's vault while the player stays a member; no Kick on the DM's own characters. Shipped v253, v429. Record: version-log.
 - **A character is never stuck** — leave-campaign drops the character to its player, never strands it. Shipped v252. Record: version-log.
@@ -82,7 +83,7 @@ If it isn't in this index, it doesn't count as remembered.
 ## Maps
 
 - **Eight worlds** — Valenor plus Aethoria, Thalindor, Pyravane, Sylvaris, Caelumere, Kharadune, and Isilmere, each with traced region masks. Shipped v342–v376 series. Record: version-log; `region-masks-*.json`; `world-map-catalog.md`.
-- **Map persistence** — a world map persists per world + table; a new story in the same world does not start the map fresh. Shipped v317. Record: version-log.
+- **Map persistence** — a world map persists per world + table; a new story in the same world does not start the map fresh. Shipped v317. Record: version-log. **Superseded in part by v492** (Batch A below): campaign starts no longer inherit the table's explored state — see the character-knowledge entries.
 - **Fog of war** — one painted mask (not squares or circles), with a reveal/hide brush. Shipped v326–v332 series. Record: version-log.
 - **Markers** — markers stack into a seniority chain only inside the same grid square and fan out biggest-to-smallest; adjacent squares stay separate; one square is 12 miles. Shipped v371, v380. Record: version-log; `quest-table-business-dm-ai.md` (Map markers).
 - **Party location** — the party's place is unmistakable on the map (the ★ label shows on tap of the party marker), and the party banner no longer blocks the place it stands on. Shipped v348, v353, v396. Record: version-log.
@@ -92,6 +93,8 @@ If it isn't in this index, it doesn't count as remembered.
 - **Maps is pinnable** — see Buttons/UI patterns. Shipped v311.
 - **Story-place auto-placement** — tightened so places don't land in the water. Shipped v362. Record: version-log.
 - **AI DM party tracking** — AI DM resolutions write the party's location (validated against the campaign's own markers), and a starting location is seeded at campaign start. Shipped v484 (fix-batch 121, folded into Phase 3). Record: fix-batch 121; package `fix-rehearsal/2026-12-16-ai-dm-phase3/`.
+- **No cross-table map leak** — `copyTableWorldState` is deleted; a campaign start seeds only its own story's geography plus the seated characters' materialised knowledge, never another table's explored state. The Story Creator's merged view reads a place's visited flag from the canonical campaign's row only. Shipped v492 (Map Overhaul Batch A, fix-batch 122 finding 1). Record: version-log v492; package `fix-rehearsal/2026-12-17-map-batch-a/`.
+- **Character map knowledge (the memory layer)** — knowledge lives per character per world in `character_map_knowledge`; `computeMapMemory` sets capacity from the sheet (8 + INT mod + WIS mod, floored at 8, proficiency/trait bonuses), place costs by kind, essentials exempt, overflow demotes to faded and is never deleted, told-about places are always faded and never essential. Materialisation runs at every campaign start and on map switch; visits write back via the log-location save and the DM fog brush; a newly approved character's knowledge joins only on the DM's yes to a by-name prompt. DMs get a "Map memory trait" override select on the character sheet. Shipped v492 (Map Overhaul Batch A). Record: version-log v492; `map-overhaul-design.md` (direction 8); package `fix-rehearsal/2026-12-17-map-batch-a/`.
 
 ## Music
 
@@ -165,6 +168,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Sign-in** — email and password (Supabase Auth); a gamer tag is required at sign-up and must be unique. Shipped v185, v243 (fix-batch 12, 68). Record: fix-batch 12, 68.
 - **Profile gate** — new users land on a styled profile prompt; the profiles row is created for users who confirm by email link. Shipped v241, v240 (fix-batch 67, 66). Record: fix-batch 66, 67.
 - **Password reset flow** — the Supabase link recovery flow is wired in the app. Shipped v190 (fix-batch 18). Record: fix-batch 18. (Email *delivery* is a separate open problem — see the account-recovery topic file; the in-app flow is what's built.)
+- **Signed-in views gated on a live session; sign-out clears the tab memory** — the gate's floating buttons route by session: signed out or mid-recovery they land on the landing page, never the signed-in shell; signing out forgets the remembered tab and Home sub-view, so a fresh sign-in always lands on Home (a plain reload mid-session still restores your place). Shipped v496 (fix-batch 152, 156). Record: fix-batch 152, 156; package `fix-rehearsal/2026-12-17-items152-156-auth-routing/`.
 - **Settings folder tabs** — Settings is organised in folder tabs at the top. Shipped v210 (and fix-batch 40). Record: version-log; fix-batch 40.
 - **App-styled dialogs** — the pop-up audit converted the native alert/confirm/prompt dialogs to the app's own design. Shipped v242 (fix-batch 70). Record: fix-batch 70.
 - **New-version notice** — when a new version of the page is available, a notice offers a refresh (Supabase-console style). Shipped v404. Record: version-log.
@@ -188,6 +192,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **The button rule** — three kinds, distinct before you tap: a switch/toggle shows its state by colour; an action button looks pressed while tapped, with its result where it lives (a brief confirmation flip where there's no other visible result); a message-only button doesn't look like an action button. Every tap gives visible feedback; no silent taps. Applied everywhere v207; rule locked 2026-12-01. Record: version-log; `quest-table-design.md` (Buttons and feedback).
 - **Tap tick** — haptic feedback on taps: Android vibrates; iOS gets one Taptic tick via a native-switch overlay; the tick is never the only feedback; it also reaches card-style tap targets. Shipped v206 (fix-batch 38), v406. Record: fix-batch 38; version-log.
 - **Button style: flat colours on the plaque frame** — flat F colours (muted bronze ordinary, bright gold for the one primary, muted red destructive, dim bronze for OFF) on the Shape 4 plaque frame (outer rim + fine inner frame line), flat letters, no highlighting of any kind; menu rows are fenced out of the button family. Shipped v483 (fix-batch 123), superseding v479 (metal) and v480 (plain flat fills). Record: fix-batch 123; package `fix-rehearsal/2026-12-16-button-plaque-frame/`. (Spot-verified: plaque frame styles in styles.css.)
+- **Uniform room for text-style buttons** — every `.link-btn` and the home "Read more" button (10 buttons: hero and inline "Sign in", "Create one", "Forgot password?", "Send a new link", "Back to sign in", "Not now, explore the Table first", "Back to browsing", "Music credits", "Read more") carries the family padding (0.55rem 1rem) with the plaque frame kept and no fill, and the six gate buttons size to their words, centred, instead of stretching full-width. Shipped v493 (fix-batch 134). Record: fix-batch 134; package `fix-rehearsal/2026-12-17-item134-button-sweep/`.
 - **Table-card button layout** — table-card buttons sit in an even grid, Transfer DM on one row, Leave apart. Shipped v479. Record: version-log.
 - **Delete pattern** — every delete/remove is a small trash-can button, and every destructive action passes an "are you sure" that names the target; no second restating message afterwards. Shipped v485 (fix-batch 98, the sweep), v487 (fix-batch 101, no restating dialog). Record: fix-batch 98, 101; packages `fix-rehearsal/2026-12-16-loop-item98-delete-pattern/`, `…-item101-restate-removal/`.
 - **Panel dock** — pop-out panels and both logs can break off into a docked side column (a personal control screen); rebuilt as a two-sided snap grid. Shipped v394, v411, v412. Record: version-log.
@@ -205,6 +210,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Performance Batch B — boot diet** — the 3D dice engine and class data load on first use. Cold load 22 requests / 2.36 MB. Shipped v467, phone-confirmed. Record: `perf-audit-2026-12-14/REPORT.md`; version-log.
 - **WebP backgrounds** — all 24 mood halves converted to WebP, 87% smaller. Shipped v212. Record: version-log.
 - **Cloudflare Pages is home** — the canonical site is https://quest-table.pages.dev; GitHub Pages serves the identical build as fallback; Supabase stays the backend. Shipped v455. Record: `cloudflare-rehearsal/SWITCH-REPORT.md`; version-log.
+- **Update notice that can be satisfied** — the "new version awaits" checker reads the running build from a `<meta name="qt-build">` stamp in the page itself, stamped together with version.json at every launch (styles-only included), so the two numbers can never drift apart and Reload always clears a genuine notice. Shipped v494 (fix-batch 125). Record: fix-batch 125; package `fix-rehearsal/2026-12-17-item125-update-notice/`.
 
 ## Copy & branding
 
@@ -222,14 +228,14 @@ These are designed, ruled, or discussed only. Listing them here so the index isn
 - **Subscriptions engine** — master on/off switch, free-tier limits, promo cohorts, Stripe. Ruled in shape (switch is Site Owner only; Management can only comp); **not built**. Record: `quest-table-business-dm-ai.md`.
 - **Admin ladder enforcement + admin UI screen** — the three-level ladder (Tech Support / Management / Site Owner) is ruled; server-side enforcement and the admin screen are **not built**. (Data-level site-admin access for Nathan's account exists.)
 - **AI narration voices** — Gemini TTS read-aloud for posts; designed, all 10 recommendations ruled A; **build not started** (needs its own go). Record: `ai-narration-voices-design.md`.
-- **Map overhaul batches A–J + character-memory layer** — designed and approved ("I want all this," 2026-12-16); **no batch built yet** (Batch A build go given 2026-12-17, queued). Record: `map-overhaul-design.md`; fix-batch 122.
+- **Map overhaul batches B–J** — designed and approved ("I want all this," 2026-12-16); **Batch A shipped as v492 on 2026-12-17** (see its entries above); batches B–J not built yet. Record: `map-overhaul-design.md`; fix-batch 122.
 - **Multi-provider AI** — provider dropdown for the Your AI slot (one key working at a time); settled shape, **not designed or built**. Record: `quest-table-business-dm-ai.md` (Phase 1 entry).
 - **Founders Pass and referral codes** — **not built**; they come with subscription coding. Record: `quest-table-business-dm-ai.md`.
 - **Performance Batches C and D** — proposed in the 2026-12-14 audit; **not ruled on, not built**. Record: `perf-audit-2026-12-14/REPORT.md`.
 - **DM user guide** — for after the features are final; **not built**. Record: `quest-table-business-dm-ai.md`.
 - **Humanoid swarm rules** — Nathan's own swarm rules idea; **not built**. Record: `quest-table-business-dm-ai.md`.
 - **"Sign in with email code"** — **not built**; needs Nathan's go-ahead. Record: `quest-table-account-recovery.md`.
-- **Phase 2's two database webhooks** — the function door is built and proven (v10/v11); the two dashboard webhooks themselves are **Nathan's to create**, still outstanding — until then the app door carries the flow. Record: `quest-table-business-dm-ai.md` (Phase 2 launch).
+- ~~Phase 2's two database webhooks~~ — **DONE 2026-12-17**: Nathan created both dashboard webhooks (`ai-dm-messages`, `ai-dm-collection-answers`, timeout 10000); verified live and enabled. No longer outstanding.
 
 ---
 
