@@ -1376,7 +1376,15 @@
         res = await db.rpc("leave_party", { p_party_id: partyId });
       } catch (e) {}
     }
-    if (res.error) { appAlert("Could not leave the table: " + (res.error.message || "try again.")); return; }
+    if (res.error) {
+      // Fix-batch 141: never show the raw database error to the
+      // user — in phone check #13 a Postgres constraint message
+      // reached the screen word for word. The real error goes to
+      // the console for diagnosis; the user gets plain language.
+      console.error("leave_party failed:", res.error);
+      appAlert("Could not leave the table. Please try again.");
+      return;
+    }
     location.reload();
   }
 
@@ -1411,8 +1419,13 @@
     try { res = await db.rpc("leave_campaign", { p_campaign_id: campaignId }); } catch (e) { res = { error: e }; }
     if (res.error) {
       var msg = String((res.error && res.error.message) || "");
+      // Fix-batch 141: same plain-language rule as the table leave
+      // above — leave_campaign's sole-owner path deletes the table
+      // too, so the same database failure could arrive through this
+      // door word for word. Console keeps the real error.
+      console.error("leave_campaign failed:", res.error);
       if (/could not find the function/i.test(msg)) appAlert("Could not leave the campaign. " + PARTY_UNAVAILABLE);
-      else appAlert("Could not leave the campaign: " + msg);
+      else appAlert("Could not leave the campaign. Please try again.");
       return;
     }
     location.reload();
@@ -1790,6 +1803,13 @@
     profileLoadGen++; // invalidate pending profile loads (belt; reload follows)
     try { await db.auth.signOut(); } catch (e) {}
     try { localStorage.removeItem(ACTIVE_CAMPAIGN_KEY); } catch (e) {}
+    // A fresh sign-in always lands on Home (fix-batch 156): the
+    // remembered tab and Home sub-view live in sessionStorage,
+    // which survives this reload, so clear both here. A plain
+    // reload without signing out keeps them, and still puts you
+    // back where you were.
+    try { sessionStorage.removeItem("hub-current-tab"); } catch (e) {}
+    try { sessionStorage.removeItem(HOME_VIEW_KEY); } catch (e) {}
     location.reload();
   }
 
@@ -2342,7 +2362,7 @@
       : "Leave the table with " + label + "? They go back to your vault and leave this party's story.";
     if (!(await appConfirm(ask))) return;
     var res = await db.rpc("leave_table_character", { p_character_id: charId });
-    if (res.error) { appAlert(gateErrorMessage(res.error) || ("Could not leave the table: " + (res.error.message || "try again."))); return; }
+    if (res.error) { console.error("leave_table_character failed:", res.error); appAlert(gateErrorMessage(res.error) || "Could not leave the table. Please try again."); return; }
     location.reload();
   }
 
@@ -2805,7 +2825,20 @@
       var b = $(id);
       if (b) b.addEventListener("click", function () {
         var gate = $("gate");
-        if (gate && !gate.classList.contains("hidden")) enterApp();
+        if (!gate || gate.classList.contains("hidden")) return;
+        // The signed-in views are gated on a live session
+        // (fix-batch 152): a signed-in user at the gate (the join
+        // box, or the site admin previewing the visitor side)
+        // enters the app, but a signed-out visitor goes back to
+        // the landing page instead of into an app shell whose
+        // loaders can only fail. The recovery step counts as an
+        // auth surface even when a recovery session is live:
+        // leaving it lands on the landing page too, never
+        // mid-reset inside the app.
+        var recovery = $("auth-recovery");
+        var inRecovery = recovery && !recovery.classList.contains("hidden");
+        if (currentUser && !inRecovery) enterApp();
+        else showStore();
       });
     });
     // Store window buttons: sign up or sign in opens the gate, and
@@ -8648,9 +8681,20 @@ function noteAchievements() {
     var merged = [];
     rows.forEach(function (r) {
       var k = normName(r.label);
-      if (seen[k]) { if (r.visited) seen[k].visited = true; return; }
-      seen[k] = r;
-      merged.push(r);
+      if (seen[k]) return;
+      // Visited is read per campaign (Batch A): the canonical
+      // row's copy (sorted first) carries its own flag; a place
+      // that only exists on another campaign's row shows
+      // unvisited here, never stamped visited by a different
+      // story's progress.
+      var entry = r;
+      if (String(r.map_id) !== String(key)) {
+        entry = {};
+        for (var f in r) entry[f] = r[f];
+        entry.visited = false;
+      }
+      seen[k] = entry;
+      merged.push(entry);
     });
     storyMapMarkersCache[key] = merged;
     return merged;
@@ -10152,6 +10196,336 @@ function noteAchievements() {
   // insert fails; the campaign itself is already created, so the
   // caller does not treat that as a failed start — the DM can add
   // the world from the Maps tab instead.
+  // ---------- Character map knowledge (map overhaul Batch A) ----------
+  //
+  // What a character knows of a world lives with the CHARACTER
+  // (governing directions 1 and 8): discoveries write back to the
+  // seated characters' knowledge rows, and a campaign start
+  // materialises that knowledge into the new campaign's own map
+  // state. Nothing is copied from another campaign or table: a
+  // fresh campaign opens with its world's geography and its
+  // story's places, plus whatever its seated characters remember.
+  var MAP_MEMORY_SETTLEMENT_KINDS = ["City", "Town", "Village"];
+  var MAP_MEMORY_LANDMARK_KINDS = ["Watchtower", "Lighthouse", "Bridge", "Port", "Shrine", "Mill"];
+  var MAP_MEMORY_DEEP_KINDS = ["Dungeon", "Cave", "Tomb", "Mine"];
+  function mapMemoryKindCost(kind) {
+    if (MAP_MEMORY_SETTLEMENT_KINDS.indexOf(kind) !== -1) return 1;
+    if (MAP_MEMORY_LANDMARK_KINDS.indexOf(kind) !== -1) return 1;
+    if (MAP_MEMORY_DEEP_KINDS.indexOf(kind) !== -1) return 3;
+    return 2;
+  }
+  function mapMemoryMod(score) {
+    var s = (typeof score === "number" && isFinite(score)) ? score : 10;
+    return Math.floor((s - 10) / 2);
+  }
+  // Memory traits from the sheet text; the DM override column
+  // wins when set ("keen_mind", "outlander",
+  // "keen_mind+outlander", "none"; null/"" = read the sheet).
+  function mapMemoryTraits(character) {
+    var ov = character && character.map_memory_trait_override;
+    if (ov) {
+      return { keenMind: ov.indexOf("keen_mind") !== -1, outlander: ov.indexOf("outlander") !== -1 };
+    }
+    var features = String((character && character.features) || "");
+    var background = String((character && character.background) || "");
+    return {
+      keenMind: /keen mind/i.test(features),
+      outlander: /outlander/i.test(background) || /wanderer/i.test(features)
+    };
+  }
+  function mapMemoryHasSkill(character, name) {
+    var target = name.toLowerCase();
+    var lines = String((character && character.skills) || "").split("\n");
+    for (var i = 0; i < lines.length; i++) if (lines[i].trim().toLowerCase() === target) return true;
+    var exp = (character && character.expertise) || [];
+    for (var j = 0; j < exp.length; j++) if (String(exp[j]).trim().toLowerCase() === target) return true;
+    return false;
+  }
+  // The one memory computation (direction 8): capacity and the
+  // full/faded ranking over a character's known places for one
+  // world. Pure: takes the character row, the known_places array,
+  // and opts {storyLabels, currentLabel, objectiveLabels, now}
+  // (label lists are raw names; matching is by normalised label).
+  // Returns {capacity, places} with memory_state set on each
+  // place. Essentials (current location, last safe settlement,
+  // active objectives) cost nothing and never fade; a Keen Mind
+  // character holds the last 30 days at full regardless of
+  // capacity; overflow demotes to faded, never deletes. The
+  // budget fills in ranking order: the first place that does not
+  // fit closes it, and everything ranked below fades too (a
+  // cheaper low-ranked place never leapfrogs a dearer one).
+  function computeMapMemory(character, places, opts) {
+    opts = opts || {};
+    var now = opts.now ? new Date(opts.now) : new Date();
+    var traits = mapMemoryTraits(character);
+    var capacity = 8 + mapMemoryMod(character && character.int) + mapMemoryMod(character && character.wis);
+    if (capacity < 8) capacity = 8; // the solo floor
+    if (mapMemoryHasSkill(character, "Survival")) capacity += 2;
+    if (mapMemoryHasSkill(character, "History")) capacity += 2;
+    var invText = String((character && character.inventory) || "") + "\n" + String((character && character.features) || "");
+    if (/cartograph/i.test(invText)) capacity += 2;
+    if (traits.outlander) capacity += 4;
+    var inSet = function (list, label) {
+      if (!list) return false;
+      var n = normName(label);
+      return list.some(function (x) { return normName(x) === n; });
+    };
+    // The last safe settlement: the most recently visited
+    // settlement-kind place. A place only heard about (told)
+    // was never a safe harbour and cannot be the essential.
+    var lastSettlement = null;
+    (places || []).forEach(function (p) {
+      if (p.learned_via === "told") return;
+      if (MAP_MEMORY_SETTLEMENT_KINDS.indexOf(p.kind) === -1) return;
+      if (!lastSettlement || String(p.last_visited || "") > String(lastSettlement.last_visited || "")) lastSettlement = p;
+    });
+    function essential(p) {
+      if (p.learned_via === "told") return false; // heard of, never been: never essential
+      if (opts.currentLabel && normName(p.label) === normName(opts.currentLabel)) return true;
+      if (lastSettlement && normName(p.label) === normName(lastSettlement.label)) return true;
+      if (inSet(opts.objectiveLabels, p.label)) return true;
+      return false;
+    }
+    function keenRecent(p) {
+      if (!traits.keenMind || !p.last_visited) return false;
+      var d = new Date(p.last_visited);
+      return isFinite(d.getTime()) && (now - d) <= 30 * 24 * 3600 * 1000;
+    }
+    function affinity(p) {
+      // Survival holds routes and natural places longer; History
+      // holds settlements and ruins longer.
+      if (mapMemoryHasSkill(character, "Survival") && ["Cave", "Camp", "Bridge", "Port", "Mine"].indexOf(p.kind) !== -1) return 1;
+      if (mapMemoryHasSkill(character, "History") && ["City", "Town", "Village", "Ruins", "Castle", "Tomb", "Temple"].indexOf(p.kind) !== -1) return 1;
+      return 0;
+    }
+    var out = (places || []).map(function (p) {
+      var q = {};
+      for (var k in p) q[k] = p[k];
+      return q;
+    });
+    var ranked = out.slice().sort(function (a, b) {
+      var ea = essential(a) ? 0 : 1, eb = essential(b) ? 0 : 1;
+      if (ea !== eb) return ea - eb;
+      var sa = inSet(opts.storyLabels, a.label) ? 0 : 1, sb = inSet(opts.storyLabels, b.label) ? 0 : 1;
+      if (sa !== sb) return sa - sb;
+      var ra = String(a.last_visited || ""), rb = String(b.last_visited || "");
+      if (ra !== rb) return ra < rb ? 1 : -1;
+      var va = a.visit_count || 0, vb = b.visit_count || 0;
+      if (va !== vb) return vb - va;
+      return affinity(b) - affinity(a);
+    });
+    var spent = 0;
+    var budgetClosed = false;
+    ranked.forEach(function (p) {
+      // Being told about a place can raise it to faded, never
+      // to full — only going there does that (design). Told
+      // places sit outside the budget entirely: they never
+      // become full, so they never spend points or close it.
+      if (p.learned_via === "told") { p.memory_state = "faded"; return; }
+      if (essential(p) || keenRecent(p)) { p.memory_state = "full"; return; }
+      if (budgetClosed) { p.memory_state = "faded"; return; }
+      var cost = mapMemoryKindCost(p.kind);
+      if (spent + cost <= capacity) { spent += cost; p.memory_state = "full"; }
+      else { p.memory_state = "faded"; budgetClosed = true; }
+    });
+    return { capacity: capacity, places: out };
+  }
+  // The player characters seated at a table: rows with a real
+  // owner, not dismissed, and not mid-join (a character whose
+  // join is still pending carries nothing in until the DM
+  // approves them — the approval offers the merge). DM-run
+  // companions (player "npc_...") neither bring nor take
+  // knowledge (design, stated limit).
+  async function seatedPlayerCharacters(partyId) {
+    if (!partyId) return [];
+    var res = await db.from("characters").select("*").eq("party_id", partyId).not("user_id", "is", null);
+    if (res.error || !res.data) return [];
+    return res.data.filter(function (c) {
+      return !c.dismissed && !c.join_mode && String(c.player || "").indexOf("npc_") !== 0;
+    });
+  }
+  async function loadMapKnowledgeRow(characterId, worldKey) {
+    var res = await db.from("character_map_knowledge").select("*").eq("character_id", characterId).eq("world_key", worldKey).maybeSingle();
+    if (res.error || !res.data) return null;
+    return res.data;
+  }
+  // Materialise the seated characters' knowledge of each of the
+  // campaign's worlds into the campaign's own map state (Batch
+  // A). A place a character holds full arrives visited, with the
+  // ground they have seen uncovered; a place nobody holds better
+  // than faded arrives as a faded marker and reveals no ground of
+  // its own. Matching is by normalised label + map, so re-running
+  // (a start retry, a mid-campaign join merge) updates state and
+  // never duplicates a marker. A faded result never un-visits a
+  // place the party has already been to in this campaign.
+  // opts: {storyLabels, onlyMapId, onlyCharacterId}.
+  async function materialiseCampaignKnowledge(cid, opts) {
+    opts = opts || {};
+    try {
+      var campRes = await db.from("campaigns").select("id,party_id").eq("id", cid).single();
+      if (campRes.error || !campRes.data || !campRes.data.party_id) return null;
+      var chars = await seatedPlayerCharacters(campRes.data.party_id);
+      if (opts.onlyCharacterId) chars = chars.filter(function (c) { return String(c.id) === String(opts.onlyCharacterId); });
+      if (!chars.length) return null;
+      var mapsRes = await db.from("maps").select("id,image_url").eq("campaign_id", cid);
+      if (mapsRes.error || !mapsRes.data) return null;
+      var summary = { full: 0, faded: 0, cells: 0 };
+      for (var mi = 0; mi < mapsRes.data.length; mi++) {
+        var map = mapsRes.data[mi];
+        if (opts.onlyMapId && String(map.id) !== String(opts.onlyMapId)) continue;
+        var worldKey = storyWorldMapId(map);
+        if (!worldKey) continue;
+        var best = {};    // normalised label -> {place, state}
+        var cellSet = {}; // "x,y" -> true, from characters holding a place full here
+        for (var ci = 0; ci < chars.length; ci++) {
+          var row = await loadMapKnowledgeRow(chars[ci].id, worldKey);
+          if (!row || !Array.isArray(row.known_places) || !row.known_places.length) continue;
+          var mem = computeMapMemory(chars[ci], row.known_places, { storyLabels: opts.storyLabels || [] });
+          var holdsFull = false;
+          mem.places.forEach(function (p) {
+            var key = normName(p.label);
+            if (!key) return;
+            if (p.memory_state === "full") holdsFull = true;
+            var cur = best[key];
+            if (!cur || (cur.state !== "full" && p.memory_state === "full")) {
+              best[key] = { place: p, state: p.memory_state === "full" ? "full" : "faded" };
+            }
+          });
+          if (holdsFull && Array.isArray(row.revealed_cells)) {
+            row.revealed_cells.forEach(function (cell) {
+              if (Array.isArray(cell) && cell.length === 2) cellSet[cell[0] + "," + cell[1]] = true;
+            });
+          }
+        }
+        var keys = Object.keys(best);
+        if (!keys.length) continue;
+        var mkRes = await db.from("map_markers").select("id,label,visited,memory_state").eq("campaign_id", cid).eq("map_id", map.id);
+        var existing = {};
+        if (!mkRes.error && mkRes.data) mkRes.data.forEach(function (m) { existing[normName(m.label)] = m; });
+        for (var ki = 0; ki < keys.length; ki++) {
+          var entry = best[keys[ki]];
+          var place = entry.place;
+          var ex = existing[keys[ki]];
+          if (ex) {
+            if (entry.state === "full") {
+              if (!ex.visited || ex.memory_state) await db.from("map_markers").update({ visited: true, memory_state: null }).eq("id", ex.id);
+              summary.full++;
+            } else if (!ex.visited) {
+              if (ex.memory_state !== "faded") await db.from("map_markers").update({ memory_state: "faded" }).eq("id", ex.id);
+              summary.faded++;
+            }
+          } else if (typeof place.x === "number" && typeof place.y === "number") {
+            var ins = await db.from("map_markers").insert({ campaign_id: cid, map_id: map.id, x: place.x, y: place.y, label: place.label, kind: place.kind || "Place", visited: entry.state === "full", memory_state: entry.state === "faded" ? "faded" : null, area_map_url: settlementAreaUrl(place.kind || "Place", place.label) }).select("id");
+            if (!ins.error) { if (entry.state === "full") summary.full++; else summary.faded++; }
+          }
+        }
+        // The ground full holders have seen, withholding the
+        // patch around any place that only made it as faded (a
+        // faded place reveals no ground of its own) unless a
+        // full place's patch covers the same square.
+        var fadedPatch = {}, fullPatch = {};
+        keys.forEach(function (k2) {
+          var target = best[k2].state === "faded" ? fadedPatch : fullPatch;
+          var fp = best[k2].place;
+          if (typeof fp.x !== "number" || typeof fp.y !== "number") return;
+          for (var fy = Math.floor(fp.y) - 1; fy <= Math.floor(fp.y) + 1; fy++)
+            for (var fx = Math.floor(fp.x) - 1; fx <= Math.floor(fp.x) + 1; fx++)
+              target[fx + "," + fy] = true;
+        });
+        var cellKeys = Object.keys(cellSet);
+        for (var cj = 0; cj < cellKeys.length; cj++) {
+          var parts = cellKeys[cj].split(",");
+          var cx = parseInt(parts[0], 10), cy = parseInt(parts[1], 10);
+          if (!(cx >= 0 && cy >= 0 && cx < AP_COLS && cy < AP_ROWS)) continue;
+          if (fadedPatch[cellKeys[cj]] && !fullPatch[cellKeys[cj]]) continue;
+          var up = await db.from("map_cells").upsert({ campaign_id: cid, map_id: map.id, x: cx, y: cy, revealed: true }, { onConflict: "map_id,x,y" });
+          if (!up.error) summary.cells++;
+        }
+      }
+      return summary;
+    } catch (e) { return null; }
+  }
+  // Write a discovery back to every seated character's knowledge
+  // of a world (Batch A): visited places refresh to full (last
+  // visited today, count +1, learned by going), the ground around
+  // a visited place and any brushed-open cells join their seen
+  // ground, and the ranking pass re-runs, so a new visit can
+  // demote an older place to faded — never delete it. Best
+  // effort throughout: knowledge never fails play.
+  async function writeBackMapKnowledge(worldKey, visitedPlaces, cellsList) {
+    if (!worldKey) return;
+    try {
+      var campRes = await db.from("campaigns").select("party_id").eq("id", campaignId()).single();
+      if (campRes.error || !campRes.data || !campRes.data.party_id) return;
+      var chars = await seatedPlayerCharacters(campRes.data.party_id);
+      var today = new Date().toISOString().slice(0, 10);
+      for (var i = 0; i < chars.length; i++) {
+        var ch = chars[i];
+        var row = await loadMapKnowledgeRow(ch.id, worldKey);
+        var places = (row && Array.isArray(row.known_places)) ? row.known_places.slice() : [];
+        var cells = (row && Array.isArray(row.revealed_cells)) ? row.revealed_cells.slice() : [];
+        var cellSeen = {};
+        cells.forEach(function (cell) { if (Array.isArray(cell)) cellSeen[cell[0] + "," + cell[1]] = true; });
+        var addCell = function (x, y) {
+          x = Math.round(x); y = Math.round(y);
+          if (x < 0 || y < 0 || x >= AP_COLS || y >= AP_ROWS) return;
+          var k = x + "," + y;
+          if (!cellSeen[k]) { cellSeen[k] = true; cells.push([x, y]); }
+        };
+        (visitedPlaces || []).forEach(function (vp) {
+          if (!vp || !vp.label) return;
+          var key = normName(vp.label);
+          var found = null;
+          places.forEach(function (p) { if (normName(p.label) === key) found = p; });
+          if (found) {
+            found.visit_count = (found.visit_count || 0) + 1;
+            found.last_visited = today;
+            found.learned_via = "visited";
+            if (typeof vp.x === "number") found.x = vp.x;
+            if (typeof vp.y === "number") found.y = vp.y;
+            if (vp.kind) found.kind = vp.kind;
+          } else {
+            places.push({ label: vp.label, x: vp.x, y: vp.y, kind: vp.kind || "Place", memory_state: "full", last_visited: today, visit_count: 1, learned_via: "visited" });
+          }
+          if (typeof vp.x === "number" && typeof vp.y === "number") {
+            for (var py = Math.floor(vp.y) - 1; py <= Math.floor(vp.y) + 1; py++)
+              for (var px = Math.floor(vp.x) - 1; px <= Math.floor(vp.x) + 1; px++) addCell(px, py);
+          }
+        });
+        (cellsList || []).forEach(function (cell) { if (Array.isArray(cell)) addCell(cell[0], cell[1]); });
+        var mem = computeMapMemory(ch, places, {});
+        var upRes = await db.from("character_map_knowledge").upsert({
+          character_id: ch.id, world_key: worldKey,
+          known_places: mem.places, revealed_cells: cells,
+          updated_at: new Date().toISOString()
+        }, { onConflict: "character_id,world_key" });
+        if (upRes.error) { /* RLS or offline: the campaign's own map state is already written */ }
+      }
+    } catch (e) { /* best effort */ }
+  }
+  // Fog-brush cells accumulate here during a stroke and flush to
+  // the seated characters' knowledge when the stroke ends, so a
+  // drag costs one write-back per character, not one per square.
+  var pendingKnowledgeCells = {}; // mapId -> {"x,y": [x, y]}
+  function queueMapKnowledgeCell(mapId, x, y) {
+    if (!mapId) return;
+    var slot = pendingKnowledgeCells[mapId] || (pendingKnowledgeCells[mapId] = {});
+    slot[x + "," + y] = [x, y];
+  }
+  async function flushMapKnowledgeCells() {
+    var byMap = pendingKnowledgeCells;
+    pendingKnowledgeCells = {};
+    var mapIds = Object.keys(byMap);
+    for (var i = 0; i < mapIds.length; i++) {
+      var cells = Object.keys(byMap[mapIds[i]]).map(function (k) { return byMap[mapIds[i]][k]; });
+      if (!cells.length) continue;
+      var mRes = await db.from("maps").select("image_url").eq("id", mapIds[i]).single();
+      if (mRes.error || !mRes.data) continue;
+      var wk = storyWorldMapId(mRes.data);
+      if (wk) await writeBackMapKnowledge(wk, [], cells);
+    }
+  }
+
   async function ensureCampaignWorldMap(campaignId, worldId) {
     var w = worldMapById(worldId || "valenor");
     try {
@@ -10163,79 +10537,12 @@ function noteAchievements() {
       }
       var ins = await db.from("maps").insert({ campaign_id: campaignId, name: w.name, image_url: w.file }).select("id").single();
       if (ins.error || !ins.data) return false;
-      // A new story on the same table opens on the same world the
-      // party already explored: carry its fog and places over.
-      await copyTableWorldState(ins.data.id, w.id, campaignId);
+      // The row opens covered and empty (Batch A): what the new
+      // campaign knows of this world arrives with its characters,
+      // materialised by materialiseCampaignKnowledge once the
+      // story's own places are placed — never copied from another
+      // campaign or table.
       return true;
-    } catch (e) { return false; }
-  }
-  // Map persistence per world + table (v317). Fog, markers and
-  // visited places belong to the WORLD on a TABLE, not to one story:
-  // a new story on the same table opens on the same ground the party
-  // already uncovered, and switching away from a world and back
-  // keeps everything. Map rows stay per-campaign in the database, so
-  // a fresh row for a world copies the table's existing state for
-  // that world from the most-explored row of the same world on
-  // another campaign of the same party (most revealed squares wins;
-  // the old Frozen Sick row never beats Dragon's newer one). Only
-  // revealed cells are copied (unrevealed is the default); markers
-  // copy with their visited flags, skipping a label the target
-  // already has. Copying is best-effort and never fails a start or
-  // a switch: if the source cannot be read (RLS) the new map simply
-  // starts covered. Quests are NOT copied: they belong to the story,
-  // and each story brings its own.
-  async function copyTableWorldState(newMapId, worldId, newCampaignId) {
-    if (!newMapId || !worldId || !tableId()) return false;
-    try {
-      var campRes = await db.from("campaigns").select("id").eq("party_id", tableId());
-      if (campRes.error || !campRes.data || !campRes.data.length) return false;
-      var campIds = campRes.data.map(function (c) { return c.id; });
-      var mapsRes = await db.from("maps").select("id,image_url").in("campaign_id", campIds);
-      if (mapsRes.error || !mapsRes.data) return false;
-      var sources = mapsRes.data.filter(function (m) {
-        return String(m.id) !== String(newMapId) && storyWorldMapId(m) === worldId;
-      });
-      if (!sources.length) return false;
-      var best = null, bestCount = -1;
-      for (var i = 0; i < sources.length; i++) {
-        var cRes = await db.from("map_cells").select("id").eq("map_id", sources[i].id).eq("revealed", true);
-        var n = (!cRes.error && cRes.data) ? cRes.data.length : 0;
-        if (n > bestCount) { bestCount = n; best = sources[i]; }
-      }
-      if (!best) return false;
-      var cellsRes = await db.from("map_cells").select("x,y").eq("map_id", best.id).eq("revealed", true);
-      if (!cellsRes.error && cellsRes.data) {
-        for (var j = 0; j < cellsRes.data.length; j++) {
-          await db.from("map_cells").upsert({ campaign_id: newCampaignId, map_id: newMapId, x: cellsRes.data[j].x, y: cellsRes.data[j].y, revealed: true }, { onConflict: "map_id,x,y" });
-        }
-      }
-      var tgtRes = await db.from("map_markers").select("label").eq("map_id", newMapId);
-      var have = {};
-      if (!tgtRes.error && tgtRes.data) tgtRes.data.forEach(function (m) { have[normName(m.label)] = true; });
-      var mkRes = await db.from("map_markers").select("id,x,y,label,kind,visited,area_map_url,parent_id,priority").eq("map_id", best.id).order("created_at", { ascending: true });
-      var copiedMarkers = 0;
-      if (!mkRes.error && mkRes.data) {
-        // Two passes so chains survive the copy (v371): places
-        // first, then each copied place that sat inside another
-        // is pointed at the copy of its parent.
-        var newIdByOld = {};
-        for (var k = 0; k < mkRes.data.length; k++) {
-          var mk = mkRes.data[k];
-          if (have[normName(mk.label)]) continue;
-          var mIns = await db.from("map_markers").insert({ campaign_id: newCampaignId, map_id: newMapId, x: mk.x, y: mk.y, label: mk.label, kind: mk.kind, visited: !!mk.visited, area_map_url: mk.area_map_url || null, priority: mk.priority || 0 }).select("id");
-          if (!mIns.error && mIns.data && mIns.data.length) {
-            copiedMarkers++;
-            newIdByOld[mk.id] = mIns.data[0].id;
-          }
-        }
-        for (var k2 = 0; k2 < mkRes.data.length; k2++) {
-          var mk2 = mkRes.data[k2];
-          if (mk2.parent_id && newIdByOld[mk2.id] && newIdByOld[mk2.parent_id]) {
-            await db.from("map_markers").update({ parent_id: newIdByOld[mk2.parent_id] }).eq("id", newIdByOld[mk2.id]);
-          }
-        }
-      }
-      return bestCount > 0 || copiedMarkers > 0;
     } catch (e) { return false; }
   }
   // Resolve virtual world picks ("world:<id>") in a story's
@@ -10269,7 +10576,9 @@ function noteAchievements() {
         var ins = await db.from("maps").insert({ campaign_id: campaignId, name: w.name, image_url: w.file }).select("id").single();
         if (!ins.error && ins.data) {
           realId = ins.data.id;
-          await copyTableWorldState(realId, w.id, campaignId);
+          // No state is copied into the new row (Batch A): the
+          // campaign's knowledge of this world materialises from
+          // its characters at the end of the start sequence.
         }
       }
       if (!realId) continue;
@@ -12514,6 +12823,12 @@ function noteAchievements() {
     if (startPlaced.unplaced.length) {
       startFlowPlaceNote = "These places from the story could not be placed on the map automatically: " + startPlaced.unplaced.join(", ") + ". They are listed under Other places on the Maps tab, where the DM can place each one with a tap.";
     }
+    // What the seated characters know of this world arrives
+    // with them (Batch A): full memories mark their places
+    // visited and uncover their ground; half-remembered places
+    // land as faded markers. Runs after the story's places are
+    // placed, so a known place and a story place are one marker.
+    await materialiseCampaignKnowledge(newCampaignId, { storyLabels: (storyStartSnapshot.fields.locations || []).map(function (l) { return l && l.name; }) });
     // The story's people join the campaign's NPC list (v393),
     // the same start-flow treatment the places just got.
     await seedStoryNpcs(newCampaignId, storyStartSnapshot);
@@ -12880,6 +13195,9 @@ function noteAchievements() {
       if (sharedPlaced.unplaced.length) {
         startFlowPlaceNote = "These places from the story could not be placed on the map automatically: " + sharedPlaced.unplaced.join(", ") + ". They are listed under Other places on the Maps tab, where the DM can place each one with a tap.";
       }
+      // What the seated characters know of this world
+      // arrives with them (Batch A), same as a story start.
+      await materialiseCampaignKnowledge(newCampaignId, { storyLabels: (storyStartSnapshot.fields.locations || []).map(function (l) { return l && l.name; }) });
       // The story's people join the campaign's NPC list
       // (v393), same as a story start.
       await seedStoryNpcs(newCampaignId, storyStartSnapshot);
@@ -13211,6 +13529,9 @@ function noteAchievements() {
     // picked a world by hand — that is how Dragon of Icespire
     // Peak ended up with five variant worlds and no Valenor.
     await ensureCampaignWorldMap(newCampaignId, "valenor");
+    // What the seated characters know of Valenor arrives with
+    // them (Batch A), same as a story start.
+    await materialiseCampaignKnowledge(newCampaignId, {});
     // The starter's opening jobs (v304): seed them Active via
     // the DM-only quest RPC, so the Quests tab and the map track
     // them from the first session. The starter is the new
@@ -16597,20 +16918,36 @@ function noteAchievements() {
       if (!ok) appAlert("Entry saved, but its character changes did not apply. Check the connection and try again.");
     }
     var locations = partyLocationsReady ? readLogLocationRows() : [];
+    var visitedForKnowledge = [];
     if (locations.length) {
       for (var j = 0; j < locations.length; j++) {
         locations[j].log_id = res.data.id;
         locations[j].campaign_id = campaignId();
         await db.from("party_locations").insert(locations[j]);
         await db.from("map_markers").update({ visited: true }).eq("campaign_id", campaignId()).eq("id", locations[j].marker_id);
-        var mkRes = await db.from("map_markers").select("label").eq("campaign_id", campaignId()).eq("id", locations[j].marker_id).single();
+        var mkRes = await db.from("map_markers").select("label,kind,x,y,map_id").eq("campaign_id", campaignId()).eq("id", locations[j].marker_id).single();
         if (!mkRes.error && mkRes.data) {
+          visitedForKnowledge.push({ label: mkRes.data.label, kind: mkRes.data.kind, x: mkRes.data.x, y: mkRes.data.y, map_id: mkRes.data.map_id });
           var npcRes = await db.from("npcs").select("id, name").eq("campaign_id", campaignId()).eq("kind", "Place");
           if (!npcRes.error && npcRes.data) {
             var match = npcRes.data.find(function (n) { return normName(n.name) === normName(mkRes.data.label); });
             if (match) await db.from("npcs").update({ visited: true }).eq("campaign_id", campaignId()).eq("id", match.id);
           }
         }
+      }
+      // The party being somewhere is a discovery for every
+      // seated character (Batch A): write the visits back to
+      // their map knowledge, so what they found travels with
+      // them to their next campaign.
+      if (visitedForKnowledge.length) {
+        var byWorld = {};
+        for (var vj = 0; vj < visitedForKnowledge.length; vj++) {
+          var vPlace = visitedForKnowledge[vj];
+          var mpRes = await db.from("maps").select("image_url").eq("id", vPlace.map_id).single();
+          var vWorld = (!mpRes.error && mpRes.data) ? storyWorldMapId(mpRes.data) : null;
+          if (vWorld) (byWorld[vWorld] = byWorld[vWorld] || []).push(vPlace);
+        }
+        for (var vKey in byWorld) await writeBackMapKnowledge(vKey, byWorld[vKey], []);
       }
     }
     $("log-title").value = "";
@@ -18321,6 +18658,23 @@ function noteAchievements() {
     if (res.error) {
       appAlert("Could not approve. Check the connection and try again.");
       return;
+    }
+    // A character joining mid-campaign may know this campaign's
+    // worlds from their other stories (Batch A): offer the merge
+    // once, here, rather than assuming it.
+    var joinedRow = await db.from("characters").select("id,name").eq("party_id", tableId()).eq("player", player).single();
+    if (!joinedRow.error && joinedRow.data && campaignId()) {
+      var knowRes = await db.from("character_map_knowledge").select("world_key,known_places").eq("character_id", joinedRow.data.id);
+      var campMapsRes = await db.from("maps").select("image_url").eq("campaign_id", campaignId());
+      var campWorlds = {};
+      if (!campMapsRes.error && campMapsRes.data) campMapsRes.data.forEach(function (m) { var w = storyWorldMapId(m); if (w) campWorlds[w] = true; });
+      var hasKnowledge = !knowRes.error && knowRes.data && knowRes.data.some(function (r) {
+        return campWorlds[r.world_key] && Array.isArray(r.known_places) && r.known_places.length;
+      });
+      if (hasKnowledge) {
+        var addKnowledge = await appConfirm("Add what " + (joinedRow.data.name || "this character") + " knows of this world to this campaign's map? Places they remember well are marked visited; places they half-remember are marked as faded — known of, but not visited.", "Add their knowledge", "Not now");
+        if (addKnowledge) await materialiseCampaignKnowledge(campaignId(), { onlyCharacterId: joinedRow.data.id });
+      }
     }
     loadCharacters();
     loadHomeParty();
@@ -22850,6 +23204,8 @@ function noteAchievements() {
     $("char-race").value = c ? (c.race || "") : "";
     $("char-class").value = c ? (c.class || "") : "";
     $("char-background").value = c ? (c.background || "") : "";
+    var mmTrait = $("char-map-memory-trait");
+    if (mmTrait) { mmTrait.value = c ? (c.map_memory_trait_override || "") : ""; mmTrait.disabled = !isActingDm(); }
     $("char-level").value = c && c.level !== null && c.level !== undefined ? c.level : 1;
     $("char-hp").value = c && c.hp !== null && c.hp !== undefined ? c.hp : "";
     $("char-max-hp").value = c && c.max_hp !== null && c.max_hp !== undefined ? c.max_hp : "";
@@ -23106,6 +23462,7 @@ function noteAchievements() {
       flaws: $("char-flaws").value.trim(),
       xp: numOrNull($("char-xp").value),
       alignment: $("char-alignment").value.trim() || null,
+      map_memory_trait_override: (isActingDm() && $("char-map-memory-trait")) ? ($("char-map-memory-trait").value || null) : null,
       updated_at: new Date().toISOString()
     };
     var isNew = charModalIsNew;
@@ -23117,6 +23474,7 @@ function noteAchievements() {
       delete row.str; delete row.dex; delete row.con; delete row.int; delete row.wis; delete row.cha;
       delete row.gold; delete row.temp_hp; delete row.hit_dice_used;
       delete row.death_save_successes; delete row.death_save_failures; delete row.xp;
+      delete row.map_memory_trait_override;
     }
     if (isNew && !isNpcPlayer(playerKey) && !charModalVault) {
       // A new player character starts pending DM approval (see the
@@ -23142,6 +23500,7 @@ function noteAchievements() {
       // Seated creation goes through the RPC, which derives the
       // mirror from the table's active story and sets pending.
       delete row.campaign_id; delete row.party_id; delete row.user_id; delete row.join_mode;
+      delete row.map_memory_trait_override;
       res = await db.rpc("create_character_at_table", { p_party_id: tableId(), p_row: row });
     }
     if (res.error) {
@@ -27565,10 +27924,6 @@ function noteAchievements() {
   var MAP_ROWS = 32;
   var mapsList = [];
   var currentMapId = null;
-  var healedWorldMaps = {}; // map ids already healed from the table's
-  // explored state this session (v323): copyTableWorldState only ran
-  // when a map row was created, so rows created before v317 never got
-  // the table's older explored markers/fog. Heal once per map on load.
   var mapCells = {};
   var mapMarkers = [];
   var activeQuestTitles = []; // Active quest titles, for the Maps tab (v304)
@@ -27662,18 +28017,10 @@ function noteAchievements() {
     var switchHint = $("map-switch-hint");
     if (switchHint) switchHint.classList.toggle("hidden", !multiMap);
     $("map-view").classList.remove("hidden");
-    // Heal a pre-v317 map row (v323): a row created before the
-    // persistence copy existed never received the table's older
-    // explored state for its world (Dragon's Valenor row was seeded
-    // by v305 before v317, so the four explored Frozen Sick places
-    // never carried over). Best-effort, in the background, once per
-    // map per session; the Realtime map_cells/map_markers handlers
-    // re-render the view when the healed rows land.
-    var curMap = mapsList.find(function (m) { return m.id === currentMapId; });
-    if (curMap && !healedWorldMaps[curMap.id]) {
-      healedWorldMaps[curMap.id] = true;
-      copyTableWorldState(curMap.id, storyWorldMapId(curMap), campaignId());
-    }
+    // No load-time state heal (Batch A): a campaign's map state
+    // is its own rows, plus what its characters carried in when
+    // the campaign started. Opening the Maps tab never writes
+    // another campaign's explored world into this one.
     loadMapView();
     syncWorldMapSwitch();
     loadTableWorlds();
@@ -28822,6 +29169,7 @@ function noteAchievements() {
       return;
     }
     if (reveal) mapCells[key] = true; else delete mapCells[key];
+    if (reveal) queueMapKnowledgeCell(currentMapId, x, y);
     renderMapFog();
   }
 
@@ -29069,10 +29417,10 @@ function noteAchievements() {
     sel.innerHTML = worldMapOptionsHtml(current);
   }
   // Open a world on this campaign, creating its map row when this
-  // campaign does not have it yet. A row created here carries the
-  // table's existing state for that world (see
-  // copyTableWorldState), so switching away and back never wipes
-  // what the party uncovered.
+  // campaign does not have it yet. A row created here opens
+  // covered; the campaign's characters materialise what they
+  // know of that world into it (Batch A). Switching away and
+  // back never wipes anything: each campaign keeps its own rows.
   async function switchWorldMapTo(worldId) {
     if (!configured) return setupNeeded();
     if (!isActingDm()) return; // maps are DM-only
@@ -29089,7 +29437,7 @@ function noteAchievements() {
       appAlert("Could not switch the world map. Check the connection and try again.");
       return;
     }
-    await copyTableWorldState(res.data.id, w.id, campaignId());
+    await materialiseCampaignKnowledge(campaignId(), { onlyMapId: res.data.id });
     currentMapId = res.data.id;
     loadMaps();
   }
@@ -29102,8 +29450,11 @@ function noteAchievements() {
   // "Worlds on this table" (v317): the Maps settings section.
   // One row per world, for THIS table: what the party has uncovered
   // on that world across all its stories, which story last played
-  // there, and whether the DM saved it for later. Persistence is
-  // automatic (see copyTableWorldState) — the "Save for later" mark
+  // there, and whether the DM saved it for later. The counts
+  // are a read-only summary across the table's own campaigns
+  // (Batch A: nothing is copied between them; what carries
+  // between campaigns is what characters remember) — the
+  // "Save for later" mark
   // is a bookmark, stored in table_saved_maps, so a world the DM
   // means to return to is listed first and easy to find again.
   // Counts take the most-explored row of each world, not the sum:
@@ -32166,6 +32517,7 @@ function noteAchievements() {
           // stroke in progress.
           if (paintStroke) {
             paintStroke = null;
+            flushMapKnowledgeCells();
             var view2 = $("map-view");
             if (view2) view2.classList.remove("map-painting");
           }
@@ -32247,6 +32599,7 @@ function noteAchievements() {
             // Stroke over: the trailing click must not also toggle
             // the square the stroke ended on.
             paintStroke = null;
+            flushMapKnowledgeCells();
             var view = $("map-view");
             if (view) view.classList.remove("map-painting");
             suppressMapClick = true;
@@ -32448,18 +32801,28 @@ function noteAchievements() {
 // keep running the old build with no sign of it (the pre-v380 copy
 // behind the "missing pins" report).
 //
-// How it works: the build number is the app.js?v=NNN this page loaded
-// with (every deploy bumps it in index.html). On boot, every few
-// minutes, and whenever the tab becomes visible again, the checker
-// fetches version.json with the cache bypassed and reads the build
-// number the live site serves (falling back to reading index.html
-// if version.json is missing). version.json is written at deploy
-// time with the same number. If the served build is NEWER than the running
-// one, the notice appears. Dismissing remembers that build number
-// only: if a still newer build lands later, the notice may return.
-// Nothing ever auto-reloads and nothing blocks input; Reload is the
-// user's own tap, so a half-typed message or a battle in progress is
-// never interrupted by the notice itself.
+// How it works: the build number is the qt-build meta stamp in
+// index.html (<meta name="qt-build" content="NNN">). Every deploy —
+// full or styles-only — bumps that stamp and version.json to the
+// same new number, so the stamp names the build of the page itself,
+// whatever files the release changed. (Before v494 the running
+// build was read from the app.js?v=NNN cache-buster, which a
+// styles-only release deliberately leaves alone; the two numbers
+// then disagreed forever, the notice returned every few minutes,
+// and its own Reload could never clear it — fix-batch 125. The
+// app.js?v= parse remains below as a fallback for a page whose
+// index.html predates the meta stamp.) On boot, every few minutes,
+// and whenever the tab becomes visible again, the checker fetches
+// version.json with the cache bypassed and reads the build number
+// the live site serves (falling back to reading index.html if
+// version.json is missing). version.json is written at deploy time
+// with the same number as the meta stamp. If the served build is
+// NEWER than the running one, the notice appears. Dismissing
+// remembers that build number only: if a still newer build lands
+// later, the notice may return. Nothing ever auto-reloads and
+// nothing blocks input; Reload is the user's own tap, so a
+// half-typed message or a battle in progress is never interrupted
+// by the notice itself.
 (function () {
   var DISMISS_KEY = "qt-update-dismissed-version";
   var CHECK_EVERY_MS = 4 * 60 * 1000;
@@ -32468,7 +32831,27 @@ function noteAchievements() {
   var noticeEl = null;
   var pendingVersion = 0;
 
+  // The build stamp: the qt-build meta tag carried in index.html.
+  // The launcher bumps it on EVERY deploy, in lockstep with
+  // version.json, so it names the build even when the release did
+  // not touch app.js.
+  function buildStamp(html) {
+    var m = /<meta[^>]*name="qt-build"[^>]*content="(\d+)"/.exec(html || "");
+    if (!m) m = /<meta[^>]*content="(\d+)"[^>]*name="qt-build"/.exec(html || "");
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
+  function appJsStamp(html) {
+    var m = /app\.js\?v=(\d+)/.exec(html || "");
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
   function runningVersion() {
+    var meta = document.querySelector('meta[name="qt-build"]');
+    var v = meta ? parseInt(meta.getAttribute("content") || "", 10) : 0;
+    if (v) return v;
+    // Fallback for a document that predates the meta stamp: the
+    // app.js?v= cache-buster this page loaded with.
     var scripts = document.querySelectorAll('script[src*="app.js?v="]');
     for (var i = 0; i < scripts.length; i++) {
       var m = /app\.js\?v=(\d+)/.exec(scripts[i].getAttribute("src") || "");
@@ -32478,8 +32861,7 @@ function noteAchievements() {
   }
 
   function servedVersion(html) {
-    var m = /app\.js\?v=(\d+)/.exec(html || "");
-    return m ? parseInt(m[1], 10) : 0;
+    return buildStamp(html) || appJsStamp(html);
   }
 
   function dismissedVersion() {
