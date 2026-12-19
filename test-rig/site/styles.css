@@ -7855,6 +7855,67 @@ body.light .settings-page {
   background: #fffdf6;
   border-color: #cbb98e;
 }
+
+/* Campaign Settings tabs (fix-batch 138): the Settings folder-tab
+   look above, under its own names. The classes are separate on
+   purpose: the Settings tab binding keys on the .settings-tab
+   class itself, so these buttons must never share it. */
+.campaigns-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x pan-y;
+  scrollbar-width: none;
+  gap: 0.25rem;
+  padding: 0 0.25rem;
+  align-items: flex-end;
+  margin: 0.75rem 0 -1px;
+  position: relative;
+  z-index: 1;
+}
+.campaigns-tabs::-webkit-scrollbar {
+  display: none;
+}
+.campaigns-tab {
+  flex: none;
+  margin-top: 6px;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.95rem;
+  color: #b3a284;
+  background: #211910;
+  border: 1px solid #57503f;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+}
+.campaigns-tab.active {
+  margin-top: 0;
+  color: #f2e9d5;
+  background: #342f27;
+}
+.campaigns-page {
+  background: #342f27;
+  border: 1px solid #57503f;
+  border-radius: 0 12px 12px 12px;
+  padding: 1rem;
+}
+.campaigns-page .campaigns-group h3:first-child {
+  margin-top: 0;
+}
+body.light .campaigns-tab {
+  color: #4a3413;
+  background: #e8dcc0;
+  border-color: #cbb98e;
+}
+body.light .campaigns-tab.active {
+  color: #2b2113;
+  background: #fffdf6;
+}
+body.light .campaigns-page {
+  background: #fffdf6;
+  border-color: #cbb98e;
+}
 .story-tabs {
   display: flex;
   flex-wrap: nowrap;
@@ -7918,26 +7979,31 @@ body.light .story-page {
    hiding it; touch devices keep the hidden scrollbar and swipe. */
 @media (hover: hover) and (pointer: fine) {
   .settings-tabs,
-  .story-tabs {
+  .story-tabs,
+  .campaigns-tabs {
     scrollbar-width: thin;
     scrollbar-color: #57503f transparent;
   }
   .settings-tabs::-webkit-scrollbar,
-  .story-tabs::-webkit-scrollbar {
+  .story-tabs::-webkit-scrollbar,
+  .campaigns-tabs::-webkit-scrollbar {
     display: block;
     height: 6px;
   }
   .settings-tabs::-webkit-scrollbar-thumb,
-  .story-tabs::-webkit-scrollbar-thumb {
+  .story-tabs::-webkit-scrollbar-thumb,
+  .campaigns-tabs::-webkit-scrollbar-thumb {
     background: #57503f;
     border-radius: 3px;
   }
   body.light .settings-tabs,
-  body.light .story-tabs {
+  body.light .story-tabs,
+  body.light .campaigns-tabs {
     scrollbar-color: #cbb98e transparent;
   }
   body.light .settings-tabs::-webkit-scrollbar-thumb,
-  body.light .story-tabs::-webkit-scrollbar-thumb {
+  body.light .story-tabs::-webkit-scrollbar-thumb,
+  body.light .campaigns-tabs::-webkit-scrollbar-thumb {
     background: #cbb98e;
   }
 }
@@ -9567,4 +9633,101 @@ body.light #app-dialog-modal .modal-box {
   width: fit-content;
   margin-left: auto;
   margin-right: auto;
+}
+
+/* ============================================================
+   Pop-up safe areas (fix-batch 163, Nathan 2026-12-17): every
+   pop-up gets the same treatment the confirm dialog got in
+   fix-batch 100 (v486), so no pop-up opens in a dead zone —
+   the frosted strip at the top of the home-screen app (the
+   safe-area inset, 47-59px) or the home-indicator zone at the
+   bottom. The v486 dialog rule special-cased #app-dialog-modal
+   only; the shared .modal underneath it kept a flat 1rem top
+   padding, so every other pop-up (the party character choice
+   in Nathan's screenshot, the story modals, the character
+   sheet, and the rest of the family) parked its box — title
+   included — 32px from the top of the screen, inside the
+   frost. Same formulas as the proven ones: the dialog's
+   calc(1rem + inset) on top, and the app's own bottom idiom
+   max(1rem, inset) underneath, so a tall pop-up scrolled to
+   its end never rests its last row in the indicator zone
+   either. Where an inset is 0 (every desktop browser) nothing
+   moves. #app-dialog-modal keeps its own v486 padding-top
+   rule, which computes this same value at higher specificity:
+   the dialog's top is byte-for-byte the treatment it already
+   had; it gains only the shared bottom clearance, like every
+   other modal. No modal in the family carries its own top
+   margin or padding compensation (census in the package
+   report), so nothing is pushed twice.
+   ============================================================ */
+.modal {
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* The settlement area popup is the other scrolling overlay
+   built like .modal (centred card, flat 12px padding): same
+   bottom clearance in its normal form. Its full-screen form
+   zeroes the overlay padding and fills the screen with the
+   card itself, so there the card takes the clearance on both
+   ends — its head (title, expand, close) starts at the very
+   top of the screen in full screen, and its last rows scroll
+   to the very bottom. */
+.area-popup {
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+.area-popup.area-popup-fs .area-popup-card {
+  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+/* The lightbox close button (the image lightbox and the story
+   map lightbox) is pinned 12px from the top of the screen —
+   inside the frost, where Nathan has already had to hunt for
+   a ✕ once (the v406 area-popup note). It drops by the inset
+   like everything else. The area popup's own ✕ reuses this
+   class but is position:static in the card head, so the top
+   value never applies to it. */
+.lightbox-close {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+}
+
+/* The full-screen map compass controls (.map-fs-controls —
+   the world map's, the area map's, and the area popup's full
+   screen) pin 0.75rem from the top of a screen-filling holder:
+   the same frost, flagged by the map review in v482 and again
+   in fix-batch 148. The class only ever shows in full screen,
+   so the inset joins its top unconditionally; the menu that
+   drops from the compass is positioned relative to the
+   controls and rides along. */
+.map-fs-controls {
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+}
+
+/* The spellbook panel is bottom-anchored like the AI Chat
+   panel, with a height cap of 100dvh - 140px: the 140 already
+   accounts for its bottom offset including the bottom inset,
+   but not the top one, so on a home-indicator phone a tall
+   spellbook could grow to within 2px of the top of the
+   screen, its header inside the frost. The cap now leaves
+   the top inset clear as well; with no inset nothing moves. */
+.spellbook-panel {
+  max-height: calc(100dvh - 140px - env(safe-area-inset-top, 0px));
+}
+
+/* AI Chat on phones (fix-batch 148, folded into this sweep):
+   the v307 phone layout already anchored the panel's top to
+   the safe area — max(10px, inset) — but flush: the panel's
+   top edge landed exactly on the strip's bottom edge and its
+   header still read tucked under the blur in Nathan's
+   screenshot. It now takes the same clearance the bell and
+   the profile pill take (v476): the inset plus up to 24px of
+   breathing room, floored at 12px where there is no inset.
+   The panel's bottom in this layout already uses
+   max(10px, env(safe-area-inset-bottom)) and is untouched. */
+@media (max-width: 760px) {
+  .aichat-panel,
+  body.hand-left .aichat-panel {
+    top: max(12px, calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 24px)));
+  }
 }
