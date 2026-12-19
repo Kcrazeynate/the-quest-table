@@ -3529,6 +3529,39 @@
     return myCampaigns.filter(function (c) { return !!c.completed_at && c.party_id === tid; });
   }
 
+  // Home everyday actions (fix-batch 160): the table's invite —
+  // the link and the join code presented together — lives on the
+  // table's Home in both layouts, instead of being dug out of
+  // Campaign Settings. The blocks show to exactly the audience
+  // that sees the Invite section in Campaign Settings today:
+  // loadInviteSection gates that section on isDm(), the campaign's
+  // owner or DM, and these blocks use the same gate, so nobody
+  // gains or loses sight of the code in this move. The link is the
+  // table's own invite link, the one Share this table copies; the
+  // code is the table's join code, the one the DM's party card in
+  // Campaign Settings shows.
+  function fillHomeInviteBlock(prefix) {
+    var block = $(prefix + "-invite-block");
+    if (!block) return;
+    var show = isDm() && !!currentParty;
+    block.classList.toggle("hidden", !show);
+    if (!show) return;
+    var linkEl = $(prefix + "-invite-link");
+    if (linkEl) linkEl.value = INVITE_BASE_URL + "?join-party=" + encodeURIComponent(currentParty.id);
+    var code = (currentParty.join_code || "").trim();
+    var codeRow = $(prefix + "-invite-code-row");
+    var codeEl = $(prefix + "-invite-code");
+    var noCode = $(prefix + "-invite-nocode");
+    if (codeRow) codeRow.classList.toggle("hidden", !code);
+    if (noCode) noCode.classList.toggle("hidden", !!code);
+    if (codeEl) codeEl.value = code;
+  }
+  function loadHomeActions() {
+    fillHomeInviteBlock("home");
+    fillHomeInviteBlock("dm");
+    fillMyCharacterSelects();
+  }
+
   async function loadHomeOverview() {
     var nameEl = $("home-campaign-name");
     var picker = $("home-campaign-picker");
@@ -3554,6 +3587,7 @@
     // DM screen instead of the player Home. Players keep the normal
     // Home. The profile view is still the front door for picking a
     // campaign.
+    if (view === "campaign") loadHomeActions();
     var dmView = $("home-dm-view");
     var isDmView = view === "campaign" && isActingDm();
     if (dmView) dmView.classList.toggle("hidden", !isDmView);
@@ -4001,6 +4035,17 @@
     applyDerivedMode(chars);
     if (!isActingDm()) { loadHomeOverview(); return; }
     renderDmPartyStatus(chars);
+    // Pending approvals live on the DM screen too (fix-batch 159,
+    // Addendum 2): before this, Home in DM mode never rendered the
+    // section at all — loadHomeOverview shows this screen and
+    // returns before loadHomeParty, the player Home's renderer,
+    // can run — so no DM could approve a character anywhere. The
+    // pending set is computed from this same character read, with
+    // the player Home's exact filter, and drawn by the same
+    // renderer into this screen's own container.
+    renderPendingCharacters(chars.filter(function (c) {
+      return !isNpcPlayer(c.player) && c.join_mode === "pending" && !c.dismissed;
+    }), $("dm-pending-list"));
     var qRes = await db.from("quests").select("*").eq("campaign_id", campaignId()).order("created_at", { ascending: false });
     var quests = (!qRes.error && qRes.data) ? qRes.data : [];
     dmScreenData.quests = quests;
@@ -4028,7 +4073,8 @@
     }
     glance.innerHTML = '<p class="empty">Loading...</p>';
     try {
-      var s = await fetchCampaignState(campaignId());
+      var s = await fetchDbStateFor(currentCampaign);
+      if (!s) s = await fetchCampaignState(campaignId());
       glance.innerHTML = renderGlance(s);
     } catch (e) {
       glance.innerHTML = '<p class="empty">No campaign state yet for this story.</p>';
@@ -5838,6 +5884,10 @@ async function loadProfileRecord() {
   async function loadProfileCampaigns() {
     var list = $("profile-campaigns-list");
     if (!list) return;
+    // The campaign list that used to sit in Campaign Settings
+    // (fix-batch 138) lives under the table cards now; it is
+    // rendered by the same function the settings loader uses.
+    renderMyCampaignsList();
     // New campaign: only a DM/owner sees it. It opens the Mission
     // Board, where a DM picks a starter to start a new campaign.
     var newBtn = $("profile-new-campaign-btn");
@@ -5867,7 +5917,8 @@ async function loadProfileRecord() {
       try {
         var stateLoaded = false;
         try {
-          var s = await fetchCampaignState(c.id);
+          var s = await fetchDbStateFor(c);
+          if (!s) s = await fetchCampaignState(c.id);
           if (s.situation) story = truncateText(s.situation, 160);
           if (s.location) where = s.location;
           stateLoaded = true;
@@ -7298,6 +7349,34 @@ function noteAchievements() {
     try { window.localStorage.setItem("hub-settings-tab", name); } catch (e) {}
   }
 
+  // Campaign Settings tabs (fix-batch 138): the same folder-tab
+  // shape as the Settings page above, grouping the selected
+  // campaign's own sections — Campaign, People, Table, AI DM,
+  // Discord — so nothing is a long scroll any more, and the AI DM
+  // challenges stop crowding the page. The last tab is remembered
+  // per device in localStorage as hub-campaigns-tab; Campaign is
+  // the default.
+  var CAMPAIGNS_TABS = ["campaign", "people", "table", "ai", "discord"];
+  function readCampaignsTabPref() {
+    var saved = null;
+    try { saved = window.localStorage.getItem("hub-campaigns-tab"); } catch (e) {}
+    return CAMPAIGNS_TABS.indexOf(saved) !== -1 ? saved : "campaign";
+  }
+  function showCampaignsTab(name) {
+    if (CAMPAIGNS_TABS.indexOf(name) === -1) name = "campaign";
+    var panel = $("tab-campaigns");
+    if (!panel) return;
+    panel.querySelectorAll(".campaigns-tab").forEach(function (btn) {
+      var on = btn.dataset.campaignsTab === name;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    panel.querySelectorAll(".campaigns-group").forEach(function (group) {
+      group.classList.toggle("hidden", group.dataset.campaignsGroup !== name);
+    });
+    try { window.localStorage.setItem("hub-campaigns-tab", name); } catch (e) {}
+  }
+
   // Settings has no list to load, but the Background test card is
   // DM/owner only, so its visibility is set when the page opens,
   // and the Account line shows who is signed in.
@@ -7462,6 +7541,8 @@ function noteAchievements() {
     // loadSettings runs the same call again through the loader
     // below; showSettingsTab is idempotent.
     if (name === "settings") showSettingsTab(readSettingsTabPref());
+    // Same pre-paint filter for Campaign Settings (fix-batch 138).
+    if (name === "campaigns") showCampaignsTab(readCampaignsTabPref());
     document.querySelectorAll(".tab-panel").forEach(function (p) {
       p.classList.toggle("active", p.id === "tab-" + name);
     });
@@ -16363,11 +16444,29 @@ function noteAchievements() {
   // RPC's answer, or null when the RPC is unavailable — callers
   // then fall back to the file, which stays the source for every
   // campaign the site AI does not DM.
-  async function fetchDbCampaignState() {
+  async function fetchDbCampaignState(id) {
     try {
-      var res = await db.rpc("get_campaign_state", { p_campaign_id: campaignId() });
+      var res = await db.rpc("get_campaign_state", { p_campaign_id: id || campaignId() });
       if (!res.error && res.data) return res.data;
     } catch (e) { /* no database State answer: the file decides */ }
+    return null;
+  }
+
+  // Piece 1 (server-side move): the database State for a
+  // campaign, in the shape the file carried. Returns the State
+  // object when the campaign is AI-DM'd and has a database
+  // version, or null — not AI-DM'd, no version yet, or the RPC
+  // did not answer — so callers fall back to the file exactly
+  // as before (transition honesty: a campaign may have a
+  // published file before it has a database version).
+  async function fetchDbStateFor(campaign) {
+    if (!campaign || !campaign.ai_dm_enabled) return null;
+    var dbs = await fetchDbCampaignState(campaign.id);
+    if (dbs && dbs.is_ai_dm && dbs.found && dbs.state) {
+      var st = dbs.state;
+      if (!st.updated_at && dbs.updated_at) st.updated_at = dbs.updated_at;
+      return st;
+    }
     return null;
   }
 
@@ -16407,11 +16506,11 @@ function noteAchievements() {
     // found:false answer falls back to the file fetch below
     // (transition honesty: a campaign may have a published file
     // before it has a database version), and a campaign the site
-    // AI does not DM takes the file path exactly as before. The
-    // Archive below stays on the file for every campaign — the
-    // publisher keeps that file current for AI DM campaigns, and
-    // the DM seat's version history also carries the database
-    // Archive records.
+    // AI does not DM takes the file path exactly as before.
+    // Piece 1 (server-side move): the Archive below comes from
+    // the database too when the State did — get_campaign_state
+    // carries the archive records in the published file's shape.
+    // The DM seat's version history also carries them.
     var dbState = null;
     if (currentCampaign && currentCampaign.ai_dm_enabled) {
       dbState = await fetchDbCampaignState();
@@ -16434,11 +16533,15 @@ function noteAchievements() {
       }
     }
     if (!arch) return;
-    try {
-      var a = await fetchCampaignArchive(campaignId());
-      arch.innerHTML = renderArchive(a);
-    } catch (e) {
-      arch.innerHTML = '<p class="empty">No archive for this campaign yet.</p>';
+    if (dbState && dbState.is_ai_dm && dbState.found && Array.isArray(dbState.archive)) {
+      arch.innerHTML = renderArchive(dbState.archive);
+    } else {
+      try {
+        var a = await fetchCampaignArchive(campaignId());
+        arch.innerHTML = renderArchive(a);
+      } catch (e) {
+        arch.innerHTML = '<p class="empty">No archive for this campaign yet.</p>';
+      }
     }
   }
 
@@ -18582,6 +18685,29 @@ function noteAchievements() {
   // whole bar toggles in place. There is no Full sheet button (the
   // v384 one is superseded by this): tapping the bar IS the way in.
   var openPendingSheets = {};
+
+  // Owner oversight at an AI DM table (fix-batch 159, Nathan
+  // 2026-12-17): when the campaign's AI DM is on, the table owner
+  // can see and act on pending approvals even while playing a
+  // character here. The automatic mode makes anyone with a seated
+  // character a Player first, so without this the owner of an
+  // AI-run table — the exact person expected to also play — never
+  // sees a join request at all, and the only door was the Settings
+  // tab's test-view override. "Table owner" is the table host of
+  // record, parties.created_by, checked through isTableHost():
+  // the same identity the music controls already trust beside the
+  // mode checks. It starts as whoever created the table and passes
+  // to the earliest-joined remaining member when the host leaves
+  // (table host succession, inside leave_party), so it follows the
+  // table rather than any one campaign's DM seat. Scoped to AI DM
+  // campaigns by Nathan's ruling; human-DM tables keep the
+  // acting-DM-only rule on the player Home (the DM screen below is
+  // theirs).
+  function canApprovePending() {
+    if (isActingDm()) return true;
+    return !!(currentCampaign && currentCampaign.ai_dm_enabled && isTableHost());
+  }
+
   function pendingCharCard(c) {
     var scores = ["str", "dex", "con", "int", "wis", "cha"].map(function (ab) {
       return '<div class="sheet-score"><span class="score-name">' + ab.toUpperCase() + '</span><span class="score-val">' + (c[ab] === null || c[ab] === undefined ? "-" : c[ab]) + '</span></div>';
@@ -18591,7 +18717,7 @@ function noteAchievements() {
       ? '<p><strong>For the DM to check</strong></p><ul class="inventory">' + flags.map(function (f) { return "<li>" + escapeHtml(f) + "</li>"; }).join("") + '</ul>'
       : '<p class="meta">Nothing non-standard spotted. Check the Dice tab for this player\'s stat rolls.</p>';
     var open = !!openPendingSheets[c.id];
-    var actions = isActingDm()
+    var actions = canApprovePending()
       ? '<div class="actions">' +
         '<button type="button" data-pending-approve="' + c.player + '">Approve</button>' +
         '<button type="button" class="small-danger" data-pending-reject="' + c.player + '">Reject</button></div>'
@@ -18616,12 +18742,17 @@ function noteAchievements() {
       actions + '</div>';
   }
 
-  function renderPendingCharacters(pending) {
-    var wrap = $("pending-list");
+  function renderPendingCharacters(pending, wrap) {
+    // One renderer, two homes (fix-batch 159): the player Home's
+    // #pending-list by default, and the DM screen's
+    // #dm-pending-list when refreshDmScreen passes it. Same cards,
+    // same Approve/Reject wiring, same visibility rule — the DM
+    // screen section is this section, not a copy of it.
+    wrap = wrap || $("pending-list");
     if (!wrap) return;
-    var visible = pending.filter(function (c) { return isActingDm() || c.player === myPlayerKey(); });
+    var visible = pending.filter(function (c) { return canApprovePending() || c.player === myPlayerKey(); });
     if (!visible.length) { wrap.innerHTML = ""; return; }
-    wrap.innerHTML = '<h3>Waiting for DM approval</h3>' +
+    wrap.innerHTML = '<h3>Waiting for DM approval (' + visible.length + ')</h3>' +
       '<p class="hint">New characters cannot roll, act, or appear in the party until the DM approves them.</p>' +
       visible.map(pendingCharCard).join("");
     wrap.querySelectorAll("[data-pending-approve]").forEach(function (btn) {
@@ -18653,7 +18784,7 @@ function noteAchievements() {
   }
 
   async function approvePendingCharacter(player) {
-    if (!isActingDm()) return;
+    if (!canApprovePending()) return;
     var res = await db.from("characters").update({ join_mode: null, status: "approved" }).eq("party_id", tableId()).eq("player", player);
     if (res.error) {
       appAlert("Could not approve. Check the connection and try again.");
@@ -18678,10 +18809,14 @@ function noteAchievements() {
     }
     loadCharacters();
     loadHomeParty();
+    // If the tap happened on the DM screen, clear the card there
+    // too (fix-batch 159); refreshDmScreen is a guarded no-op
+    // everywhere else.
+    refreshDmScreen();
   }
 
   async function rejectPendingCharacter(player) {
-    if (!isActingDm()) return;
+    if (!canApprovePending()) return;
     var rowRes = await db.from("characters").select("id,name").eq("party_id", tableId()).eq("player", player).single();
     if (!(await appConfirm("Reject " + ((rowRes.data && rowRes.data.name) || "this character") + "? It goes back to its owner's vault."))) return;
     if (rowRes.error || !rowRes.data) { appAlert("Could not reject. Check the connection and try again."); return; }
@@ -18689,6 +18824,8 @@ function noteAchievements() {
     if (res.error) { appAlert(gateErrorMessage(res.error) || "Could not reject. Check the connection and try again."); return; }
     loadCharacters();
     loadHomeParty();
+    // Same DM-screen refresh as approve (fix-batch 159).
+    refreshDmScreen();
   }
 
   async function loadCompanions() {
@@ -20210,7 +20347,8 @@ function noteAchievements() {
     box.querySelectorAll("[data-dm-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         if (!(await appConfirm("Delete the animation " + (btn.dataset.dmName || "this animation") + "?"))) return;
-        await db.from("dm_animations").delete().eq("id", btn.dataset.dmDelete);
+        var dres = await db.from("dm_animations").delete().eq("id", btn.dataset.dmDelete).select("id");
+        if (dres.error || !dres.data || !dres.data.length) { appAlert("Could not delete the animation. Check the connection and try again."); return; }
         loadDmAnimations();
       });
     });
@@ -23594,7 +23732,8 @@ function noteAchievements() {
       btn.addEventListener("click", async function () {
         if (!isActingDm()) return; // quests are DM-only
         if (!(await appConfirm("Delete the quest " + (btn.dataset.questName || "this quest") + "?"))) return;
-        await db.from("quests").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.questDelete);
+        var qdel = await db.from("quests").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.questDelete).select("id");
+        if (qdel.error || !qdel.data || !qdel.data.length) { appAlert("Could not delete the quest. Check the connection and try again."); return; }
         loadQuests();
       });
     });
@@ -23653,7 +23792,8 @@ function noteAchievements() {
     document.querySelectorAll("[data-npc-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         if (!(await appConfirm("Delete " + (btn.dataset.npcName || "this entry") + "?"))) return;
-        await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.npcDelete);
+        var ndel = await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.npcDelete).select("id");
+        if (ndel.error || !ndel.data || !ndel.data.length) { appAlert("Could not delete that entry. Check the connection and try again."); return; }
         loadNpcs();
       });
     });
@@ -24681,7 +24821,12 @@ function noteAchievements() {
           // report it for combat achievements before the delete.
           await recordCombatOutcome();
         }
-        await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).eq("id", id); });
+        var cdel = await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).eq("id", id).select("id"); });
+        if (!cdel || cdel.error || !cdel.data || !cdel.data.length) {
+          appAlert((cdel && cdel.error && gateErrorMessage(cdel.error)) || "Could not remove that combatant. Check the connection and try again.");
+          loadCombatants();
+          return;
+        }
         loadCombatants();
         noteWriteBackSkips();
       });
@@ -25069,10 +25214,20 @@ function noteAchievements() {
     // reference (CR -> XP), split across the heroes, and the DM
     // confirms or adjusts the per-hero amount before anything lands.
     await offerBattleXpAward();
-    await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).neq("id", "00000000-0000-0000-0000-000000000000"); });
+    var fightersPresent = combatants.length;
+    var bdel = await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).neq("id", "00000000-0000-0000-0000-000000000000").select("id"); });
+    var bDeleted = (bdel && bdel.data) ? bdel.data.length : 0;
+    if (!bdel || bdel.error || bDeleted < fightersPresent) {
+      appAlert((bdel && bdel.error && gateErrorMessage(bdel.error)) || "Could not clear the battle. Check the connection and try again.");
+      loadCombatants();
+      return;
+    }
     currentTurn = 0;
     battleState = { round: 1, current_combatant_id: null };
-    await combatRetry(function () { return saveBattleState(); });
+    var bsave = await combatRetry(function () { return saveBattleState(); });
+    if (bsave && bsave.error) {
+      appAlert(gateErrorMessage(bsave.error) || "The battle is cleared, but the saved turn state could not be reset. Reload the page before the next battle.");
+    }
     loadCombatants();
     noteWriteBackSkips();
   }
@@ -28932,7 +29087,8 @@ function noteAchievements() {
       btn.addEventListener("click", async function (e) {
         e.stopPropagation();
         if (!(await appConfirm("Delete " + (btn.dataset.markerName || "this place") + "?"))) return;
-        await db.from("map_markers").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.markerDelete);
+        var mdel = await db.from("map_markers").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.markerDelete).select("id");
+        if (mdel.error || !mdel.data || !mdel.data.length) { appAlert("Could not delete that place. Check the connection and try again."); return; }
         loadMapView();
       });
     });
@@ -29105,7 +29261,8 @@ function noteAchievements() {
     list.querySelectorAll("[data-place-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         if (!(await appConfirm("Delete " + (btn.dataset.placeName || "this place") + "?"))) return;
-        await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.placeDelete);
+        var pdel = await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.placeDelete).select("id");
+        if (pdel.error || !pdel.data || !pdel.data.length) { appAlert("Could not delete that place. Check the connection and try again."); return; }
         loadMapView();
       });
     });
@@ -29542,7 +29699,8 @@ function noteAchievements() {
         btn.addEventListener("click", async function () {
           var w = worldMapById(btn.dataset.worldUnsave);
           if (!(await appConfirm("Remove " + (w ? w.name : "this world") + " from this table's saved worlds? The world itself, and everything uncovered on it, stays as it is.", "Remove", "Keep it"))) return;
-          await db.from("table_saved_maps").delete().eq("party_id", pid).eq("world_id", btn.dataset.worldUnsave);
+          var udel = await db.from("table_saved_maps").delete().eq("party_id", pid).eq("world_id", btn.dataset.worldUnsave).select("id");
+          if (udel.error || !udel.data || !udel.data.length) { appAlert("Could not remove that world. Check the connection and try again."); return; }
           loadTableWorlds();
         });
       });
@@ -30095,25 +30253,14 @@ function noteAchievements() {
     } catch (e) { /* the toggle in Campaign Settings covers it */ }
   }
 
-  async function loadCampaigns() {
-    var current = $("campaigns-current");
+  // The list of every campaign the signed-in user is in, with its
+  // Switch and Leave buttons. It used to sit in Campaign Settings;
+  // since the rescope (fix-batch 138) it lives on the Tables panel
+  // of the profile, under the table cards. Both loaders render it
+  // through here, so it is fresh whichever surface is open.
+  function renderMyCampaignsList() {
     var list = $("campaigns-list");
-    var membersBox = $("campaign-members");
-    var account = $("campaigns-account");
     if (!list) return;
-    if (account) account.textContent = currentUser ? ("Signed in as " + currentUser.email) : "";
-    if (current) {
-      current.innerHTML = currentCampaign
-        ? '<div class="card"><p class="title">' + escapeHtml(currentCampaign.name) + '</p><p class="meta">Your role: ' + escapeHtml(currentRole || "player") + (currentParty ? ' · Party: ' + escapeHtml(currentParty.name) : '') + '</p></div>'
-        : '<p class="empty">No campaign selected.</p>';
-    }
-    await loadInviteSection();
-    await loadBoardListingSection();
-    await loadDiscordSection();
-    await loadAiDmSection();
-    await loadPartiesSection();
-    loadRenameSection();
-    loadBackgroundTestSection();
     list.innerHTML = myCampaigns.map(function (c) {
       var role = "";
       myMemberships.forEach(function (m) { if (m.campaign_id === c.id) role = m.role; });
@@ -30157,6 +30304,79 @@ function noteAchievements() {
     list.querySelectorAll("[data-leave-campaign]").forEach(function (btn) {
       btn.addEventListener("click", function () { leaveCampaignFlow(btn.dataset.leaveCampaign); });
     });
+  }
+
+  // Which character is mine in this campaign (fix-batch 160): the
+  // picker moved from Campaign Settings to the table's Home, in
+  // both layouts, so it sits next to the party it names. One fill
+  // feeds both Home selects from one read — this is the settings
+  // picker's own logic, moved, not a copy of it. The DM uses the
+  // pick to know whose sheet you may edit, and the dice roller
+  // uses it to name you. Only my own characters are listed:
+  // another player's character is never mine, so it does not
+  // appear here at all.
+  async function fillMyCharacterSelects() {
+    var sels = [$("home-my-character-select"), $("dm-my-character-select")].filter(function (s) { return !!s; });
+    if (!sels.length || !currentCampaign) return;
+    var ownRes = await db.from("characters").select("player, name, user_id, join_mode").eq("party_id", tableId()).eq("dismissed", false);
+    var players = [];
+    var queryFailed = false;
+    if (!ownRes.error && ownRes.data) {
+      ownRes.data.forEach(function (c) {
+        if (isNpcPlayer(c.player)) return;
+        if (c.join_mode === "pending") return;
+        if (currentUser && c.user_id && c.user_id !== currentUser.id) return;
+        players.push({ player: c.player, label: c.name || c.player });
+      });
+    } else {
+      queryFailed = true;
+    }
+    if (queryFailed && charPlayers.length) {
+      players = charPlayers.slice();
+    }
+    var html = '<option value="">No character yet</option>' + players.map(function (p) {
+      var c = charByPlayer[p.player];
+      var name = c && c.name ? c.name : p.label;
+      return '<option value="' + escapeHtml(p.player) + '">' + escapeHtml(name) + '</option>';
+    }).join("");
+    var mine = myPlayerKey() || "";
+    if (!mine && !queryFailed && ownRes.data) {
+      // Same resolution the Home party loader and the Characters
+      // tab use: guess the key from these rows once and save it,
+      // so the picker names your character on first landing
+      // instead of waiting for another loader to save it first
+      // (the Settings picker only ever ran after those loaders).
+      var guessed = guessMyPlayerKey(ownRes.data);
+      if (guessed) { setMyPlayerKey(guessed); mine = guessed; }
+    }
+    sels.forEach(function (sel) {
+      sel.innerHTML = html;
+      sel.value = mine;
+      if (sel.value !== mine) sel.value = "";
+    });
+  }
+
+  async function loadCampaigns() {
+    var current = $("campaigns-current");
+    var list = $("campaigns-list");
+    var membersBox = $("campaign-members");
+    var account = $("campaigns-account");
+    if (!list) return;
+    showCampaignsTab(readCampaignsTabPref());
+    if (account) account.textContent = currentUser ? ("Signed in as " + currentUser.email) : "";
+    if (current) {
+      current.innerHTML = currentCampaign
+        ? '<div class="card"><p class="title">' + escapeHtml(currentCampaign.name) + '</p><p class="meta">Your role: ' + escapeHtml(currentRole || "player") + (currentParty ? ' · Party: ' + escapeHtml(currentParty.name) : '') + '</p></div>'
+        : '<p class="empty">No campaign selected.</p>';
+    }
+    await loadInviteSection();
+    await loadBoardListingSection();
+    await loadDiscordSection();
+    await loadAiDmSection();
+    await loadPartiesSection();
+    loadRenameSection();
+    loadBackgroundTestSection();
+    renderMyCampaignsList();
     // Members of this campaign, for the DM to manage. Emails are not
     // visible to the app (auth users are not queryable), so members show
     // by their profile display name (gamer tag), or "Player" when they
@@ -30189,37 +30409,6 @@ function noteAchievements() {
           });
         });
       }
-    }
-    // Which character is mine in this campaign. The DM uses this to know
-    // whose sheet you may edit, and the dice roller uses it to name you.
-    // Only my own characters are listed: another player's character is
-    // never mine, so it does not appear here at all.
-    var mySel = $("my-character-select");
-    if (mySel) {
-      var ownRes = await db.from("characters").select("player, name, user_id, join_mode").eq("party_id", tableId()).eq("dismissed", false);
-      var players = [];
-      var queryFailed = false;
-      if (!ownRes.error && ownRes.data) {
-        ownRes.data.forEach(function (c) {
-          if (isNpcPlayer(c.player)) return;
-          if (c.join_mode === "pending") return;
-          if (currentUser && c.user_id && c.user_id !== currentUser.id) return;
-          players.push({ player: c.player, label: c.name || c.player });
-        });
-      } else {
-        queryFailed = true;
-      }
-      if (queryFailed && charPlayers.length) {
-        players = charPlayers.slice();
-      }
-      mySel.innerHTML = '<option value="">No character yet</option>' + players.map(function (p) {
-        var c = charByPlayer[p.player];
-        var name = c && c.name ? c.name : p.label;
-        return '<option value="' + escapeHtml(p.player) + '">' + escapeHtml(name) + '</option>';
-      }).join("");
-      var mine = myPlayerKey() || "";
-      mySel.value = mine;
-      if (mySel.value !== mine) mySel.value = "";
     }
   }
 
@@ -31655,6 +31844,11 @@ function noteAchievements() {
     document.querySelectorAll(".settings-tab").forEach(function (btn) {
       btn.addEventListener("click", function () { showSettingsTab(btn.dataset.settingsTab); });
     });
+    // Campaign Settings tabs (fix-batch 138): the same folder
+    // tabs on the Campaign Settings page.
+    document.querySelectorAll(".campaigns-tab").forEach(function (btn) {
+      btn.addEventListener("click", function () { showCampaignsTab(btn.dataset.campaignsTab); });
+    });
 
     // Tab rows on a PC (fix-batch #48): the rows scroll by swipe
     // on a phone, but a mouse wheel scrolls the page vertically
@@ -31666,7 +31860,7 @@ function noteAchievements() {
     // so a wheel over a row that fits still scrolls the page.
     document.addEventListener("wheel", function (e) {
       if (!e.deltaY || e.deltaX) return;
-      var row = e.target && e.target.closest ? e.target.closest(".settings-tabs, .story-tabs") : null;
+      var row = e.target && e.target.closest ? e.target.closest(".settings-tabs, .story-tabs, .campaigns-tabs") : null;
       if (!row || row.scrollWidth <= row.clientWidth) return;
       e.preventDefault();
       row.scrollLeft += e.deltaY;
@@ -32291,8 +32485,31 @@ function noteAchievements() {
       if (!code) { if (note) note.textContent = "Enter the party's join code."; return; }
       await joinParty(id, code);
     });
-    var myCharSel = $("my-character-select");
-    if (myCharSel) myCharSel.addEventListener("change", function () { setMyPlayerKey(myCharSel.value || null); });
+    // My character pickers (fix-batch 160): one on the player Home
+    // and one on the DM screen, both storing the same key the
+    // Campaign Settings picker used to store.
+    ["home-my-character-select", "dm-my-character-select"].forEach(function (id) {
+      var sel = $(id);
+      if (sel) sel.addEventListener("change", function () { setMyPlayerKey(sel.value || null); });
+    });
+    // Home invite copy buttons (fix-batch 160): copy the table's
+    // invite link or its join code, confirming on the button that
+    // was tapped, the same feedback Share this table gives.
+    [["home-invite-copy", "home-invite-link", "Link copied", "Could not copy the link"],
+     ["dm-invite-copy", "dm-invite-link", "Link copied", "Could not copy the link"],
+     ["home-invite-code-copy", "home-invite-code", "Code copied", "Could not copy the code"],
+     ["dm-invite-code-copy", "dm-invite-code", "Code copied", "Could not copy the code"]].forEach(function (spec) {
+      var btn = $(spec[0]);
+      var input = $(spec[1]);
+      if (!btn || !input) return;
+      btn.addEventListener("click", async function () {
+        var ok = false;
+        try { ok = await copyText(input.value || ""); } catch (e) { ok = false; }
+        var label = btn.textContent;
+        btn.textContent = ok ? spec[2] : spec[3];
+        setTimeout(function () { btn.textContent = label; }, 2000);
+      });
+    });
     document.querySelectorAll(".map-modes .mode-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         document.querySelectorAll(".map-modes .mode-btn").forEach(function (b) {
