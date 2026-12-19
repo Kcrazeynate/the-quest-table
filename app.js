@@ -20347,7 +20347,8 @@ function noteAchievements() {
     box.querySelectorAll("[data-dm-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         if (!(await appConfirm("Delete the animation " + (btn.dataset.dmName || "this animation") + "?"))) return;
-        await db.from("dm_animations").delete().eq("id", btn.dataset.dmDelete);
+        var dres = await db.from("dm_animations").delete().eq("id", btn.dataset.dmDelete).select("id");
+        if (dres.error || !dres.data || !dres.data.length) { appAlert("Could not delete the animation. Check the connection and try again."); return; }
         loadDmAnimations();
       });
     });
@@ -23731,7 +23732,8 @@ function noteAchievements() {
       btn.addEventListener("click", async function () {
         if (!isActingDm()) return; // quests are DM-only
         if (!(await appConfirm("Delete the quest " + (btn.dataset.questName || "this quest") + "?"))) return;
-        await db.from("quests").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.questDelete);
+        var qdel = await db.from("quests").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.questDelete).select("id");
+        if (qdel.error || !qdel.data || !qdel.data.length) { appAlert("Could not delete the quest. Check the connection and try again."); return; }
         loadQuests();
       });
     });
@@ -23790,7 +23792,8 @@ function noteAchievements() {
     document.querySelectorAll("[data-npc-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         if (!(await appConfirm("Delete " + (btn.dataset.npcName || "this entry") + "?"))) return;
-        await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.npcDelete);
+        var ndel = await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.npcDelete).select("id");
+        if (ndel.error || !ndel.data || !ndel.data.length) { appAlert("Could not delete that entry. Check the connection and try again."); return; }
         loadNpcs();
       });
     });
@@ -24818,7 +24821,12 @@ function noteAchievements() {
           // report it for combat achievements before the delete.
           await recordCombatOutcome();
         }
-        await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).eq("id", id); });
+        var cdel = await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).eq("id", id).select("id"); });
+        if (!cdel || cdel.error || !cdel.data || !cdel.data.length) {
+          appAlert((cdel && cdel.error && gateErrorMessage(cdel.error)) || "Could not remove that combatant. Check the connection and try again.");
+          loadCombatants();
+          return;
+        }
         loadCombatants();
         noteWriteBackSkips();
       });
@@ -25206,10 +25214,20 @@ function noteAchievements() {
     // reference (CR -> XP), split across the heroes, and the DM
     // confirms or adjusts the per-hero amount before anything lands.
     await offerBattleXpAward();
-    await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).neq("id", "00000000-0000-0000-0000-000000000000"); });
+    var fightersPresent = combatants.length;
+    var bdel = await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).neq("id", "00000000-0000-0000-0000-000000000000").select("id"); });
+    var bDeleted = (bdel && bdel.data) ? bdel.data.length : 0;
+    if (!bdel || bdel.error || bDeleted < fightersPresent) {
+      appAlert((bdel && bdel.error && gateErrorMessage(bdel.error)) || "Could not clear the battle. Check the connection and try again.");
+      loadCombatants();
+      return;
+    }
     currentTurn = 0;
     battleState = { round: 1, current_combatant_id: null };
-    await combatRetry(function () { return saveBattleState(); });
+    var bsave = await combatRetry(function () { return saveBattleState(); });
+    if (bsave && bsave.error) {
+      appAlert(gateErrorMessage(bsave.error) || "The battle is cleared, but the saved turn state could not be reset. Reload the page before the next battle.");
+    }
     loadCombatants();
     noteWriteBackSkips();
   }
@@ -29069,7 +29087,8 @@ function noteAchievements() {
       btn.addEventListener("click", async function (e) {
         e.stopPropagation();
         if (!(await appConfirm("Delete " + (btn.dataset.markerName || "this place") + "?"))) return;
-        await db.from("map_markers").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.markerDelete);
+        var mdel = await db.from("map_markers").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.markerDelete).select("id");
+        if (mdel.error || !mdel.data || !mdel.data.length) { appAlert("Could not delete that place. Check the connection and try again."); return; }
         loadMapView();
       });
     });
@@ -29242,7 +29261,8 @@ function noteAchievements() {
     list.querySelectorAll("[data-place-delete]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         if (!(await appConfirm("Delete " + (btn.dataset.placeName || "this place") + "?"))) return;
-        await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.placeDelete);
+        var pdel = await db.from("npcs").delete().eq("campaign_id", campaignId()).eq("id", btn.dataset.placeDelete).select("id");
+        if (pdel.error || !pdel.data || !pdel.data.length) { appAlert("Could not delete that place. Check the connection and try again."); return; }
         loadMapView();
       });
     });
@@ -29679,7 +29699,8 @@ function noteAchievements() {
         btn.addEventListener("click", async function () {
           var w = worldMapById(btn.dataset.worldUnsave);
           if (!(await appConfirm("Remove " + (w ? w.name : "this world") + " from this table's saved worlds? The world itself, and everything uncovered on it, stays as it is.", "Remove", "Keep it"))) return;
-          await db.from("table_saved_maps").delete().eq("party_id", pid).eq("world_id", btn.dataset.worldUnsave);
+          var udel = await db.from("table_saved_maps").delete().eq("party_id", pid).eq("world_id", btn.dataset.worldUnsave).select("id");
+          if (udel.error || !udel.data || !udel.data.length) { appAlert("Could not remove that world. Check the connection and try again."); return; }
           loadTableWorlds();
         });
       });
