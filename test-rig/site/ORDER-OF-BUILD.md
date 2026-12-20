@@ -2,6 +2,8 @@
 
 The standing queue: one list of everything to fix, do, or build, in the most sensible order, including things already promised — "and stick to that." Working rule: work top to bottom; new ideas join the bottom unless Nathan moves them; the assembly line and launch gates still apply to every item as before. Builds do NOT start from this list alone — each still needs his go as usual, except items already under a go.
 
+**Discipline (Nathan, 2026-12-19 ~22:14 PT, after noting "every time we get a build order list set we always get sidetracked"):** the two in-flight pieces at the time of the ruling (the 169/170/165/166 bundle, v504-candidate; the Dragon State render-path fold) finish at reports and PARK — no launches beyond his usual go, no scope growth. Item 5 starts next. Nothing new gets picked up: new findings join the bottom of this list in writing. A genuinely play-blocking defect comes to Nathan as a "move this up?" question instead of being absorbed into the current build.
+
 **In progress now**
 0. Map Overhaul Batch A — LAUNCHED as v492 on 2026-12-17 (Nathan's Go ~09:12 PT). The separate Emberford clean-up decision rides with the Batch A report, not part of the build — still Nathan's to make.
 
