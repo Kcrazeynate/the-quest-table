@@ -1308,14 +1308,22 @@
 
   // Join a party with its join code. The page reloads, so the
   // party's campaigns and active campaign load for the new member.
-  async function joinParty(partyId, code) {
+  // Item 3: when the party's current campaign has a password, the
+  // server asks for that too. That one error is handed back through
+  // lastPartyJoinError instead of an alert, so the caller can ask
+  // for the password and try again.
+  var lastPartyJoinError = "";
+  async function joinParty(partyId, code, password) {
     var res;
+    lastPartyJoinError = "";
     try {
-      res = await db.rpc("join_party", { p_party_id: partyId, p_code: code });
+      res = await db.rpc("join_party", { p_party_id: partyId, p_code: code, p_password: password || null });
     } catch (e) { res = { error: e }; }
     if (res.error) {
       var msg = String((res.error && res.error.message) || "");
+      lastPartyJoinError = msg;
       if (/could not find the function/i.test(msg)) { appAlert("Could not join the party. " + PARTY_UNAVAILABLE); return; }
+      if (/needs its password/i.test(msg)) return;
       appAlert("Could not join the party: " + msg);
       return;
     }
@@ -2625,7 +2633,7 @@
       showRecoveryError(friendlyAuthError(res.error));
       return;
     }
-    showRecoveryNote("If that email matches an account, a reset link is on its way from Supabase. Look for the subject \"Reset Your Password\". The link expires in about an hour.");
+    showRecoveryNote("If that email matches an account, a reset link is on its way from Supabase. Look for the subject \"The Quest Table\". The link expires in about an hour.");
     var resend = $("recovery-resend-wrap");
     if (resend) resend.classList.remove("hidden");
   }
@@ -2679,11 +2687,13 @@
   // room, enforces public-or-code, and refuses a finished campaign.
   // An already-member call heals a missing party row instead of
   // failing (see migrations/join-campaign-heal-party-membership.sql).
+  // Item 3: the RPC also enforces the campaign password when the
+  // host set one; joinWithCode answers that prompt.
   var lastJoinError = "";
-  async function joinCampaign(id, code) {
+  async function joinCampaign(id, code, password) {
     var res;
     try {
-      res = await db.rpc("join_campaign", { p_campaign_id: id, p_code: code || null });
+      res = await db.rpc("join_campaign", { p_campaign_id: id, p_code: code || null, p_password: password || null });
     } catch (e) { res = { error: e }; }
     if (res.error) {
       lastJoinError = String((res.error && res.error.message) || "");
@@ -2704,13 +2714,21 @@
     if (res.error || !res.data) return null;
     var ins = await db.from("campaign_members").insert({ campaign_id: res.data.id, user_id: currentUser.id, role: "owner" });
     if (ins.error) return null;
+    // Item 3: a password typed on the create form now goes to the
+    // server, which keeps only a hash and asks for it at join.
+    // Best effort: the campaign exists either way, and the host can
+    // set or change the password later in Campaign Settings.
+    if (password) {
+      try { await db.rpc("set_campaign_password", { p_campaign_id: res.data.id, p_password: password }); } catch (e) {}
+    }
     // A campaign was just created: check for the "first campaign
     // created" and "first campaign DM'd" achievements before the
     // caller navigates or reloads.
     await noteAchievements();
-    // Visibility and the campaign password have no columns yet (they
-    // land with the campaign-password migration). Record them on this
-    // device as the host's intent until then; they are not enforced.
+    // Visibility has no column yet. Record it on this device as
+    // the host's intent until then; it is not enforced. The
+    // campaign password is saved on the server instead (above),
+    // where joining enforces it.
     try { localStorage.setItem("hub-campaign-settings-" + res.data.id, JSON.stringify({ visibility: visibility, password: password })); } catch (e) {}
     return res.data.id;
   }
@@ -3064,7 +3082,7 @@
     // through the code check, so a private campaign cannot be joined
     // without its code even when it is listed.
     var res = await joinWithCode(id);
-    if (res === "wrong-code" || res === "no-code" || res === "failed" || res === "finished") {
+    if (res === "wrong-code" || res === "wrong-password" || res === "no-code" || res === "failed" || res === "finished") {
       appAlert(inviteMessage(res));
     }
   }
@@ -3187,21 +3205,31 @@
     };
   }
 
-  // Ask for a campaign's join code, in a small prompt over the app.
-  // Resolves to the code the player typed, or null when they cancel.
-  // When wrong is true, the prompt says the last code did not match.
-  function askJoinCode(campaignName, wrong) {
+  // Ask for a campaign's join code or its password, in a small
+  // prompt over the app. Resolves to what the player typed, or null
+  // when they cancel. When wrong is true, the prompt says the last
+  // try did not match.
+  function askJoinPrompt(mode, campaignName, wrong) {
     return new Promise(function (resolve) {
       var box = $("invite-code-prompt");
       var title = $("invite-code-title");
+      var hint = $("invite-code-hint");
+      var label = $("invite-code-label");
       var input = $("invite-code-input");
       var err = $("invite-code-error");
       var joinBtn = $("invite-code-join");
       var cancelBtn = $("invite-code-cancel");
       if (!box || !input || !joinBtn || !cancelBtn) { resolve(null); return; }
-      if (title) title.textContent = "Join " + campaignName;
+      var isPw = mode === "password";
+      if (title) title.textContent = "Join " + (campaignName || "this campaign");
+      if (hint) hint.textContent = isPw
+        ? "This campaign has a password. Enter it to join."
+        : "This campaign is private. Enter its join code to get in.";
+      if (label) label.textContent = isPw ? "Campaign password" : "Join code";
+      input.type = isPw ? "password" : "text";
+      input.placeholder = isPw ? "Campaign password" : "Join code";
       if (err) {
-        err.textContent = wrong ? "That code did not match. Try again." : "";
+        err.textContent = wrong ? (isPw ? "That password did not match. Try again." : "That code did not match. Try again.") : "";
         err.classList.toggle("hidden", !wrong);
       }
       input.value = "";
@@ -3223,23 +3251,51 @@
     });
   }
 
+  function askJoinCode(campaignName, wrong) {
+    return askJoinPrompt("code", campaignName, wrong);
+  }
+
+  function askJoinPassword(campaignName, wrong) {
+    return askJoinPrompt("password", campaignName, wrong);
+  }
+
+  // One join sequence for a campaign whose public/code gate is
+  // settled: call the RPC, and when the server asks for the
+  // campaign password (Item 3), prompt for it and retry, up to
+  // three tries. Returns "joined", "failed", "finished",
+  // "wrong-password", or "cancelled".
+  async function joinCampaignWithPassword(id, code, campaignName) {
+    var ok = await joinCampaign(id, code);
+    if (ok) return "joined";
+    if (/finished/i.test(lastJoinError)) return "finished";
+    if (!/needs its password/i.test(lastJoinError)) return "failed";
+    var wrong = false;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      var pw = await askJoinPassword(campaignName, wrong);
+      if (pw === null) return "cancelled";
+      ok = await joinCampaign(id, code, pw);
+      if (ok) return "joined";
+      if (/finished/i.test(lastJoinError)) return "finished";
+      if (!/needs its password/i.test(lastJoinError)) return "failed";
+      wrong = true;
+    }
+    return "wrong-password";
+  }
+
   // Join a campaign, asking for its join code first when it is
-  // private. A public campaign joins with no code. When the invite
+  // private, and for its password when the host set one (Item 3).
+  // A public campaign joins with no code. When the invite
   // columns are not there yet, the read fails and the join goes
   // through with no code, as before. Returns "joined" (the page
-  // reloads), "failed", "cancelled", "wrong-code", or "no-code"
-  // (private, and the host has not set a code yet).
+  // reloads), "failed", "cancelled", "wrong-code", "wrong-password",
+  // or "no-code" (private, and the host has not set a code yet).
   async function joinWithCode(id) {
     var info = await campaignInviteInfo(id);
     if (!info) {
-      var ok = await joinCampaign(id, null);
-      if (!ok && /finished/i.test(lastJoinError)) return "finished";
-      return ok ? "joined" : "failed";
+      return joinCampaignWithPassword(id, null, null);
     }
     if (info.isPublic) {
-      var ok2 = await joinCampaign(id, null);
-      if (!ok2 && /finished/i.test(lastJoinError)) return "finished";
-      return ok2 ? "joined" : "failed";
+      return joinCampaignWithPassword(id, null, info.name);
     }
     if (!info.code) return "no-code";
     var wrong = false;
@@ -3247,9 +3303,7 @@
       var code = await askJoinCode(info.name, wrong);
       if (code === null) return "cancelled";
       if (code === info.code) {
-        var ok3 = await joinCampaign(id, code);
-        if (!ok3 && /finished/i.test(lastJoinError)) return "finished";
-        return ok3 ? "joined" : "failed";
+        return joinCampaignWithPassword(id, code, info.name);
       }
       wrong = true;
     }
@@ -3282,6 +3336,7 @@
   // The message for a failed invite join, by reason.
   function inviteMessage(reason) {
     if (reason === "wrong-code") return "That join code did not match. Check the code and try the link again.";
+    if (reason === "wrong-password") return "That password did not match. Check the password and try the link again.";
     if (reason === "no-code") return "This campaign does not have a join code set yet. Ask the host for the code.";
     if (reason === "finished") return "That campaign is finished.";
     return "Could not join that campaign. Check the connection and try again.";
@@ -3296,6 +3351,10 @@
     var settings = $("campaign-invite-settings");
     var codeEl = $("campaign-join-code");
     var pubEl = $("campaign-is-public");
+    var pwEl = $("campaign-join-password");
+    var pwNote = $("campaign-join-password-note");
+    var pwRemoveRow = $("campaign-join-password-remove-row");
+    var pwRemove = $("campaign-join-password-remove");
     var note = $("campaign-invite-note");
     var saveBtn = $("campaign-invite-save");
     if (!linkEl || !currentCampaign) return;
@@ -3310,12 +3369,25 @@
       if (note) note.textContent = "Invite settings are not available on this site yet.";
       if (codeEl) codeEl.disabled = true;
       if (pubEl) pubEl.disabled = true;
+      if (pwEl) pwEl.disabled = true;
       if (saveBtn) saveBtn.disabled = true;
       return;
     }
     if (codeEl) { codeEl.disabled = false; codeEl.value = info.code || ""; }
     if (pubEl) { pubEl.disabled = false; pubEl.value = info.isPublic ? "public" : "private"; }
     if (saveBtn) saveBtn.disabled = false;
+    // Item 3: the campaign password lives on the server as a hash,
+    // so this section can only say whether one is set, never show
+    // it. Typing a new one and saving replaces it; the remove box
+    // clears it; an untouched empty field leaves it as it is.
+    if (pwEl) { pwEl.disabled = false; pwEl.value = ""; }
+    if (pwRemove) pwRemove.checked = false;
+    var hasPwRes;
+    try { hasPwRes = await db.rpc("campaign_has_password", { p_campaign_id: currentCampaign.id }); }
+    catch (e) { hasPwRes = { error: e }; }
+    var hasPw = !hasPwRes.error && hasPwRes.data === true;
+    if (pwNote) pwNote.textContent = hasPw ? "A password is set. Players must enter it to join." : "No password is set.";
+    if (pwRemoveRow) pwRemoveRow.classList.toggle("hidden", !hasPw);
     // Invite a friend (Profile + Friends, 2026-12-04): the DM picks
     // a friend and sends them an invite to this campaign. They
     // answer it in Notifications.
@@ -3358,6 +3430,23 @@
     if (res.error) {
       if (note) note.textContent = "Could not save the invite settings.";
       return;
+    }
+    // Item 3: the campaign password rides the same Save. Only a
+    // typed password or a ticked remove box changes it; the field
+    // is never holding the current password (the server keeps just
+    // a hash), so an untouched field leaves it alone.
+    var pwEl = $("campaign-join-password");
+    var pwRemove = $("campaign-join-password-remove");
+    var newPw = pwEl ? (pwEl.value || "") : "";
+    var removePw = !!(pwRemove && pwRemove.checked);
+    if (removePw || newPw) {
+      var pwRes;
+      try { pwRes = await db.rpc("set_campaign_password", { p_campaign_id: currentCampaign.id, p_password: removePw ? "" : newPw }); }
+      catch (e) { pwRes = { error: e }; }
+      if (pwRes.error) {
+        if (note) note.textContent = "Could not save the campaign password.";
+        return;
+      }
     }
     await loadCampaigns();
     if (note) note.textContent = "Invite settings saved.";
@@ -32484,6 +32573,21 @@ function noteAchievements() {
       if (!id) { if (note) note.textContent = "Paste the party's invite link, or its party id."; return; }
       if (!code) { if (note) note.textContent = "Enter the party's join code."; return; }
       await joinParty(id, code);
+      if (/needs its password/i.test(lastPartyJoinError)) {
+        // Item 3: the table's current campaign has a password, and
+        // the party code already passed. Ask for the password and
+        // try again, up to three tries.
+        var wrongPw = false;
+        for (var pwAttempt = 0; pwAttempt < 3; pwAttempt++) {
+          var pw = await askJoinPassword(null, wrongPw);
+          if (pw === null) return;
+          await joinParty(id, code, pw);
+          if (!lastPartyJoinError) return;
+          if (!/needs its password/i.test(lastPartyJoinError)) return;
+          wrongPw = true;
+        }
+        if (note) note.textContent = "That password did not match. Check the password and try again.";
+      }
     });
     // My character pickers (fix-batch 160): one on the player Home
     // and one on the DM screen, both storing the same key the
