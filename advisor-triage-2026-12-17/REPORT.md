@@ -95,6 +95,21 @@ DM-only delete), then a clone rehearsal walking battle, log-effect, location,
 marker, and music flows as DM and as player. This also clears 68 of the 69
 multiple-permissive-policy performance warnings in the same stroke.
 
+**RESOLVED 2026-12-19 ~19:08 PT.** The rehearsed migration shipped to
+production exactly as designed (package
+`fix-rehearsal/2026-12-19-anon-all-policies/`, builder + independent checker
+both PASS; launch record in its REPORT.md §7). All five `"anon all"` policies
+are dropped; `"Members insert"` was added on `battle_state`, `"Members
+insert"` + `"Members update"` on `music_state` (Nathan ruled the music-writes
+change in at launch — non-DM players' music writes now land as designed
+instead of being silently denied), drop-only for the other three. Production
+read-back: 23 policies on the five tables (was 25), zero `"anon all"`
+remaining, every other policy byte-identical to the pre-launch baseline. The
+"clears 68 of 69 warnings" figure above was not re-measured (no advisor
+endpoint reachable from the build/check/launch tooling); the structural
+overlap is gone. The other items in this report (anon EXECUTE revokes,
+leaked-password protection, etc.) are NOT closed by this launch.
+
 ## 2. Real but not urgent
 
 - **Leaked password protection disabled** (1 WARN). Turning on the
