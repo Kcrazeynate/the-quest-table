@@ -1585,17 +1585,6 @@ button.danger:hover {
   align-items: flex-end;
 }
 
-/* Fix-batch 169: the "Rolling as" select and its Back to mine
-   button share one row; the select takes the room, the button
-   keeps its natural width. */
-.dice-roller-row {
-  align-items: stretch;
-}
-.dice-roller-row select {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 .row .field {
   flex: 1 1 90px;
   min-width: 0;
