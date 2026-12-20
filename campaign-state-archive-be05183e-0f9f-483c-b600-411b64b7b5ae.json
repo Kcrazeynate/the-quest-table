@@ -72,7 +72,7 @@
     "scene": "Searching the Pantry",
     "date": "2026-12-10",
     "facts": [
-      "The pantry was still unsearched at a first look, with no sign of a struggle by the door and the flour scoop hanging by the flour bin \u2014 superseded by the proper search, which found the scoop on the floor behind a crate and the pressed-flat patch and empty crate space at the back."
+      "The pantry was still unsearched at a first look, with no sign of a struggle by the door and the flour scoop hanging by the flour bin — superseded by the proper search, which found the scoop on the floor behind a crate and the pressed-flat patch and empty crate space at the back."
     ],
     "changes": {}
   },
@@ -254,6 +254,15 @@
     "facts": [
       "The dwarves of the Dwarven Excavation were missing and nowhere in sight, their gear left behind, before Milo and Sylvie found them alive behind the barricade in the main chamber.",
       "The party's location was the hidden shrine vault, with the rubble-choked doorway and main chamber still unexplored, before the stealth entry into the heart of the dig."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "A Song in the Dark",
+    "date": "2026-12-19",
+    "facts": [
+      "The two barricaded dwarves had not yet heard or seen Milo and Sylvie, and no first word had been spoken, before Sylvie's digging song made first contact from the dark.",
+      "The armed dwarf's loaded crossbow was raised at the dark in general, expecting something back, before the song settled him and his aim sank to the floor."
     ],
     "changes": {}
   }
