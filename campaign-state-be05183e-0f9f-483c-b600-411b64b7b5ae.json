@@ -63,12 +63,12 @@
     "Sylvie's History 22 identified the shrine vault: this is a shrine of Abbathor, the Trove Lord, dwarven god of greed; the seated stone dwarf is Abbathor himself, his eyes garnets so he could watch the hoard in the dark, his cupped hands made for receiving. What is laid in his hands is his, and what is taken from his house is stolen from a god, by his priests' teaching.",
     "The shrine is centuries old, from when dwarves held these hills. Dazlyn and Norbus were not digging a mine: they had found Abbathor's temple and were keeping it very quiet, which is why Riverton heard so little about what they were doing up here.",
     "Milo paid 5 gold into Abbathor's cupped hands, one coin for each of the five party members; the hands sank on a counterweight and the temple's own mechanism cracked the coffer's seal. Milo's gold went from 414 to 409 GP (7 CP unchanged). The five coins stay in the statue's hands.",
-    "Milo lifted the coffer lid clean \u2014 the broken seal was the only lock it ever had. Inside, on rotted cloth: old dwarven gold, thick and square-holed, 90 gold pieces' worth by weight and count; three loose garnets worth about 10 gold apiece to a buyer; and a prayer tablet of hammered gold foil no bigger than Milo's hand, beaten with dwarven runes, which Verla would pay 25 gold for on sight. The contents are revealed but not yet taken; nothing in the room objected or approved."
+    "The coffer's contents were taken and split fair, sixty gold in value apiece: Milo took 50 of the ancient dwarven gold, one garnet, and the gold prayer tablet (hammered gold foil, dwarven runes; Verla would pay 25 GP for it); Sylvie took 40 of the ancient gold and the other two garnets. Milo's gold went from 409 to 459 GP, Sylvie's from 28 to 68 GP. The coffer now stands empty, and the five offering coins stay in Abbathor's cupped hands."
   ],
-  "last_scene": "Coffer Opened",
+  "last_scene": "The coffer's riches, split",
   "location": "Dwarven Excavation \u2014 hidden shrine vault beyond the hidden door, off the prospectors' cleared chamber about 30 feet in",
   "open_threads": [
-    "Dwarven Excavation: the dwarves went into the dig with at least one pick and never came out; the party has opened Abbathor's shrine vault and its coffer (contents revealed, not yet taken). Still on: what the party does with the coffer's contents under Abbathor's gaze, the rubble-choked doorway, and the low opening the trail uses as a road both ways.",
+    "Dwarven Excavation: the dwarves went into the dig with at least one pick and never came out; the party has emptied Abbathor's shrine coffer and split its contents between Milo and Sylvie. Still on: the rubble-choked doorway, and the low opening the trail uses as a road both ways.",
     "Umbrage Hill (southwest): healer Adabra Gwynn not heard from, something large circling her house.",
     "White dragon Cryovain settling on Icespire Peak north of Riverton; sheep missing from the high pastures.",
     "Verla Pelc is sick with the blue lines in Riverton; the warming tonic holds but does not cure, and what was drunk does not come back."
@@ -79,14 +79,14 @@
       "xp": 931,
       "level": 3,
       "hp": "30/30",
-      "gold": "409 GP 7 CP"
+      "gold": "459 GP 7 CP"
     },
     {
       "name": "Sylvie",
       "xp": 931,
       "level": 3,
       "hp": "24/24",
-      "gold": "28 GP"
+      "gold": "68 GP"
     },
     {
       "name": "Liora",
@@ -109,7 +109,7 @@
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "The shrine vault is identified as Abbathor's shrine. Milo's 5-gold offering in the statue's cupped hands sank them on a counterweight and broke the coffer's seal by the temple's own mechanism; Milo then lifted the lid clean. The coffer's contents are revealed (90 GP in old dwarven gold, three garnets worth about 10 GP each, and a hammered gold-foil prayer tablet Verla would pay 25 GP for) but not yet taken. The five offering coins stay in the statue's hands, and the drag trail still does not enter this room.",
-  "updated_at": "2026-12-20T03:08:37Z",
-  "waiting_on": "The party: what to do with the opened coffer's contents in Abbathor's shrine vault (90 GP old dwarven gold, three garnets, and the gold-foil prayer tablet \u2014 revealed, not yet taken), with the rubble-choked doorway and the low opening still waiting back in the cleared chamber."
+  "situation": "The party took everything from Abbathor's shrine coffer and split it fair between Milo and Sylvie, sixty gold in value apiece: Milo has 50 of the ancient gold, one garnet, and the gold prayer tablet; Sylvie has 40 of the ancient gold and two garnets. The coffer stands empty and the statue's hands still hold their five offering coins. The dig still waits beyond the open door: the rubble-choked doorway and the low opening the drag trail uses.",
+  "updated_at": "2026-12-20T03:14:00Z",
+  "waiting_on": "The party: what to do next in the Dwarven Excavation dig, with the shrine coffer emptied and split \u2014 the rubble-choked doorway and the low opening the drag trail uses are still waiting back in the cleared chamber."
 }
