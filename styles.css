@@ -9829,3 +9829,41 @@ body.light #app-dialog-modal .modal-box {
     top: max(12px, calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 24px)));
   }
 }
+
+/* Conditions & concentration (Order item 5): chips on the sheet,
+   the tracker rows, and anywhere else condition state shows. */
+.cond-section { margin: 0.35rem 0 0.6rem; }
+.cond-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin: 0.2rem 0; }
+.cond-chip-wrap { display: inline-flex; align-items: stretch; }
+.cond-chip {
+  font: inherit; font-size: 0.82rem; font-weight: 700;
+  color: #f0c96a; background: rgba(240, 201, 106, 0.12);
+  border: 1px solid rgba(240, 201, 106, 0.55); border-radius: 999px;
+  padding: 0.18rem 0.6rem; cursor: pointer; min-height: 32px;
+}
+.cond-chip.conc { color: #9fd8f0; background: rgba(159, 216, 240, 0.10); border-color: rgba(159, 216, 240, 0.55); }
+.cond-x {
+  font: inherit; font-size: 0.9rem; line-height: 1;
+  color: inherit; background: none; border: none; cursor: pointer;
+  padding: 0 0.3rem; min-height: 32px; min-width: 28px;
+}
+.cond-info {
+  font-size: 0.9rem; line-height: 1.45;
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 3px solid #f0c96a; border-radius: 4px;
+  padding: 0.5rem 0.7rem; margin: 0.35rem 0;
+}
+.cond-add, .cond-edit { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.35rem; }
+.cond-add select, .cond-edit select, .cond-edit input[type="text"] {
+  font: inherit; font-size: 0.9rem; padding: 0.35rem 0.4rem;
+  border-radius: 6px; max-width: 100%;
+}
+.cond-note {
+  font-size: 0.9rem; font-weight: 700;
+  border: 1px solid rgba(240, 201, 106, 0.55); border-radius: 6px;
+  padding: 0.45rem 0.7rem; margin-bottom: 0.5rem;
+}
+.conc-tag {
+  font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+  color: #9fd8f0;
+}
