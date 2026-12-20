@@ -15765,39 +15765,18 @@ function noteAchievements() {
     if (!root || root.dataset.bound475) return;
     root.dataset.bound475 = "1";
     root.addEventListener("click", async function (ev) {
-      // Fix-batch 173: resolve the tapped control through
-      // closest(), never the raw event target. Every button in
-      // the app carries the v206 haptic overlay — a transparent
-      // label.haptic-tick covering the button's whole face — so
-      // a real tap's target is the label, never the button
-      // itself, and target-identity checks match nothing: this
-      // banner's Roll, Follow and Release buttons were dead on
-      // every real tap (the Order item 6 freeze), while scripted
-      // clicks aimed straight at the button element kept passing
-      // probes. The overlay's own contract (see the tap-tick
-      // section) is that handlers read the button through
-      // closest(); the endorse handler on #aichat-list already
-      // does. The overlay wiring stops the switch input's
-      // forwarded click at the input, so exactly one click per
-      // tap reaches this handler.
       var t = ev.target;
-      if (!t || !t.closest) return;
-      var ctl = t.closest("[data-ai-dm-roll], [data-ai-dm-release], [data-ai-dm-follow]");
-      if (!ctl || !root.contains(ctl)) return;
-      if (ctl.hasAttribute("data-ai-dm-follow")) {
+      if (!t || !t.dataset) return;
+      if (t.dataset.aiDmFollow !== undefined && t.hasAttribute("data-ai-dm-follow")) {
         await aiDmWriteAnswer("follow", null);
-      } else if (ctl.hasAttribute("data-ai-dm-release")) {
+      } else if (t.hasAttribute("data-ai-dm-release")) {
         if (!aiDmRoundCache) return;
         var res = await db.rpc("ai_dm_release_round", { p_round_id: aiDmRoundCache.id });
         if (res.error) { appAlert(res.error.message || "That round cannot be released yet."); return; }
-        // Swap the label text without destroying the button's
-        // haptic overlay label (the setClearBattleLabel pattern).
-        var tickLabel = ctl.querySelector("label.haptic-tick");
-        ctl.textContent = "Continuing…";
-        if (tickLabel) ctl.appendChild(tickLabel);
+        t.textContent = "Continuing…";
         maybeAiDmTurn();
         loadCollectionLine();
-      } else if (ctl.hasAttribute("data-ai-dm-roll")) {
+      } else if (t.hasAttribute("data-ai-dm-roll")) {
         // The doorway, not a dice-roller (design 8.2): open the
         // Dice tab with the roller and modifier already set, and
         // mark the roll this request launched.
@@ -15805,37 +15784,18 @@ function noteAchievements() {
         // campaign it belongs to, and when it was set. A mark from
         // another campaign, or one older than 30 minutes, is stale:
         // it is dropped silently and never fires an intake.
-        try { localStorage.setItem("qtPendingRollRequest", JSON.stringify({ id: ctl.getAttribute("data-ai-dm-roll"), campaign_id: campaignId(), at: Date.now() })); } catch (e) {}
-        // Fix-batch 173 (cont.): switch FIRST, then set the
-        // controls once the Dice tab's own load has run — the
-        // order matters twice over. (1) No closeAiChatPanel()
-        // call: that function lives inside initApp and is out of
-        // scope in this section; calling it threw and killed the
-        // rest of the handler, so the tab switch never ran.
-        // switchTab is the choke point that closes the chat popup
-        // itself (v319, by id/class, dock-aware), so the switch
-        // is the close. (2) The roller options only exist once
-        // the Dice tab has loaded (loadRolls -> loadDiceRollers);
-        // setting the select before the switch matched nothing
-        // and the roll saved under "Someone", a name the intake's
-        // fulfilment can never match to the request's character.
-        // And the tab load's modifier picker (buildModSourcePicker
-        // -> applyModSource) zeroes the Modifier box whenever the
-        // source is Manual (the item 169 rule), wiping any
-        // modifier set before the switch. So: switch, await the
-        // load, and only then pick the roller and the modifier —
-        // nothing runs after these sets to overwrite them.
-        switchTab("dice", true);
-        await loadRolls();
+        try { localStorage.setItem("qtPendingRollRequest", JSON.stringify({ id: t.getAttribute("data-ai-dm-roll"), campaign_id: campaignId(), at: Date.now() })); } catch (e) {}
         var rollerSel = $("dice-roller");
         if (rollerSel) {
-          var want = ctl.getAttribute("data-roll-char");
+          var want = t.getAttribute("data-roll-char");
           for (var i = 0; i < rollerSel.options.length; i++) {
             if (rollerSel.options[i].value === want || rollerSel.options[i].text === want) { rollerSel.selectedIndex = i; break; }
           }
         }
         var modInput = $("dice-mod");
-        if (modInput) modInput.value = ctl.getAttribute("data-roll-mod") || "0";
+        if (modInput) modInput.value = t.getAttribute("data-roll-mod") || "0";
+        closeAiChatPanel();
+        switchTab("dice", true);
       }
     });
   }
@@ -18875,16 +18835,6 @@ function noteAchievements() {
     bindCharCards(list);
     await renderMoveCharacterButton();
     focusCharacterCard(list);
-    // Fix-batch 173: the AI DM collection banner draws its Roll
-    // buttons from the roster this load just filled
-    // (aiDmMyCharacterNames reads charPlayers/charByPlayer). A
-    // banner rendered before the roster arrived — the chat panel
-    // docked at startup is the case that bit — shows open roll
-    // requests as bare text with no buttons until the next chat
-    // poll re-renders it. Re-render it now the names are known,
-    // the same reason renderAreaTokens re-runs above once
-    // portraits land.
-    if (aiDmBooksOn()) loadCollectionLine();
   }
 
   // The Characters tab always shows the signed-in player what they
