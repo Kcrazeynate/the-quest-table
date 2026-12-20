@@ -6,7 +6,7 @@
 <!-- Build stamp: bumped on EVERY deploy, in lockstep with
      version.json (fix-batch 125). The new-version checker in
      app.js reads this number as the running build. -->
-<meta name="qt-build" content="502">
+<meta name="qt-build" content="503">
 <title>The Quest Table</title>
 <link rel="icon" href="assets/icon-180.png?v=2">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
@@ -16,7 +16,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=499">
+<link rel="stylesheet" href="styles.css?v=503">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -88,6 +88,14 @@
       <p class="hint"><button type="button" id="auth-forgot-btn" class="link-btn">Forgot password?</button></p>
       <p id="auth-error" class="error hidden"></p>
       <p id="auth-note" class="hint hidden"></p>
+    </div>
+    <!-- Fix-batch 155: the account-created panel. It stays on
+         screen until the player dismisses it or signs in, so the
+         check-your-email step can never scroll or time away. -->
+    <div id="auth-success" class="hidden">
+      <h2>Account created</h2>
+      <p id="auth-success-text">Check your email to confirm your account, then sign in.</p>
+      <button type="button" id="auth-success-btn" class="primary">Back to sign in</button>
     </div>
     <div id="auth-recovery" class="hidden">
       <h2>Reset your password</h2>
@@ -226,7 +234,7 @@
       <h2>Mission Board</h2>
       <p class="hint">Campaigns looking for players. Browse the rows, search by campaign or host, or filter by what kind of game you want. Tap a card to see it and join.</p>
       <p class="hint">Missions are a framework for the DM to follow. Results may vary depending on who runs the story — a human DM, or an AI agent helping one — and on what the players do. The story depends on the players' inputs and decisions.</p>
-      <div id="store-mission-board"><p class="empty">Loading the board...</p></div>
+      <div id="store-mission-board"><p class="empty">Rolling for initiative…</p></div>
     </section>
     <section class="home-section">
       <h2>Why join</h2>
@@ -528,7 +536,7 @@
       <h2>Mission Board</h2>
       <p class="hint">Campaigns looking for players. Browse the rows, search by campaign or host, or filter by what kind of game you want.</p>
       <p class="hint">Missions are a framework for the DM to follow. Results may vary depending on who runs the story — a human DM, or an AI agent helping one — and on what the players do. The story depends on the players' inputs and decisions.</p>
-      <div id="mission-board"><p class="empty">Loading the board...</p></div>
+      <div id="mission-board"><p class="empty">Rolling for initiative…</p></div>
     </section>
 
     <section id="tab-board" class="tab-panel">
@@ -597,7 +605,7 @@
         <button type="button" id="log-clear-filter" class="small">Clear</button>
       </div>
       <div id="log-list" class="list"></div>
-      <form id="log-form" class="form chat-composer" data-mode="interact">
+      <form id="log-form" class="form chat-composer" data-mode="dm">
         <label for="log-title">Title</label>
         <input type="text" id="log-title" placeholder="Session title">
         <label for="log-body">Entry</label>
@@ -1256,7 +1264,7 @@
 
     <section id="tab-quests" class="tab-panel">
       <h2>Quest Logs</h2>
-      <p class="hint">Active hooks, leads, and finished quests.</p>
+      <p class="hint" id="quests-hint">Active hooks, leads, and finished quests.</p>
       <button type="button" id="quests-edit-toggle" class="edit-toggle-btn" data-mode="dm">Edit list</button>
       <div class="log-filter">
         <input type="search" id="quest-search" placeholder="Search quests..." aria-label="Search quests">
@@ -1308,7 +1316,10 @@
       <form id="dice-form" class="form">
         <div id="dice-result" class="dice-result hidden"></div>
         <label for="dice-roller">Rolling as</label>
-        <select id="dice-roller"></select>
+        <div class="row dice-roller-row">
+          <select id="dice-roller"></select>
+          <button type="button" id="dice-roller-mine" class="small hidden">Back to mine</button>
+        </div>
         <div class="dice-buttons" id="dice-buttons">
           <button type="button" data-die="20" class="selected">d20</button>
         </div>
@@ -1501,6 +1512,7 @@
         <p class="meta" data-music-status>No tracks yet.</p>
         <div class="row music-controls">
           <button type="button" class="music-btn" data-music-toggle><span data-music-play-label>Play</span></button>
+          <button type="button" class="music-btn hidden" data-music-stop>Stop</button>
           <label class="music-vol-label">Volume <input type="range" min="0" max="100" value="70" data-music-volume aria-label="Volume"></label>
         </div>
       </div>
@@ -1660,6 +1672,13 @@
       <div id="story-list" class="list"></div>
       <div class="row"><button type="button" id="story-new-btn">New story</button></div>
       <div id="story-editor"></div>
+      <!-- Fix-batch 142: the loading state for the story list —
+           large, centre-screen, with a rolling d20, so a slow
+           load never reads as an empty list. -->
+      <div id="story-loading-overlay" class="story-loading-overlay hidden" role="status" aria-label="Loading stories">
+        <svg class="story-loading-d20" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><polygon points="50,4 93,30 93,74 50,97 7,74 7,30" fill="none" stroke="currentColor" stroke-width="3"/><polygon points="50,22 76,40 76,66 50,82 24,66 24,40" fill="none" stroke="currentColor" stroke-width="2"/><path d="M50,4 L50,22 M93,30 L76,40 M93,74 L76,66 M50,97 L50,82 M7,74 L24,66 M7,30 L24,40" stroke="currentColor" stroke-width="2"/></svg>
+        <p class="story-loading-text">Loading stories...</p>
+      </div>
     </section>
 
     <section id="tab-settings" class="tab-panel">
@@ -2025,6 +2044,18 @@
             <div class="row">
               <button type="button" id="settings-signout-btn">Sign out</button>
             </div>
+            <!-- Fix-batch 153: change your password here; the
+                 recovery email stays for when you are locked out.
+                 A change signs your other devices out. -->
+            <h4>Change password</h4>
+            <label for="settings-new-password">New password</label>
+            <input type="password" id="settings-new-password" placeholder="New password" autocomplete="new-password">
+            <label for="settings-new-password-confirm">Repeat new password</label>
+            <input type="password" id="settings-new-password-confirm" placeholder="Repeat new password" autocomplete="new-password">
+            <div class="row">
+              <button type="button" id="settings-password-btn">Change password</button>
+            </div>
+            <p class="hint" id="settings-password-note"></p>
           </div>
       
         </div>
@@ -2184,6 +2215,7 @@
     </div>
     <div class="music-panel-controls">
       <button type="button" class="music-btn" data-music-toggle><span data-music-play-label>Play</span></button>
+      <button type="button" class="music-btn hidden" data-music-stop>Stop</button>
       <label class="music-vol-label">Volume <input type="range" min="0" max="100" value="70" data-music-volume aria-label="Volume"></label>
     </div>
     <div class="music-mode-row hidden">
@@ -2929,6 +2961,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=502"></script>
+<script src="app.js?v=503"></script>
 </body>
 </html>
