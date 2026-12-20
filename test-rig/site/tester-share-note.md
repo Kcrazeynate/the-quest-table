@@ -16,4 +16,6 @@ A few things are still being built, so you don't trip over them:
 - Most places use stand-in maps for now — a generic picture that stands in for that place. Maps drawn for each place are coming.
 - More map features, AI narration voices, and support for other game systems are all on the list for later.
 
-If something looks broken or confusing, tell me what you tapped and what you expected — that kind of report is exactly what helps right now. Thanks for trying it.
+If something looks broken or confusing, tell me what you tapped and what you expected — that kind of report is exactly what helps right now. There's a short after-action form for exactly that, for when you've had a proper play: https://docs.google.com/forms/d/e/1FAIpQLSfyHhBxlQQOdA8HhfnD6ArY34TS08OnjJJlDtsIW8ws-Zj9Dw/viewform
+
+Thanks for trying it.
