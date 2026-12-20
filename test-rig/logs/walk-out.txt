@@ -1,7 +1,7 @@
 
 == Sign-in & tables (DM) ==
-FAIL Sign-in lands in the app shell
-FAIL Campaign list shows Main Campaign
+PASS Sign-in lands in the app shell
+PASS Campaign list shows Main Campaign
 FAIL Campaign list shows AI Campaign
 FAIL Campaign list shows Starter Campaign
 FAIL Campaign list shows Ended Campaign
@@ -37,7 +37,7 @@ FAIL Log entry saves and renders
 
 == Level-up owed (P2 owns Rigella) ==
 FAIL P2 lands on the main campaign
-FAIL Rigella shows the level-up owed state after the XP award — {"found":false}
+FAIL Rigella shows the level-up owed state after the XP award — {"found":true,"owed":false,"xp":null}
 
 == Battle tracker (DM) ==
 FAIL Seeded battle is live (round 2)
@@ -144,4 +144,4 @@ PASS No page exceptions (p2 session)
 PASS No page exceptions (pend session)
 PASS No production API traffic from any session (clone only) — all API traffic stayed on the clone; prod-host image URLs in seeded data are ignored
 
-==== WALK SUMMARY: 23/90 checks passed in 151.9s ====
+==== WALK SUMMARY: 25/90 checks passed in 153.9s ====
