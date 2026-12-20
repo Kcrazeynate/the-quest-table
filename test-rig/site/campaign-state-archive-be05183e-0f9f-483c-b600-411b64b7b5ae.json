@@ -157,5 +157,210 @@
     "changes": {
       "gold": "9 GP to Sylvie (Angela): hat held 8 GP worth in mixed coin, innkeeper added 1 GP. Sylvie went from 19 to 28 GP on her sheet."
     }
+  },
+  {
+    "scene": "To Dwarven Excavation",
+    "date": "2026-12-19",
+    "facts": [
+      "The party was at the Lantern Inn, Riverton, long rested and level 3, still choosing between the two remaining board jobs: Dwarven Excavation (east) and Umbrage Hill (southwest).",
+      "The cart and horse were stabled in Riverton before the party set out east.",
+      "The party was waiting on its own call for which job to take first."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Investigating Dwarven Excavation",
+    "date": "2026-12-19",
+    "facts": [
+      "The camp investigation is complete: tents in order, bedrolls cold, food untouched, nobody left in a hurry.",
+      "The tool row is one pick short and two sets of dwarf boot prints went into the passage and did not come back out.",
+      "A wide patch just inside the passage is swept oddly clean with a faint damp sheen."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Into the Ancient Temple",
+    "date": "2026-12-19",
+    "facts": [
+      "The party entered the dig by Light cantrips and reached the prospectors' cleared chamber 30 feet in.",
+      "A heavy, wet drag trail crosses that chamber and goes out under a low opening on the far side."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "The Hidden Door",
+    "date": "2026-12-19",
+    "facts": [
+      "The prospectors' lantern in the cleared chamber is lit and burning steady on a flat stone in the middle, with maybe four hours of oil.",
+      "A hidden dwarven-cut door was found in the side wall of the cleared chamber: closed flush, no handle, no keyhole, not opened in a very long time.",
+      "The glistening trail is two overlapping trails with a faint sharp vinegar smell, running through the low opening both ways; something uses it as a road.",
+      "The cleared chamber now holds three ways on: the hidden door, the rubble-choked doorway half cleared, and the low opening."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Hidden Dwarf Shrine",
+    "date": "2026-12-19",
+    "facts": [
+      "The hidden dwarven-cut door in the cleared chamber was closed flush, with no handle or keyhole, before Milo pressed the carved hands and the third hand sank to open it.",
+      "The party was waiting on its own call for which way on from the cleared chamber: the hidden door, the rubble-choked doorway, or the low opening."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Shrine of Abbathor",
+    "date": "2026-12-19",
+    "facts": [
+      "The shrine vault was an unidentified shrine with a seated stone dwarf, red stone eyes, and a sealed coffer before Sylvie's History 22 named it."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Opening the Coffer",
+    "date": "2026-12-19",
+    "facts": [
+      "The stone coffer at the statue's feet was lidded and sealed before Milo's offering broke the seal."
+    ],
+    "changes": {
+      "gold": "Milo paid 5 gold into Abbathor's cupped hands (one for each party member); his gold went from 414 to 409 GP."
+    }
+  },
+  {
+    "scene": "Coffer Opened",
+    "date": "2026-12-19",
+    "facts": [
+      "The coffer sat open only a crack, its contents unknown, before Milo lifted the lid."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "The coffer's riches, split",
+    "date": "2026-12-19",
+    "facts": [
+      "The coffer's contents were revealed but not yet taken, sitting under Abbathor's gaze, before the party decided to take all of it and split it fair."
+    ],
+    "changes": {
+      "gold": "Milo took 50 ancient dwarven gold (409 to 459 GP) and Sylvie took 40 ancient dwarven gold (28 to 68 GP), sixty gold in value apiece counting the garnets.",
+      "items": [
+        "Milo: Garnet (one of the coffer's three garnets)",
+        "Milo: Gold prayer tablet",
+        "Sylvie: Garnets x2 (the other two coffer garnets)"
+      ]
+    }
+  },
+  {
+    "scene": "Finding the Dwarves",
+    "date": "2026-12-19",
+    "facts": [
+      "The dwarves of the Dwarven Excavation were missing and nowhere in sight, their gear left behind, before Milo and Sylvie found them alive behind the barricade in the main chamber.",
+      "The party's location was the hidden shrine vault, with the rubble-choked doorway and main chamber still unexplored, before the stealth entry into the heart of the dig."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "A Song in the Dark",
+    "date": "2026-12-19",
+    "facts": [
+      "The two barricaded dwarves had not yet heard or seen Milo and Sylvie, and no first word had been spoken, before Sylvie's digging song made first contact from the dark.",
+      "The armed dwarf's loaded crossbow was raised at the dark in general, expecting something back, before the song settled him and his aim sank to the floor."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Meeting the Dwarves",
+    "date": "2026-12-19",
+    "facts": [
+      "The two dwarves behind the barricade were alive but not yet identified or trusting, and no plain word had been spoken to them, before the telling won them over and Norbus named himself and Dazlyn Grayshard.",
+      "What made the floor shine and what the dwarves feared was known only as 'jelly', before Norbus explained it is a great eating ooze down the low passage that near took Dazlyn two days ago and has kept them from the door since.",
+      "Sylvie's polished Persuasion pitch (die 4 + 5, 9) had not yet failed and the crossbow had not come back up halfway, before Dazlyn demanded the plain account that finally brought the crossbow down."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Healing Dazlyn Grayshard",
+    "date": "2026-12-19",
+    "facts": [
+      "Dazlyn Grayshard was injured and grey-faced behind the barricade, the ooze's acid burns on his side, before Sylvie's Cure Wounds (9 healing, corrected from 11) knitted the burns and got him standing on his own.",
+      "The party was split \u2014 Milo and Sylvie at the barricade, Liora, Finn, and Bram still waiting at the doorway \u2014 before Milo brought the rest through the rubble and all seven stood together in the main chamber."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Learning about the Jelly",
+    "date": "2026-12-19",
+    "facts": [
+      "The party did not yet know how to fight the jelly \u2014 what would split it, what would fail, and what would work \u2014 before Norbus and Dazlyn told them: blades and lightning split it, acid is useless, fire, cold, and blunt work work, and it is blind, sensing vibration and warmth.",
+      "The plan had been to find a way past or through the jelly so the dwarves could get out, before it changed to: the dwarves stay behind their barricade, the party deals with the jelly first, and walks them out after."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Preparing for the Jelly",
+    "date": "2026-12-19",
+    "facts": [
+      "The preparations were only a proposal awaiting the party's word \u2014 Bram on the sledge at armor 17, a dozen fire arrows for Milo \u2014 before the party confirmed them and they were done in full, Liora's part settled besides.",
+      "The party was together with Norbus and Dazlyn in the main chamber, the heart of the dig, before they fell back to the first chamber to face the jelly, leaving the dwarves behind their barricade.",
+      "Bram fought with sword and shield in hand and armor 19, before he took the dwarves' sledgehammer two-handed and put his shield on his back (armor 17, with Liora's Shield of Faith to bring him back to 19 when the fighting starts)."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Ochre Jelly Attack",
+    "date": "2026-12-19",
+    "facts": [
+      "The jelly was still down the low passage and the party was waiting on a way to call it out \u2014 what warmth, noise, or bait would draw it \u2014 before Sylvie's bar shanty (Performance 9, die 2 + 7) rang the bell and it came out in the middle of the second chorus.",
+      "The party was set in its prepared positions in the first chamber, facing the low opening, before the dance scattered them and nobody was standing where they meant to stand when the jelly came in."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Jelly Lair Explored",
+    "date": "2026-12-19",
+    "facts": [
+      "The jelly's remains were unsearched and its lair unexplored \u2014 what the acid could not finish, and whether anything else lived down the low passage, were unknown \u2014 before Milo stirred through the remains and squeezed through to the pocket cave.",
+      "Norbus and Dazlyn were still behind their barricade in the main chamber waiting to be told the way out was clear, before the dig was confirmed clear all the way to the daylight."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Dwarves Rescued from Dig",
+    "date": "2026-12-19",
+    "facts": [
+      "Norbus and Dazlyn were still trapped behind their barricade in the main chamber, the jelly between them and the door, before they were told it was dealt with and walked out into the late light at their camp.",
+      "The Dwarven Excavation quest was still Active, its goal of checking on the dwarves and bringing them out safely not yet resolved, before the rescue out of the dig completed it (marked Done; the captain's report in Riverton is still ahead).",
+      "The missing pick from the tool row was unaccounted for as the dwarves' own \u2014 Milo had found it in the jelly's remains \u2014 before he showed it to Norbus, who reclaimed it and tucked it in his belt."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "The Dwarves Confess",
+    "date": "2026-12-19",
+    "facts": [
+      "What the dwarves were hiding from Riverton was known only in part \u2014 the party had found the Abbathor shrine vault on its own and guessed the rest \u2014 before Norbus and Dazlyn told the whole truth on the road back: a sealed temple of Abbathor found two years ago, registered as a prospect hole, dug toward in secret ever since.",
+      "The party's decision on what to tell the captain was still open, and the dwarves' ask was only for mutual keeping of secrets in general terms, before they named the full ask (carry the small story, leave out the temple) and the price (a fifth share of the inner rooms, one share for the party as a whole)."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Dwarven Excavation reported, the secret kept",
+    "date": "2026-12-19",
+    "facts": [
+      "The captain's report and the board's mark in Riverton were still ahead, and what Riverton would be told was undecided, before the party gave the captain the small story and kept the temple secret.",
+      "The Dwarven Excavation reward and turn-in were still unpaid, before the captain paid 50 gold out of town funds and the turn-in XP landed."
+    ],
+    "changes": {
+      "xp": "Quest turn-in 40 XP each: Milo and Sylvie 1021 + 40 = 1061 XP (companions the same). The ochre jelly's 90 XP each (931 + 90 = 1021), already in the log from the jelly kill, was also applied to the character cards in this run, bringing both cards from 931 to 1061.",
+      "gold": "Job reward 50 gold split even: Milo 459 + 25 = 484 GP, Sylvie 68 + 25 = 93 GP."
+    }
+  },
+  {
+    "scene": "Sylvie sings the rescue at the Lantern, then a long rest",
+    "date": "2026-12-19",
+    "facts": [
+      "The party's evening in Riverton after the captain's report was still ahead, and the party had not yet rested after the Dwarven Excavation rescue, before Sylvie's Lantern performance, the meal, and the long rest that took them into the next morning."
+    ],
+    "changes": {
+      "gold": "Performance hat 4 gold to Sylvie: 93 + 4 = 97 GP (two of the coins off the dwarves' own table, Norbus's drop). The log effect was already recorded; this run applied it to Sylvie's character card, verified at 97 GP."
+    }
   }
 ]
