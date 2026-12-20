@@ -312,5 +312,24 @@
       "The party was set in its prepared positions in the first chamber, facing the low opening, before the dance scattered them and nobody was standing where they meant to stand when the jelly came in."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Jelly Lair Explored",
+    "date": "2026-12-19",
+    "facts": [
+      "The jelly's remains were unsearched and its lair unexplored \u2014 what the acid could not finish, and whether anything else lived down the low passage, were unknown \u2014 before Milo stirred through the remains and squeezed through to the pocket cave.",
+      "Norbus and Dazlyn were still behind their barricade in the main chamber waiting to be told the way out was clear, before the dig was confirmed clear all the way to the daylight."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Dwarves Rescued from Dig",
+    "date": "2026-12-19",
+    "facts": [
+      "Norbus and Dazlyn were still trapped behind their barricade in the main chamber, the jelly between them and the door, before they were told it was dealt with and walked out into the late light at their camp.",
+      "The Dwarven Excavation quest was still Active, its goal of checking on the dwarves and bringing them out safely not yet resolved, before the rescue out of the dig completed it (marked Done; the captain's report in Riverton is still ahead).",
+      "The missing pick from the tool row was unaccounted for as the dwarves' own \u2014 Milo had found it in the jelly's remains \u2014 before he showed it to Norbus, who reclaimed it and tucked it in his belt."
+    ],
+    "changes": {}
   }
 ]
