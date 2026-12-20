@@ -186,5 +186,16 @@
       "A heavy, wet drag trail crosses that chamber and goes out under a low opening on the far side."
     ],
     "changes": {}
+  },
+  {
+    "scene": "The Hidden Door",
+    "date": "2026-12-19",
+    "facts": [
+      "The prospectors' lantern in the cleared chamber is lit and burning steady on a flat stone in the middle, with maybe four hours of oil.",
+      "A hidden dwarven-cut door was found in the side wall of the cleared chamber: closed flush, no handle, no keyhole, not opened in a very long time.",
+      "The glistening trail is two overlapping trails with a faint sharp vinegar smell, running through the low opening both ways; something uses it as a road.",
+      "The cleared chamber now holds three ways on: the hidden door, the rubble-choked doorway half cleared, and the low opening."
+    ],
+    "changes": {}
   }
 ]
