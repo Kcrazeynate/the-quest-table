@@ -206,5 +206,31 @@
       "The party was waiting on its own call for which way on from the cleared chamber: the hidden door, the rubble-choked doorway, or the low opening."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Shrine of Abbathor",
+    "date": "2026-12-19",
+    "facts": [
+      "The shrine vault was an unidentified shrine with a seated stone dwarf, red stone eyes, and a sealed coffer before Sylvie's History 22 named it."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Opening the Coffer",
+    "date": "2026-12-19",
+    "facts": [
+      "The stone coffer at the statue's feet was lidded and sealed before Milo's offering broke the seal."
+    ],
+    "changes": {
+      "gold": "Milo paid 5 gold into Abbathor's cupped hands (one for each party member); his gold went from 414 to 409 GP."
+    }
+  },
+  {
+    "scene": "Coffer Opened",
+    "date": "2026-12-19",
+    "facts": [
+      "The coffer sat open only a crack, its contents unknown, before Milo lifted the lid."
+    ],
+    "changes": {}
   }
 ]
