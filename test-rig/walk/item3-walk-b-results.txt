@@ -1,0 +1,13 @@
+FAIL U3 PEND sign-in verified
+FAIL U3 party form asks for the room password — {"hidden":true,"title":"Join this campaign","hint":"This campaign is private. Enter its join code to get in.","err":""}
+PASS U2 DM sign-in verified
+FAIL U2 story picker offers the UI Room
+FAIL U2 DM is viewing the UI Room
+FAIL U2 settings say a password is set
+FAIL U2 remove option is offered
+PASS U2 change saves through the invite Save button — Invite settings saved.
+PASS U2 P2 sign-in verified
+PASS U2 P2 is asked for a password — {"hidden":false,"title":"Join ITEM3 UI Room","hint":"This campaign has a password. Enter it to join.","err":""}
+FAIL U2 the old password no longer works
+PASS U2 remove saves through the invite Save button — Invite settings saved.
+elapsed_s=498
