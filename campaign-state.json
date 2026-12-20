@@ -55,14 +55,16 @@
     "The party entered the dig by Light cantrips (Finn on his staff, Liora on her shield), Bram first behind the shield light, Milo at his shoulder.",
     "The passage inside is ancient worked stone, older than the dig, cut square and sloping gently down, with dwarven carvings \u2014 stern faces, hands cupped as if to hold or to take; this was a temple once, or a treasury.",
     "The prospectors' cleared chamber, 30 feet in: rubble heaped at the walls, a wheelbarrow on its side, and the prospectors' lantern now lit and set burning steady on a flat stone in the middle of the chamber (oil for maybe four hours), so the room will be lit if the party has to come back this way in a hurry. No dwarves in this chamber, no sound from deeper in.",
-    "Close search of the cleared chamber (Milo Investigation 22, Sylvie 20): Milo found a hidden door in the side wall, past the rubble heap \u2014 a line in the stonework too straight for a crack and too clean for age, dust-free where every other joint is dusted: dwarven-cut, closed flush, no handle, no keyhole, nothing to pull, and not opened in a very long time, whatever the prospectors knew or did not know about it.",
     "Sylvie found the glistening trail up close has a faint sharp smell like vinegar left in a pan, and it is not one trail but two laid over each other: the thing went out of this room under the low opening, and at some point it came back the same way, or another one did. The trail is a road, and something uses it.",
-    "Nothing else in the chamber from the close search: rubble, stone, the wheelbarrow, and the lantern burning in the middle."
+    "Nothing else in the chamber from the close search: rubble, stone, the wheelbarrow, and the lantern burning in the middle.",
+    "Milo opened the hidden dwarven-cut door (Sleight of Hand 21): pressing the carved hands beside the seam, the third hand \u2014 a cupped palm of stone \u2014 sank half an inch with a deep, soft click, and the whole door pivoted inward on a center post, silent. Old, dry, still air came out; nothing has breathed this air in a very long time.",
+    "Beyond the hidden door is a small vault of a chamber, a shrine by the look of it: a life-size stone dwarf sits carved at the far end, seated on a stone chair, hands cupped empty in his lap, his eyes two dull red stones set in the rock. At his feet sits a stone coffer, lidded and sealed, dust over everything like grey felt.",
+    "The drag trail does not come into the shrine vault: whatever uses the low opening has never touched this room."
   ],
-  "last_scene": "The Hidden Door",
-  "location": "Dwarven Excavation \u2014 inside the dig passage, the prospectors' cleared chamber about 30 feet in",
+  "last_scene": "Hidden Dwarf Shrine",
+  "location": "Dwarven Excavation \u2014 hidden shrine vault beyond the hidden door, off the prospectors' cleared chamber about 30 feet in",
   "open_threads": [
-    "Dwarven Excavation: the dwarves went into the dig with at least one pick and never came out; the party is inside, in the prospectors' cleared chamber. A hidden dwarven-cut door (no handle, no keyhole, long unopened) was found in the side wall, and the drag trail is two overlapping trails through the low opening \u2014 something uses it as a road both ways. Three ways on: the hidden door, the rubble-choked doorway, and the low opening.",
+    "Dwarven Excavation: the dwarves went into the dig with at least one pick and never came out; the party is inside and has opened the hidden door into an undisturbed shrine vault (seated stone dwarf, red stone eyes, sealed stone coffer at its feet, untouched by the drag trail). Still on: the sealed coffer in the vault, the rubble-choked doorway, and the low opening the trail uses as a road both ways.",
     "Umbrage Hill (southwest): healer Adabra Gwynn not heard from, something large circling her house.",
     "White dragon Cryovain settling on Icespire Peak north of Riverton; sheep missing from the high pastures.",
     "Verla Pelc is sick with the blue lines in Riverton; the warming tonic holds but does not cure, and what was drunk does not come back."
@@ -103,7 +105,7 @@
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "The party lit the prospectors' lantern and set it burning steady on a flat stone in the middle of the cleared chamber (about four hours of oil), then searched the chamber closely (Milo Investigation 22, Sylvie 20). Milo found a hidden dwarven-cut door in the side wall, closed flush with no handle or keyhole and not opened in a very long time. Sylvie found the glistening trail smells faintly sharp like vinegar and is two trails laid over each other: something went out under the low opening and at some point came back the same way, or another one did \u2014 the trail is a road something uses. Nothing else was in the chamber. Three ways on now: the hidden door in the side wall, the rubble-choked doorway half cleared, and the low opening the trail uses.",
-  "updated_at": "2026-12-20T02:48:37Z",
-  "waiting_on": "The party: which way on from the cleared chamber \u2014 the hidden door in the side wall, the rubble-choked doorway, or the low opening the trail uses."
+  "situation": "Milo opened the hidden door in the cleared chamber (Sleight of Hand 21, pressing the carved hands; the third hand sank and the door pivoted inward on a center post). Beyond it is a small, long-undisturbed shrine vault: a life-size seated stone dwarf with dull red stone eyes and empty cupped hands, and a lidded, sealed stone coffer at his feet, dust over everything. The drag trail does not enter this room. The hidden door stands open behind the party.",
+  "updated_at": "2026-12-20T02:58:21Z",
+  "waiting_on": "The party: what to do in the shrine vault \u2014 the sealed stone coffer and the stone dwarf statue are untouched \u2014 with the rubble-choked doorway and the low opening still waiting back in the cleared chamber."
 }
