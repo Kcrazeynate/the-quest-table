@@ -1316,10 +1316,7 @@
       <form id="dice-form" class="form">
         <div id="dice-result" class="dice-result hidden"></div>
         <label for="dice-roller">Rolling as</label>
-        <div class="row dice-roller-row">
-          <select id="dice-roller"></select>
-          <button type="button" id="dice-roller-mine" class="small hidden">Back to mine</button>
-        </div>
+        <select id="dice-roller"></select>
         <div class="dice-buttons" id="dice-buttons">
           <button type="button" data-die="20" class="selected">d20</button>
         </div>
@@ -1512,7 +1509,6 @@
         <p class="meta" data-music-status>No tracks yet.</p>
         <div class="row music-controls">
           <button type="button" class="music-btn" data-music-toggle><span data-music-play-label>Play</span></button>
-          <button type="button" class="music-btn hidden" data-music-stop>Stop</button>
           <label class="music-vol-label">Volume <input type="range" min="0" max="100" value="70" data-music-volume aria-label="Volume"></label>
         </div>
       </div>
@@ -2215,7 +2211,6 @@
     </div>
     <div class="music-panel-controls">
       <button type="button" class="music-btn" data-music-toggle><span data-music-play-label>Play</span></button>
-      <button type="button" class="music-btn hidden" data-music-stop>Stop</button>
       <label class="music-vol-label">Volume <input type="range" min="0" max="100" value="70" data-music-volume aria-label="Volume"></label>
     </div>
     <div class="music-mode-row hidden">
