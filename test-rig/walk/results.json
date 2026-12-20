@@ -1,5 +1,5 @@
 {
-  "total_s": 153.7,
+  "total_s": 156.7,
   "passed": 25,
   "total_checks": 90,
   "results": [
@@ -7,541 +7,541 @@
       "name": "Sign-in lands in the app shell",
       "ok": true,
       "detail": "",
-      "at_s": 14.5
+      "at_s": 18
     },
     {
       "name": "Campaign list shows Main Campaign",
       "ok": true,
       "detail": "",
-      "at_s": 18.5
+      "at_s": 22
     },
     {
       "name": "Campaign list shows AI Campaign",
       "ok": false,
       "detail": "",
-      "at_s": 18.5
+      "at_s": 22
     },
     {
       "name": "Campaign list shows Starter Campaign",
       "ok": false,
       "detail": "",
-      "at_s": 18.5
+      "at_s": 22
     },
     {
       "name": "Campaign list shows Ended Campaign",
       "ok": false,
       "detail": "",
-      "at_s": 18.5
+      "at_s": 22
     },
     {
       "name": "Campaign list shows Exit Campaign",
       "ok": false,
       "detail": "",
-      "at_s": 18.5
+      "at_s": 22
     },
     {
       "name": "Ended campaign card has NO Leave button (item 105)",
       "ok": false,
       "detail": "{\"found\":false}",
-      "at_s": 18.5
+      "at_s": 22
     },
     {
       "name": "Active campaign card DOES offer Leave (control)",
       "ok": false,
       "detail": "{\"cards\":0,\"withLeave\":false}",
-      "at_s": 18.5
+      "at_s": 22
     },
     {
       "name": "Joiner signs in and sees the campaign they are joining",
       "ok": false,
       "detail": "",
-      "at_s": 33.5
+      "at_s": 37.1
     },
     {
       "name": "DM lands on the main campaign",
       "ok": false,
       "detail": "",
-      "at_s": 34
+      "at_s": 37.5
     },
     {
       "name": "DM auto-mode is DM on a table where they have no character",
       "ok": true,
       "detail": "",
-      "at_s": 34
+      "at_s": 37.5
     },
     {
       "name": "Party list shows Rigwald",
       "ok": false,
       "detail": "",
-      "at_s": 38
+      "at_s": 41.5
     },
     {
       "name": "Party list shows Rigella",
       "ok": false,
       "detail": "",
-      "at_s": 38
+      "at_s": 41.5
     },
     {
       "name": "Companion Rigpip listed",
       "ok": false,
       "detail": "",
-      "at_s": 38
+      "at_s": 41.5
     },
     {
       "name": "Rigwald card opens",
       "ok": true,
       "detail": "",
-      "at_s": 38
+      "at_s": 41.5
     },
     {
       "name": "Open card hides duplicated compact header (item 124)",
       "ok": false,
       "detail": "{\"found\":true,\"picVisible\":false,\"detailsVisible\":false}",
-      "at_s": 39.2
+      "at_s": 42.7
     },
     {
       "name": "'How <name> works' help panel button present",
       "ok": false,
       "detail": "",
-      "at_s": 39.2
+      "at_s": 42.7
     },
     {
       "name": "HP stepper buttons exist for Rigwald (DM party status)",
       "ok": false,
       "detail": "",
-      "at_s": 39.2
+      "at_s": 42.7
     },
     {
       "name": "DM sees Pendina under 'Waiting for DM approval' on Home",
       "ok": false,
       "detail": "",
-      "at_s": 40.1
+      "at_s": 43.7
     },
     {
       "name": "Approved Pendina now appears in the joiner's party view",
       "ok": false,
       "detail": "",
-      "at_s": 42.4
+      "at_s": 45.9
     },
     {
       "name": "Log effect add button present (DM mode)",
       "ok": true,
       "detail": "",
-      "at_s": 47.7
+      "at_s": 51.3
     },
     {
       "name": "Effect row appears",
       "ok": false,
       "detail": "",
-      "at_s": 47.8
+      "at_s": 51.3
     },
     {
       "name": "Log location picker offers Rig Ruins",
       "ok": true,
       "detail": "{\"ok\":true}",
-      "at_s": 47.8
+      "at_s": 51.3
     },
     {
       "name": "Log entry saves and renders",
       "ok": false,
       "detail": "",
-      "at_s": 48.5
+      "at_s": 51.9
     },
     {
       "name": "P2 lands on the main campaign",
       "ok": false,
       "detail": "",
-      "at_s": 62.9
+      "at_s": 65.9
     },
     {
       "name": "Rigella shows the level-up owed state after the XP award",
       "ok": false,
       "detail": "{\"found\":true,\"owed\":false,\"xp\":null}",
-      "at_s": 64.8
+      "at_s": 67.8
     },
     {
       "name": "Seeded battle is live (round 2)",
       "ok": false,
       "detail": "",
-      "at_s": 67
+      "at_s": 69.9
     },
     {
       "name": "Combatant can be added mid-battle",
       "ok": false,
       "detail": "",
-      "at_s": 68
+      "at_s": 70.8
     },
     {
       "name": "Next Turn advances the battle",
       "ok": true,
       "detail": "Round 2 · Rigella's turnLast thing that happened: Rig DM: We -> Round 2 · Rig Goblin A's turnLast thing that happened: Rig D",
-      "at_s": 70.1
+      "at_s": 72.9
     },
     {
       "name": "Battle can be ended (clear)",
       "ok": false,
       "detail": "",
-      "at_s": 72.2
+      "at_s": 75.1
     },
     {
       "name": "Seeded active quest listed",
       "ok": false,
       "detail": "",
-      "at_s": 76.7
+      "at_s": 79.6
     },
     {
       "name": "Quest can be added",
       "ok": false,
       "detail": "",
-      "at_s": 77.6
+      "at_s": 80.6
     },
     {
       "name": "Quest list has an Edit list toggle",
       "ok": true,
       "detail": "",
-      "at_s": 77.6
+      "at_s": 80.6
     },
     {
       "name": "Quest delete control appears in edit mode",
       "ok": false,
       "detail": "{\"found\":false}",
-      "at_s": 78.6
+      "at_s": 81.6
     },
     {
       "name": "Message board (DM): section completed",
       "ok": false,
       "detail": "Error: setValue not found: #post-body\n    at Session.setValue (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:228:20)\n    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:405:5\n    at async section (/home/hatch/workspace/dnd-hub/test",
-      "at_s": 82.6
+      "at_s": 85.6
     },
     {
       "name": "World map renders its grid",
       "ok": false,
       "detail": "{\"cells\":0,\"markers\":0}",
-      "at_s": 86.6
+      "at_s": 89.6
     },
     {
       "name": "Map markers render",
       "ok": false,
       "detail": "{\"cells\":0,\"markers\":0}",
-      "at_s": 86.6
+      "at_s": 89.6
     },
     {
       "name": "Party marker sits on the map (party at Rigford)",
       "ok": false,
       "detail": "",
-      "at_s": 86.6
+      "at_s": 89.6
     },
     {
       "name": "Fog covers most of the map, party area revealed",
       "ok": false,
       "detail": "{\"fogged\":0,\"open\":0}",
-      "at_s": 86.6
+      "at_s": 89.6
     },
     {
       "name": "Music tab offers Play",
       "ok": true,
       "detail": "Play",
-      "at_s": 91.1
+      "at_s": 94.1
     },
     {
       "name": "Music starts (Play becomes Pause)",
       "ok": false,
       "detail": "",
-      "at_s": 91.1
+      "at_s": 94.1
     },
     {
       "name": "Music panel offers Vote to skip",
       "ok": true,
       "detail": "Vote to skip (0/2)",
-      "at_s": 92.3
+      "at_s": 95.3
     },
     {
       "name": "Skip vote registers (button shows Voted)",
       "ok": false,
       "detail": "",
-      "at_s": 92.3
+      "at_s": 95.3
     },
     {
       "name": "Dice panel opens",
       "ok": false,
       "detail": "",
-      "at_s": 94.7
+      "at_s": 97.7
     },
     {
       "name": "Flat dice roll produces a result",
       "ok": false,
       "detail": "",
-      "at_s": 95.2
+      "at_s": 98.2
     },
     {
       "name": "3D dice tray loads (canvas in the tray)",
       "ok": false,
       "detail": "{\"status\":\"The 3D dice could not start. The dice roller below still works.\",\"canvas\":false}",
-      "at_s": 95.2
+      "at_s": 98.2
     },
     {
       "name": "AI connection settings render",
       "ok": false,
       "detail": "{\"conn\":false,\"key\":true}",
-      "at_s": 100.1
+      "at_s": 102.9
     },
     {
       "name": "Discord settings show the saved-webhook state",
       "ok": false,
       "detail": "{\"saved\":false,\"testBtn\":false}",
-      "at_s": 103
+      "at_s": 105.8
     },
     {
       "name": "Notifications device list shows the seeded device",
       "ok": true,
       "detail": "",
-      "at_s": 104.9
+      "at_s": 107.7
     },
     {
       "name": "Device row has a remove (trash) control",
       "ok": true,
       "detail": "",
-      "at_s": 104.9
+      "at_s": 107.7
     },
     {
       "name": "Remove asks first, naming the device (item 98)",
       "ok": false,
       "detail": "null",
-      "at_s": 104.9
+      "at_s": 107.7
     },
     {
       "name": "Device removed with no second restating dialog (item 101)",
       "ok": false,
       "detail": "",
-      "at_s": 104.9
+      "at_s": 107.7
     },
     {
       "name": "Profile scorecard opens with an Achievements tab",
       "ok": true,
       "detail": "none",
-      "at_s": 106.4
+      "at_s": 109.3
     },
     {
       "name": "Achievements render on the scorecard (rig users earn badges from the seed)",
       "ok": true,
       "detail": "Campaign CreatorFirst campaign createdCampaign HostedFirst campaign hostedFriend MakerFirst friendPlaying with FriendsFull Party of FriendsFirst CharacterQuesti",
-      "at_s": 107.6
+      "at_s": 110.5
     },
     {
       "name": "P1 lands on the main campaign",
       "ok": false,
       "detail": "",
-      "at_s": 121.7
+      "at_s": 124.3
     },
     {
       "name": "Character create opens",
       "ok": false,
       "detail": "null",
-      "at_s": 123.7
+      "at_s": 126.2
     },
     {
       "name": "Create form takes a name",
       "ok": false,
       "detail": "{\"ok\":false,\"ids\":[]}",
-      "at_s": 124.9
+      "at_s": 127.4
     },
     {
       "name": "AI Chat panel opens",
       "ok": true,
       "detail": "",
-      "at_s": 126.9
+      "at_s": 129.5
     },
     {
       "name": "AI Chat (P1, outside-AI path): section completed",
       "ok": false,
       "detail": "Error: setValue not found: #aichat-input\n    at Session.setValue (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:228:20)\n    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:624:5\n    at async section (/home/hatch/workspace/dnd-hub/t",
-      "at_s": 126.9
+      "at_s": 129.5
     },
     {
       "name": "DM opens the starter campaign",
       "ok": false,
       "detail": "",
-      "at_s": 127.3
+      "at_s": 129.9
     },
     {
       "name": "On a table where the DM plays a character, auto-mode is Player",
       "ok": false,
       "detail": "",
-      "at_s": 127.3
+      "at_s": 129.9
     },
     {
       "name": "Settings offers the DM-mode test override",
       "ok": true,
       "detail": "",
-      "at_s": 128.9
+      "at_s": 131.5
     },
     {
       "name": "Override flips the session to DM mode",
       "ok": true,
       "detail": "",
-      "at_s": 129.9
+      "at_s": 132.5
     },
     {
       "name": "Override releases back to auto (Player here)",
       "ok": false,
       "detail": "",
-      "at_s": 130.9
+      "at_s": 133.5
     },
     {
       "name": "Starter campaign State shows the seeded framework stand",
       "ok": false,
       "detail": "",
-      "at_s": 133.5
+      "at_s": 136.2
     },
     {
       "name": "Settings recognises the starter framework (no 'no framework' card)",
       "ok": true,
       "detail": "\n            AI DM\n            Who runs the story, and whether the AI keeps the books, are chosen below — the same choic",
-      "at_s": 135.1
+      "at_s": 137.8
     },
     {
       "name": "Mission board offers Frozen Sick as a campaign start",
       "ok": false,
       "detail": "",
-      "at_s": 137
+      "at_s": 139.7
     },
     {
       "name": "Start flow offers the Player role",
       "ok": false,
       "detail": "",
-      "at_s": 138.5
+      "at_s": 141.2
     },
     {
       "name": "Starter campaign starts",
       "ok": false,
       "detail": "",
-      "at_s": 139.1
+      "at_s": 141.8
     },
     {
       "name": "Framework generation result is reported honestly",
       "ok": false,
       "detail": "",
-      "at_s": 139.1
+      "at_s": 141.8
     },
     {
       "name": "Start-a-campaign opens from the campaigns tab",
       "ok": false,
       "detail": "",
-      "at_s": 141.1
+      "at_s": 144
     },
     {
       "name": "Custom start takes a name",
       "ok": false,
       "detail": "",
-      "at_s": 142.3
+      "at_s": 145.2
     },
     {
       "name": "Custom start takes a new table name",
       "ok": false,
       "detail": "",
-      "at_s": 142.3
+      "at_s": 145.2
     },
     {
       "name": "Custom campaign is created and listed",
       "ok": false,
       "detail": "",
-      "at_s": 142.3
+      "at_s": 145.2
     },
     {
       "name": "P1 opens the AI campaign",
       "ok": false,
       "detail": "",
-      "at_s": 142.7
+      "at_s": 145.6
     },
     {
       "name": "AI campaign State shows the seeded stand",
       "ok": false,
       "detail": "",
-      "at_s": 145.3
+      "at_s": 148.2
     },
     {
       "name": "P2 opens the AI campaign",
       "ok": false,
       "detail": "",
-      "at_s": 145.7
+      "at_s": 148.6
     },
     {
       "name": "P1 opens the AI DM panel",
       "ok": true,
       "detail": "",
-      "at_s": 145.7
+      "at_s": 148.6
     },
     {
       "name": "P2 opens the AI DM panel",
       "ok": true,
       "detail": "",
-      "at_s": 146.9
+      "at_s": 149.8
     },
     {
       "name": "AI DM turn (P1 + P2): section completed",
       "ok": false,
       "detail": "Error: setValue not found: #aichat-input\n    at Session.setValue (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:228:20)\n    at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:735:5\n    at async section (/home/hatch/workspace/dnd-hub/t",
-      "at_s": 148.2
+      "at_s": 151
     },
     {
       "name": "Help opens from Settings",
       "ok": false,
       "detail": "",
-      "at_s": 149.6
+      "at_s": 152.4
     },
     {
       "name": "Help covers Discord voice + music",
       "ok": false,
       "detail": "",
-      "at_s": 151.1
+      "at_s": 153.9
     },
     {
       "name": "Help covers the AI DM",
       "ok": false,
       "detail": "",
-      "at_s": 151.1
+      "at_s": 153.9
     },
     {
       "name": "P2 opens the Exit campaign",
       "ok": false,
       "detail": "",
-      "at_s": 151.8
+      "at_s": 154.8
     },
     {
       "name": "Last-character card offers the table-leave control",
       "ok": false,
       "detail": "",
-      "at_s": 153.7
+      "at_s": 156.7
     },
     {
       "name": "No page exceptions (dm session)",
       "ok": true,
       "detail": "THREE.WebGLRenderer: A WebGL context could not be created. Reason:  Could not create a WebGL context, VENDOR = 0xffff, DEVICE = 0xffff, GL_VENDOR = Disabled, GL",
-      "at_s": 153.7
+      "at_s": 156.7
     },
     {
       "name": "No page exceptions (p1 session)",
       "ok": true,
       "detail": "",
-      "at_s": 153.7
+      "at_s": 156.7
     },
     {
       "name": "No page exceptions (p2 session)",
       "ok": true,
       "detail": "",
-      "at_s": 153.7
+      "at_s": 156.7
     },
     {
       "name": "No page exceptions (pend session)",
       "ok": true,
       "detail": "",
-      "at_s": 153.7
+      "at_s": 156.7
     },
     {
       "name": "No production API traffic from any session (clone only)",
       "ok": true,
       "detail": "all API traffic stayed on the clone; prod-host image URLs in seeded data are ignored",
-      "at_s": 153.7
+      "at_s": 156.7
     }
   ]
 }
