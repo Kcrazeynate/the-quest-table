@@ -258,6 +258,51 @@ function loadRoseTexture() {
   } catch (e) { roseImg = null; roseImgLoading = false; }
 }
 
+// Fix-batch 175: the shipped photograph is fully opaque — its
+// black background was never actually keyed out, whatever the
+// applyFelt comment used to claim — so drawing it as-is stamps a
+// solid black square over the felt, hiding the chosen felt
+// colour. Key it here, once, from the loaded image: a pixel's
+// opacity follows its brightest channel, so the pure-black
+// background goes transparent while the bloom keeps its colour,
+// dark red petal shadows included (their red channel sits well
+// clear of the black floor). Semi-transparent edge pixels are
+// un-multiplied from black so the bloom's edge carries no dark
+// halo. If the keying fails for any reason, applyFelt falls back
+// to the raw photograph rather than losing the design.
+var roseKeyed = null;
+function keyedRoseCanvas() {
+  if (roseKeyed) return roseKeyed;
+  if (!roseImgReady || !roseImg) return null;
+  try {
+    var w = roseImg.naturalWidth, h = roseImg.naturalHeight;
+    if (!w || !h) return null;
+    var c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    var kctx = c.getContext("2d");
+    kctx.drawImage(roseImg, 0, 0);
+    var data = kctx.getImageData(0, 0, w, h);
+    var d = data.data;
+    for (var i = 0; i < d.length; i += 4) {
+      var v = Math.max(d[i], d[i + 1], d[i + 2]);
+      var a = 0;
+      if (v > 10) a = v >= 64 ? 255 : Math.round(255 * (v - 10) / 54);
+      if (a > 0 && a < 255) {
+        var un = 255 / a;
+        d[i]     = Math.min(255, Math.round(d[i] * un));
+        d[i + 1] = Math.min(255, Math.round(d[i + 1] * un));
+        d[i + 2] = Math.min(255, Math.round(d[i + 2] * un));
+      }
+      d[i + 3] = a;
+    }
+    kctx.putImageData(data, 0, 0);
+    roseKeyed = c;
+    return roseKeyed;
+  } catch (e) {
+    return null;
+  }
+}
+
 // The line-art felt designs are transparent PNGs with gold line work,
 // made from Nathan's reference images. Preload them at module load so
 // they are ready when the Dice tab opens; when one finishes loading,
@@ -537,11 +582,13 @@ function makeFeltTexture() {
   } else if (style.feltDesign === "roses") {
     // One real rose photograph, composited over the chosen felt
     // colour, as a single image across the whole tray, no tiling.
-    // The photograph is a transparent PNG (the black background was
-    // keyed out), so the felt colour shows through around the bloom.
+    // The photograph ships opaque on black, so it is keyed at
+    // draw time (fix-batch 175, keyedRoseCanvas above): the black
+    // background goes transparent and the felt colour shows
+    // through around the bloom, as this design always intended.
     if (roseImgReady && roseImg) {
       var rs = 720;
-      ctx.drawImage(roseImg, (W - rs) / 2, (H - rs) / 2, rs, rs);
+      ctx.drawImage(keyedRoseCanvas() || roseImg, (W - rs) / 2, (H - rs) / 2, rs, rs);
     }
     // wash the felt colour over the top so the rose sits IN the
     // fabric, then re-grain so the cloth texture covers it too.
@@ -1434,6 +1481,26 @@ function fitCameraToTray() {
   var need = Math.max(distH, distV, 10.53);
   // Direction from the look-at point to the default camera position.
   var dir = new THREE.Vector3(0, 8.2, 6.6).normalize();
+  if (style.trayShape === "hexagon") {
+    // Fix-batch 174: the hexagon gets its own fit. The general fit
+    // above leaves it floating in the middle of the window with
+    // black bands above and below: its depth is measured as if the
+    // floor stood upright facing the camera, and the default
+    // framing distance (10.53, set by the wide rectangle) is a
+    // floor the hexagon never gets past, even though its flat top
+    // and bottom edges project much shorter than its depth. Fit
+    // it instead by its true projected height — floor depth
+    // foreshortened by the camera's height (dir.y), plus the rim
+    // height foreshortened the other way (dir.z) — so its top and
+    // bottom edges land at the window's borders, zoomed in a
+    // little, the way the other shapes fill their frame. The
+    // horizontal fit still applies, so on narrow screens the
+    // width decides and no die can sit outside the frame. The
+    // 0.97 leaves a sliver of margin so the rim never clips.
+    var halfProj = b.halfD * dir.y + WALL_H * dir.z;
+    var distHex = halfProj / (Math.tan(vHalf) * 0.97);
+    need = Math.max(distH, distHex);
+  }
   camera.position.set(0, 0, 0.2).addScaledVector(dir, need);
   camera.lookAt(0, 0, 0.2);
   camera.updateProjectionMatrix();
