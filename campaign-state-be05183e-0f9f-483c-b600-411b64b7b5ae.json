@@ -1,7 +1,7 @@
 {
   "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae",
   "campaign_name": "Dragon of Icespire Peak",
-  "current_goal": "Investigate the abandoned Dwarven Excavation dig: find what happened to the dwarven brother and sister who were digging at the ruined temple, and see what the orcs have to do with why they went quiet.",
+  "current_goal": "Make first contact with the two barricaded dwarves in the heart of the Dwarven Excavation dig without getting shot, find out what they have been listening for in the dark, and get them out safely.",
   "key_facts": [
     "Dragon of Icespire Peak is the active story on the Nathan & Angela table; the Couples Campaign (Frozen Sick) was completed 2026-12-05.",
     "A trader reports a white dragon, Cryovain, over the ridge at dusk, sheep missing from the high pastures, seen settling on Icespire Peak north of Riverton.",
@@ -63,12 +63,17 @@
     "Sylvie's History 22 identified the shrine vault: this is a shrine of Abbathor, the Trove Lord, dwarven god of greed; the seated stone dwarf is Abbathor himself, his eyes garnets so he could watch the hoard in the dark, his cupped hands made for receiving. What is laid in his hands is his, and what is taken from his house is stolen from a god, by his priests' teaching.",
     "The shrine is centuries old, from when dwarves held these hills. Dazlyn and Norbus were not digging a mine: they had found Abbathor's temple and were keeping it very quiet, which is why Riverton heard so little about what they were doing up here.",
     "Milo paid 5 gold into Abbathor's cupped hands, one coin for each of the five party members; the hands sank on a counterweight and the temple's own mechanism cracked the coffer's seal. Milo's gold went from 414 to 409 GP (7 CP unchanged). The five coins stay in the statue's hands.",
-    "The coffer's contents were taken and split fair, sixty gold in value apiece: Milo took 50 of the ancient dwarven gold, one garnet, and the gold prayer tablet (hammered gold foil, dwarven runes; Verla would pay 25 GP for it); Sylvie took 40 of the ancient gold and the other two garnets. Milo's gold went from 409 to 459 GP, Sylvie's from 28 to 68 GP. The coffer now stands empty, and the five offering coins stay in Abbathor's cupped hands."
+    "The coffer's contents were taken and split fair, sixty gold in value apiece: Milo took 50 of the ancient dwarven gold, one garnet, and the gold prayer tablet (hammered gold foil, dwarven runes; Verla would pay 25 GP for it); Sylvie took 40 of the ancient gold and the other two garnets. Milo's gold went from 409 to 459 GP, Sylvie's from 28 to 68 GP. The coffer now stands empty, and the five offering coins stay in Abbathor's cupped hands.",
+    "Milo and Sylvie entered the main chamber of the dig unseen: Milo Stealth 29 (natural 20 + 9), Sylvie Stealth 20 (die 17, +3 for Jack of All Trades, corrected from the logged +2). They crossed the rubble without stirring a stone; the rest of the party waits at the doorway behind them.",
+    "The main chamber is the real heart of the dig: scaffolding against one wall, a half-cut face of stone, picks and buckets where they were dropped, reached by a short worked passage beyond the gap and rubble.",
+    "Two dwarves are alive behind a barricade at the far end of the main chamber \u2014 crates, a tipped table, and sacks of spoil stacked in a hurry, with a shuttered lantern behind it burning down to a slit of light. They are likely Dazlyn and Norbus, though that is not yet confirmed by speaking to them.",
+    "One dwarf sits with his back to the crates and a bandage round his head, breathing slow. The other is up on one knee with a loaded crossbow, raising it at the dark in general, the way a man does who has been listening to something for a day and a night and expects it back.",
+    "Neither dwarf has heard Milo and Sylvie or knows they are there; no contact has been made yet."
   ],
-  "last_scene": "The coffer's riches, split",
-  "location": "Dwarven Excavation \u2014 hidden shrine vault beyond the hidden door, off the prospectors' cleared chamber about 30 feet in",
+  "last_scene": "Finding the Dwarves",
+  "location": "Dwarven Excavation \u2014 main chamber (the heart of the dig), beyond the rubble and a short worked passage from the cleared chamber, in sight of the dwarves' barricade at the far end",
   "open_threads": [
-    "Dwarven Excavation: the dwarves went into the dig with at least one pick and never came out; the party has emptied Abbathor's shrine coffer and split its contents between Milo and Sylvie. Still on: the rubble-choked doorway, and the low opening the trail uses as a road both ways.",
+    "Dwarven Excavation: the two dwarves have been found alive, barricaded in the main chamber and frightened of something in the dark they expect to return; they have not yet seen or spoken to the party, one is head-bandaged and the other has a loaded crossbow up. Still unexplained: the low opening the drag trail uses as a road both ways, and what the dwarves are afraid of.",
     "Umbrage Hill (southwest): healer Adabra Gwynn not heard from, something large circling her house.",
     "White dragon Cryovain settling on Icespire Peak north of Riverton; sheep missing from the high pastures.",
     "Verla Pelc is sick with the blue lines in Riverton; the warming tonic holds but does not cure, and what was drunk does not come back."
@@ -109,7 +114,7 @@
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "The party took everything from Abbathor's shrine coffer and split it fair between Milo and Sylvie, sixty gold in value apiece: Milo has 50 of the ancient gold, one garnet, and the gold prayer tablet; Sylvie has 40 of the ancient gold and two garnets. The coffer stands empty and the statue's hands still hold their five offering coins. The dig still waits beyond the open door: the rubble-choked doorway and the low opening the drag trail uses.",
-  "updated_at": "2026-12-20T03:14:00Z",
-  "waiting_on": "The party: what to do next in the Dwarven Excavation dig, with the shrine coffer emptied and split \u2014 the rubble-choked doorway and the low opening the drag trail uses are still waiting back in the cleared chamber."
+  "situation": "Milo and Sylvie slipped through the gap over the rubble without a sound (Stealth 29 and 20) into the main chamber of the dig and found two dwarves alive behind a hastily built barricade of crates, a tipped table, and sacks of spoil, a shuttered lantern burning low behind it. One dwarf sits with a bandage round his head, breathing slow; the other is up on one knee with a loaded crossbow raised at the dark in general, as if expecting something back. Neither has heard or seen Milo and Sylvie. If these are Dazlyn and Norbus, they are alive, dug in, and frightened. The rest of the party waits at the doorway behind Milo and Sylvie, and no first word has been spoken yet \u2014 a crossbow already up changes how a first word lands.",
+  "updated_at": "2026-12-20T03:18:01Z",
+  "waiting_on": "Milo and Sylvie (with the rest of the party at the doorway): how to speak the first word to the barricaded dwarves without the raised crossbow going off \u2014 and what the dwarves say has been coming for them in the dark."
 }
