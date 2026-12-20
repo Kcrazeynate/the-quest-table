@@ -197,5 +197,14 @@
       "The cleared chamber now holds three ways on: the hidden door, the rubble-choked doorway half cleared, and the low opening."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Hidden Dwarf Shrine",
+    "date": "2026-12-19",
+    "facts": [
+      "The hidden dwarven-cut door in the cleared chamber was closed flush, with no handle or keyhole, before Milo pressed the carved hands and the third hand sank to open it.",
+      "The party was waiting on its own call for which way on from the cleared chamber: the hidden door, the rubble-choked doorway, or the low opening."
+    ],
+    "changes": {}
   }
 ]
