@@ -4016,9 +4016,9 @@
     renderDmAiChat();
     if (note) note.textContent = "";
   }
-  // Party status: HP, who is down, and death saves. There is no
-  // conditions field on characters (nothing in the app stores one),
-  // so the screen shows what exists: HP, temp HP, down, and saves.
+  // Party status: HP, who is down, death saves, and conditions
+  // (item 5: characters carry conditions + concentration now, and
+  // refreshDmScreen reads the full rows, so they show here too).
   function renderDmPartyStatus(chars) {
     var el = $("dm-party-status");
     if (!el) return;
@@ -4044,6 +4044,7 @@
         '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + npc + '</span>' +
         '<span class="meta">' + escapeHtml(c.race || "") + " " + escapeHtml(c.class || "") + ", level " + (c.level || 1) + '</span>' +
         '<span class="meta">HP ' + escapeHtml(hp) + escapeHtml(temp) + '</span>' +
+        (condSummary(condList(c.conditions), concOf(c)) ? '<span class="meta">' + escapeHtml(condSummary(condList(c.conditions), concOf(c))) + '</span>' : '') +
         (down ? '<span class="meta"><strong>' + escapeHtml(ds) + '</strong></span>' : '') +
         '</div></div></div>';
     }).join("");
@@ -4081,6 +4082,7 @@
     var wordHtml = word === "Down" ? ' · <strong>Down</strong>' : (word ? ' · ' + escapeHtml(word) : '');
     return '<div class="card"><p class="title">' + escapeHtml(c.name || "Unnamed") + (isCurrent ? ' — current turn' : '') + '</p>' +
       '<p>Initiative ' + (c.initiative === null || c.initiative === undefined ? "-" : c.initiative) + ' · HP ' + escapeHtml(hp) + wordHtml + '</p>' +
+      (condSummary(condList(c.conditions), concOf(c)) ? '<p class="meta">' + escapeHtml(condSummary(condList(c.conditions), concOf(c))) + '</p>' : '') +
       (c.note ? '<p class="meta">' + escapeHtml(c.note) + '</p>' : '') +
       '</div>';
   }
@@ -19447,6 +19449,203 @@ function noteAchievements() {
     return 30;
   }
 
+  // ---------- Conditions & concentration (Order item 5) ----------
+  // One shared block for the sheet, the battle tracker, and the DM
+  // screen: the same stored state renders everywhere, and the
+  // explanation a chip shows is generated from the character's own
+  // numbers (their speed), never written per character.
+  var CONDITION_DEFS = [
+    { id: "blinded", name: "Blinded" },
+    { id: "charmed", name: "Charmed" },
+    { id: "deafened", name: "Deafened" },
+    { id: "frightened", name: "Frightened" },
+    { id: "grappled", name: "Grappled" },
+    { id: "incapacitated", name: "Incapacitated" },
+    { id: "invisible", name: "Invisible" },
+    { id: "paralyzed", name: "Paralyzed" },
+    { id: "petrified", name: "Petrified" },
+    { id: "poisoned", name: "Poisoned" },
+    { id: "prone", name: "Prone" },
+    { id: "restrained", name: "Restrained" },
+    { id: "stunned", name: "Stunned" },
+    { id: "unconscious", name: "Unconscious" },
+    { id: "exhaustion", name: "Exhaustion" }
+  ];
+  var CONDITION_NAMES = {};
+  CONDITION_DEFS.forEach(function (d) { CONDITION_NAMES[d.id] = d.name; });
+
+  // Spells that need concentration, by the name the sheet uses.
+  // Data, not code paths: extending the list is adding a name.
+  var CONCENTRATION_SPELLS = {};
+  ("Bane, Banishment, Bless, Blur, Call Lightning, Clairvoyance, Cloudkill, " +
+   "Compulsion, Confusion, Conjure Animals, Conjure Elemental, Conjure Fey, " +
+   "Conjure Woodland Beings, Crown of Madness, Crusader's Mantle, Dancing Lights, " +
+   "Darkness, Detect Evil and Good, Detect Magic, Detect Poison and Disease, " +
+   "Detect Thoughts, Divine Favor, Dominate Beast, Dominate Monster, Dominate Person, " +
+   "Enhance Ability, Enlarge/Reduce, Entangle, Expeditious Retreat, Faerie Fire, " +
+   "Fear, Flaming Sphere, Fly, Fog Cloud, Greater Invisibility, Guidance, " +
+   "Gust of Wind, Haste, Heat Metal, Hex, Hold Monster, Hold Person, " +
+   "Hunter's Mark, Hypnotic Pattern, Insect Plague, Invisibility, Levitate, " +
+   "Major Image, Mass Suggestion, Maze, Moonbeam, Pass without Trace, " +
+   "Phantasmal Force, Polymorph, Protection from Energy, Protection from Evil and Good, " +
+   "Ray of Enfeeblement, Resistance, Reverse Gravity, Shield of Faith, Silence, " +
+   "Sleet Storm, Slow, Spike Growth, Spirit Guardians, Stinking Cloud, Stoneskin, " +
+   "Suggestion, Sunbeam, Telekinesis, True Strike, Vampiric Touch, Wall of Fire, " +
+   "Wall of Force, Wall of Thorns, Web, Wind Wall, Witch Bolt, Wrathful Smite"
+  ).split(", ").forEach(function (n) { CONCENTRATION_SPELLS[n] = true; });
+
+  // Stored shape: conditions is an array of {id} entries, with
+  // exhaustion carrying {id: "exhaustion", level: 1-6};
+  // concentration is {spell: "Bless"} or null.
+  function condList(x) {
+    var out = [];
+    if (!Array.isArray(x)) return out;
+    x.forEach(function (e) {
+      if (!e || typeof e !== "object" || !CONDITION_NAMES[e.id]) return;
+      if (e.id === "exhaustion") {
+        var lvl = parseInt(e.level, 10);
+        out.push({ id: "exhaustion", level: (lvl >= 1 && lvl <= 6) ? lvl : 1 });
+      } else out.push({ id: e.id });
+    });
+    return out;
+  }
+  function concOf(x) {
+    var c = x && x.concentration;
+    if (!c || typeof c !== "object" || !c.spell) return null;
+    return { spell: String(c.spell) };
+  }
+  function condName(id) { return CONDITION_NAMES[id] || id; }
+  function condLabel(e) {
+    return e.id === "exhaustion" ? "Exhaustion " + (e.level || 1) : condName(e.id);
+  }
+  function condSummary(conditions, concentration) {
+    var parts = (conditions || []).map(condLabel);
+    if (concentration) parts.push("Concentration: " + concentration.spell);
+    return parts.join(", ");
+  }
+  function condEqual(a, b) {
+    var ka = condList(a).map(function (e) { return e.id + ":" + (e.level || ""); }).sort().join("|");
+    var kb = condList(b).map(function (e) { return e.id + ":" + (e.level || ""); }).sort().join("|");
+    return ka === kb;
+  }
+  function concEqual(a, b) {
+    var ca = concOf({ concentration: a }), cb = concOf({ concentration: b });
+    if (!ca && !cb) return true;
+    if (!ca || !cb) return false;
+    return ca.spell === cb.spell;
+  }
+  function condAdd(conditions, id) {
+    var list = condList(conditions);
+    if (id === "exhaustion") {
+      var cur = null;
+      list.forEach(function (e) { if (e.id === "exhaustion") cur = e; });
+      if (cur) cur.level = Math.min(6, (cur.level || 1) + 1);
+      else list.push({ id: "exhaustion", level: 1 });
+      return list;
+    }
+    if (!list.some(function (e) { return e.id === id; })) list.push({ id: id });
+    return list;
+  }
+  function condRemove(conditions, id) {
+    return condList(conditions).filter(function (e) { return e.id !== id; });
+  }
+  // Rest rules (also in the item 5 report): a long rest clears
+  // every condition except exhaustion, which drops one level (and
+  // ends at zero), and petrified, which takes magic to undo. A
+  // short rest clears nothing on its own. No rest button exists
+  // yet (Order item 7 builds them); these are the rules it will
+  // apply, kept here so the tracker and the buttons share them.
+  function condAfterRest(conditions, kind) {
+    var list = condList(conditions);
+    if (kind !== "long") return list;
+    var out = [];
+    list.forEach(function (e) {
+      if (e.id === "petrified") out.push(e);
+      else if (e.id === "exhaustion" && (e.level || 1) > 1) out.push({ id: "exhaustion", level: e.level - 1 });
+    });
+    return out;
+  }
+  function condText(entry, ctx) {
+    var speed = (ctx && ctx.speed) || 30;
+    var half = Math.floor(speed / 2);
+    switch (entry.id) {
+      case "blinded": return "Blinded: you can't see. You automatically fail any ability check that requires sight. Attack rolls against you have advantage, and your own attack rolls have disadvantage.";
+      case "charmed": return "Charmed: you can't attack the charmer or target them with harmful abilities or magical effects, and the charmer has advantage on ability checks to interact with you socially.";
+      case "deafened": return "Deafened: you can't hear, and you automatically fail any ability check that requires hearing.";
+      case "frightened": return "Frightened: you have disadvantage on ability checks and attack rolls while the source of your fear is in sight, and you can't willingly move closer to the source.";
+      case "grappled": return "Grappled: your speed is 0 (yours is normally " + speed + " ft) and you can't benefit from any bonus to your speed. It ends if the grappler is incapacitated, or if something moves you out of their reach.";
+      case "incapacitated": return "Incapacitated: you can't take actions or reactions.";
+      case "invisible": return "Invisible: you can't be seen without magic or a special sense. Attack rolls against you have disadvantage, and your attack rolls have advantage.";
+      case "paralyzed": return "Paralyzed: you are incapacitated and can't move or speak. You automatically fail Strength and Dexterity saving throws, attack rolls against you have advantage, and any attack that hits you from within 5 feet is a critical hit.";
+      case "petrified": return "Petrified: you have been turned to solid stone. You are incapacitated, can't move or speak, and automatically fail Strength and Dexterity saving throws. Attack rolls against you have advantage, you have resistance to all damage, and you are immune to poison and disease. A long rest does not end this; it takes magic.";
+      case "poisoned": return "Poisoned: you have disadvantage on attack rolls and ability checks.";
+      case "prone": return "Prone: your only movement option is to crawl unless you stand up, and standing costs half your movement: with your " + speed + " ft speed, that is " + half + " ft. Your attack rolls have disadvantage. Attacks against you have advantage if the attacker is within 5 feet of you, and disadvantage if they are farther away.";
+      case "restrained": return "Restrained: your speed is 0 (yours is normally " + speed + " ft) and you can't benefit from any bonus to your speed. Attack rolls against you have advantage, your attack rolls have disadvantage, and you have disadvantage on Dexterity saving throws.";
+      case "stunned": return "Stunned: you are incapacitated, can't move, and can speak only falteringly. You automatically fail Strength and Dexterity saving throws, and attack rolls against you have advantage.";
+      case "unconscious": return "Unconscious: you are incapacitated, can't move or speak, and are unaware of your surroundings. You drop whatever you are holding and fall prone. You automatically fail Strength and Dexterity saving throws, attack rolls against you have advantage, and any attack that hits you from within 5 feet is a critical hit.";
+      case "exhaustion": {
+        var lvl = entry.level || 1;
+        var lines = [
+          "Disadvantage on ability checks.",
+          "Your speed is halved: your " + speed + " ft becomes " + half + " ft.",
+          "Disadvantage on attack rolls and saving throws.",
+          "Your hit point maximum is halved.",
+          "Your speed is reduced to 0.",
+          "Death."
+        ];
+        var parts = [];
+        for (var i = 0; i < lvl && i < 6; i++) parts.push("Level " + (i + 1) + ": " + lines[i]);
+        return "Exhaustion level " + lvl + " (the levels stack). " + parts.join(" ") + " A long rest with food and drink lowers exhaustion by one level.";
+      }
+      case "concentration": {
+        var spell = (ctx && ctx.spell) || "a spell";
+        return "Concentrating on " + spell + ". Concentration ends if you cast another concentration spell, drop to 0 hit points, or become incapacitated. When you take damage, the DM will call for a Constitution saving throw (DC 10, or half the damage taken if that is higher) to keep concentrating; the app does not roll that one for you.";
+      }
+    }
+    return "";
+  }
+  // The chip row for one holder. manage adds the clear buttons;
+  // attrs is stamped on every control (data-player on sheets,
+  // data-combatant on tracker rows); speed feeds the explanation.
+  function condChipsHtml(conditions, concentration, manage, attrs, speed) {
+    var html = "";
+    (conditions || []).forEach(function (e) {
+      html += '<span class="cond-chip-wrap"><button type="button" class="cond-chip" data-cond-chip="' + e.id + '" data-cond-speed="' + speed + '"' + (e.level ? ' data-cond-level="' + e.level + '"' : '') + attrs + '>' + escapeHtml(condLabel(e)) + '</button>' +
+        (manage ? '<button type="button" class="cond-x" data-mode="interact" data-cond-clear="' + e.id + '"' + attrs + ' aria-label="Clear ' + escapeHtml(condName(e.id)) + '">×</button>' : '') + '</span>';
+    });
+    if (concentration) {
+      html += '<span class="cond-chip-wrap"><button type="button" class="cond-chip conc" data-cond-chip="concentration" data-cond-speed="' + speed + '" data-cond-spell="' + escapeHtml(concentration.spell) + '"' + attrs + '>Concentration: ' + escapeHtml(concentration.spell) + '</button>' +
+        (manage ? '<button type="button" class="cond-x" data-mode="interact" data-cond-clear="concentration"' + attrs + ' aria-label="End concentration">×</button>' : '') + '</span>';
+    }
+    if (!html) html = '<span class="meta">No conditions.</span>';
+    return '<div class="cond-chips">' + html + '</div>';
+  }
+  function condOptionsHtml() {
+    return CONDITION_DEFS.map(function (d) { return '<option value="' + d.id + '">' + d.name + '</option>'; }).join("");
+  }
+  // Tap a chip, read what it does: the explanation panel lives in
+  // the same [data-cond-scope] block as the chips (the spell
+  // description pattern). View-only, so it binds in every mode.
+  function bindCondInfo(root) {
+    (root || document).querySelectorAll("[data-cond-chip]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var scope = btn.closest("[data-cond-scope]") || btn.closest(".card") || document;
+        var panel = scope.querySelector("[data-cond-info]");
+        if (!panel) return;
+        var id = btn.dataset.condChip;
+        var key = id + ":" + (btn.dataset.condLevel || "") + ":" + (btn.dataset.condSpell || "");
+        if (!panel.classList.contains("hidden") && panel.dataset.condFor === key) {
+          panel.classList.add("hidden"); panel.dataset.condFor = ""; return;
+        }
+        var entry = { id: id, level: btn.dataset.condLevel ? parseInt(btn.dataset.condLevel, 10) : null };
+        panel.textContent = condText(entry, { speed: parseInt(btn.dataset.condSpeed || "30", 10), spell: btn.dataset.condSpell || "" });
+        panel.dataset.condFor = key;
+        panel.classList.remove("hidden");
+      });
+    });
+  }
+  window.QTConditions = { list: condList, text: condText, afterRest: condAfterRest, concentrationSpells: CONCENTRATION_SPELLS };
+
   var CASTER_ABILITY = { bard: "cha", cleric: "wis", druid: "wis", paladin: "cha", ranger: "wis", sorcerer: "cha", warlock: "cha", wizard: "int" };
 
   function spellStats(c) {
@@ -20891,8 +21090,53 @@ function noteAchievements() {
 
   // Re-read one character row fresh, right before an RPC call, so the
   // values and the revision are never based on a stale render.
+
+  // Sheet condition writes (item 5) ride the same sanctioned path
+  // as every other sheet change: apply_character_change with kind
+  // "conditions" (owner-or-DM, like items), so the change is
+  // revision-checked and lands in the Recent changes list where it
+  // can be undone. change(conditions, concentration) returns
+  // {conditions?, concentration?} — a key left out stays as it is;
+  // concentration: null ends concentration.
+  async function sheetCondChange(player, change, detail) {
+    if (!isActingDm() && player !== myPlayerKey()) return;
+    var row = await readCharRow(player);
+    if (!row) { appAlert("Could not read the character. Check the connection and try again."); return; }
+    var next = change(condList(row.conditions), concOf(row));
+    if (!next) return;
+    var patch = {};
+    if (next.conditions) patch.conditions = next.conditions;
+    if (next.concentration !== undefined) patch.concentration = next.concentration;
+    var r = await callApplyChange(row.id, patch, row.revision, "conditions", detail, null, "manual");
+    if (!r.ok) {
+      appAlert(r.stale ? "That character just changed somewhere else. The list was reloaded; try again." : "Could not save that. Check the connection and try again.");
+      loadCharacters(); loadHomeParty();
+      return;
+    }
+    // In a fight the tracker owns this state, and the sheet's
+    // Spells tab can still set concentration mid-fight (a cast):
+    // mirror the same state onto the combatant row so the two
+    // faces agree and the battle-end write-back stays a no-op.
+    var cb = combatantForChar(row);
+    if (cb) {
+      var mres = await db.rpc("set_combatant_conditions", {
+        p_combatant_id: cb.id,
+        p_conditions: next.conditions || condList(cb.conditions),
+        p_concentration: next.concentration !== undefined ? next.concentration : concOf(cb)
+      });
+      if (mres && mres.error) console.warn("set_combatant_conditions:", mres.error.message || mres.error);
+      loadCombatants();
+    }
+    loadCharacters(); loadHomeParty();
+  }
+  function sheetConcentrate(player, spell) {
+    return sheetCondChange(player, function (conds) {
+      return { concentration: spell ? { spell: spell } : null };
+    }, spell ? "Concentration: " + spell : "Concentration ended");
+  }
+
   async function readCharRow(player) {
-    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name").eq("party_id", tableId()).eq("player", player).single();
+    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name, conditions, concentration").eq("party_id", tableId()).eq("player", player).single();
     if (res.error || !res.data) return null;
     return res.data;
   }
@@ -20902,7 +21146,7 @@ function noteAchievements() {
   // sheet): readCharRow keys on the current table, so it cannot
   // find a character seated elsewhere or sitting in the vault.
   async function readCharRowById(id) {
-    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name").eq("id", id).single();
+    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name, conditions, concentration").eq("id", id).single();
     if (res.error || !res.data) return null;
     return res.data;
   }
@@ -21271,6 +21515,7 @@ function noteAchievements() {
       appAlert(res.error.message || "Could not cast. Check the connection and try again.");
       return;
     }
+    if (CONCENTRATION_SPELLS[spell]) await sheetConcentrate(player, spell);
     if (healTarget) {
       var rolledHeal = rollSpellHeal(spell, level, row);
       var tRow = await readCharRow(healTarget.player);
@@ -21325,6 +21570,7 @@ function noteAchievements() {
       appAlert(res.error.message || "Could not cast. Check the connection and try again.");
       return;
     }
+    if (CONCENTRATION_SPELLS[spell]) await sheetConcentrate(player, spell);
     loadCharacters();
     loadHomeParty();
   }
@@ -21344,6 +21590,7 @@ function noteAchievements() {
       appAlert(res.error.message || "Could not cast. Check the connection and try again.");
       return;
     }
+    if (CONCENTRATION_SPELLS[spell]) await sheetConcentrate(player, spell);
     loadCharacters();
     loadHomeParty();
   }
@@ -21644,6 +21891,15 @@ function noteAchievements() {
   // it from the current HP, and the write-back is logged, so a bad
   // overwrite can still be undone from the card.
   var battleBaseline = {};
+  // Item 5: combatant id -> {user_id, player, name, race} for the
+  // linked character, filled by loadCombatants, so a tracker row
+  // can offer condition controls to the character's own player
+  // (combatant writes themselves are DM-only by policy).
+  var combatantOwners = {};
+  // One-line surface for a concentration drop the database made
+  // on its own (a combatant reaching 0 HP ends concentration);
+  // set by changeCombatantHp, shown once by renderCombatants.
+  var battleCondNote = "";
 
   // Wave 2 achievements: per-battle facts only the app can know,
   // accumulated while a battle runs and reported to the
@@ -21803,14 +22059,14 @@ function noteAchievements() {
   async function snapshotBattleBaseline() {
     battleBaseline = {};
     if (!configured) return;
-    var res = await db.from("characters").select("player, hp, temp_hp, max_hp, level").eq("party_id", tableId());
+    var res = await db.from("characters").select("player, hp, temp_hp, max_hp, level, conditions, concentration").eq("party_id", tableId());
     if (res.error || !res.data) return;
     res.data.forEach(function (c) {
       if (isNpcPlayer(c.player)) return;
       // max_hp and level ride along for the write-back guard: a
       // card whose scale or level changed mid-battle was re-based
       // (level-up), and the tracker no longer owns its HP.
-      battleBaseline[c.player] = { hp: c.hp, temp_hp: c.temp_hp || 0, max_hp: c.max_hp, level: c.level };
+      battleBaseline[c.player] = { hp: c.hp, temp_hp: c.temp_hp || 0, max_hp: c.max_hp, level: c.level, conditions: condList(c.conditions), concentration: concOf(c) };
     });
   }
 
@@ -21907,12 +22163,51 @@ function noteAchievements() {
     return r3.ok ? "written" : "abort";
   }
 
+  // Names whose condition write-back the moved-on guard kept on
+  // the sheet, named afterwards like the HP skips.
+  var writeBackCondSkips = [];
+
+  // Write one combatant's conditions back to its character, the
+  // same ownership handoff as HP: if the sheet still holds what
+  // the baseline snapshot took, the tracker's state lands; if the
+  // sheet's conditions changed during the fight (a cast from the
+  // Spells tab mirrors to both, so this means a deliberate sheet
+  // edit), the sheet stands and the skip is named.
+  async function writeBackConditions(combatant, char) {
+    var row = await readCharRow(char.player);
+    if (!row) return false;
+    var cbConds = condList(combatant.conditions);
+    var cbConc = concOf(combatant);
+    if (condEqual(row.conditions, cbConds) && concEqual(row.concentration, cbConc)) return true;
+    var base = battleBaseline[char.player];
+    if (base && (!condEqual(row.conditions, base.conditions) || !concEqual(row.concentration, base.concentration))) {
+      writeBackCondSkips.push(char.name);
+      return true;
+    }
+    var patch = { conditions: cbConds, concentration: cbConc };
+    var r = await callApplyChange(row.id, patch, row.revision, "conditions", "Battle: conditions at the end of the fight", null, "battle");
+    if (r.ok) return true;
+    if (r.stale) {
+      var row2 = await readCharRow(char.player);
+      if (!row2) return false;
+      if (condEqual(row2.conditions, cbConds) && concEqual(row2.concentration, cbConc)) return true;
+      if (base && (!condEqual(row2.conditions, base.conditions) || !concEqual(row2.concentration, base.concentration))) {
+        writeBackCondSkips.push(char.name);
+        return true;
+      }
+      var r2 = await callApplyChange(row2.id, patch, row2.revision, "conditions", "Battle: conditions at the end of the fight", null, "battle");
+      return r2.ok;
+    }
+    return false;
+  }
+
   // Write back every player combatant's HP, tracking which ones
   // resolved so a retry never re-applies one. Returns true when all
   // resolved (written or kept); false aborts the clear and keeps the
   // combatants in place.
   async function writeBackBattle() {
     writeBackSkips = [];
+    writeBackCondSkips = [];
     var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("party_id", tableId());
     var rows = (!rowsRes.error && rowsRes.data) ? rowsRes.data.filter(function (r) { return r.join_mode !== "pending" && !r.dismissed; }) : [];
     var seen = {};
@@ -21929,6 +22224,11 @@ function noteAchievements() {
         appAlert("Could not write back " + list[i].char.name + "'s HP. The battle is still there, nothing was cleared.");
         return false;
       }
+      var cok = await writeBackConditions(list[i].combatant, list[i].char);
+      if (!cok) {
+        appAlert("Could not write back " + list[i].char.name + "'s conditions. The battle is still there, nothing was cleared.");
+        return false;
+      }
     }
     return true;
   }
@@ -21937,6 +22237,7 @@ function noteAchievements() {
   // removed by hand). Returns false when the removal must be aborted.
   async function writeBackSingle(cb) {
     writeBackSkips = [];
+    writeBackCondSkips = [];
     var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("party_id", tableId());
     var rows = (!rowsRes.error && rowsRes.data) ? rowsRes.data.filter(function (r) { return r.join_mode !== "pending" && !r.dismissed; }) : [];
     var ch = matchCharForCombatant(cb.name, rows);
@@ -21944,6 +22245,11 @@ function noteAchievements() {
     var result = await writeBackOne(cb, ch);
     if (result === "abort") {
       appAlert("Could not write back " + ch.name + "'s HP. The fighter stays in the battle.");
+      return false;
+    }
+    var cok = await writeBackConditions(cb, ch);
+    if (!cok) {
+      appAlert("Could not write back " + ch.name + "'s conditions. The fighter stays in the battle.");
       return false;
     }
     return true;
@@ -21954,10 +22260,16 @@ function noteAchievements() {
   // like a lost write-back. Called by the clear / last-fighter
   // flows after the battle is gone.
   function noteWriteBackSkips() {
-    if (!writeBackSkips.length) return;
-    var names = writeBackSkips.slice();
-    writeBackSkips = [];
-    appAlert("Battle cleared. The tracker HP was not written back for " + names.join(", ") + " — " + (names.length === 1 ? "that card changed" : "those cards changed") + " after the fight (level up, rest, or a later edit), so the current HP on the card stands.");
+    if (writeBackSkips.length) {
+      var names = writeBackSkips.slice();
+      writeBackSkips = [];
+      appAlert("Battle cleared. The tracker HP was not written back for " + names.join(", ") + " — " + (names.length === 1 ? "that card changed" : "those cards changed") + " after the fight (level up, rest, or a later edit), so the current HP on the card stands.");
+    }
+    if (writeBackCondSkips.length) {
+      var cnames = writeBackCondSkips.slice();
+      writeBackCondSkips = [];
+      appAlert("Battle cleared. Conditions were not written back for " + cnames.join(", ") + " — the conditions on the sheet changed during the fight, so the sheet's conditions stand.");
+    }
   }
 
   function textLines(text) {
@@ -23050,6 +23362,11 @@ function noteAchievements() {
     var hpText = (displayHp === null || displayHp === undefined ? "-" : displayHp) +
       " / " + (displayMaxHp === null || displayMaxHp === undefined ? "-" : displayMaxHp);
     var tempHp = c.temp_hp || 0;
+    // Conditions follow the same ownership as HP (item 5): while
+    // a matching combatant exists, the tracker owns the state and
+    // the card shows the combatant's; otherwise the sheet's own.
+    var dispConds = inCombat ? condList(combatant.conditions) : condList(c.conditions);
+    var dispConc = inCombat ? concOf(combatant) : concOf(c);
     var items = textLines(c.inventory);
     var canUseItem = (isActingDm() || p.player === myPlayerKey()) && !isNpc;
     var invHtml = items.length
@@ -23150,9 +23467,15 @@ function noteAchievements() {
               picker = '<div class="slot-picker hidden" data-slot-picker>' + levelBtns + ritualBtn + '</div>';
             }
           }
+          var concUi = "";
+          if (CONCENTRATION_SPELLS[name]) {
+            var isConc = !!dispConc && dispConc.spell === name;
+            concUi = ' <span class="conc-tag">Concentration</span>' +
+              (canCastThis ? ' <button type="button" class="small" data-mode="interact" data-concentrate data-cast-spell="' + escapeHtml(name) + '" data-player="' + p.player + '">' + (isConc ? "Concentrating — end it" : "Concentrate") + '</button>' : '');
+          }
           spellGroupHtml += '<div class="spell-row">' + castBtn +
             ' <button type="button" class="story-help-btn spell-help" data-spell-desc>?</button>' +
-            ' <span>' + escapeHtml(name) + '</span>' + picker +
+            ' <span>' + escapeHtml(name) + '</span>' + concUi + picker +
             '<div class="spell-desc hidden" data-spell-desc-text>' + escapeHtml(desc) + '</div></div>';
         });
       });
@@ -23316,6 +23639,14 @@ function noteAchievements() {
       hdBtns + '</div>' +
       '<div class="death-saves"><span>Death Saves</span><span class="ds-group"><span class="ds-label">Success</span>' + deathSaveDots(c, "success", p.player) + '</span><span class="ds-group"><span class="ds-label">Failure</span>' + deathSaveDots(c, "failure", p.player) + '</span></div>' +
       healActionsHtml +
+      '<div class="cond-section" data-cond-scope><p><strong>Conditions</strong></p>' +
+      condChipsHtml(dispConds, dispConc, canEdit && !inCombat, ' data-player="' + p.player + '"', speedFor(c.race)) +
+      '<div class="cond-info hidden" data-cond-info></div>' +
+      (canEdit ? (inCombat
+        ? '<p class="meta">During a fight, conditions are set in the Battle tab.</p>'
+        : '<div class="cond-add"><label>Add a condition <select data-cond-select data-player="' + p.player + '">' + condOptionsHtml() + '</select></label>' +
+          '<button type="button" class="small" data-mode="interact" data-cond-add data-player="' + p.player + '">Add</button></div>') : '') +
+      '</div>' +
       '<p><strong>Saving Throws</strong></p><div class="sheet-list">' + savesHtml + '</div>' +
       '<p><strong>Skills</strong></p><div class="sheet-list">' + skillsHtml + '</div>' +
       '<p class="meta">Passive Perception ' + (10 + perc.bonus) + '</p>' +
@@ -23340,8 +23671,8 @@ function noteAchievements() {
       return '<div class="card sheet' + (open ? ' card-open' : '') + '">' +
         '<div class="npc-summary" data-card-toggle="' + p.player + '">' + picHtml +
         '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
-        '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
-        '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
+        '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +        '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
+        (condSummary(dispConds, dispConc) ? '<span class="meta">' + escapeHtml(condSummary(dispConds, dispConc)) + '</span>' : '') +
         '</div>' +
         hpBtns +
         '<span class="card-chevron" aria-hidden="true">' + (open ? '▴' : '▾') + '</span>' +
@@ -23358,8 +23689,8 @@ function noteAchievements() {
     return '<div class="card sheet npc' + (open ? ' card-open' : '') + '">' +
       '<div class="npc-summary" data-card-toggle="' + p.player + '">' + picHtml +
       '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
-      '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
-      '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
+      '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +      '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
+      (condSummary(dispConds, dispConc) ? '<span class="meta">' + escapeHtml(condSummary(dispConds, dispConc)) + '</span>' : '') +
       joinHtml + '</div>' +
       hpBtns +
       '<span class="card-chevron" aria-hidden="true">' + (open ? '▴' : '▾') + '</span>' +
@@ -23392,6 +23723,41 @@ function noteAchievements() {
   function bindCharCards(root) {
     bindCharSheetTabs(root);
     root = root || document;
+    bindCondInfo(root);
+    root.querySelectorAll("[data-cond-clear]").forEach(function (btn) {
+      if (!btn.dataset.player) return; // tracker chips bind in renderCombatants
+      btn.addEventListener("click", function () {
+        var player = btn.dataset.player;
+        var id = btn.dataset.condClear;
+        if (id === "concentration") {
+          sheetConcentrate(player, null);
+        } else {
+          sheetCondChange(player, function (conds) {
+            return { conditions: condRemove(conds, id) };
+          }, "Condition cleared: " + condName(id));
+        }
+      });
+    });
+    root.querySelectorAll("[data-cond-add]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var scope = btn.closest("[data-cond-scope]") || btn.closest(".card") || document;
+        var sel = scope.querySelector("[data-cond-select]");
+        if (!sel || !sel.value) return;
+        var id = sel.value;
+        sheetCondChange(btn.dataset.player, function (conds) {
+          return { conditions: condAdd(conds, id) };
+        }, id === "exhaustion" ? "Exhaustion raised" : "Condition: " + condName(id));
+      });
+    });
+    root.querySelectorAll("[data-concentrate]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var spell = btn.dataset.castSpell;
+        var row = charByPlayer[btn.dataset.player];
+        var cur = row ? concOf(row) : null;
+        if (cur && cur.spell === spell) sheetConcentrate(btn.dataset.player, null);
+        else sheetConcentrate(btn.dataset.player, spell);
+      });
+    });
     // The whole bar is the toggle (v396, Nathan 2026-12-09 ~18:57
     // PT): the card's summary and its scores row carry
     // data-card-toggle, and a tap anywhere on them expands or
@@ -24912,6 +25278,12 @@ function noteAchievements() {
       return;
     }
     combatants = res.data || [];
+    battleCondNote = "";
+    combatantOwners = {};
+    var ownRes = await db.from("characters").select("id, user_id, player, name, race").eq("party_id", tableId());
+    if (!ownRes.error && ownRes.data) {
+      ownRes.data.forEach(function (ch) { combatantOwners[ch.id] = ch; });
+    }
     var wasActive = battleActive;
     battleActive = combatants.length > 0;
     await loadBattleState();
@@ -25111,6 +25483,27 @@ function noteAchievements() {
         '</div>'
       : '';
     var word = combatantHealthWord(c);
+    var conds = condList(c.conditions);
+    var conc = concOf(c);
+    var ownCb = !!(live && c.character_id && combatantOwners[c.character_id] &&
+      currentUser && combatantOwners[c.character_id].user_id === currentUser.id);
+    var canCond = !!(live && (dm || ownCb));
+    var condSection = "";
+    if (conds.length || conc || canCond) {
+      condSection = '<div class="cond-section" data-cond-scope>' +
+        condChipsHtml(conds, conc, canCond, ' data-combatant="' + c.id + '"', combatantSpeed(c)) +
+        '<div class="cond-info hidden" data-cond-info></div>' +
+        (canCond
+          ? '<button type="button" class="small" data-cond-toggle="' + c.id + '">Set conditions</button>' +
+            '<div class="cond-edit hidden" data-cond-editor="' + c.id + '">' +
+            '<select data-cond-select-cb="' + c.id + '">' + condOptionsHtml() + '</select>' +
+            '<button type="button" class="small" data-mode="interact" data-cond-add-cb="' + c.id + '">Add</button>' +
+            '<input type="text" data-conc-input-cb="' + c.id + '" placeholder="Concentrating on (spell name)" value="' + (conc ? escapeHtml(conc.spell) : '') + '">' +
+            '<button type="button" class="small" data-mode="interact" data-conc-set-cb="' + c.id + '">Set concentration</button>' +
+            '</div>'
+          : '') +
+        '</div>';
+    }
     return '<div class="card combatant' + (isCurrent ? " current" : "") + '">' +
       '<p class="title">' + escapeHtml(c.name) + ' ' +
       '<span class="init">(Init ' + c.initiative + ')</span> ' +
@@ -25121,6 +25514,7 @@ function noteAchievements() {
       (word ? '<span class="hp-word">' + word + '</span>' : '') +
       hpBtns + '</div>' +
       (c.note ? '<p>' + escapeHtml(c.note) + '</p>' : '') +
+      condSection +
       actions + '</div>';
   }
 
@@ -25191,6 +25585,7 @@ function noteAchievements() {
         // "No combatants yet".
         list.innerHTML = battleDecidedHtml();
         bindBattleDetail(list);
+      bindCondInfo(list);
       } else {
         list.innerHTML = '<p class="empty">No combatants yet. Add the fighters above.</p>';
       }
@@ -25200,13 +25595,49 @@ function noteAchievements() {
       if (roundEl) roundEl.textContent = "";
       list.innerHTML = battleDecidedHtml();
       bindBattleDetail(list);
+      bindCondInfo(list);
       renderAreaTokens();
       return;
     }
     if (roundEl) roundEl.innerHTML = battleNowHtml();
-    list.innerHTML = combatants.map(function (c, i) {
-      return combatantCardHtml(c, i, true);
-    }).join("");
+    list.innerHTML = (battleCondNote ? '<div class="cond-note">' + escapeHtml(battleCondNote) + '</div>' : '') +
+      combatants.map(function (c, i) {
+        return combatantCardHtml(c, i, true);
+      }).join("");
+    bindCondInfo(list);
+    list.querySelectorAll("[data-cond-toggle]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var ed = list.querySelector('[data-cond-editor="' + btn.dataset.condToggle + '"]');
+        if (ed) ed.classList.toggle("hidden");
+      });
+    });
+    list.querySelectorAll("[data-cond-clear]").forEach(function (btn) {
+      if (!btn.dataset.combatant) return;
+      btn.addEventListener("click", function () {
+        var cb = combatants.find(function (x) { return x.id === btn.dataset.combatant; });
+        if (!cb) return;
+        var id = btn.dataset.condClear;
+        if (id === "concentration") combatantCondChange(cb, condList(cb.conditions), null);
+        else combatantCondChange(cb, condRemove(cb.conditions, id), concOf(cb));
+      });
+    });
+    list.querySelectorAll("[data-cond-add-cb]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var cb = combatants.find(function (x) { return x.id === btn.dataset.condAddCb; });
+        var sel = list.querySelector('[data-cond-select-cb="' + btn.dataset.condAddCb + '"]');
+        if (!cb || !sel || !sel.value) return;
+        combatantCondChange(cb, condAdd(cb.conditions, sel.value), concOf(cb));
+      });
+    });
+    list.querySelectorAll("[data-conc-set-cb]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var cb = combatants.find(function (x) { return x.id === btn.dataset.concSetCb; });
+        var input = list.querySelector('[data-conc-input-cb="' + btn.dataset.concSetCb + '"]');
+        if (!cb || !input) return;
+        var spell = (input.value || "").trim();
+        combatantCondChange(cb, condList(cb.conditions), spell ? { spell: spell } : null);
+      });
+    });
     document.querySelectorAll("[data-combat-hp]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         changeCombatantHp(btn.dataset.id, parseInt(btn.dataset.combatHp, 10));
@@ -25294,9 +25725,24 @@ function noteAchievements() {
     loadCombatants();
   }
 
+  // Tracker condition writes go through set_combatant_conditions:
+  // combatant rows are DM-write by policy, and the RPC is the one
+  // door that also lets the linked character's own player in.
+  async function combatantCondChange(cb, conditions, concentration) {
+    var res = await db.rpc("set_combatant_conditions", {
+      p_combatant_id: cb.id, p_conditions: conditions, p_concentration: concentration
+    });
+    if (res && res.error) {
+      appAlert(gateErrorMessage(res.error) || "Could not save that. Check the connection and try again.");
+    }
+    loadCombatants();
+  }
+
   async function changeCombatantHp(id, delta) {
     if (!isActingDm()) return; // combat state is DM-only
     var healEntry = null;
+    var dropTarget = combatants.find(function (x) { return x.id === id; });
+    var dropConc = dropTarget ? concOf(dropTarget) : null;
     var res = await combatRetry(async function () {
       var c = combatants.find(function (x) { return x.id === id; });
       if (!c) return { error: null };
@@ -25325,7 +25771,14 @@ function noteAchievements() {
         });
       }
     }
-    loadCombatants();
+    await loadCombatants();
+    // Reaching 0 HP ends concentration in the database (the
+    // combatants trigger); say so on the tracker instead of the
+    // chip silently vanishing.
+    if (dropTarget && dropConc && dropTarget.hp + delta <= 0) {
+      battleCondNote = dropTarget.name + "'s concentration on " + dropConc.spell + " ended — they dropped to 0 HP.";
+      renderCombatants();
+    }
   }
 
   // ---------- Enemy reference and combatant auto-fill ----------
@@ -25481,7 +25934,14 @@ function noteAchievements() {
     // highlight matches by ID and two same-named characters never
     // collide. Enemies, NPCs, and ambiguous names leave it null.
     var pc = findPlayerCharUnique(name);
-    if (pc) row.character_id = pc.id;
+    if (pc) {
+      row.character_id = pc.id;
+      // The tracker takes ownership of the character's conditions
+      // for the fight: seed the row from the sheet, and the
+      // battle-end write-back returns whatever the tracker holds.
+      row.conditions = condList(pc.conditions);
+      row.concentration = concOf(pc);
+    }
     var res = await combatRetry(function () { return db.from("combatants").insert(row); });
     if (res.error) {
       appAlert("Could not add the combatant. Check the connection and try again.");
