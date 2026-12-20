@@ -247,5 +247,14 @@
         "Sylvie: Garnets x2 (the other two coffer garnets)"
       ]
     }
+  },
+  {
+    "scene": "Finding the Dwarves",
+    "date": "2026-12-19",
+    "facts": [
+      "The dwarves of the Dwarven Excavation were missing and nowhere in sight, their gear left behind, before Milo and Sylvie found them alive behind the barricade in the main chamber.",
+      "The party's location was the hidden shrine vault, with the rubble-choked doorway and main chamber still unexplored, before the stealth entry into the heart of the dig."
+    ],
+    "changes": {}
   }
 ]
