@@ -389,10 +389,11 @@
   function battleRowId() { return campaignIntId("battle"); }
 
   // Which player character belongs to the signed-in user on this device.
-  // Guessed from the email address when the account first signs in
-  // (nathan@... plays the "nathan" character), and changeable in the
-  // Campaigns tab. The DM approval flow sets it when a character is
-  // created. Until it is set, the user has no "own" character.
+  // Guessed from the account's own rows when the account first signs
+  // in (see guessMyPlayerKey: ownership by user_id first, then the
+  // account's gamer tag), and changeable in the Campaigns tab. The
+  // DM approval flow sets it when a character is created. Until it
+  // is set, the user has no "own" character.
   function myPlayerKey() {
     if (!campaignId()) return null;
     try { return localStorage.getItem(MY_PLAYER_KEY_PREFIX + campaignId()) || null; } catch (e) { return null; }
@@ -405,22 +406,26 @@
     } catch (e) {}
   }
   function guessMyPlayerKey(rows) {
-    if (!currentUser || !currentUser.email) return null;
-    // Ownership first: the player key is often a gamer tag, not the
-    // email name (Cassian's key is "crazeynate", not "nathan"), so
-    // the email guess misses it. A character owned by my account
-    // is mine in this campaign.
+    if (!currentUser) return null;
+    // Ownership first: a character row owned by my account (its
+    // user_id) is mine in this campaign, whatever its key says.
     var owned = null;
     (rows || []).forEach(function (r) { if (r.user_id && r.user_id === currentUser.id && r.player) owned = r.player; });
     if (owned) return owned;
-    var local = String(currentUser.email).split("@")[0].toLowerCase();
-    var cands = [local.replace(/[^a-z0-9_-]/g, "-").replace(/^-+|-+$/g, ""), local.split(/[._-]/)[0]];
-    var keys = {};
-    (rows || []).forEach(function (r) { if (r.player) keys[String(r.player).toLowerCase()] = r.player; });
-    for (var i = 0; i < cands.length; i++) {
-      if (cands[i] && keys[cands[i]]) return keys[cands[i]];
-    }
-    return null;
+    // Then the gamer tag: a player key is often the holder's tag,
+    // so a row whose key matches my own profile tag is the next
+    // best claim. (This used to guess from the email address's
+    // first segment, which put a real first name in the code's
+    // identity path; the names rule, 2026-12-19, retired it —
+    // identity here is the user_id or the tag, nothing else.)
+    var tag = (currentUser.user_metadata && currentUser.user_metadata.display_name) || profileNameCache[currentUser.id] || "";
+    var tagKey = String(tag).toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/^-+|-+$/g, "");
+    if (!tagKey) return null;
+    var found = null;
+    (rows || []).forEach(function (r) {
+      if (r.player && String(r.player).toLowerCase() === tagKey) found = r.player;
+    });
+    return found;
   }
 
   // ---------- helpers ----------
@@ -1161,6 +1166,10 @@
     // character name.
     charPlayers = [];
     charByPlayer = {};
+    // Fix-batch 169: a campaign switch resets "Rolling as" to
+    // the player's own character in the new campaign (the next
+    // Dice load applies it).
+    diceRollerResetPending = true;
     // DM events poll (v226): a new campaign has its own events, so
     // forget the old seen list and start the clock again.
     dmEventSeenIds = {};
@@ -1619,11 +1628,19 @@
     });
   }
 
-  // The player key for a first character, from the account email.
+  // The player key for a first character: the account's gamer
+  // tag, made key-safe. (This used to derive the key from the
+  // account email, which baked a name out of the email into a
+  // stored key; the names rule, 2026-12-19, retired it.) An
+  // account with no tag yet falls back to a neutral key from
+  // its user_id — never a name.
   function firstCharacterKey() {
-    if (!currentUser || !currentUser.email) return "";
-    return String(currentUser.email).split("@")[0].toLowerCase()
+    if (!currentUser) return "";
+    var tag = (currentUser.user_metadata && currentUser.user_metadata.display_name) || profileNameCache[currentUser.id] || "";
+    var key = String(tag).toLowerCase()
       .replace(/[^a-z0-9_-]/g, "-").replace(/^-+|-+$/g, "");
+    if (key) return key;
+    return "player-" + String(currentUser.id || "").replace(/[^a-z0-9]/gi, "").slice(0, 8).toLowerCase();
   }
 
   // The Parties section in the Campaign Settings tab: the parties
@@ -2165,7 +2182,7 @@
       }
       var s = document.createElement("script");
       s.type = "module";
-      s.src = "dice3d.js?v=50";
+      s.src = "dice3d.js?v=505";
       s.onload = function () { done(true); };
       s.onerror = function () { done(false); };
       document.head.appendChild(s);
@@ -4016,9 +4033,9 @@
     renderDmAiChat();
     if (note) note.textContent = "";
   }
-  // Party status: HP, who is down, and death saves. There is no
-  // conditions field on characters (nothing in the app stores one),
-  // so the screen shows what exists: HP, temp HP, down, and saves.
+  // Party status: HP, who is down, death saves, and conditions
+  // (item 5: characters carry conditions + concentration now, and
+  // refreshDmScreen reads the full rows, so they show here too).
   function renderDmPartyStatus(chars) {
     var el = $("dm-party-status");
     if (!el) return;
@@ -4044,6 +4061,7 @@
         '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + npc + '</span>' +
         '<span class="meta">' + escapeHtml(c.race || "") + " " + escapeHtml(c.class || "") + ", level " + (c.level || 1) + '</span>' +
         '<span class="meta">HP ' + escapeHtml(hp) + escapeHtml(temp) + '</span>' +
+        (condSummary(condList(c.conditions), concOf(c)) ? '<span class="meta">' + escapeHtml(condSummary(condList(c.conditions), concOf(c))) + '</span>' : '') +
         (down ? '<span class="meta"><strong>' + escapeHtml(ds) + '</strong></span>' : '') +
         '</div></div></div>';
     }).join("");
@@ -4081,6 +4099,7 @@
     var wordHtml = word === "Down" ? ' · <strong>Down</strong>' : (word ? ' · ' + escapeHtml(word) : '');
     return '<div class="card"><p class="title">' + escapeHtml(c.name || "Unnamed") + (isCurrent ? ' — current turn' : '') + '</p>' +
       '<p>Initiative ' + (c.initiative === null || c.initiative === undefined ? "-" : c.initiative) + ' · HP ' + escapeHtml(hp) + wordHtml + '</p>' +
+      (condSummary(condList(c.conditions), concOf(c)) ? '<p class="meta">' + escapeHtml(condSummary(condList(c.conditions), concOf(c))) + '</p>' : '') +
       (c.note ? '<p class="meta">' + escapeHtml(c.note) + '</p>' : '') +
       '</div>';
   }
@@ -7593,7 +7612,6 @@ function noteAchievements() {
   // and the Account line shows who is signed in.
   function loadSettings() {
     showSettingsTab(readSettingsTabPref());
-    showDiceDesign();
     loadBackgroundTestSection();
     renderSettingsRoleLine();
     refreshPushDevices();
@@ -15747,18 +15765,39 @@ function noteAchievements() {
     if (!root || root.dataset.bound475) return;
     root.dataset.bound475 = "1";
     root.addEventListener("click", async function (ev) {
+      // Fix-batch 173: resolve the tapped control through
+      // closest(), never the raw event target. Every button in
+      // the app carries the v206 haptic overlay — a transparent
+      // label.haptic-tick covering the button's whole face — so
+      // a real tap's target is the label, never the button
+      // itself, and target-identity checks match nothing: this
+      // banner's Roll, Follow and Release buttons were dead on
+      // every real tap (the Order item 6 freeze), while scripted
+      // clicks aimed straight at the button element kept passing
+      // probes. The overlay's own contract (see the tap-tick
+      // section) is that handlers read the button through
+      // closest(); the endorse handler on #aichat-list already
+      // does. The overlay wiring stops the switch input's
+      // forwarded click at the input, so exactly one click per
+      // tap reaches this handler.
       var t = ev.target;
-      if (!t || !t.dataset) return;
-      if (t.dataset.aiDmFollow !== undefined && t.hasAttribute("data-ai-dm-follow")) {
+      if (!t || !t.closest) return;
+      var ctl = t.closest("[data-ai-dm-roll], [data-ai-dm-release], [data-ai-dm-follow]");
+      if (!ctl || !root.contains(ctl)) return;
+      if (ctl.hasAttribute("data-ai-dm-follow")) {
         await aiDmWriteAnswer("follow", null);
-      } else if (t.hasAttribute("data-ai-dm-release")) {
+      } else if (ctl.hasAttribute("data-ai-dm-release")) {
         if (!aiDmRoundCache) return;
         var res = await db.rpc("ai_dm_release_round", { p_round_id: aiDmRoundCache.id });
         if (res.error) { appAlert(res.error.message || "That round cannot be released yet."); return; }
-        t.textContent = "Continuing…";
+        // Swap the label text without destroying the button's
+        // haptic overlay label (the setClearBattleLabel pattern).
+        var tickLabel = ctl.querySelector("label.haptic-tick");
+        ctl.textContent = "Continuing…";
+        if (tickLabel) ctl.appendChild(tickLabel);
         maybeAiDmTurn();
         loadCollectionLine();
-      } else if (t.hasAttribute("data-ai-dm-roll")) {
+      } else if (ctl.hasAttribute("data-ai-dm-roll")) {
         // The doorway, not a dice-roller (design 8.2): open the
         // Dice tab with the roller and modifier already set, and
         // mark the roll this request launched.
@@ -15766,18 +15805,37 @@ function noteAchievements() {
         // campaign it belongs to, and when it was set. A mark from
         // another campaign, or one older than 30 minutes, is stale:
         // it is dropped silently and never fires an intake.
-        try { localStorage.setItem("qtPendingRollRequest", JSON.stringify({ id: t.getAttribute("data-ai-dm-roll"), campaign_id: campaignId(), at: Date.now() })); } catch (e) {}
+        try { localStorage.setItem("qtPendingRollRequest", JSON.stringify({ id: ctl.getAttribute("data-ai-dm-roll"), campaign_id: campaignId(), at: Date.now() })); } catch (e) {}
+        // Fix-batch 173 (cont.): switch FIRST, then set the
+        // controls once the Dice tab's own load has run — the
+        // order matters twice over. (1) No closeAiChatPanel()
+        // call: that function lives inside initApp and is out of
+        // scope in this section; calling it threw and killed the
+        // rest of the handler, so the tab switch never ran.
+        // switchTab is the choke point that closes the chat popup
+        // itself (v319, by id/class, dock-aware), so the switch
+        // is the close. (2) The roller options only exist once
+        // the Dice tab has loaded (loadRolls -> loadDiceRollers);
+        // setting the select before the switch matched nothing
+        // and the roll saved under "Someone", a name the intake's
+        // fulfilment can never match to the request's character.
+        // And the tab load's modifier picker (buildModSourcePicker
+        // -> applyModSource) zeroes the Modifier box whenever the
+        // source is Manual (the item 169 rule), wiping any
+        // modifier set before the switch. So: switch, await the
+        // load, and only then pick the roller and the modifier —
+        // nothing runs after these sets to overwrite them.
+        switchTab("dice", true);
+        await loadRolls();
         var rollerSel = $("dice-roller");
         if (rollerSel) {
-          var want = t.getAttribute("data-roll-char");
+          var want = ctl.getAttribute("data-roll-char");
           for (var i = 0; i < rollerSel.options.length; i++) {
             if (rollerSel.options[i].value === want || rollerSel.options[i].text === want) { rollerSel.selectedIndex = i; break; }
           }
         }
         var modInput = $("dice-mod");
-        if (modInput) modInput.value = t.getAttribute("data-roll-mod") || "0";
-        closeAiChatPanel();
-        switchTab("dice", true);
+        if (modInput) modInput.value = ctl.getAttribute("data-roll-mod") || "0";
       }
     });
   }
@@ -15795,11 +15853,28 @@ function noteAchievements() {
     var current = mine.length ? mine[0] : null;
     if (type === "endorse" && current && current.answer_type === "endorse" &&
         String(current.endorsed_message_id) === String(endorsedMessageId)) {
-      await db.from("ai_dm_collection_answers").delete().eq("id", current.id);
+      // Fix-batch 166: the withdraw used to discard its result,
+      // so a filtered failure left the endorsement standing
+      // while the tap read as done. Check the returned row; on
+      // failure say so and stop — the answer still stands, and
+      // the turn itself is untouched.
+      var wd = await db.from("ai_dm_collection_answers").delete().eq("id", current.id).select("id");
+      if (wd.error || !wd.data || !wd.data.length) {
+        appAlert("That answer could not be withdrawn. Check the connection and try again.");
+        return;
+      }
     } else {
       if (current) {
-        await db.from("ai_dm_collection_answers")
-          .update({ is_current: false, superseded_at: new Date().toISOString() }).eq("id", current.id);
+        // Fix-batch 166: the supersede write, same family. If it
+        // fails, the old answer is still current — inserting the
+        // new one over it would leave two current answers, so
+        // say so and stop instead, like the insert error below.
+        var sup = await db.from("ai_dm_collection_answers")
+          .update({ is_current: false, superseded_at: new Date().toISOString() }).eq("id", current.id).select("id");
+        if (sup.error || !sup.data || !sup.data.length) {
+          appAlert("That answer could not be saved. Check the connection and try again.");
+          return;
+        }
       }
       var ins = await db.from("ai_dm_collection_answers").insert({
         round_id: round.id, campaign_id: campaignId(), user_id: currentUser.id,
@@ -17210,7 +17285,7 @@ function noteAchievements() {
   function addLogEffectRow() {
     var row = document.createElement("div");
     row.className = "effect-row";
-    var sources = charPlayers.length ? charPlayers : PLAYERS;
+    var sources = charPlayers;
     var targetOpts = '<option value="party">Full party</option>' + sources.map(function (p) {
       return '<option value="' + p.player + '">' + escapeHtml(effectTargetName(p.player)) + '</option>';
     }).join("");
@@ -17292,7 +17367,7 @@ function noteAchievements() {
   async function applyLogEffect(fx) {
     if (!isActingDm()) return; // log effects change character stats: DM-only
     var targets = fx.target === "party"
-      ? (charPlayers.length ? charPlayers.map(function (p) { return p.player; }) : PLAYERS.map(function (p) { return p.player; }))
+      ? charPlayers.map(function (p) { return p.player; })
       : [fx.target];
     for (var i = 0; i < targets.length; i++) {
       if (isNpcPlayer(targets[i]) && (fx.kind === "xp" || fx.kind === "gold")) continue;
@@ -18675,11 +18750,12 @@ function noteAchievements() {
 
   // ---------- Characters ----------
 
-  var PLAYERS = [
-    { player: "nathan", label: "Player's character" },
-    { player: "angela", label: "Player's character" }
-  ];
-
+  // The player list for the current campaign, built from its
+  // character rows by loadCharacters (charPlayers) and indexed by
+  // player key (charByPlayer). There is no hard-coded player list:
+  // the app's first build seeded two named slots here, and the
+  // names rule (2026-12-19) retired that — who plays at a table
+  // comes from its rows, never from names written into the code.
   var charPlayers = [];
   var charByPlayer = {};
 
@@ -18744,9 +18820,6 @@ function noteAchievements() {
     // they live in the approval section on the campaign Home view, not
     // in charByPlayer, so nothing else in the hub (tokens, rolls,
     // effects) can see them.
-    var pending = rows.filter(function (c) { return !isNpcPlayer(c.player) && c.join_mode === "pending" && !c.dismissed; });
-    var pendingKeys = {};
-    pending.forEach(function (c) { pendingKeys[c.player] = true; });
     var byPlayer = {};
     rows.forEach(function (c) {
       if (c.join_mode === "pending") return;
@@ -18761,12 +18834,12 @@ function noteAchievements() {
     // (the Maps tab can open before Characters loads), so refresh the
     // tokens now that the faces are known.
     renderAreaTokens();
-    // The player list comes from this campaign's characters. The
-    // nathan/angela slots are only for the couples campaign, so a new
-    // campaign does not start with their empty cards.
-    var players = campaignId() === COUPLES_CAMPAIGN_ID
-      ? PLAYERS.filter(function (p) { return !pendingKeys[p.player]; })
-      : [];
+    // The player list comes from this campaign's character rows
+    // alone (the loop below): every player with a character here
+    // gets a card, and a campaign with no characters yet shows
+    // none. (The first build pre-seeded two named empty slots for
+    // one campaign; the names rule retired that, 2026-12-19.)
+    var players = [];
     var seen = {};
     players.forEach(function (p) { seen[p.player] = true; });
     rows.forEach(function (c) {
@@ -18802,6 +18875,16 @@ function noteAchievements() {
     bindCharCards(list);
     await renderMoveCharacterButton();
     focusCharacterCard(list);
+    // Fix-batch 173: the AI DM collection banner draws its Roll
+    // buttons from the roster this load just filled
+    // (aiDmMyCharacterNames reads charPlayers/charByPlayer). A
+    // banner rendered before the roster arrived — the chat panel
+    // docked at startup is the case that bit — shows open roll
+    // requests as bare text with no buttons until the next chat
+    // poll re-renders it. Re-render it now the names are known,
+    // the same reason renderAreaTokens re-runs above once
+    // portraits land.
+    if (aiDmBooksOn()) loadCollectionLine();
   }
 
   // The Characters tab always shows the signed-in player what they
@@ -19365,9 +19448,6 @@ function noteAchievements() {
   }
 
   function playerLabel(player) {
-    for (var i = 0; i < PLAYERS.length; i++) {
-      if (PLAYERS[i].player === player) return PLAYERS[i].label;
-    }
     return labelFromPlayer(player);
   }
 
@@ -19446,6 +19526,203 @@ function noteAchievements() {
     for (var k in SPEEDS) { if (s.indexOf(k) !== -1) return SPEEDS[k]; }
     return 30;
   }
+
+  // ---------- Conditions & concentration (Order item 5) ----------
+  // One shared block for the sheet, the battle tracker, and the DM
+  // screen: the same stored state renders everywhere, and the
+  // explanation a chip shows is generated from the character's own
+  // numbers (their speed), never written per character.
+  var CONDITION_DEFS = [
+    { id: "blinded", name: "Blinded" },
+    { id: "charmed", name: "Charmed" },
+    { id: "deafened", name: "Deafened" },
+    { id: "frightened", name: "Frightened" },
+    { id: "grappled", name: "Grappled" },
+    { id: "incapacitated", name: "Incapacitated" },
+    { id: "invisible", name: "Invisible" },
+    { id: "paralyzed", name: "Paralyzed" },
+    { id: "petrified", name: "Petrified" },
+    { id: "poisoned", name: "Poisoned" },
+    { id: "prone", name: "Prone" },
+    { id: "restrained", name: "Restrained" },
+    { id: "stunned", name: "Stunned" },
+    { id: "unconscious", name: "Unconscious" },
+    { id: "exhaustion", name: "Exhaustion" }
+  ];
+  var CONDITION_NAMES = {};
+  CONDITION_DEFS.forEach(function (d) { CONDITION_NAMES[d.id] = d.name; });
+
+  // Spells that need concentration, by the name the sheet uses.
+  // Data, not code paths: extending the list is adding a name.
+  var CONCENTRATION_SPELLS = {};
+  ("Bane, Banishment, Bless, Blur, Call Lightning, Clairvoyance, Cloudkill, " +
+   "Compulsion, Confusion, Conjure Animals, Conjure Elemental, Conjure Fey, " +
+   "Conjure Woodland Beings, Crown of Madness, Crusader's Mantle, Dancing Lights, " +
+   "Darkness, Detect Evil and Good, Detect Magic, Detect Poison and Disease, " +
+   "Detect Thoughts, Divine Favor, Dominate Beast, Dominate Monster, Dominate Person, " +
+   "Enhance Ability, Enlarge/Reduce, Entangle, Expeditious Retreat, Faerie Fire, " +
+   "Fear, Flaming Sphere, Fly, Fog Cloud, Greater Invisibility, Guidance, " +
+   "Gust of Wind, Haste, Heat Metal, Hex, Hold Monster, Hold Person, " +
+   "Hunter's Mark, Hypnotic Pattern, Insect Plague, Invisibility, Levitate, " +
+   "Major Image, Mass Suggestion, Maze, Moonbeam, Pass without Trace, " +
+   "Phantasmal Force, Polymorph, Protection from Energy, Protection from Evil and Good, " +
+   "Ray of Enfeeblement, Resistance, Reverse Gravity, Shield of Faith, Silence, " +
+   "Sleet Storm, Slow, Spike Growth, Spirit Guardians, Stinking Cloud, Stoneskin, " +
+   "Suggestion, Sunbeam, Telekinesis, True Strike, Vampiric Touch, Wall of Fire, " +
+   "Wall of Force, Wall of Thorns, Web, Wind Wall, Witch Bolt, Wrathful Smite"
+  ).split(", ").forEach(function (n) { CONCENTRATION_SPELLS[n] = true; });
+
+  // Stored shape: conditions is an array of {id} entries, with
+  // exhaustion carrying {id: "exhaustion", level: 1-6};
+  // concentration is {spell: "Bless"} or null.
+  function condList(x) {
+    var out = [];
+    if (!Array.isArray(x)) return out;
+    x.forEach(function (e) {
+      if (!e || typeof e !== "object" || !CONDITION_NAMES[e.id]) return;
+      if (e.id === "exhaustion") {
+        var lvl = parseInt(e.level, 10);
+        out.push({ id: "exhaustion", level: (lvl >= 1 && lvl <= 6) ? lvl : 1 });
+      } else out.push({ id: e.id });
+    });
+    return out;
+  }
+  function concOf(x) {
+    var c = x && x.concentration;
+    if (!c || typeof c !== "object" || !c.spell) return null;
+    return { spell: String(c.spell) };
+  }
+  function condName(id) { return CONDITION_NAMES[id] || id; }
+  function condLabel(e) {
+    return e.id === "exhaustion" ? "Exhaustion " + (e.level || 1) : condName(e.id);
+  }
+  function condSummary(conditions, concentration) {
+    var parts = (conditions || []).map(condLabel);
+    if (concentration) parts.push("Concentration: " + concentration.spell);
+    return parts.join(", ");
+  }
+  function condEqual(a, b) {
+    var ka = condList(a).map(function (e) { return e.id + ":" + (e.level || ""); }).sort().join("|");
+    var kb = condList(b).map(function (e) { return e.id + ":" + (e.level || ""); }).sort().join("|");
+    return ka === kb;
+  }
+  function concEqual(a, b) {
+    var ca = concOf({ concentration: a }), cb = concOf({ concentration: b });
+    if (!ca && !cb) return true;
+    if (!ca || !cb) return false;
+    return ca.spell === cb.spell;
+  }
+  function condAdd(conditions, id) {
+    var list = condList(conditions);
+    if (id === "exhaustion") {
+      var cur = null;
+      list.forEach(function (e) { if (e.id === "exhaustion") cur = e; });
+      if (cur) cur.level = Math.min(6, (cur.level || 1) + 1);
+      else list.push({ id: "exhaustion", level: 1 });
+      return list;
+    }
+    if (!list.some(function (e) { return e.id === id; })) list.push({ id: id });
+    return list;
+  }
+  function condRemove(conditions, id) {
+    return condList(conditions).filter(function (e) { return e.id !== id; });
+  }
+  // Rest rules (also in the item 5 report): a long rest clears
+  // every condition except exhaustion, which drops one level (and
+  // ends at zero), and petrified, which takes magic to undo. A
+  // short rest clears nothing on its own. No rest button exists
+  // yet (Order item 7 builds them); these are the rules it will
+  // apply, kept here so the tracker and the buttons share them.
+  function condAfterRest(conditions, kind) {
+    var list = condList(conditions);
+    if (kind !== "long") return list;
+    var out = [];
+    list.forEach(function (e) {
+      if (e.id === "petrified") out.push(e);
+      else if (e.id === "exhaustion" && (e.level || 1) > 1) out.push({ id: "exhaustion", level: e.level - 1 });
+    });
+    return out;
+  }
+  function condText(entry, ctx) {
+    var speed = (ctx && ctx.speed) || 30;
+    var half = Math.floor(speed / 2);
+    switch (entry.id) {
+      case "blinded": return "Blinded: you can't see. You automatically fail any ability check that requires sight. Attack rolls against you have advantage, and your own attack rolls have disadvantage.";
+      case "charmed": return "Charmed: you can't attack the charmer or target them with harmful abilities or magical effects, and the charmer has advantage on ability checks to interact with you socially.";
+      case "deafened": return "Deafened: you can't hear, and you automatically fail any ability check that requires hearing.";
+      case "frightened": return "Frightened: you have disadvantage on ability checks and attack rolls while the source of your fear is in sight, and you can't willingly move closer to the source.";
+      case "grappled": return "Grappled: your speed is 0 (yours is normally " + speed + " ft) and you can't benefit from any bonus to your speed. It ends if the grappler is incapacitated, or if something moves you out of their reach.";
+      case "incapacitated": return "Incapacitated: you can't take actions or reactions.";
+      case "invisible": return "Invisible: you can't be seen without magic or a special sense. Attack rolls against you have disadvantage, and your attack rolls have advantage.";
+      case "paralyzed": return "Paralyzed: you are incapacitated and can't move or speak. You automatically fail Strength and Dexterity saving throws, attack rolls against you have advantage, and any attack that hits you from within 5 feet is a critical hit.";
+      case "petrified": return "Petrified: you have been turned to solid stone. You are incapacitated, can't move or speak, and automatically fail Strength and Dexterity saving throws. Attack rolls against you have advantage, you have resistance to all damage, and you are immune to poison and disease. A long rest does not end this; it takes magic.";
+      case "poisoned": return "Poisoned: you have disadvantage on attack rolls and ability checks.";
+      case "prone": return "Prone: your only movement option is to crawl unless you stand up, and standing costs half your movement: with your " + speed + " ft speed, that is " + half + " ft. Your attack rolls have disadvantage. Attacks against you have advantage if the attacker is within 5 feet of you, and disadvantage if they are farther away.";
+      case "restrained": return "Restrained: your speed is 0 (yours is normally " + speed + " ft) and you can't benefit from any bonus to your speed. Attack rolls against you have advantage, your attack rolls have disadvantage, and you have disadvantage on Dexterity saving throws.";
+      case "stunned": return "Stunned: you are incapacitated, can't move, and can speak only falteringly. You automatically fail Strength and Dexterity saving throws, and attack rolls against you have advantage.";
+      case "unconscious": return "Unconscious: you are incapacitated, can't move or speak, and are unaware of your surroundings. You drop whatever you are holding and fall prone. You automatically fail Strength and Dexterity saving throws, attack rolls against you have advantage, and any attack that hits you from within 5 feet is a critical hit.";
+      case "exhaustion": {
+        var lvl = entry.level || 1;
+        var lines = [
+          "Disadvantage on ability checks.",
+          "Your speed is halved: your " + speed + " ft becomes " + half + " ft.",
+          "Disadvantage on attack rolls and saving throws.",
+          "Your hit point maximum is halved.",
+          "Your speed is reduced to 0.",
+          "Death."
+        ];
+        var parts = [];
+        for (var i = 0; i < lvl && i < 6; i++) parts.push("Level " + (i + 1) + ": " + lines[i]);
+        return "Exhaustion level " + lvl + " (the levels stack). " + parts.join(" ") + " A long rest with food and drink lowers exhaustion by one level.";
+      }
+      case "concentration": {
+        var spell = (ctx && ctx.spell) || "a spell";
+        return "Concentrating on " + spell + ". Concentration ends if you cast another concentration spell, drop to 0 hit points, or become incapacitated. When you take damage, the DM will call for a Constitution saving throw (DC 10, or half the damage taken if that is higher) to keep concentrating; the app does not roll that one for you.";
+      }
+    }
+    return "";
+  }
+  // The chip row for one holder. manage adds the clear buttons;
+  // attrs is stamped on every control (data-player on sheets,
+  // data-combatant on tracker rows); speed feeds the explanation.
+  function condChipsHtml(conditions, concentration, manage, attrs, speed) {
+    var html = "";
+    (conditions || []).forEach(function (e) {
+      html += '<span class="cond-chip-wrap"><button type="button" class="cond-chip" data-cond-chip="' + e.id + '" data-cond-speed="' + speed + '"' + (e.level ? ' data-cond-level="' + e.level + '"' : '') + attrs + '>' + escapeHtml(condLabel(e)) + '</button>' +
+        (manage ? '<button type="button" class="cond-x" data-mode="interact" data-cond-clear="' + e.id + '"' + attrs + ' aria-label="Clear ' + escapeHtml(condName(e.id)) + '">×</button>' : '') + '</span>';
+    });
+    if (concentration) {
+      html += '<span class="cond-chip-wrap"><button type="button" class="cond-chip conc" data-cond-chip="concentration" data-cond-speed="' + speed + '" data-cond-spell="' + escapeHtml(concentration.spell) + '"' + attrs + '>Concentration: ' + escapeHtml(concentration.spell) + '</button>' +
+        (manage ? '<button type="button" class="cond-x" data-mode="interact" data-cond-clear="concentration"' + attrs + ' aria-label="End concentration">×</button>' : '') + '</span>';
+    }
+    if (!html) html = '<span class="meta">No conditions.</span>';
+    return '<div class="cond-chips">' + html + '</div>';
+  }
+  function condOptionsHtml() {
+    return CONDITION_DEFS.map(function (d) { return '<option value="' + d.id + '">' + d.name + '</option>'; }).join("");
+  }
+  // Tap a chip, read what it does: the explanation panel lives in
+  // the same [data-cond-scope] block as the chips (the spell
+  // description pattern). View-only, so it binds in every mode.
+  function bindCondInfo(root) {
+    (root || document).querySelectorAll("[data-cond-chip]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var scope = btn.closest("[data-cond-scope]") || btn.closest(".card") || document;
+        var panel = scope.querySelector("[data-cond-info]");
+        if (!panel) return;
+        var id = btn.dataset.condChip;
+        var key = id + ":" + (btn.dataset.condLevel || "") + ":" + (btn.dataset.condSpell || "");
+        if (!panel.classList.contains("hidden") && panel.dataset.condFor === key) {
+          panel.classList.add("hidden"); panel.dataset.condFor = ""; return;
+        }
+        var entry = { id: id, level: btn.dataset.condLevel ? parseInt(btn.dataset.condLevel, 10) : null };
+        panel.textContent = condText(entry, { speed: parseInt(btn.dataset.condSpeed || "30", 10), spell: btn.dataset.condSpell || "" });
+        panel.dataset.condFor = key;
+        panel.classList.remove("hidden");
+      });
+    });
+  }
+  window.QTConditions = { list: condList, text: condText, afterRest: condAfterRest, concentrationSpells: CONCENTRATION_SPELLS };
 
   var CASTER_ABILITY = { bard: "cha", cleric: "wis", druid: "wis", paladin: "cha", ranger: "wis", sorcerer: "cha", warlock: "cha", wizard: "int" };
 
@@ -20469,8 +20746,7 @@ function noteAchievements() {
     for (var j = 0; j < nkeys.length; j++) {
       var nc = charByPlayer[nkeys[j]];
       if (!nc || !nc.name) continue;
-      var cn = String(nc.name).toLowerCase();
-      var hit = (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) || (n === "sylvie" && nc.player === "angela");
+      var hit = charNameHit(nc.name, n);
       if (!hit) continue;
       if (match) return null;
       match = nc;
@@ -20814,8 +21090,7 @@ function noteAchievements() {
     for (var i = 0; i < combatants.length; i++) {
       var n = normCombatName(combatants[i].name);
       if (!n) continue;
-      if (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) return combatants[i];
-      if (n === "sylvie" && c.player === "angela") return combatants[i];
+      if (charNameHit(c.name, n)) return combatants[i];
     }
     return null;
   }
@@ -20891,8 +21166,53 @@ function noteAchievements() {
 
   // Re-read one character row fresh, right before an RPC call, so the
   // values and the revision are never based on a stale render.
+
+  // Sheet condition writes (item 5) ride the same sanctioned path
+  // as every other sheet change: apply_character_change with kind
+  // "conditions" (owner-or-DM, like items), so the change is
+  // revision-checked and lands in the Recent changes list where it
+  // can be undone. change(conditions, concentration) returns
+  // {conditions?, concentration?} — a key left out stays as it is;
+  // concentration: null ends concentration.
+  async function sheetCondChange(player, change, detail) {
+    if (!isActingDm() && player !== myPlayerKey()) return;
+    var row = await readCharRow(player);
+    if (!row) { appAlert("Could not read the character. Check the connection and try again."); return; }
+    var next = change(condList(row.conditions), concOf(row));
+    if (!next) return;
+    var patch = {};
+    if (next.conditions) patch.conditions = next.conditions;
+    if (next.concentration !== undefined) patch.concentration = next.concentration;
+    var r = await callApplyChange(row.id, patch, row.revision, "conditions", detail, null, "manual");
+    if (!r.ok) {
+      appAlert(r.stale ? "That character just changed somewhere else. The list was reloaded; try again." : "Could not save that. Check the connection and try again.");
+      loadCharacters(); loadHomeParty();
+      return;
+    }
+    // In a fight the tracker owns this state, and the sheet's
+    // Spells tab can still set concentration mid-fight (a cast):
+    // mirror the same state onto the combatant row so the two
+    // faces agree and the battle-end write-back stays a no-op.
+    var cb = combatantForChar(row);
+    if (cb) {
+      var mres = await db.rpc("set_combatant_conditions", {
+        p_combatant_id: cb.id,
+        p_conditions: next.conditions || condList(cb.conditions),
+        p_concentration: next.concentration !== undefined ? next.concentration : concOf(cb)
+      });
+      if (mres && mres.error) console.warn("set_combatant_conditions:", mres.error.message || mres.error);
+      loadCombatants();
+    }
+    loadCharacters(); loadHomeParty();
+  }
+  function sheetConcentrate(player, spell) {
+    return sheetCondChange(player, function (conds) {
+      return { concentration: spell ? { spell: spell } : null };
+    }, spell ? "Concentration: " + spell : "Concentration ended");
+  }
+
   async function readCharRow(player) {
-    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name").eq("party_id", tableId()).eq("player", player).single();
+    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name, conditions, concentration").eq("party_id", tableId()).eq("player", player).single();
     if (res.error || !res.data) return null;
     return res.data;
   }
@@ -20902,7 +21222,7 @@ function noteAchievements() {
   // sheet): readCharRow keys on the current table, so it cannot
   // find a character seated elsewhere or sitting in the vault.
   async function readCharRowById(id) {
-    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name").eq("id", id).single();
+    var res = await db.from("characters").select("id, class, hp, max_hp, temp_hp, xp, gold, level, inventory, revision, slots_used, spells, spellbook, int, wis, cha, name, conditions, concentration").eq("id", id).single();
     if (res.error || !res.data) return null;
     return res.data;
   }
@@ -21271,6 +21591,7 @@ function noteAchievements() {
       appAlert(res.error.message || "Could not cast. Check the connection and try again.");
       return;
     }
+    if (CONCENTRATION_SPELLS[spell]) await sheetConcentrate(player, spell);
     if (healTarget) {
       var rolledHeal = rollSpellHeal(spell, level, row);
       var tRow = await readCharRow(healTarget.player);
@@ -21325,6 +21646,7 @@ function noteAchievements() {
       appAlert(res.error.message || "Could not cast. Check the connection and try again.");
       return;
     }
+    if (CONCENTRATION_SPELLS[spell]) await sheetConcentrate(player, spell);
     loadCharacters();
     loadHomeParty();
   }
@@ -21344,6 +21666,7 @@ function noteAchievements() {
       appAlert(res.error.message || "Could not cast. Check the connection and try again.");
       return;
     }
+    if (CONCENTRATION_SPELLS[spell]) await sheetConcentrate(player, spell);
     loadCharacters();
     loadHomeParty();
   }
@@ -21644,6 +21967,15 @@ function noteAchievements() {
   // it from the current HP, and the write-back is logged, so a bad
   // overwrite can still be undone from the card.
   var battleBaseline = {};
+  // Item 5: combatant id -> {user_id, player, name, race} for the
+  // linked character, filled by loadCombatants, so a tracker row
+  // can offer condition controls to the character's own player
+  // (combatant writes themselves are DM-only by policy).
+  var combatantOwners = {};
+  // One-line surface for a concentration drop the database made
+  // on its own (a combatant reaching 0 HP ends concentration);
+  // set by changeCombatantHp, shown once by renderCombatants.
+  var battleCondNote = "";
 
   // Wave 2 achievements: per-battle facts only the app can know,
   // accumulated while a battle runs and reported to the
@@ -21803,14 +22135,14 @@ function noteAchievements() {
   async function snapshotBattleBaseline() {
     battleBaseline = {};
     if (!configured) return;
-    var res = await db.from("characters").select("player, hp, temp_hp, max_hp, level").eq("party_id", tableId());
+    var res = await db.from("characters").select("player, hp, temp_hp, max_hp, level, conditions, concentration").eq("party_id", tableId());
     if (res.error || !res.data) return;
     res.data.forEach(function (c) {
       if (isNpcPlayer(c.player)) return;
       // max_hp and level ride along for the write-back guard: a
       // card whose scale or level changed mid-battle was re-based
       // (level-up), and the tracker no longer owns its HP.
-      battleBaseline[c.player] = { hp: c.hp, temp_hp: c.temp_hp || 0, max_hp: c.max_hp, level: c.level };
+      battleBaseline[c.player] = { hp: c.hp, temp_hp: c.temp_hp || 0, max_hp: c.max_hp, level: c.level, conditions: condList(c.conditions), concentration: concOf(c) };
     });
   }
 
@@ -21822,10 +22154,8 @@ function noteAchievements() {
     var n = normCombatName(cbName);
     if (!n) return null;
     for (var i = 0; i < rows.length; i++) {
-      var cn = String(rows[i].name || "").toLowerCase();
-      if (!cn) continue;
-      if (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) return rows[i];
-      if (n === "sylvie" && rows[i].player === "angela") return rows[i];
+      if (!rows[i].name) continue;
+      if (charNameHit(rows[i].name, n)) return rows[i];
     }
     return null;
   }
@@ -21907,12 +22237,51 @@ function noteAchievements() {
     return r3.ok ? "written" : "abort";
   }
 
+  // Names whose condition write-back the moved-on guard kept on
+  // the sheet, named afterwards like the HP skips.
+  var writeBackCondSkips = [];
+
+  // Write one combatant's conditions back to its character, the
+  // same ownership handoff as HP: if the sheet still holds what
+  // the baseline snapshot took, the tracker's state lands; if the
+  // sheet's conditions changed during the fight (a cast from the
+  // Spells tab mirrors to both, so this means a deliberate sheet
+  // edit), the sheet stands and the skip is named.
+  async function writeBackConditions(combatant, char) {
+    var row = await readCharRow(char.player);
+    if (!row) return false;
+    var cbConds = condList(combatant.conditions);
+    var cbConc = concOf(combatant);
+    if (condEqual(row.conditions, cbConds) && concEqual(row.concentration, cbConc)) return true;
+    var base = battleBaseline[char.player];
+    if (base && (!condEqual(row.conditions, base.conditions) || !concEqual(row.concentration, base.concentration))) {
+      writeBackCondSkips.push(char.name);
+      return true;
+    }
+    var patch = { conditions: cbConds, concentration: cbConc };
+    var r = await callApplyChange(row.id, patch, row.revision, "conditions", "Battle: conditions at the end of the fight", null, "battle");
+    if (r.ok) return true;
+    if (r.stale) {
+      var row2 = await readCharRow(char.player);
+      if (!row2) return false;
+      if (condEqual(row2.conditions, cbConds) && concEqual(row2.concentration, cbConc)) return true;
+      if (base && (!condEqual(row2.conditions, base.conditions) || !concEqual(row2.concentration, base.concentration))) {
+        writeBackCondSkips.push(char.name);
+        return true;
+      }
+      var r2 = await callApplyChange(row2.id, patch, row2.revision, "conditions", "Battle: conditions at the end of the fight", null, "battle");
+      return r2.ok;
+    }
+    return false;
+  }
+
   // Write back every player combatant's HP, tracking which ones
   // resolved so a retry never re-applies one. Returns true when all
   // resolved (written or kept); false aborts the clear and keeps the
   // combatants in place.
   async function writeBackBattle() {
     writeBackSkips = [];
+    writeBackCondSkips = [];
     var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("party_id", tableId());
     var rows = (!rowsRes.error && rowsRes.data) ? rowsRes.data.filter(function (r) { return r.join_mode !== "pending" && !r.dismissed; }) : [];
     var seen = {};
@@ -21929,6 +22298,11 @@ function noteAchievements() {
         appAlert("Could not write back " + list[i].char.name + "'s HP. The battle is still there, nothing was cleared.");
         return false;
       }
+      var cok = await writeBackConditions(list[i].combatant, list[i].char);
+      if (!cok) {
+        appAlert("Could not write back " + list[i].char.name + "'s conditions. The battle is still there, nothing was cleared.");
+        return false;
+      }
     }
     return true;
   }
@@ -21937,6 +22311,7 @@ function noteAchievements() {
   // removed by hand). Returns false when the removal must be aborted.
   async function writeBackSingle(cb) {
     writeBackSkips = [];
+    writeBackCondSkips = [];
     var rowsRes = await db.from("characters").select("player, name, join_mode, dismissed").eq("party_id", tableId());
     var rows = (!rowsRes.error && rowsRes.data) ? rowsRes.data.filter(function (r) { return r.join_mode !== "pending" && !r.dismissed; }) : [];
     var ch = matchCharForCombatant(cb.name, rows);
@@ -21944,6 +22319,11 @@ function noteAchievements() {
     var result = await writeBackOne(cb, ch);
     if (result === "abort") {
       appAlert("Could not write back " + ch.name + "'s HP. The fighter stays in the battle.");
+      return false;
+    }
+    var cok = await writeBackConditions(cb, ch);
+    if (!cok) {
+      appAlert("Could not write back " + ch.name + "'s conditions. The fighter stays in the battle.");
       return false;
     }
     return true;
@@ -21954,10 +22334,16 @@ function noteAchievements() {
   // like a lost write-back. Called by the clear / last-fighter
   // flows after the battle is gone.
   function noteWriteBackSkips() {
-    if (!writeBackSkips.length) return;
-    var names = writeBackSkips.slice();
-    writeBackSkips = [];
-    appAlert("Battle cleared. The tracker HP was not written back for " + names.join(", ") + " — " + (names.length === 1 ? "that card changed" : "those cards changed") + " after the fight (level up, rest, or a later edit), so the current HP on the card stands.");
+    if (writeBackSkips.length) {
+      var names = writeBackSkips.slice();
+      writeBackSkips = [];
+      appAlert("Battle cleared. The tracker HP was not written back for " + names.join(", ") + " — " + (names.length === 1 ? "that card changed" : "those cards changed") + " after the fight (level up, rest, or a later edit), so the current HP on the card stands.");
+    }
+    if (writeBackCondSkips.length) {
+      var cnames = writeBackCondSkips.slice();
+      writeBackCondSkips = [];
+      appAlert("Battle cleared. Conditions were not written back for " + cnames.join(", ") + " — the conditions on the sheet changed during the fight, so the sheet's conditions stand.");
+    }
   }
 
   function textLines(text) {
@@ -23050,6 +23436,11 @@ function noteAchievements() {
     var hpText = (displayHp === null || displayHp === undefined ? "-" : displayHp) +
       " / " + (displayMaxHp === null || displayMaxHp === undefined ? "-" : displayMaxHp);
     var tempHp = c.temp_hp || 0;
+    // Conditions follow the same ownership as HP (item 5): while
+    // a matching combatant exists, the tracker owns the state and
+    // the card shows the combatant's; otherwise the sheet's own.
+    var dispConds = inCombat ? condList(combatant.conditions) : condList(c.conditions);
+    var dispConc = inCombat ? concOf(combatant) : concOf(c);
     var items = textLines(c.inventory);
     var canUseItem = (isActingDm() || p.player === myPlayerKey()) && !isNpc;
     var invHtml = items.length
@@ -23150,9 +23541,15 @@ function noteAchievements() {
               picker = '<div class="slot-picker hidden" data-slot-picker>' + levelBtns + ritualBtn + '</div>';
             }
           }
+          var concUi = "";
+          if (CONCENTRATION_SPELLS[name]) {
+            var isConc = !!dispConc && dispConc.spell === name;
+            concUi = ' <span class="conc-tag">Concentration</span>' +
+              (canCastThis ? ' <button type="button" class="small" data-mode="interact" data-concentrate data-cast-spell="' + escapeHtml(name) + '" data-player="' + p.player + '">' + (isConc ? "Concentrating — end it" : "Concentrate") + '</button>' : '');
+          }
           spellGroupHtml += '<div class="spell-row">' + castBtn +
             ' <button type="button" class="story-help-btn spell-help" data-spell-desc>?</button>' +
-            ' <span>' + escapeHtml(name) + '</span>' + picker +
+            ' <span>' + escapeHtml(name) + '</span>' + concUi + picker +
             '<div class="spell-desc hidden" data-spell-desc-text>' + escapeHtml(desc) + '</div></div>';
         });
       });
@@ -23316,6 +23713,14 @@ function noteAchievements() {
       hdBtns + '</div>' +
       '<div class="death-saves"><span>Death Saves</span><span class="ds-group"><span class="ds-label">Success</span>' + deathSaveDots(c, "success", p.player) + '</span><span class="ds-group"><span class="ds-label">Failure</span>' + deathSaveDots(c, "failure", p.player) + '</span></div>' +
       healActionsHtml +
+      '<div class="cond-section" data-cond-scope><p><strong>Conditions</strong></p>' +
+      condChipsHtml(dispConds, dispConc, canEdit && !inCombat, ' data-player="' + p.player + '"', speedFor(c.race)) +
+      '<div class="cond-info hidden" data-cond-info></div>' +
+      (canEdit ? (inCombat
+        ? '<p class="meta">During a fight, conditions are set in the Battle tab.</p>'
+        : '<div class="cond-add"><label>Add a condition <select data-cond-select data-player="' + p.player + '">' + condOptionsHtml() + '</select></label>' +
+          '<button type="button" class="small" data-mode="interact" data-cond-add data-player="' + p.player + '">Add</button></div>') : '') +
+      '</div>' +
       '<p><strong>Saving Throws</strong></p><div class="sheet-list">' + savesHtml + '</div>' +
       '<p><strong>Skills</strong></p><div class="sheet-list">' + skillsHtml + '</div>' +
       '<p class="meta">Passive Perception ' + (10 + perc.bonus) + '</p>' +
@@ -23340,8 +23745,8 @@ function noteAchievements() {
       return '<div class="card sheet' + (open ? ' card-open' : '') + '">' +
         '<div class="npc-summary" data-card-toggle="' + p.player + '">' + picHtml +
         '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
-        '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
-        '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
+        '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +        '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
+        (condSummary(dispConds, dispConc) ? '<span class="meta">' + escapeHtml(condSummary(dispConds, dispConc)) + '</span>' : '') +
         '</div>' +
         hpBtns +
         '<span class="card-chevron" aria-hidden="true">' + (open ? '▴' : '▾') + '</span>' +
@@ -23358,8 +23763,8 @@ function noteAchievements() {
     return '<div class="card sheet npc' + (open ? ' card-open' : '') + '">' +
       '<div class="npc-summary" data-card-toggle="' + p.player + '">' + picHtml +
       '<div class="npc-id"><span class="name">' + escapeHtml(c.name || "Unnamed") + '</span>' +
-      '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +
-      '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
+      '<span class="meta">' + escapeHtml(c.race || "") + (c.race && c.class ? " " : "") + escapeHtml(c.class || "") + ' - Level ' + (c.level === null || c.level === undefined ? "-" : c.level) + '</span>' +      '<span class="meta">HP ' + hpText + (tempHp > 0 ? ' + ' + tempHp + ' temp' : '') + (inCombat ? ' · In combat' : '') + ' · <span class="nowrap">AC ' + (c.ac === null || c.ac === undefined ? "-" : c.ac) + '</span></span>' +
+      (condSummary(dispConds, dispConc) ? '<span class="meta">' + escapeHtml(condSummary(dispConds, dispConc)) + '</span>' : '') +
       joinHtml + '</div>' +
       hpBtns +
       '<span class="card-chevron" aria-hidden="true">' + (open ? '▴' : '▾') + '</span>' +
@@ -23392,6 +23797,41 @@ function noteAchievements() {
   function bindCharCards(root) {
     bindCharSheetTabs(root);
     root = root || document;
+    bindCondInfo(root);
+    root.querySelectorAll("[data-cond-clear]").forEach(function (btn) {
+      if (!btn.dataset.player) return; // tracker chips bind in renderCombatants
+      btn.addEventListener("click", function () {
+        var player = btn.dataset.player;
+        var id = btn.dataset.condClear;
+        if (id === "concentration") {
+          sheetConcentrate(player, null);
+        } else {
+          sheetCondChange(player, function (conds) {
+            return { conditions: condRemove(conds, id) };
+          }, "Condition cleared: " + condName(id));
+        }
+      });
+    });
+    root.querySelectorAll("[data-cond-add]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var scope = btn.closest("[data-cond-scope]") || btn.closest(".card") || document;
+        var sel = scope.querySelector("[data-cond-select]");
+        if (!sel || !sel.value) return;
+        var id = sel.value;
+        sheetCondChange(btn.dataset.player, function (conds) {
+          return { conditions: condAdd(conds, id) };
+        }, id === "exhaustion" ? "Exhaustion raised" : "Condition: " + condName(id));
+      });
+    });
+    root.querySelectorAll("[data-concentrate]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var spell = btn.dataset.castSpell;
+        var row = charByPlayer[btn.dataset.player];
+        var cur = row ? concOf(row) : null;
+        if (cur && cur.spell === spell) sheetConcentrate(btn.dataset.player, null);
+        else sheetConcentrate(btn.dataset.player, spell);
+      });
+    });
     // The whole bar is the toggle (v396, Nathan 2026-12-09 ~18:57
     // PT): the card's summary and its scores row carry
     // data-card-toggle, and a tap anywhere on them expands or
@@ -24311,41 +24751,136 @@ function noteAchievements() {
     return null;
   }
 
-  async function loadDiceRollers() {
-    var sel = $("dice-roller");
-    if (!sel || !configured) return;
+  // Fix-batch 169 (Nathan's ruling, 2026-12-19): "Rolling as"
+  // belongs to the signed-in player by default. It resets to
+  // their own character at two moments — a fresh page load, and
+  // a campaign switch (their own character in that campaign) —
+  // and a deliberate hand-pick of someone else (a tablemate
+  // rolling on this phone) lasts until the next reset or the
+  // Back to mine button. diceRollerResetPending starts set (the
+  // page just loaded) and is set again by switchCampaignInPlace;
+  // the first loadDiceRollers after either consumes it.
+  var diceRollerResetPending = true;
+  var diceOwnRoller = null;
+
+  // The dropdown's names for a set of character rows: every
+  // seated character's short name, the DM's companions, "DM".
+  function diceRollerNames(rows) {
     var names = [];
-    var res = await db.from("characters").select("name, join_mode").eq("party_id", tableId()).eq("dismissed", false);
-    if (!res.error && res.data) {
-      res.data.forEach(function (c) {
-        if (c.join_mode === "pending") return;
-        var short = shortCharName(c.name);
-        if (names.indexOf(short) === -1) names.push(short);
-      });
-    }
+    (rows || []).forEach(function (c) {
+      if (c.join_mode === "pending") return;
+      var short = shortCharName(c.name);
+      if (names.indexOf(short) === -1) names.push(short);
+    });
     // The DM's party companions, who roll but are not character rows.
     ["cleric", "wizard", "fighter"].forEach(function (key) {
       var entry = npcRosterByKey(key);
       if (entry && names.indexOf(entry.name) === -1) names.push(entry.name);
     });
     names.push("DM");
+    return names;
+  }
+
+  // The signed-in player's own default roller for this table:
+  // their character here, resolved by identity, never by a name
+  // written into the code. A row owned by my account (user_id)
+  // wins — preferring the one seated in the current campaign
+  // when I have several at the table — then a row carrying my
+  // player key. With several owned rows in one campaign the
+  // first stands (the dropdown still offers the rest by hand).
+  function ownDiceRollerName(rows, names) {
+    var seated = (rows || []).filter(function (r) { return r.join_mode !== "pending"; });
+    var pick = null;
+    if (currentUser) {
+      var owned = seated.filter(function (r) { return r.user_id && r.user_id === currentUser.id; });
+      if (owned.length) {
+        var inCampaign = owned.filter(function (r) { return r.campaign_id && r.campaign_id === campaignId(); });
+        pick = (inCampaign.length ? inCampaign : owned)[0];
+      }
+    }
+    if (!pick) {
+      var key = myPlayerKey();
+      if (key) {
+        for (var i = 0; i < seated.length; i++) {
+          if (seated[i].player === key) { pick = seated[i]; break; }
+        }
+      }
+    }
+    if (!pick) return null;
+    var short = shortCharName(pick.name);
+    return names.indexOf(short) !== -1 ? short : null;
+  }
+
+  function updateDiceMineButton() {
+    var btn = $("dice-roller-mine");
+    var sel = $("dice-roller");
+    if (!btn || !sel) return;
+    btn.classList.toggle("hidden", !diceOwnRoller || sel.value === diceOwnRoller);
+  }
+
+  // Back to mine: one tap back to my own character, with the
+  // button itself saying where it landed. A fresh read, so a
+  // character seated since the tab loaded still counts.
+  async function diceRollerBackToMine(btn) {
+    if (!configured) return;
+    var res = await db.from("characters").select("name, player, user_id, campaign_id, join_mode").eq("party_id", tableId()).eq("dismissed", false).order("name");
+    var rows = (!res.error && res.data) ? res.data : [];
+    var names = diceRollerNames(rows);
+    var own = ownDiceRollerName(rows, names);
+    if (!own) {
+      appAlert("You have no character at this table yet, so there is no roller of your own to go back to.");
+      return;
+    }
+    diceOwnRoller = own;
+    var sel = $("dice-roller");
+    if (sel) {
+      sel.value = own;
+      try { window.localStorage.setItem("hub-dice-roller", own); } catch (e) {}
+    }
+    buildModSourcePicker();
+    updateDiceMineButton();
+    if (btn) {
+      var old = btn.textContent;
+      btn.textContent = "Rolling as " + own;
+      btn.disabled = true;
+      setTimeout(function () { btn.textContent = old; btn.disabled = false; updateDiceMineButton(); }, 1500);
+    }
+  }
+
+  async function loadDiceRollers() {
+    var sel = $("dice-roller");
+    if (!sel || !configured) return;
+    var rows = [];
+    var res = await db.from("characters").select("name, player, user_id, campaign_id, join_mode").eq("party_id", tableId()).eq("dismissed", false).order("name");
+    if (!res.error && res.data) rows = res.data;
+    var names = diceRollerNames(rows);
     var cur = sel.value;
     sel.innerHTML = names.map(function (n) {
       return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + '</option>';
     }).join("");
+    var own = ownDiceRollerName(rows, names);
+    diceOwnRoller = own;
+    var reset = diceRollerResetPending;
+    diceRollerResetPending = false;
     var stored = null;
     try { stored = window.localStorage.getItem("hub-dice-roller"); } catch (e) {}
     var picked = null;
-    if (cur && names.indexOf(cur) !== -1) {
+    if (reset) {
+      // A fresh load or a campaign switch: my own character
+      // first, whatever this device rolled as last time.
+      picked = own || await detectDeviceRoller(names);
+      if (!picked) picked = names[0] || "DM";
+    } else if (cur && names.indexOf(cur) !== -1) {
       picked = cur;
     } else if (stored && names.indexOf(stored) !== -1) {
       picked = stored;
     } else {
-      picked = await detectDeviceRoller(names);
+      picked = own || await detectDeviceRoller(names);
       if (!picked) picked = names[0] || "DM";
     }
     sel.value = picked;
     try { window.localStorage.setItem("hub-dice-roller", picked); } catch (e) {}
+    updateDiceMineButton();
   }
 
   // Modifier auto-fill: pick an ability, skill, or saving throw and the
@@ -24510,7 +25045,7 @@ function noteAchievements() {
 
   // 3D physics roller (Perf Batch B): the dice3d module no longer
   // loads at boot. The first Dice tab open, the first visit to the
-  // dice Design section in Settings, or the first roll starts the
+  // dice Design section, or the first roll starts the
   // load through ensureDice3D(); while it is in flight the tray area
   // and the Design section show a loading line (never a dead tap),
   // and a failed load shows an honest line with a retry button. The
@@ -24547,12 +25082,12 @@ function noteAchievements() {
       }
     }
   }
-  // The dice Design disclosure lives in Settings (Display tab),
-  // but it was only unhidden and populated by initDice3D, which
-  // runs when the Dice tab loads. Going straight to Settings left
-  // the section with no Design control at all (fix-batch #46).
-  // This shows it and fills the pickers whenever Settings renders,
-  // and initDice3D calls it too, so the pickers are built exactly
+  // The dice Design disclosure lives on the Dice tab, under the
+  // tray (fix-batch 172; it lived in Settings before that, where
+  // going straight to Settings once left it unpopulated —
+  // fix-batch #46). This shows it and fills the pickers;
+  // initDice3D calls it when the Dice tab loads, and the Dice
+  // designer pin calls it too, so the pickers are built exactly
   // once. Perf Batch B: it also starts the engine load when the
   // module is not in yet, with the status line as feedback.
   function showDiceDesign() {
@@ -24615,12 +25150,31 @@ function noteAchievements() {
     return null;
   }
 
-  function saveRoll(roller, label, result, detail, natural) {
+  async function saveRoll(roller, label, result, detail, natural) {
+    // Fix-batch 170: the roll carries its character's id, resolved
+    // the same way the modifier picker resolves it (charForRoller),
+    // so the achievements trigger credits the deed by identity —
+    // a character id — instead of matching the roller's short name
+    // against the holder's player key, which never matched and
+    // silently cost every Dice-tab roll its achievements. A roll
+    // that resolves to no character row (the DM, a companion)
+    // stores null, as before.
+    var characterId = null;
+    try {
+      var rows = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; });
+      if (!rows.length) {
+        var cres = await db.from("characters").select("*").eq("party_id", tableId()).eq("dismissed", false);
+        if (!cres.error && cres.data) rows = cres.data.filter(function (r) { return r.join_mode !== "pending"; });
+      }
+      var rc = charForRoller(roller, rows);
+      if (rc && rc.id) characterId = rc.id;
+    } catch (e) {}
     db.from("rolls").insert({ campaign_id: campaignId(),
       roller: roller,
       label: label,
       result: result,
       detail: detail,
+      character_id: characterId,
       natural: (natural === undefined || natural === null) ? null : natural
     }).select("id").single().then(function (res) {
       if (res.error) {
@@ -24912,6 +25466,12 @@ function noteAchievements() {
       return;
     }
     combatants = res.data || [];
+    battleCondNote = "";
+    combatantOwners = {};
+    var ownRes = await db.from("characters").select("id, user_id, player, name, race").eq("party_id", tableId());
+    if (!ownRes.error && ownRes.data) {
+      ownRes.data.forEach(function (ch) { combatantOwners[ch.id] = ch; });
+    }
     var wasActive = battleActive;
     battleActive = combatants.length > 0;
     await loadBattleState();
@@ -25111,6 +25671,27 @@ function noteAchievements() {
         '</div>'
       : '';
     var word = combatantHealthWord(c);
+    var conds = condList(c.conditions);
+    var conc = concOf(c);
+    var ownCb = !!(live && c.character_id && combatantOwners[c.character_id] &&
+      currentUser && combatantOwners[c.character_id].user_id === currentUser.id);
+    var canCond = !!(live && (dm || ownCb));
+    var condSection = "";
+    if (conds.length || conc || canCond) {
+      condSection = '<div class="cond-section" data-cond-scope>' +
+        condChipsHtml(conds, conc, canCond, ' data-combatant="' + c.id + '"', combatantSpeed(c)) +
+        '<div class="cond-info hidden" data-cond-info></div>' +
+        (canCond
+          ? '<button type="button" class="small" data-cond-toggle="' + c.id + '">Set conditions</button>' +
+            '<div class="cond-edit hidden" data-cond-editor="' + c.id + '">' +
+            '<select data-cond-select-cb="' + c.id + '">' + condOptionsHtml() + '</select>' +
+            '<button type="button" class="small" data-mode="interact" data-cond-add-cb="' + c.id + '">Add</button>' +
+            '<input type="text" data-conc-input-cb="' + c.id + '" placeholder="Concentrating on (spell name)" value="' + (conc ? escapeHtml(conc.spell) : '') + '">' +
+            '<button type="button" class="small" data-mode="interact" data-conc-set-cb="' + c.id + '">Set concentration</button>' +
+            '</div>'
+          : '') +
+        '</div>';
+    }
     return '<div class="card combatant' + (isCurrent ? " current" : "") + '">' +
       '<p class="title">' + escapeHtml(c.name) + ' ' +
       '<span class="init">(Init ' + c.initiative + ')</span> ' +
@@ -25121,6 +25702,7 @@ function noteAchievements() {
       (word ? '<span class="hp-word">' + word + '</span>' : '') +
       hpBtns + '</div>' +
       (c.note ? '<p>' + escapeHtml(c.note) + '</p>' : '') +
+      condSection +
       actions + '</div>';
   }
 
@@ -25191,6 +25773,7 @@ function noteAchievements() {
         // "No combatants yet".
         list.innerHTML = battleDecidedHtml();
         bindBattleDetail(list);
+      bindCondInfo(list);
       } else {
         list.innerHTML = '<p class="empty">No combatants yet. Add the fighters above.</p>';
       }
@@ -25200,13 +25783,49 @@ function noteAchievements() {
       if (roundEl) roundEl.textContent = "";
       list.innerHTML = battleDecidedHtml();
       bindBattleDetail(list);
+      bindCondInfo(list);
       renderAreaTokens();
       return;
     }
     if (roundEl) roundEl.innerHTML = battleNowHtml();
-    list.innerHTML = combatants.map(function (c, i) {
-      return combatantCardHtml(c, i, true);
-    }).join("");
+    list.innerHTML = (battleCondNote ? '<div class="cond-note">' + escapeHtml(battleCondNote) + '</div>' : '') +
+      combatants.map(function (c, i) {
+        return combatantCardHtml(c, i, true);
+      }).join("");
+    bindCondInfo(list);
+    list.querySelectorAll("[data-cond-toggle]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var ed = list.querySelector('[data-cond-editor="' + btn.dataset.condToggle + '"]');
+        if (ed) ed.classList.toggle("hidden");
+      });
+    });
+    list.querySelectorAll("[data-cond-clear]").forEach(function (btn) {
+      if (!btn.dataset.combatant) return;
+      btn.addEventListener("click", function () {
+        var cb = combatants.find(function (x) { return x.id === btn.dataset.combatant; });
+        if (!cb) return;
+        var id = btn.dataset.condClear;
+        if (id === "concentration") combatantCondChange(cb, condList(cb.conditions), null);
+        else combatantCondChange(cb, condRemove(cb.conditions, id), concOf(cb));
+      });
+    });
+    list.querySelectorAll("[data-cond-add-cb]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var cb = combatants.find(function (x) { return x.id === btn.dataset.condAddCb; });
+        var sel = list.querySelector('[data-cond-select-cb="' + btn.dataset.condAddCb + '"]');
+        if (!cb || !sel || !sel.value) return;
+        combatantCondChange(cb, condAdd(cb.conditions, sel.value), concOf(cb));
+      });
+    });
+    list.querySelectorAll("[data-conc-set-cb]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var cb = combatants.find(function (x) { return x.id === btn.dataset.concSetCb; });
+        var input = list.querySelector('[data-conc-input-cb="' + btn.dataset.concSetCb + '"]');
+        if (!cb || !input) return;
+        var spell = (input.value || "").trim();
+        combatantCondChange(cb, condList(cb.conditions), spell ? { spell: spell } : null);
+      });
+    });
     document.querySelectorAll("[data-combat-hp]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         changeCombatantHp(btn.dataset.id, parseInt(btn.dataset.combatHp, 10));
@@ -25294,9 +25913,24 @@ function noteAchievements() {
     loadCombatants();
   }
 
+  // Tracker condition writes go through set_combatant_conditions:
+  // combatant rows are DM-write by policy, and the RPC is the one
+  // door that also lets the linked character's own player in.
+  async function combatantCondChange(cb, conditions, concentration) {
+    var res = await db.rpc("set_combatant_conditions", {
+      p_combatant_id: cb.id, p_conditions: conditions, p_concentration: concentration
+    });
+    if (res && res.error) {
+      appAlert(gateErrorMessage(res.error) || "Could not save that. Check the connection and try again.");
+    }
+    loadCombatants();
+  }
+
   async function changeCombatantHp(id, delta) {
     if (!isActingDm()) return; // combat state is DM-only
     var healEntry = null;
+    var dropTarget = combatants.find(function (x) { return x.id === id; });
+    var dropConc = dropTarget ? concOf(dropTarget) : null;
     var res = await combatRetry(async function () {
       var c = combatants.find(function (x) { return x.id === id; });
       if (!c) return { error: null };
@@ -25325,7 +25959,14 @@ function noteAchievements() {
         });
       }
     }
-    loadCombatants();
+    await loadCombatants();
+    // Reaching 0 HP ends concentration in the database (the
+    // combatants trigger); say so on the tracker instead of the
+    // chip silently vanishing.
+    if (dropTarget && dropConc && dropTarget.hp + delta <= 0) {
+      battleCondNote = dropTarget.name + "'s concentration on " + dropConc.spell + " ended — they dropped to 0 HP.";
+      renderCombatants();
+    }
   }
 
   // ---------- Enemy reference and combatant auto-fill ----------
@@ -25350,6 +25991,28 @@ function noteAchievements() {
 
   function normCombatName(name) {
     return String(name || "").toLowerCase().trim().replace(/\s+\d+$/, "");
+  }
+
+  // Does a hand-typed name (a combatant, a roll) mean this
+  // character? The match the battle code has always used — the
+  // typed name inside the character's name, or the character's
+  // first name inside the typed name — plus one generalisation:
+  // a familiar short form of the first name also matches when
+  // the two share at least their first four letters (a nickname
+  // is rarely the full first word spelled out). This replaces a
+  // hard-coded nickname-to-player special case that named one
+  // table's players in the code (names rule, 2026-12-19): the
+  // rule is now the same for every character at every table.
+  // Callers that must never guess between two characters use
+  // the unique-match wrappers, which refuse on a second hit.
+  function charNameHit(charName, n) {
+    var cn = String(charName || "").toLowerCase();
+    if (!cn || !n) return false;
+    var first = cn.split(" ")[0];
+    if (cn.indexOf(n) !== -1 || n.indexOf(first) !== -1) return true;
+    var i = 0;
+    while (i < n.length && i < first.length && n.charAt(i) === first.charAt(i)) i++;
+    return i >= 4;
   }
 
   function findEnemy(name) {
@@ -25379,10 +26042,8 @@ function noteAchievements() {
     if (!n) return null;
     var chars = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; });
     for (var i = 0; i < chars.length; i++) {
-      var cn = String(chars[i].name || "").toLowerCase();
-      if (!cn) continue;
-      if (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) return chars[i];
-      if (n === "sylvie" && chars[i].player === "angela") return chars[i];
+      if (!chars[i].name) continue;
+      if (charNameHit(chars[i].name, n)) return chars[i];
     }
     return null;
   }
@@ -25396,9 +26057,8 @@ function noteAchievements() {
     var chars = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; });
     var match = null;
     for (var i = 0; i < chars.length; i++) {
-      var cn = String(chars[i].name || "").toLowerCase();
-      if (!cn) continue;
-      var hit = (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) || (n === "sylvie" && chars[i].player === "angela");
+      if (!chars[i].name) continue;
+      var hit = charNameHit(chars[i].name, n);
       if (!hit) continue;
       if (match) return null;
       match = chars[i];
@@ -25481,7 +26141,14 @@ function noteAchievements() {
     // highlight matches by ID and two same-named characters never
     // collide. Enemies, NPCs, and ambiguous names leave it null.
     var pc = findPlayerCharUnique(name);
-    if (pc) row.character_id = pc.id;
+    if (pc) {
+      row.character_id = pc.id;
+      // The tracker takes ownership of the character's conditions
+      // for the fight: seed the row from the sheet, and the
+      // battle-end write-back returns whatever the tracker holds.
+      row.conditions = condList(pc.conditions);
+      row.concentration = concOf(pc);
+    }
     var res = await combatRetry(function () { return db.from("combatants").insert(row); });
     if (res.error) {
       appAlert("Could not add the combatant. Check the connection and try again.");
@@ -25974,10 +26641,28 @@ function noteAchievements() {
   // the row; musicCurrentFile is the file this phone is playing now.
   // Pause is per-device only (the Music tab says so too): pausing
   // here writes nothing shared, and this phone never pauses because
-  // the other phone paused. The row's `playing` flag is retired —
-  // nothing reads or writes it for pause sync any more.
+  // the other phone paused. The row's `playing` flag is not pause
+  // sync — it is the shared stop (fix-batch 165, next block).
   var musicSharedTrack = null;
   var musicSharedStartedAt = null;
+  // Fix-batch 165: the shared stop. The campaign DM can stop the
+  // table's music for everyone (Music tab and music panel): the
+  // stop writes playing=false with stopped_at set, and every
+  // device following the row halts. A start that may speak for
+  // the table writes playing=true and clears stopped_at, which
+  // is also what makes the music-start notification's
+  // false-to-true flip real again. stopped_at is what makes the
+  // stop safe to read: rows written before the stop existed sit
+  // at playing=false with stopped_at null, and no device may
+  // halt for those. musicSharedStoppedAt mirrors the row;
+  // musicStopInForce is the judged state; musicStopExemptAt
+  // remembers a stop this device deliberately played past with
+  // its own Play (a local listen, not a restart of the table),
+  // so its own resync does not halt what it chose to hear — a
+  // newer stop halts it like everyone else.
+  var musicSharedStoppedAt = null;
+  var musicStopInForce = false;
+  var musicStopExemptAt = null;
   var musicCurrentFile = "";
   try {
     var mv = parseFloat(localStorage.getItem("hub-music-volume"));
@@ -26811,7 +27496,6 @@ function noteAchievements() {
     if (!musicReady || !track) return;
     var now = new Date().toISOString();
     musicSharedTrack = track.file;
-    musicSharedStartedAt = Date.parse(now);
     try {
       // The mood rides along in the same write (tap-to-play can pick
       // a track from another mood, and the other phone must never see
@@ -26820,12 +27504,38 @@ function noteAchievements() {
       // track of the new mood first). In every existing flow the
       // value written is the mood already in force, so the extra
       // field changes nothing for them.
-      await db.from("music_state").update({ track: track.file, started_at: now, mood: musicMood, updated_at: now }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+      // Fix-batch 165: a start that may speak for the table also
+      // marks the row playing and clears any stop, in the same
+      // write, so followers never see a fresh track under a
+      // standing stop.
+      // Fix pass (checker break): a start that may NOT speak for
+      // the table — a player's local listen past a standing stop —
+      // writes neither the flags nor started_at: a local listen
+      // must not move the shared clock under a stop (the first
+      // version moved it, and a fresh device could then judge the
+      // stop already answered). And a non-DM table-speaking write
+      // applies its flag fields only while the row still shows no
+      // stop, so a stop that landed since this device last judged
+      // the row cannot be cleared by its write either — the row,
+      // not this device's possibly stale judgement, decides.
+      var flags = musicStartFlagFields();
+      var patch = { track: track.file, mood: musicMood, updated_at: now };
+      if (flags.playing !== undefined) {
+        patch.started_at = now;
+        musicSharedStartedAt = Date.parse(now);
+        patch.playing = true;
+        patch.stopped_at = null;
+        musicJudgeStop(true, null, now);
+        musicStopExemptAt = null;
+      }
+      var q = db.from("music_state").update(patch).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+      if (flags.playing !== undefined && !isDm()) q = q.is("stopped_at", null);
+      await q;
     } catch (e) { /* offline: the other phone just picks its own track */ }
   }
-  // Which phone this is, for the music-start notification (Milo is
-  // Nathan's phone, Sylvie is Angela's). Read from the roller dropdown,
-  // which the hub already sets per device.
+  // Which phone this is, for the music-start notification (the
+  // roller's character names the phone's player). Read from the
+  // roller dropdown, which the hub already sets per device.
   function musicDeviceName() {
     var roller = null;
     try {
@@ -27393,7 +28103,7 @@ function noteAchievements() {
   // reshuffles the queue if the mood changed.
   async function musicRefreshShared() {
     try {
-      var res = await db.from("music_state").select("mood, track, started_at, manual_mood").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
+      var res = await db.from("music_state").select("mood, track, started_at, manual_mood, playing, stopped_at").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
       if (res.error || !res.data) return;
       var mood = res.data.mood;
       if (!MUSIC_TRACKS.hasOwnProperty(mood)) return;
@@ -27409,6 +28119,14 @@ function noteAchievements() {
       if (musicAdoptManualMood(res.data.manual_mood)) musicUpdateUI();
       musicSharedTrack = res.data.track || null;
       musicSharedStartedAt = res.data.started_at ? Date.parse(res.data.started_at) : null;
+      // Fix-batch 165: judge the shared stop from the fresh row
+      // and halt if it is in force — this is what carries a stop
+      // to a follower on the 15s resync tick, not only on a full
+      // state load. A deliberate local Play (musicStart) runs its
+      // own stop handling after its refresh, while not playing,
+      // so this never fights a Play tap.
+      musicJudgeStop(res.data.playing, res.data.stopped_at, res.data.started_at);
+      musicMaybeHaltForSharedStop();
     } catch (e) { /* offline: fall back to the cached shared track */ }
   }
   // Pull a drifting phone back to the shared song: if the other phone
@@ -27709,6 +28427,26 @@ function noteAchievements() {
     // switch and only plays when Play is tapped; this is that tap.
     try { await musicRefreshShared(); } catch (e) { /* offline: fall back to the cached shared track */ }
     musicPlaying = true;
+    // Fix-batch 165: starting while the DM's stop is in force.
+    // The DM's Play restarts the table: the row is marked
+    // playing again, the stop cleared, and the shared clock
+    // restarted at this moment so followers join here. Anyone
+    // else's Play is a local listen past the stop: the stop
+    // stands for the table, and this device notes its exemption
+    // so its own resync does not halt what it chose to hear.
+    if (musicStopInForce) {
+      if (isDm()) {
+        var startNow = new Date().toISOString();
+        try {
+          await db.from("music_state").update({ playing: true, stopped_at: null, started_at: startNow, updated_at: startNow }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+        } catch (e) { /* offline: the local start still plays; the next track write re-marks the row */ }
+        musicSharedStartedAt = Date.parse(startNow);
+        musicJudgeStop(true, null, startNow);
+        musicStopExemptAt = null;
+      } else {
+        musicStopExemptAt = musicSharedStoppedAt;
+      }
+    }
     // v405: resume the pause bookmark first. If this phone paused a
     // track and the shared track is still that same track, restart the
     // very element that paused, at the position it paused at — not the
@@ -27840,9 +28578,26 @@ function noteAchievements() {
           musicFade(resumeEl, musicTargetVolume(), 800);
         }
         var resumeAt = new Date(Date.now() - resumePos * 1000).toISOString();
-        musicSharedStartedAt = Date.parse(resumeAt);
         try {
-          await db.from("music_state").update({ started_at: resumeAt, updated_at: resumeAt }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+          // Fix pass (checker break): the same rule as
+          // musicWriteTrackState — a resume that may not speak
+          // for the table (a local listen past a standing stop)
+          // moves neither the flags nor the shared clock, and a
+          // non-DM table-speaking resume applies its flag fields
+          // only while the row still shows no stop.
+          var resumeFlags = musicStartFlagFields();
+          var resumePatch = { updated_at: resumeAt };
+          if (resumeFlags.playing !== undefined) {
+            resumePatch.started_at = resumeAt;
+            musicSharedStartedAt = Date.parse(resumeAt);
+            resumePatch.playing = true;
+            resumePatch.stopped_at = null;
+            musicJudgeStop(true, null, resumeAt);
+            musicStopExemptAt = null;
+          }
+          var resumeQ = db.from("music_state").update(resumePatch).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+          if (resumeFlags.playing !== undefined && !isDm()) resumeQ = resumeQ.is("stopped_at", null);
+          await resumeQ;
         } catch (e) { /* offline: the clock stays stale until the next write */ }
         musicUpdateUI();
         musicVerifyAudible();
@@ -27892,6 +28647,80 @@ function noteAchievements() {
     musicPlayTrack(track);
     musicVerifyAudible();
   }
+  // Fix-batch 165: judge the shared stop from a music_state
+  // row's fields. A stop is in force when the row says not
+  // playing and carries a stop time. Nothing else is compared:
+  // the only writer of a stop time is the DM's Stop, and every
+  // start that may speak for the table clears the stop time in
+  // the same write that marks the row playing — so a standing
+  // stop can only be answered by one of those starts, never by
+  // the track clock moving. (The first version also required
+  // the stop to be no older than the track's start; the checker
+  // showed a local listen's track writes move that start,
+  // which let a fresh device judge a standing stop already
+  // answered. startedAtIso is still passed by callers and is
+  // deliberately unused.) Rows that predate the stop have no
+  // stop time and can never put a stop in force.
+  function musicJudgeStop(playing, stoppedAtIso, startedAtIso) {
+    musicSharedStoppedAt = stoppedAtIso ? Date.parse(stoppedAtIso) : null;
+    musicStopInForce = playing === false && !!musicSharedStoppedAt;
+    return musicStopInForce;
+  }
+
+  // This device halts because the DM stopped the table's music.
+  // Like a pause, but no bookmark: a Play after a stop follows
+  // the shared state as it then stands, not where this device
+  // left off. Writes nothing — the stop is already shared.
+  function musicHaltForSharedStop() {
+    if (!musicPlaying) return;
+    musicPlaying = false;
+    musicPlayToken++;
+    musicStartInFlight = false;
+    musicPausedFile = null;
+    musicPausedPos = 0;
+    musicClearBookmark();
+    musicCurrentFile = "";
+    if (musicAudioA) { musicStopSlot(musicAudioA); musicAudioA.pause(); }
+    if (musicAudioB) { musicStopSlot(musicAudioB); musicAudioB.pause(); }
+    musicUpdateUI();
+  }
+
+  function musicMaybeHaltForSharedStop() {
+    if (!musicStopInForce || !musicPlaying) return;
+    if (musicStopExemptAt !== null && musicStopExemptAt === musicSharedStoppedAt) return;
+    musicHaltForSharedStop();
+  }
+
+  // The flag fields a start writes when it may speak for the
+  // table: with no stop in force, or on the DM's own device, a
+  // start marks the row playing and clears the stop. A player's
+  // local listen past a stop writes none of this — the stop
+  // stands for the table.
+  function musicStartFlagFields() {
+    if (!musicStopInForce || isDm()) return { playing: true, stopped_at: null };
+    return {};
+  }
+
+  // Stop the table's music (the campaign DM's control, in the
+  // Music tab and the music panel). Writes the shared stop,
+  // then halts this device the same way. A failed write says so
+  // and changes nothing: a silent local halt would read as a
+  // stop the table never got.
+  async function musicStopShared() {
+    if (!isDm()) return;
+    if (!musicReady) { appAlert("The music is not ready yet. Try again in a moment."); return; }
+    var now = new Date().toISOString();
+    var res = await db.from("music_state").update({ playing: false, stopped_at: now, updated_at: now }).eq("campaign_id", campaignId()).eq("id", musicMainRowId()).select("id");
+    if (res.error || !res.data || !res.data.length) {
+      appAlert("The music could not be stopped for the table. Check the connection and try again.");
+      return;
+    }
+    musicJudgeStop(false, now, musicSharedStartedAt ? new Date(musicSharedStartedAt).toISOString() : null);
+    musicStopExemptAt = null;
+    musicHaltForSharedStop();
+    musicUpdateUI();
+  }
+
   function musicPause() {
     musicPlaying = false;
     // Fix pass (checker defect A): a pause also retires any start
@@ -28021,12 +28850,12 @@ function noteAchievements() {
     musicUpdateUI();
   }
   async function loadMusicState(forceFollow) {
-    var res = await db.from("music_state").select("mood, track, started_at, manual_mood").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
+    var res = await db.from("music_state").select("mood, track, started_at, manual_mood, playing, stopped_at").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
     if (res.error || !res.data) {
       // No row for this campaign yet (a new campaign has none): create
       // it with the Opening mood, so the shared mood has somewhere to
       // live. The id is a per-campaign integer (see campaignIntId).
-      var ins = await db.from("music_state").insert({ id: musicMainRowId(), campaign_id: campaignId(), mood: "opening", track: null, started_at: null, started_by: null, playing: false, updated_at: new Date().toISOString() }).select("mood, track, started_at, manual_mood").single();
+      var ins = await db.from("music_state").insert({ id: musicMainRowId(), campaign_id: campaignId(), mood: "opening", track: null, started_at: null, started_by: null, playing: false, updated_at: new Date().toISOString() }).select("mood, track, started_at, manual_mood, playing, stopped_at").single();
       if (ins.error || !ins.data) return; // table not there yet (SQL not run): local mood only
       res = ins;
     }
@@ -28046,6 +28875,15 @@ function noteAchievements() {
     // Remember the shared track so Play and advances can follow it.
     musicSharedTrack = res.data.track || null;
     musicSharedStartedAt = res.data.started_at ? Date.parse(res.data.started_at) : null;
+    // Fix-batch 165: judge the shared stop from the row and halt
+    // if it is in force. This is the Realtime path (a music_state
+    // change re-runs this load), so a follower stops within the
+    // same moment the stop lands; the resync tick's lighter read
+    // (musicRefreshShared) judges it too, for a phone that
+    // missed the event. After a halt, musicPlaying is false and
+    // the follow logic below stays out, as for a paused phone.
+    musicJudgeStop(res.data.playing, res.data.stopped_at, res.data.started_at);
+    musicMaybeHaltForSharedStop();
     // Reshuffle on a mood change even while paused: the queue is
     // mood-sized, and leaving the old mood's queue in place across a
     // switch hands the next Play a stale queue whose indices can run
@@ -28311,6 +29149,9 @@ function noteAchievements() {
     var label = musicMoodLabel(musicMood);
     var tracks = MUSIC_TRACKS[musicMood] || [];
     var status = tracks.length ? (musicPlaying ? ("Now playing: " + musicCurrentTitle) : ("Paused: " + (musicCurrentTitle || label))) : "No tracks yet for " + label + ".";
+    // Fix-batch 165: while the DM's stop stands and this device
+    // is not playing past it, the status says so plainly.
+    if (tracks.length && !musicPlaying && musicStopInForce) status = "Stopped for the table by the DM.";
     try {
       if ("mediaSession" in navigator) {
         navigator.mediaSession.playbackState = musicPlaying ? "playing" : "paused";
@@ -28331,6 +29172,9 @@ function noteAchievements() {
     // canControlMusic() group keeps its other music controls but
     // no longer sees a selector that would only refuse them.
     document.querySelectorAll(".music-mode-row").forEach(function (row) { row.classList.toggle("hidden", !isDm()); });
+    // Fix-batch 165: the shared Stop is the campaign DM's alone,
+    // like the mode row — shown only when isDm().
+    document.querySelectorAll("[data-music-stop]").forEach(function (btn) { btn.classList.toggle("hidden", !isDm()); });
     musicTitleMarquee();
   }
   // Music credits: the 44 Incompetech tracks (Kevin MacLeod, CC-BY 4.0,
@@ -30161,7 +31005,15 @@ function noteAchievements() {
       var uRes = await db.from("map_markers").update({ visited: false }).eq("map_id", rows[i].id).eq("visited", true).select("id");
       if (!uRes.error && uRes.data) placesReset += uRes.data.length;
     }
-    await db.from("table_saved_maps").delete().eq("party_id", tableId()).eq("world_id", worldId);
+    // Fix-batch 166: this delete used to discard its result, so
+    // a filtered failure passed as cleared. The saved rows are
+    // counted first; a delete that errors or comes back short
+    // counts as failed, and the partial-failure note below
+    // covers it like the map rows above.
+    var smRes = await db.from("table_saved_maps").select("id").eq("party_id", tableId()).eq("world_id", worldId);
+    var smExpected = (!smRes.error && smRes.data) ? smRes.data.length : 0;
+    var smDel = await db.from("table_saved_maps").delete().eq("party_id", tableId()).eq("world_id", worldId).select("id");
+    if (smRes.error || smDel.error || !smDel.data || smDel.data.length !== smExpected) failed++;
     if (failed) {
       await appAlert("Cleared what could be cleared on " + w.name + " (" + cellsCleared + " squares, " + placesReset + " places), but " + failed + " map row(s) could not be cleared — the DM may not have rights on an older story. The rest is unchanged.");
     } else {
@@ -31979,9 +32831,10 @@ function noteAchievements() {
     // v311 adds Maps the same way, with its own folded-map icon.
     // v389 adds Battle tracker the same way, with crossed swords.
     // v392 adds Story Creator the same way, with a quill.
-    // v395 adds the Dice designer: not a tab but the Design
-    // disclosure in Settings (Display tab), so its action lands
-    // on Settings with that section open (see openDiceDesigner).
+    // v395 adds the Dice designer: the Design disclosure on the
+    // Dice tab (in Settings before fix-batch 172), so its action
+    // lands on the Dice tab with that section open (see
+    // openDiceDesigner).
     // Icon rule (Nathan, v310 + 2026-12-09): every pinned button
     // carries its OWN glyph, distinct at small size — speech bubble
     // (AI Chat), circular turn arrow (Turn log), open book
@@ -32008,20 +32861,18 @@ function noteAchievements() {
       closeNotificationsPanel();
       switchTab(name);
     }
-    // The Dice designer lives in Settings, not on its own tab:
-    // the Design disclosure on the Display tab, where the 3D dice
-    // style pickers are. The pinned button goes to Settings, puts
-    // the Display tab up (loadSettings will have restored the
-    // remembered tab, so this runs after the switch), makes sure
-    // the Design section is built, opens it, and scrolls it into
-    // view. If a Story Creator leave prompt defers the switch,
-    // the Settings panel never becomes active and this stops
-    // after the switch call; the section is one tap away by hand.
+    // The Dice designer is the Design disclosure on the Dice
+    // tab, under the tray, where the 3D dice style pickers live
+    // (fix-batch 172; it lived in Settings before that). The
+    // pinned button goes to the Dice tab, makes sure the Design
+    // section is built, opens it, and scrolls it into view. If a
+    // Story Creator leave prompt defers the switch, the Dice
+    // panel never becomes active and this stops after the switch
+    // call; the section is one tap away by hand.
     function openDiceDesigner() {
-      openPinnedTab("settings");
-      var panel = $("tab-settings");
+      openPinnedTab("dice");
+      var panel = $("tab-dice");
       if (!panel || !panel.classList.contains("active")) return;
-      showSettingsTab("display");
       showDiceDesign();
       var sec = $("dice3d-style");
       if (!sec) return;
@@ -33346,7 +34197,11 @@ function noteAchievements() {
     $("dice-roller").addEventListener("change", function () {
       try { window.localStorage.setItem("hub-dice-roller", $("dice-roller").value); } catch (e) {}
       buildModSourcePicker();
+      updateDiceMineButton();
     });
+
+    var diceMineBtn = $("dice-roller-mine");
+    if (diceMineBtn) diceMineBtn.addEventListener("click", function () { diceRollerBackToMine(diceMineBtn); });
 
     $("dice-mod-source").addEventListener("change", function () {
       applyModSource();
@@ -33418,6 +34273,9 @@ function noteAchievements() {
     loadMusicState();
     document.querySelectorAll("[data-music-toggle]").forEach(function (btn) {
       btn.addEventListener("click", function () { musicToggle(); });
+    });
+    document.querySelectorAll("[data-music-stop]").forEach(function (btn) {
+      btn.addEventListener("click", function () { musicStopShared(); });
     });
     document.querySelectorAll("[data-music-skip]").forEach(function (btn) {
       btn.addEventListener("click", function () { musicToggleSkipVote(); });
