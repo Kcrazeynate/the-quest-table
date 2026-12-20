@@ -167,5 +167,24 @@
       "The party was waiting on its own call for which job to take first."
     ],
     "changes": {}
+  },
+  {
+    "scene": "Investigating Dwarven Excavation",
+    "date": "2026-12-19",
+    "facts": [
+      "The camp investigation is complete: tents in order, bedrolls cold, food untouched, nobody left in a hurry.",
+      "The tool row is one pick short and two sets of dwarf boot prints went into the passage and did not come back out.",
+      "A wide patch just inside the passage is swept oddly clean with a faint damp sheen."
+    ],
+    "changes": {}
+  },
+  {
+    "scene": "Into the Ancient Temple",
+    "date": "2026-12-19",
+    "facts": [
+      "The party entered the dig by Light cantrips and reached the prospectors' cleared chamber 30 feet in.",
+      "A heavy, wet drag trail crosses that chamber and goes out under a low opening on the far side."
+    ],
+    "changes": {}
   }
 ]
