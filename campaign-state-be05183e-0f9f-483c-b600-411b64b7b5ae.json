@@ -47,12 +47,19 @@
     "The party chose Dwarven Excavation first (Sylvie's call, east road): east into the hills to the ruined temple where the dwarven brother and sister were digging, to see what the orcs have to do with why they went quiet. The party is long rested, level 3, and ready.",
     "Travel to the dig: cart east out of Riverton in the morning; by midday the track gave out for a cart, so the horse is picketed in a sheltered hollow with feed and water, and the party went on afoot up a prospector's path through pine and loose stone.",
     "The Dwarven Excavation dig site, late afternoon: old stone face half uncovered, scaffolding lashed against it, a trench, wheelbarrows, picks and ropes laid down in a row like the men set them down meaning to pick them up again. Two tents. A cook fire gone cold, a day cold at least. No smoke, no hammering, no voices, the dwarves nowhere in sight, and their gear still here \u2014 nobody ran.",
-    "The Perception rolls Rick first called for at the dig (Milo +4, Sylvie +2) were retracted after Nathan's fair catch; no rolls are owed and what happens at the dig is the party's call."
+    "The Perception rolls Rick first called for at the dig (Milo +4, Sylvie +2) were retracted after Nathan's fair catch; no rolls are owed and what happens at the dig is the party's call.",
+    "Close investigation of the camp (Milo Investigation 13, Sylvie 6): Sylvie found the tents in order \u2014 bedrolls cold, packs and spare clothes left as if to sleep in again, food stores untouched; nobody packed or left in a hurry.",
+    "Milo found the tool row one pick short, a gap the width of a pick: one of the dwarves took his pick with him when he went in.",
+    "Two sets of hobnailed dwarf boot prints go side by side into the entrance passage under the scaffolding; in the passage mouth the traffic is one way \u2014 in, and not back out.",
+    "Just inside the passage, where daylight gives out, the stone floor is swept oddly clean in a wide patch, cleaner than any broom leaves it, with a faint damp sheen; Milo did not touch it.",
+    "The party entered the dig by Light cantrips (Finn on his staff, Liora on her shield), Bram first behind the shield light, Milo at his shoulder.",
+    "The passage inside is ancient worked stone, older than the dig, cut square and sloping gently down, with dwarven carvings \u2014 stern faces, hands cupped as if to hold or to take; this was a temple once, or a treasury.",
+    "Thirty feet in, the prospectors' cleared chamber: rubble heaped at the walls, a wheelbarrow on its side, their cold lantern by the wall, and the same swept-clean wrongness in a broad glistening path across the floor to a low opening on the far side \u2014 a heavy, wet drag trail made by something that does not walk. No dwarves in this chamber, no sound from deeper in; two ways on are the low opening and a rubble-choked side doorway, half cleared."
   ],
-  "last_scene": "To Dwarven Excavation",
-  "location": "Dwarven Excavation \u2014 the dig site, east in the foothills (late afternoon)",
+  "last_scene": "Into the Ancient Temple",
+  "location": "Dwarven Excavation \u2014 inside the dig passage, the prospectors' cleared chamber about 30 feet in",
   "open_threads": [
-    "Dwarven Excavation: the dig is abandoned, gear left mid-work, cook fire a day cold, dwarves nowhere in sight \u2014 what happened here is unknown, and Sylvie wants to see what the orcs have to do with it.",
+    "Dwarven Excavation: the dwarves went into the dig with at least one pick and never came out; the party is now inside, in the prospectors' cleared chamber, following signs of a heavy, wet drag trail made by something that does not walk. Two ways on: the low opening the trail follows, and a rubble-choked side doorway.",
     "Umbrage Hill (southwest): healer Adabra Gwynn not heard from, something large circling her house.",
     "White dragon Cryovain settling on Icespire Peak north of Riverton; sheep missing from the high pastures.",
     "Verla Pelc is sick with the blue lines in Riverton; the warming tonic holds but does not cure, and what was drunk does not come back."
@@ -93,7 +100,7 @@
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "The party chose Dwarven Excavation first. They took the cart east out of Riverton in the morning; by midday the track gave out for a cart, so the horse was picketed in a sheltered hollow with feed and water and the party went on afoot up a prospector's path. At the dig late afternoon: an old stone face half uncovered, scaffolding lashed against it, a trench, wheelbarrows, picks and ropes laid down in a row mid-work, two tents, and a cook fire gone cold a day at least. No smoke, no hammering, no voices, and the dwarves nowhere in sight; their gear is still here, so nobody ran. The Perception rolls Rick first called for at the dig were retracted after Nathan's fair catch \u2014 what to do at the dig is the party's call.",
-  "updated_at": "2026-12-20T02:34:06Z",
-  "waiting_on": "The party: what to do first at the abandoned dig site."
+  "situation": "The party investigated the abandoned camp closely, then went into the dig. In the camp: Sylvie found tents in order, bedrolls cold, packs and food untouched \u2014 nobody packed or left in a hurry. Milo found the tool row one pick short, two sets of hobnailed dwarf boot prints going into the entrance passage and not back out, and just inside the passage a wide patch of stone swept oddly clean with a faint damp sheen, which he did not touch. The dwarves went in, both of them, with at least one pick, and did not come out. Finn and Liora cast Light (Liora's shield, Finn's staff) and the party entered carefully, Bram first, Milo at his shoulder. The passage is ancient worked stone, older than the dig, sloping gently down, with dwarven carvings of stern faces and cupped hands \u2014 a temple or treasury once. Thirty feet in it opens into a chamber the prospectors had been clearing: rubble heaped at the walls, a wheelbarrow on its side, their cold lantern by the wall, and the same wrong swept-clean path across the floor, glistening, running along the far wall and out under a low opening \u2014 a heavy, wet drag trail made by something that does not walk. No dwarves in this chamber and no sound from deeper in. Two ways on: the low opening the trail follows, and a rubble-choked side doorway, half cleared.",
+  "updated_at": "2026-12-20T02:43:34Z",
+  "waiting_on": "The party: which way on from the cleared chamber \u2014 the low opening the drag trail follows, or the rubble-choked side doorway."
 }
