@@ -6,7 +6,7 @@
 <!-- Build stamp: bumped on EVERY deploy, in lockstep with
      version.json (fix-batch 125). The new-version checker in
      app.js reads this number as the running build. -->
-<meta name="qt-build" content="500">
+<meta name="qt-build" content="502">
 <title>The Quest Table</title>
 <link rel="icon" href="assets/icon-180.png?v=2">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
@@ -135,7 +135,7 @@
         </select>
         <label for="new-campaign-password">Campaign password</label>
         <input type="password" id="new-campaign-password" placeholder="Password for players joining" autocomplete="off">
-        <p class="hint">The password is saved as the host's intent. For now, anyone who can sign in can join.</p>
+        <p class="hint">Players must enter this password to join the campaign. Leave it empty if you don't want one.</p>
         <button type="button" id="create-campaign-btn">Create campaign</button>
       </div>
       <p class="hint"><button type="button" id="gate-explore-btn" class="link-btn">Not now, explore the Table first</button></p>
@@ -388,7 +388,7 @@
             </select>
             <label for="campaign-create-password">Campaign password</label>
             <input type="password" id="campaign-create-password" placeholder="Password for players joining" autocomplete="off">
-            <p class="hint">The password is saved as the host's intent. For now, anyone who can sign in can join.</p>
+            <p class="hint">Players must enter this password to join the campaign. Leave it empty if you don't want one.</p>
             <button type="submit">Create campaign</button>
           </form>
         </div>
@@ -1585,6 +1585,12 @@
                   <option value="private">Private: needs the join code</option>
                   <option value="public">Public: anyone with the link can join</option>
                 </select>
+                <label for="campaign-join-password">Campaign password</label>
+                <input type="password" id="campaign-join-password" placeholder="Type a new password to set or change it" autocomplete="off">
+                <p class="hint" id="campaign-join-password-note"></p>
+                <div class="row hidden" id="campaign-join-password-remove-row">
+                  <label for="campaign-join-password-remove"><input type="checkbox" id="campaign-join-password-remove"> Remove the password</label>
+                </div>
                 <div class="row">
                   <button type="button" id="campaign-invite-save">Save invite settings</button>
                 </div>
@@ -2757,8 +2763,8 @@
 <div id="invite-code-prompt" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="invite-code-title">
   <div class="modal-box">
     <h2 id="invite-code-title">Join this campaign</h2>
-    <p class="hint">This campaign is private. Enter its join code to get in.</p>
-    <label for="invite-code-input">Join code</label>
+    <p class="hint" id="invite-code-hint">This campaign is private. Enter its join code to get in.</p>
+    <label for="invite-code-input" id="invite-code-label">Join code</label>
     <input type="text" id="invite-code-input" placeholder="Join code" autocomplete="off">
     <p id="invite-code-error" class="error hidden"></p>
     <div class="row">
@@ -2923,6 +2929,6 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=500"></script>
+<script src="app.js?v=502"></script>
 </body>
 </html>
