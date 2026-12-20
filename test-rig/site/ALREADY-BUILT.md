@@ -40,6 +40,8 @@ If it isn't in this index, it doesn't count as remembered.
 - **Campaign Settings: selected campaign only, in tabs** — Campaign Settings shows only the campaign picked on Home, grouped into folder tabs (Campaign / People / Table / AI DM / Discord, the AI DM challenges alone in their tab); My campaigns + Start a new campaign live on the profile Tables panel. Shipped v499 (fix-batch 138). Record: fix-batch 138; package `fix-rehearsal/2026-12-17-items138-160-settings-home/`.
 - **Home everyday actions** — both Home layouts (player Home and DM screen) carry the table invite (link + join code together, each with a copy button, shown to the same isDm() audience as the Campaign Settings Invite section) and the My character switcher next to the party. Shipped v499 (fix-batch 160). Record: fix-batch 160; package `fix-rehearsal/2026-12-17-items138-160-settings-home/`.
 - **Campaign password enforces joining** — a campaign password lives on the server as a bcrypt hash in a locked table (never readable from the API) and is checked server-side inside both join paths (campaign join and table join) after the code check and before any membership is created; wrong or missing password creates no rows, existing members are never re-challenged, and the direct-insert bypass in the campaign_members INSERT policy is closed. Personal invite accepts stay password-free by ruling; a set password can be replaced or removed, never viewed. Set/change/remove lives in Campaign Settings → Invite. Shipped v502 (fix-batch 167; Order-of-Build item 3; sweep Lens 2 A1). Record: fix-batch 167; package `fix-rehearsal/2026-12-19-item3-campaign-password/`; version-log v502.
+- **Full-exit confirm counts like the server** — the leave-with-your-last-character confirm counts your characters from a fresh, unfiltered read (pending and dismissed included), mirroring the server's count, with the old count as fallback. Shipped v503 (fix-batch 132; core scenario phone-owed). Record: fix-batch 132; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Quests tab says who keeps the list** — in player view the Quests hint reads "Your DM keeps this list"; the DM sees how to edit it. Shipped v503 (fix-batch 139, partial: the vault-delete findability half has no change and stays open). Record: fix-batch 139; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## Characters & sheets
 
@@ -55,6 +57,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Cards auto-update from play** — combat HP display with an "In combat" marker on the card. Shipped v220. Record: version-log.
 - **Creation fields keep line breaks** — multi-line character-creation fields no longer lose them. Shipped v256 (fix-batch 73). Record: fix-batch 73.
 - **DM Party status bars** — tapping a portrait opens the character (doesn't zoom the picture). Shipped v401. Record: version-log.
+- **"Close sheet" button** — a labelled button at the foot of the open character sheet does exactly what the collapse bar does. Shipped v503 (fix-batch 145, partial: the outside-tap-to-close half is not built). Record: fix-batch 145; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## Level-up
 
@@ -84,6 +87,8 @@ If it isn't in this index, it doesn't count as remembered.
 - **Dice Designer is pinnable** — see Buttons/UI patterns. Shipped v395.
 - **Manual dice entry** — DM-controlled only, logged as manual with the player's name. Record: `quest-table-business-dm-ai.md` (Player usability).
 - **AI DM dice** — the AI DM's rolls use the same dice system of record, written to the rolls list as "AI DM," visible to the whole table. Shipped v477. Record: `ai-dm-phase2-design.md`.
+- **Manual means zero** — setting the dice modifier source to Manual zeroes the Modifier field on every path that lands on Manual, so a stale auto-filled bonus can never ride into a hand-typed roll. Shipped v503 (fix-batch 169, the ruled sub-behaviour only; whether "Rolling as" follows a character switch is unruled and unbuilt). Record: fix-batch 169; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Initiative in the modifier picker** — the dice modifier sources include Initiative (Dexterity modifier plus a numeric initiative_bonus where a character row ever carries one). Shipped v503 (fix-batch 171). Record: fix-batch 171; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## Maps
 
@@ -114,6 +119,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Battle music flip** — the battle tracker flips the music to combat and back. Record: `quest-table-design.md` (Music and hosting).
 - **Recovery instead of stranding** — a dead audio engine recovers (v440); a switch-back start can't strand silent (v453, fix-batch 95); a background return arms the audibility check so the player never lies about playing (v457, fix-batch 97 Part 1); a fresh-context escalation recovers after another app takes the audio session (v462); the resume blip is fenced (v465, fix-batch 103). Record: version-log; fix-batch 95, 97, 99, 103.
 - **Pause bookmark survives a discard** — your paused spot is kept in this device's local storage and restored on return (same campaign, under a day old, not past the track's end). Shipped v491 (fix-batch 97 Part B; item 97 fully closed). Record: fix-batch 97; package `fix-rehearsal/2026-12-17-item97-partb/`. (Spot-verified: `hub-music-paused` in app.js.)
+- **Music pop-out spacing** — the Music mode row sits clear of the Music credits row below it. Shipped v503 (fix-batch 168). Record: fix-batch 168; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## AI Chat & AI DM
 
@@ -129,6 +135,13 @@ If it isn't in this index, it doesn't count as remembered.
 - **Campaign State render address** — `campaign-state` Edge Function (public GET, verify_jwt off, like the file it replaces): `?campaign=<uuid>` renders the player-safe State JSON from the database on demand — no stored file, nothing to publish. AI DM campaigns only (404 otherwise; 404 with no State; 400 on a malformed id). Shipped v500 (function v1). Record: package `fix-rehearsal/2026-12-18-piece1-state-route/`; version-log v500.
 - **AI front door** — a fresh AI with no backstage access can read the site (front-door files) and run a campaign from them; cold-start fixes followed. Shipped v314, v435. Record: version-log; `llms.txt`.
 - **Dictate fix** — the in-app Dictate button is hidden on touch devices (phones use the keyboard's own dictation); desktop dictate is hardened so it can't wedge. Shipped v475 (fix-batch 114). Record: fix-batch 114; package `fix-rehearsal/2026-12-16-dictate-stuck/`.
+- **AI DM roll-request marks expire and stay home** — a pending roll-request mark carries its request id, campaign, and timestamp; stale, foreign-campaign, and legacy marks are dropped, the intake is awaited, and the mark is spent only on success. Shipped v503 (fix-batch 127). Record: fix-batch 127; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **State tools on the no-State branch** — the State tab renders the DM State tools even when an AI DM campaign has no database State version yet, with a plain line saying so. Shipped v503 (fix-batch 130). Record: fix-batch 130; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Campaign Log form is DM-only** — the log composer is hidden in Player mode, and a non-DM submit reached anyway explains itself instead of silently returning. Shipped v503 (fix-batch 133). Record: fix-batch 133; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Read-aloud survives backgrounding honestly** — read-aloud and Dictate reconcile on visibility change; the playing reply's button wears the gold toggle-ON class in both themes. Dictate stops on leaving the app, with a note, rather than registering as paused (deviation from the original ruling, recorded in fix-batch 146). Shipped v503 (fix-batch 146). Record: fix-batch 146; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **AI Chat jump-to-bottom lands in one tap** — the jump keeps re-setting the scroll until the list height holds still, then syncs the button. Shipped v503 (fix-batch 147). Record: fix-batch 147; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Turn Log "Posting as" lists the table** — you, your AI, every tablemate, and Guest. Shipped v503 (fix-batch 150). Record: fix-batch 150; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Campaign Log opens on the newest entry, every time** — opening the Log tab re-lands on the newest entry on every open (standing on the pre-existing overlap math; the docked-composer rebuild, fix-batch 149, is not built). Shipped v503 (fix-batch 151, partial). Record: fix-batch 151; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## Story Creator
 
@@ -146,6 +159,8 @@ If it isn't in this index, it doesn't count as remembered.
 - **CR dropdown is clean** — the enemy CR list runs CR 0 to CR 30 with no bogus "_comment" entry (underscore keys are filtered when the options are built). Shipped v489 (fix-batch 104). Record: fix-batch 104. (Spot-verified: the `charAt(0) !== "_"` filter at the CR option build in app.js; the `_comment` key itself lives in `class-data.js`.)
 - **Level & party check panel** — stale verdicts fixed. Shipped v450 (fix-batch 92). Record: fix-batch 92.
 - **Adventure Check plain wording** — the check always reports its result in plain words. Shipped v275. Record: version-log.
+- **Story list loading state** — a large centre-screen overlay with a rolling d20 while stories load, and "Could not load stories" with a Try again button on failure. Shipped v503 (fix-batch 142). Record: fix-batch 142; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Help "?" buttons are borderless** — no border, fill, or frame shadow in either theme; the open state brightens and bolds; the 40px hit area is kept. Shipped v503 (fix-batch 143; the resting box-shadow clear was added at launch after the checker caught the plaque frame still painting). Record: fix-batch 143; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## Achievements
 
@@ -186,6 +201,8 @@ If it isn't in this index, it doesn't count as remembered.
 - **New-version notice** — when a new version of the page is available, a notice offers a refresh (Supabase-console style). Shipped v404. Record: version-log.
 - **Handedness setting** — left/right hand layout choice. Shipped v186. Record: version-log.
 - **Confirm dialogs sit clear** — are-you-sure dialogs sit fully below the iOS status strip, opaque, with a full-contrast title. Shipped v486 (fix-batch 100). Record: fix-batch 100; package `fix-rehearsal/2026-12-16-loop-item100-confirm-dialog/`.
+- **Change password in Settings** — with the same checks as recovery; on success every other device is signed out and the note says so, or honestly says it could not. Shipped v503 (fix-batch 153). Record: fix-batch 153; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Sign-up success panel** — a persistent "Account created" panel names the confirm-then-sign-in step, and an unconfirmed sign-in attempt answers in the note voice. Shipped v503 (fix-batch 155, shipped unverified — the clone's auth email rate limit blocked every rehearsal; phone-owed). Record: fix-batch 155; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## Profiles, friends & Mission Board
 
@@ -198,6 +215,10 @@ If it isn't in this index, it doesn't count as remembered.
 - **Join button honesty** — the join button shows only for players who arrived with a join link. Shipped v239 (fix-batch 63). Record: fix-batch 63.
 - **Join character prompt** — joining players get a character prompt; a pending character is held for DM approval. Shipped v277. Record: version-log.
 - **Mission Board is pinnable** — see Buttons/UI patterns. Shipped v398.
+- **Finished tables read "Finished"** — Profile table cards for a fully finished table show "Finished" and offer no Leave table button. Shipped v503 (fix-batch 131). Record: fix-batch 131; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Invite pickers list only unfinished campaigns** — and the campaign chooser stays hidden until "Invite to campaign" is tapped. Shipped v503 (fix-batch 135). Record: fix-batch 135; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Profile tables sort by life** — your current table first, then tables with a running story, then finished tables. Shipped v503 (fix-batch 137). Record: fix-batch 137; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Cancel your own friend request** — a pending outgoing request has a "Cancel request" button (confirm names the target; the delete is result-checked), backed by a production RLS policy scoped to the sender's own pending rows. Shipped v503 (fix-batch 164). Record: fix-batch 164; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## Buttons / UI patterns
 
@@ -217,6 +238,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Log views** — the Campaign Log is automatic; log lists are chat-ordered and land on the newest entry; the composer is condensed behind one toggle; search/filter on all three logs; entry boxes follow the AI Chat pattern. Shipped v306, v320, v321, v360, v361, v370. Record: version-log.
 - **Roll log** — compact redesign (a roll is one compact line set, not a tall card). Shipped v315. Record: version-log.
 - **DM/Player test override** — mode is automatic by default, with buttons to flip to DM view for testing and back. Shipped v334. Record: version-log.
+- **Join Voice stays in the campaign** — the button shows only on campaign-context tabs (and on Home only in the campaign view), never on Story Creator or Settings. Shipped v503 (fix-batch 136). Record: fix-batch 136; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## Performance & hosting
 
@@ -225,6 +247,8 @@ If it isn't in this index, it doesn't count as remembered.
 - **WebP backgrounds** — all 24 mood halves converted to WebP, 87% smaller. Shipped v212. Record: version-log.
 - **Cloudflare Pages is home** — the canonical site is https://quest-table.pages.dev; GitHub Pages serves the identical build as fallback; Supabase stays the backend. Shipped v455. Record: `cloudflare-rehearsal/SWITCH-REPORT.md`; version-log.
 - **Update notice that can be satisfied** — the "new version awaits" checker reads the running build from a `<meta name="qt-build">` stamp in the page itself, stamped together with version.json at every launch (styles-only included), so the two numbers can never drift apart and Reload always clears a genuine notice. Shipped v494 (fix-batch 125). Record: fix-batch 125; package `fix-rehearsal/2026-12-17-item125-update-notice/`.
+- **Anon-all RLS hole closed (server-side, no app version)** — the five tables that carried an always-true `"anon all"` policy (`battle_state`, `log_effects`, `party_locations`, `area_markers`, `music_state`) no longer do: any signed-in account can no longer read/write/delete other campaigns' rows on them. The fix dropped the five policies and added back only the member writes the app needs ("Members insert" on `battle_state`; "Members insert" + "Members update" on `music_state`; drop-only for the other three). Nathan ruled the music-writes change IN at launch (2026-12-19): non-DM players' music writes (shared track, skip claim, mood) now land as the app was designed, instead of being silently denied. Policy count on the five tables 25 → 23, verified byte-identical elsewhere. Launched 2026-12-19 ~19:08 PT. Record: package `fix-rehearsal/2026-12-19-anon-all-policies/` (REPORT.md §7, CHECKER.md PASS); advisor triage 2026-12-17 §1.
+- **Manifest scope made explicit** — manifest.json declares scope "./" and start_url "./", so the update notice's ?_v= Reload lands inside the installed app's own context (fix-batch 161's first suspect; the installed iOS app remains the deciding test). Shipped v503 (fix-batch 161). Record: fix-batch 161; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## Copy & branding
 
@@ -234,6 +258,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Funny loading lines** — one line picked at random per wait from the shared 32-line list; it never changes mid-wait (Story Creator waits keep their own single static line). Shipped v481 (fix-batch 118), superseding v473's rotating lines. Record: fix-batch 118, 112. (Spot-verified: the loading-lines list in app.js.)
 
 ---
+- **Funny loading lines everywhere** — one shared helper serves the random funny line on every loading surface (lists, sheets, glance, ratings, State, worlds, both Mission Board surfaces), one line per wait, extending the v481 set. Shipped v503 (fix-batch 162). Record: fix-batch 162; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 
 ## NOT built — do not pitch these as shipped
 
