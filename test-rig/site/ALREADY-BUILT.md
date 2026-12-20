@@ -46,6 +46,7 @@ If it isn't in this index, it doesn't count as remembered.
 ## Characters & sheets
 
 - **Full character sheets** — tabbed sheets (Basics/Combat and more), an editor, portrait upload with self-crop. Shipped v280, v274, v419. Record: version-log.
+- **Conditions & concentration on the sheet** — a Conditions section on the Combat panel (chips, add picker, per-chip clear), the collapsed card summary names active conditions, sheet writes ride the revision-checked character-change path (Recent changes, undoable), and the Spells tab tags concentration spells with a Concentrate toggle (casting one starts concentration; a second replaces it). Tapping any chip explains the condition in that character's own numbers. Shipped v504 (Order item 5). Record: version-log; package `fix-rehearsal/2026-12-19-item5-conditions/`.
 - **Character Vault** — vault characters are full sheets; a "Questing Characters" section lists characters seated at tables separately. Shipped v418. Record: version-log.
 - **Bring-in flow** — vault characters offered first; "Your character for this campaign" is a dropdown; a visible "Change your character" card on the Characters tab. Shipped v351, v303, v358. Record: version-log.
 - **DM approval of new characters** — a new character needs DM approval of the full sheet before it can roll, act, or appear in the party; the approval prompt sits with the DM. Shipped v256 (fix-batch 75) and the approval flow in the table model. Record: fix-batch 75; `quest-table-characters-levelup.md`.
@@ -76,6 +77,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Healing & revival tracking** — heals and revivals are tracked with automatic attribution; Healing Hands counts heals of others; Lifesaver counts only attributed heals from zero, never retroactively. Shipped v422 (app half), badge art v428. Record: `healing-tracking-design.md`; version-log.
 - **Clear Battle confirm** — Clear Battle is a two-step confirm. Shipped v236. Record: version-log.
 - **Battle deletes check their results** — combatant remove and Clear Battle honour the delete's actual result; a refused or partial clear says so plainly and leaves the battle standing at its real round (no round-1 resurrection). Shipped v501 (fix-batch 128). Record: fix-batch 128; package `fix-rehearsal/2026-12-19-items126-128-delete-results/`.
+- **Conditions & concentration in the tracker** — combatant rows carry condition chips and concentration; the tracker owns condition state mid-fight (seeded from the sheet on add, written back beside HP at battle end), set/clear runs through the `set_combatant_conditions` RPC for the DM, an admin, or the linked character's own player; dropping to 0 HP ends concentration in the database and the tracker announces it. Shipped v504 (Order item 5). Record: version-log; package `fix-rehearsal/2026-12-19-item5-conditions/`.
 - **DM animations** — an animation overlay with real effects per trigger (damage, heal, XP, gold, item, downed, level up), a one-at-a-time queue, built-in presets, the turn-edge vignette while it's your turn, sounds through Web Audio (the recordings Nathan picked), and falling-coins treasure particles. Shipped v225, v227, v230–v238, v391, v399, v400. Record: version-log (fix-batch 51, 52, 56–61 closed by these).
 - **Battle Tracker is pinnable** — see Buttons/UI patterns. Shipped v389.
 
@@ -83,12 +85,16 @@ If it isn't in this index, it doesn't count as remembered.
 
 - **Dice roller** — the roller panel, streamlined. Shipped v390 (streamlining); roller itself is core since the early builds. Record: version-log.
 - **3D dice** — the 3D dice engine exists and loads on first use only (boot diet). Shipped v467 (loading change); engine in `dice3d.js`. Record: version-log v467; `perf-audit-2026-12-14/REPORT.md`.
-- **Dice Designer** — felt and die designs (some free, some paid per the business rules), a "My Design" upload, and the Dice Design controls in Settings → Display. Shipped v215 (fix-batch 46). Record: fix-batch 46; `quest-table-business-dm-ai.md` (pricing).
+- **Dice Designer** — felt and die designs (some free, some paid per the business rules), a "My Design" upload, and the Dice Design controls (in Settings → Display until v505, then on the Dice tab — see the design-settings bullet below). Shipped v215 (fix-batch 46). Record: fix-batch 46; `quest-table-business-dm-ai.md` (pricing).
 - **Dice Designer is pinnable** — see Buttons/UI patterns. Shipped v395.
 - **Manual dice entry** — DM-controlled only, logged as manual with the player's name. Record: `quest-table-business-dm-ai.md` (Player usability).
 - **AI DM dice** — the AI DM's rolls use the same dice system of record, written to the rolls list as "AI DM," visible to the whole table. Shipped v477. Record: `ai-dm-phase2-design.md`.
 - **Manual means zero** — setting the dice modifier source to Manual zeroes the Modifier field on every path that lands on Manual, so a stale auto-filled bonus can never ride into a hand-typed roll. Shipped v503 (fix-batch 169, the ruled sub-behaviour only; whether "Rolling as" follows a character switch is unruled and unbuilt). Record: fix-batch 169; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 - **Initiative in the modifier picker** — the dice modifier sources include Initiative (Dexterity modifier plus a numeric initiative_bonus where a character row ever carries one). Shipped v503 (fix-batch 171). Record: fix-batch 171; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **"Rolling as" resets to your own character** — the Dice tab roller resets to the signed-in player's own default character on every app reload and every campaign switch; a deliberate hand-pick of someone else's character lasts until the next reset, and a "Back to mine" button beside the dropdown snaps back in one tap with visible feedback. Shipped v505 (fix-batch 169, main piece; the Manual-zero sub-behaviour shipped v503). Record: fix-batch 169; package `fix-rehearsal/2026-12-19-bundle-169-170-165-166/`.
+- **Dice design settings live on the Dice tab** — the design disclosure (felt/die colour and design, tray + tray shape, zoom, custom-design upload) sits on the Dice tab directly under the tray and starts closed, so changes show live; the Settings → Display section is gone (a move, not a copy), and the Dice designer pin lands on the Dice tab section. Shipped v505 (fix-batch 172). Record: fix-batch 172; package `fix-rehearsal/2026-12-19-bundle-169-170-165-166/`.
+- **Hexagon tray fills the window** — the hexagon tray's camera fit is computed from the tray's true projected height, so it fills the rolling window top-to-bottom (~93–97% of the height, up from ~74%); rectangle and square fits are unchanged. Shipped v505 (fix-batch 174). Record: fix-batch 174; package `fix-rehearsal/2026-12-19-bundle-169-170-165-166/`.
+- **Roses felt shows the felt colour through** — the rose photograph's black background is keyed out at draw time (opacity follows the brightest channel, edges un-premultiplied, raw-photo fallback if keying fails), so the chosen felt colour shows around the bloom instead of a black square. Shipped v505 (fix-batch 175). Record: fix-batch 175; package `fix-rehearsal/2026-12-19-bundle-169-170-165-166/`.
 
 ## Maps
 
@@ -120,6 +126,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Recovery instead of stranding** — a dead audio engine recovers (v440); a switch-back start can't strand silent (v453, fix-batch 95); a background return arms the audibility check so the player never lies about playing (v457, fix-batch 97 Part 1); a fresh-context escalation recovers after another app takes the audio session (v462); the resume blip is fenced (v465, fix-batch 103). Record: version-log; fix-batch 95, 97, 99, 103.
 - **Pause bookmark survives a discard** — your paused spot is kept in this device's local storage and restored on return (same campaign, under a day old, not past the track's end). Shipped v491 (fix-batch 97 Part B; item 97 fully closed). Record: fix-batch 97; package `fix-rehearsal/2026-12-17-item97-partb/`. (Spot-verified: `hub-music-paused` in app.js.)
 - **Music pop-out spacing** — the Music mode row sits clear of the Music credits row below it. Shipped v503 (fix-batch 168). Record: fix-batch 168; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Music Stop button** — the campaign DM can stop the table's music altogether from Music settings or the music pop-out; the stop is a shared state (`music_state.stopped_at`) that halts followers, survives anything a non-DM does locally, and is cleared only by a DM Play. This also restores real playing false→true flips, so music-start pushes can fire again for existing campaigns. Shipped v505 (fix-batch 165). Record: fix-batch 165; package `fix-rehearsal/2026-12-19-bundle-169-170-165-166/`.
 
 ## AI Chat & AI DM
 
@@ -142,6 +149,8 @@ If it isn't in this index, it doesn't count as remembered.
 - **AI Chat jump-to-bottom lands in one tap** — the jump keeps re-setting the scroll until the list height holds still, then syncs the button. Shipped v503 (fix-batch 147). Record: fix-batch 147; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 - **Turn Log "Posting as" lists the table** — you, your AI, every tablemate, and Guest. Shipped v503 (fix-batch 150). Record: fix-batch 150; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
 - **Campaign Log opens on the newest entry, every time** — opening the Log tab re-lands on the newest entry on every open (standing on the pre-existing overlap math; the docked-composer rebuild, fix-batch 149, is not built). Shipped v503 (fix-batch 151, partial). Record: fix-batch 151; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **AI DM condition effects** — the resolution envelope accepts condition_apply / condition_clear / concentration_set / concentration_clear, applied through the same validated, audited character-change path as human writes; the model is told each character's current conditions and concentration; effects returned during a battle defer to the first post-battle resolution. Shipped v504 (Order item 5). Record: version-log; package `fix-rehearsal/2026-12-19-item5-conditions/`.
+- **Last unchecked writes result-checked** — the `table_saved_maps` delete in `clearTableWorld` and the withdraw/supersede writes in `aiDmWriteAnswer` now check their results (`.select("id")`) and surface failures in plain words, closing the item 126/128 family. Shipped v505 (fix-batch 166). Record: fix-batch 166; package `fix-rehearsal/2026-12-19-bundle-169-170-165-166/`.
 
 ## Story Creator
 
@@ -170,6 +179,7 @@ If it isn't in this index, it doesn't count as remembered.
 - **Tier labels** — Roman numerals for the rank-up badges; a bare tier numeral gets the "Level #" format. Shipped v355, v357. Record: version-log.
 - **Healing badges** — Healing Hands artwork and wiring; Lifesaver counts attributed heals only. Shipped v428 (with the v422 tracking). Record: version-log.
 - **Character for Every Occasion** — counts genuine creations by base class; the badge dropped its "Level III" label. Shipped v436. Record: version-log.
+- **Roll achievements fire from Dice-tab rolls** — rolls carry their character (`rolls.character_id`, written by the Dice tab at save) and the roll trigger resolves by character id first (party-checked, NPCs excluded), with a unique-short-name fallback for older rolls and no credit on ambiguous names; natural 20 / natural 1 and the other roll-based badges can now be earned in real dice play. No backfill (Nathan's ruling). Shipped v505 (fix-batch 170). Record: fix-batch 170; package `fix-rehearsal/2026-12-19-bundle-169-170-165-166/`.
 
 ## Discord
 
@@ -259,6 +269,7 @@ If it isn't in this index, it doesn't count as remembered.
 
 ---
 - **Funny loading lines everywhere** — one shared helper serves the random funny line on every loading surface (lists, sheets, glance, ratings, State, worlds, both Mission Board surfaces), one line per wait, extending the v481 set. Shipped v503 (fix-batch 162). Record: fix-batch 162; package `fix-rehearsal/2026-12-19-small-fix-batch/`.
+- **Gamer tags only in code** — the hard-coded `PLAYERS` list and the "sylvie" → "angela" special cases are gone, the player key is no longer guessed from the email's first segment, and new character keys come from the gamer tag or a neutral `player-<user_id>` slug; identity resolves by user_id / gamer tag throughout (Nathan's names rule, 2026-12-19). Stored `characters.player` values were not migrated (separate follow-up, Nathan's go required). Shipped v505 (names-rule cleanup, in the 169/170/165/166 bundle). Record: fix-batch 170; package `fix-rehearsal/2026-12-19-bundle-169-170-165-166/`.
 
 ## NOT built — do not pitch these as shipped
 
