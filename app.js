@@ -25218,7 +25218,7 @@ function noteAchievements() {
         }
         var inv = null;
         try {
-          inv = await db.functions.invoke("gemini-ai", { body: { action: "dm_intake", campaign_id: campaignId(), roll_id: res.data.id } });
+          inv = await db.functions.invoke("gemini-ai", { body: { action: "dm_intake", campaign_id: campaignId(), roll_id: res.data.id, roll_request_id: req.id } });
         } catch (e) { inv = { error: e }; }
         if (inv && inv.error) {
           appAlert("Your roll was saved, but telling the AI DM about it failed. Roll again to send it.");
