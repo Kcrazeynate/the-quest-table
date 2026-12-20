@@ -509,3 +509,16 @@ Reply by number; each has Rick's recommendation marked.
 5. Separately, when Nathan says: the generic-writer rebuild
    (Decision 12) and the per-table publish switch (Decision 8,
    needs an app/settings surface — its own small design).
+
+---
+
+## 9. Two directors in the State document (Nathan, 2026-12-19 — ruled requirement, not yet designed in detail)
+
+Nathan's words: "the Ai state document needs to have two directors — one for an Ai trying to DM and one for an Ai just trying to relay the story and decisions."
+
+The Campaign State document must carry **two instruction blocks** ("directors"), because two different kinds of AI read it:
+
+1. **The DM director** — for an AI that is *running the game* from the State: how to narrate and continue the scene, collect every player's answer before resolving, apply effects to sheets/log, respect the house rules and canon facts, and write the State back as it goes.
+2. **The relay director** — for an AI that is only *following along*: read the story and the party's decisions, relay them faithfully to its own player, help them keep up and phrase their answers — and never rule, never invent, never move the game, never write game state. Live examples tonight: Angela's AI following the couples game through the AI Chat, and any player's own AI companion reading the public State render address (Piece 1) to follow a table it does not run.
+
+Design notes to settle when this gets its slot: where each director lives in the document (a top-level `directors` block with `dm` and `relay` texts is the obvious shape); the relay director must be safe to serve on the fully public render address (it is — instructions carry no private data); the DM director served publicly is a product question (any outside AI could DM from it — that is arguably the point of the render address, but it is Nathan's call when designed). This requirement attaches to the State upgrade work; it does not jump the build queue.
