@@ -1859,6 +1859,28 @@ body.light .push-card {
   border-color: #d9a441;
 }
 
+/* Fix-batch 146: the reply that is playing (or paused) — gold
+   with dark text, the toggle-ON look, so its Pause/Resume
+   label stays readable in both themes. */
+.aichat-play.aichat-playing {
+  background: var(--btn-gold);
+  color: #211910;
+  border: none;
+}
+
+.aichat-play.aichat-playing:hover {
+  background: var(--btn-gold);
+  color: #211910;
+}
+
+/* The light-theme button family (body.light … .aichat-play)
+   outranks the rule above, so the playing state needs its own
+   light twin or it stays dim bronze on light backgrounds. */
+body.light .aichat-play.aichat-playing {
+  background: var(--btn-gold);
+  color: #211910;
+}
+
 .aichat-voice-row {
   align-items: center;
   margin: 0.5rem 0 0.25rem;
@@ -5052,6 +5074,59 @@ body.light .card-chevron { color: #7a5c1e; }
   display: block;
   margin: 6px 0;
 }
+/* Fix-batch 142: Story Creator loading overlay — fixed at the
+   centre of the screen, large, with a rolling d20, while the
+   story list loads. */
+.story-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: rgba(24, 18, 10, 0.72);
+  color: #f0c96a;
+}
+
+.story-loading-overlay.hidden {
+  display: none;
+}
+
+.story-loading-d20 {
+  width: 96px;
+  height: 96px;
+  animation: story-d20-roll 1.1s ease-in-out infinite;
+}
+
+@keyframes story-d20-roll {
+  0% { transform: rotate(0deg) translateY(0); }
+  30% { transform: rotate(140deg) translateY(-10px); }
+  60% { transform: rotate(250deg) translateY(0); }
+  100% { transform: rotate(360deg) translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-loading-d20 { animation: none; }
+}
+
+.story-loading-text {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #f2e9d5;
+  margin: 0;
+}
+
+body.light .story-loading-overlay {
+  background: rgba(247, 240, 221, 0.82);
+  color: #7a5c1e;
+}
+
+body.light .story-loading-text {
+  color: #2b2113;
+}
+
 .story-list-cover {
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -5315,6 +5390,10 @@ body.light .npc-toggle.active { background: #d9a441; border-color: #d9a441; colo
   align-items: center;
   gap: 8px;
   margin-top: 0.5rem;
+  /* Fix-batch 168: the Music credits row below used to sit
+     flush against the dropdown (0px clearance measured on the
+     rig; on a phone it rounded into a visible overlap). */
+  margin-bottom: 0.45rem;
   font-size: 14px;
   color: #c9a86a;
 }
@@ -7527,8 +7606,17 @@ body.light .board-meta {
      row that uses it. */
   margin: 0;
   border-radius: 50%;
-  border: 1px solid #7a6238;
-  background: #342f27;
+  /* Fix-batch 143: no bordered circle — the "?" reads as plain
+     gold text. The ::after below still gives it a 40px hit
+     area, and hover/active states below carry the feedback.
+     The box-shadow must be cleared too: the global button rule's
+     plaque frame (inset rings + drop shadow) otherwise still
+     paints a bordered circle around the "?" at rest (checker
+     catch at the v503 launch — the spell "?" buttons share this
+     class, so this one line covers both surfaces). */
+  border: none;
+  box-shadow: none;
+  background: transparent;
   color: #f0c96a;
   font-size: 13px;
   line-height: 1;
@@ -7547,8 +7635,7 @@ body.light .board-meta {
 }
 
 .story-help-btn:hover {
-  border-color: #d9a441;
-  background: #4a3d24;
+  background: rgba(217, 164, 65, 0.16);
 }
 
 .story-help-pop {
@@ -7582,13 +7669,12 @@ body.light .board-meta {
 }
 
 body.light .story-help-btn {
-  background: #fffdf6;
-  border-color: #cbb98e;
+  background: transparent;
   color: #7a5c1e;
 }
 
 body.light .story-help-btn:hover {
-  border-color: #d9a441;
+  background: rgba(217, 164, 65, 0.18);
 }
 
 body.light .story-help-pop {
@@ -7608,10 +7694,15 @@ body.light .story-help-close {
    keeps it ahead of the light theme's .story-help-btn colours,
    and it sits after the hover rules so the open state holds
    while the button is hovered too. */
+/* Fix-batch 143: the open state no longer fills the circle —
+   the "?" just brightens and bolds, so it reads as state, not
+   as a bordered badge. */
 button.spell-help.active {
-  background: #d9a441;
-  border-color: #d9a441;
-  color: #211910;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: #ffe9a8;
+  font-weight: 700;
 }
 
 /* Story Creator field header (fix-batch #23): label + "?" on the
@@ -9381,10 +9472,17 @@ body.light #role-test-dm, body.light #role-test-player {
 }
 /* Message-only open state stays quieter than any action:
    dim bronze with a brightened edge, no gold fill. */
+/* Fix-batch 143: help "?" open state — brightened and bolded,
+   no ring or fill (see .story-help-btn above). */
 button.spell-help.active, .story-help-btn.active {
-  background: var(--btn-bronze-dim);
+  background: transparent;
   color: #ffe9a8;
-  box-shadow: inset 0 0 0 1px rgba(240, 201, 106, 0.85), inset 0 0 0 3px var(--btn-line);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+body.light button.spell-help.active, body.light .story-help-btn.active {
+  color: #7a5c1e;
 }
 /* Music skip vote: the button itself joins the toggle family
    (today it is gold in both states and .voted is invisible). */
