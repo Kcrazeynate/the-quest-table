@@ -389,11 +389,10 @@
   function battleRowId() { return campaignIntId("battle"); }
 
   // Which player character belongs to the signed-in user on this device.
-  // Guessed from the account's own rows when the account first signs
-  // in (see guessMyPlayerKey: ownership by user_id first, then the
-  // account's gamer tag), and changeable in the Campaigns tab. The
-  // DM approval flow sets it when a character is created. Until it
-  // is set, the user has no "own" character.
+  // Guessed from the email address when the account first signs in
+  // (nathan@... plays the "nathan" character), and changeable in the
+  // Campaigns tab. The DM approval flow sets it when a character is
+  // created. Until it is set, the user has no "own" character.
   function myPlayerKey() {
     if (!campaignId()) return null;
     try { return localStorage.getItem(MY_PLAYER_KEY_PREFIX + campaignId()) || null; } catch (e) { return null; }
@@ -406,26 +405,22 @@
     } catch (e) {}
   }
   function guessMyPlayerKey(rows) {
-    if (!currentUser) return null;
-    // Ownership first: a character row owned by my account (its
-    // user_id) is mine in this campaign, whatever its key says.
+    if (!currentUser || !currentUser.email) return null;
+    // Ownership first: the player key is often a gamer tag, not the
+    // email name (Cassian's key is "crazeynate", not "nathan"), so
+    // the email guess misses it. A character owned by my account
+    // is mine in this campaign.
     var owned = null;
     (rows || []).forEach(function (r) { if (r.user_id && r.user_id === currentUser.id && r.player) owned = r.player; });
     if (owned) return owned;
-    // Then the gamer tag: a player key is often the holder's tag,
-    // so a row whose key matches my own profile tag is the next
-    // best claim. (This used to guess from the email address's
-    // first segment, which put a real first name in the code's
-    // identity path; the names rule, 2026-12-19, retired it —
-    // identity here is the user_id or the tag, nothing else.)
-    var tag = (currentUser.user_metadata && currentUser.user_metadata.display_name) || profileNameCache[currentUser.id] || "";
-    var tagKey = String(tag).toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/^-+|-+$/g, "");
-    if (!tagKey) return null;
-    var found = null;
-    (rows || []).forEach(function (r) {
-      if (r.player && String(r.player).toLowerCase() === tagKey) found = r.player;
-    });
-    return found;
+    var local = String(currentUser.email).split("@")[0].toLowerCase();
+    var cands = [local.replace(/[^a-z0-9_-]/g, "-").replace(/^-+|-+$/g, ""), local.split(/[._-]/)[0]];
+    var keys = {};
+    (rows || []).forEach(function (r) { if (r.player) keys[String(r.player).toLowerCase()] = r.player; });
+    for (var i = 0; i < cands.length; i++) {
+      if (cands[i] && keys[cands[i]]) return keys[cands[i]];
+    }
+    return null;
   }
 
   // ---------- helpers ----------
@@ -1166,10 +1161,6 @@
     // character name.
     charPlayers = [];
     charByPlayer = {};
-    // Fix-batch 169: a campaign switch resets "Rolling as" to
-    // the player's own character in the new campaign (the next
-    // Dice load applies it).
-    diceRollerResetPending = true;
     // DM events poll (v226): a new campaign has its own events, so
     // forget the old seen list and start the clock again.
     dmEventSeenIds = {};
@@ -1628,19 +1619,11 @@
     });
   }
 
-  // The player key for a first character: the account's gamer
-  // tag, made key-safe. (This used to derive the key from the
-  // account email, which baked a name out of the email into a
-  // stored key; the names rule, 2026-12-19, retired it.) An
-  // account with no tag yet falls back to a neutral key from
-  // its user_id — never a name.
+  // The player key for a first character, from the account email.
   function firstCharacterKey() {
-    if (!currentUser) return "";
-    var tag = (currentUser.user_metadata && currentUser.user_metadata.display_name) || profileNameCache[currentUser.id] || "";
-    var key = String(tag).toLowerCase()
+    if (!currentUser || !currentUser.email) return "";
+    return String(currentUser.email).split("@")[0].toLowerCase()
       .replace(/[^a-z0-9_-]/g, "-").replace(/^-+|-+$/g, "");
-    if (key) return key;
-    return "player-" + String(currentUser.id || "").replace(/[^a-z0-9]/gi, "").slice(0, 8).toLowerCase();
   }
 
   // The Parties section in the Campaign Settings tab: the parties
@@ -15812,28 +15795,11 @@ function noteAchievements() {
     var current = mine.length ? mine[0] : null;
     if (type === "endorse" && current && current.answer_type === "endorse" &&
         String(current.endorsed_message_id) === String(endorsedMessageId)) {
-      // Fix-batch 166: the withdraw used to discard its result,
-      // so a filtered failure left the endorsement standing
-      // while the tap read as done. Check the returned row; on
-      // failure say so and stop — the answer still stands, and
-      // the turn itself is untouched.
-      var wd = await db.from("ai_dm_collection_answers").delete().eq("id", current.id).select("id");
-      if (wd.error || !wd.data || !wd.data.length) {
-        appAlert("That answer could not be withdrawn. Check the connection and try again.");
-        return;
-      }
+      await db.from("ai_dm_collection_answers").delete().eq("id", current.id);
     } else {
       if (current) {
-        // Fix-batch 166: the supersede write, same family. If it
-        // fails, the old answer is still current — inserting the
-        // new one over it would leave two current answers, so
-        // say so and stop instead, like the insert error below.
-        var sup = await db.from("ai_dm_collection_answers")
-          .update({ is_current: false, superseded_at: new Date().toISOString() }).eq("id", current.id).select("id");
-        if (sup.error || !sup.data || !sup.data.length) {
-          appAlert("That answer could not be saved. Check the connection and try again.");
-          return;
-        }
+        await db.from("ai_dm_collection_answers")
+          .update({ is_current: false, superseded_at: new Date().toISOString() }).eq("id", current.id);
       }
       var ins = await db.from("ai_dm_collection_answers").insert({
         round_id: round.id, campaign_id: campaignId(), user_id: currentUser.id,
@@ -17244,7 +17210,7 @@ function noteAchievements() {
   function addLogEffectRow() {
     var row = document.createElement("div");
     row.className = "effect-row";
-    var sources = charPlayers;
+    var sources = charPlayers.length ? charPlayers : PLAYERS;
     var targetOpts = '<option value="party">Full party</option>' + sources.map(function (p) {
       return '<option value="' + p.player + '">' + escapeHtml(effectTargetName(p.player)) + '</option>';
     }).join("");
@@ -17326,7 +17292,7 @@ function noteAchievements() {
   async function applyLogEffect(fx) {
     if (!isActingDm()) return; // log effects change character stats: DM-only
     var targets = fx.target === "party"
-      ? charPlayers.map(function (p) { return p.player; })
+      ? (charPlayers.length ? charPlayers.map(function (p) { return p.player; }) : PLAYERS.map(function (p) { return p.player; }))
       : [fx.target];
     for (var i = 0; i < targets.length; i++) {
       if (isNpcPlayer(targets[i]) && (fx.kind === "xp" || fx.kind === "gold")) continue;
@@ -18709,12 +18675,11 @@ function noteAchievements() {
 
   // ---------- Characters ----------
 
-  // The player list for the current campaign, built from its
-  // character rows by loadCharacters (charPlayers) and indexed by
-  // player key (charByPlayer). There is no hard-coded player list:
-  // the app's first build seeded two named slots here, and the
-  // names rule (2026-12-19) retired that — who plays at a table
-  // comes from its rows, never from names written into the code.
+  var PLAYERS = [
+    { player: "nathan", label: "Player's character" },
+    { player: "angela", label: "Player's character" }
+  ];
+
   var charPlayers = [];
   var charByPlayer = {};
 
@@ -18779,6 +18744,9 @@ function noteAchievements() {
     // they live in the approval section on the campaign Home view, not
     // in charByPlayer, so nothing else in the hub (tokens, rolls,
     // effects) can see them.
+    var pending = rows.filter(function (c) { return !isNpcPlayer(c.player) && c.join_mode === "pending" && !c.dismissed; });
+    var pendingKeys = {};
+    pending.forEach(function (c) { pendingKeys[c.player] = true; });
     var byPlayer = {};
     rows.forEach(function (c) {
       if (c.join_mode === "pending") return;
@@ -18793,12 +18761,12 @@ function noteAchievements() {
     // (the Maps tab can open before Characters loads), so refresh the
     // tokens now that the faces are known.
     renderAreaTokens();
-    // The player list comes from this campaign's character rows
-    // alone (the loop below): every player with a character here
-    // gets a card, and a campaign with no characters yet shows
-    // none. (The first build pre-seeded two named empty slots for
-    // one campaign; the names rule retired that, 2026-12-19.)
-    var players = [];
+    // The player list comes from this campaign's characters. The
+    // nathan/angela slots are only for the couples campaign, so a new
+    // campaign does not start with their empty cards.
+    var players = campaignId() === COUPLES_CAMPAIGN_ID
+      ? PLAYERS.filter(function (p) { return !pendingKeys[p.player]; })
+      : [];
     var seen = {};
     players.forEach(function (p) { seen[p.player] = true; });
     rows.forEach(function (c) {
@@ -19397,6 +19365,9 @@ function noteAchievements() {
   }
 
   function playerLabel(player) {
+    for (var i = 0; i < PLAYERS.length; i++) {
+      if (PLAYERS[i].player === player) return PLAYERS[i].label;
+    }
     return labelFromPlayer(player);
   }
 
@@ -20498,7 +20469,8 @@ function noteAchievements() {
     for (var j = 0; j < nkeys.length; j++) {
       var nc = charByPlayer[nkeys[j]];
       if (!nc || !nc.name) continue;
-      var hit = charNameHit(nc.name, n);
+      var cn = String(nc.name).toLowerCase();
+      var hit = (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) || (n === "sylvie" && nc.player === "angela");
       if (!hit) continue;
       if (match) return null;
       match = nc;
@@ -20842,7 +20814,8 @@ function noteAchievements() {
     for (var i = 0; i < combatants.length; i++) {
       var n = normCombatName(combatants[i].name);
       if (!n) continue;
-      if (charNameHit(c.name, n)) return combatants[i];
+      if (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) return combatants[i];
+      if (n === "sylvie" && c.player === "angela") return combatants[i];
     }
     return null;
   }
@@ -21849,8 +21822,10 @@ function noteAchievements() {
     var n = normCombatName(cbName);
     if (!n) return null;
     for (var i = 0; i < rows.length; i++) {
-      if (!rows[i].name) continue;
-      if (charNameHit(rows[i].name, n)) return rows[i];
+      var cn = String(rows[i].name || "").toLowerCase();
+      if (!cn) continue;
+      if (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) return rows[i];
+      if (n === "sylvie" && rows[i].player === "angela") return rows[i];
     }
     return null;
   }
@@ -24336,136 +24311,41 @@ function noteAchievements() {
     return null;
   }
 
-  // Fix-batch 169 (Nathan's ruling, 2026-12-19): "Rolling as"
-  // belongs to the signed-in player by default. It resets to
-  // their own character at two moments — a fresh page load, and
-  // a campaign switch (their own character in that campaign) —
-  // and a deliberate hand-pick of someone else (a tablemate
-  // rolling on this phone) lasts until the next reset or the
-  // Back to mine button. diceRollerResetPending starts set (the
-  // page just loaded) and is set again by switchCampaignInPlace;
-  // the first loadDiceRollers after either consumes it.
-  var diceRollerResetPending = true;
-  var diceOwnRoller = null;
-
-  // The dropdown's names for a set of character rows: every
-  // seated character's short name, the DM's companions, "DM".
-  function diceRollerNames(rows) {
+  async function loadDiceRollers() {
+    var sel = $("dice-roller");
+    if (!sel || !configured) return;
     var names = [];
-    (rows || []).forEach(function (c) {
-      if (c.join_mode === "pending") return;
-      var short = shortCharName(c.name);
-      if (names.indexOf(short) === -1) names.push(short);
-    });
+    var res = await db.from("characters").select("name, join_mode").eq("party_id", tableId()).eq("dismissed", false);
+    if (!res.error && res.data) {
+      res.data.forEach(function (c) {
+        if (c.join_mode === "pending") return;
+        var short = shortCharName(c.name);
+        if (names.indexOf(short) === -1) names.push(short);
+      });
+    }
     // The DM's party companions, who roll but are not character rows.
     ["cleric", "wizard", "fighter"].forEach(function (key) {
       var entry = npcRosterByKey(key);
       if (entry && names.indexOf(entry.name) === -1) names.push(entry.name);
     });
     names.push("DM");
-    return names;
-  }
-
-  // The signed-in player's own default roller for this table:
-  // their character here, resolved by identity, never by a name
-  // written into the code. A row owned by my account (user_id)
-  // wins — preferring the one seated in the current campaign
-  // when I have several at the table — then a row carrying my
-  // player key. With several owned rows in one campaign the
-  // first stands (the dropdown still offers the rest by hand).
-  function ownDiceRollerName(rows, names) {
-    var seated = (rows || []).filter(function (r) { return r.join_mode !== "pending"; });
-    var pick = null;
-    if (currentUser) {
-      var owned = seated.filter(function (r) { return r.user_id && r.user_id === currentUser.id; });
-      if (owned.length) {
-        var inCampaign = owned.filter(function (r) { return r.campaign_id && r.campaign_id === campaignId(); });
-        pick = (inCampaign.length ? inCampaign : owned)[0];
-      }
-    }
-    if (!pick) {
-      var key = myPlayerKey();
-      if (key) {
-        for (var i = 0; i < seated.length; i++) {
-          if (seated[i].player === key) { pick = seated[i]; break; }
-        }
-      }
-    }
-    if (!pick) return null;
-    var short = shortCharName(pick.name);
-    return names.indexOf(short) !== -1 ? short : null;
-  }
-
-  function updateDiceMineButton() {
-    var btn = $("dice-roller-mine");
-    var sel = $("dice-roller");
-    if (!btn || !sel) return;
-    btn.classList.toggle("hidden", !diceOwnRoller || sel.value === diceOwnRoller);
-  }
-
-  // Back to mine: one tap back to my own character, with the
-  // button itself saying where it landed. A fresh read, so a
-  // character seated since the tab loaded still counts.
-  async function diceRollerBackToMine(btn) {
-    if (!configured) return;
-    var res = await db.from("characters").select("name, player, user_id, campaign_id, join_mode").eq("party_id", tableId()).eq("dismissed", false);
-    var rows = (!res.error && res.data) ? res.data : [];
-    var names = diceRollerNames(rows);
-    var own = ownDiceRollerName(rows, names);
-    if (!own) {
-      appAlert("You have no character at this table yet, so there is no roller of your own to go back to.");
-      return;
-    }
-    diceOwnRoller = own;
-    var sel = $("dice-roller");
-    if (sel) {
-      sel.value = own;
-      try { window.localStorage.setItem("hub-dice-roller", own); } catch (e) {}
-    }
-    buildModSourcePicker();
-    updateDiceMineButton();
-    if (btn) {
-      var old = btn.textContent;
-      btn.textContent = "Rolling as " + own;
-      btn.disabled = true;
-      setTimeout(function () { btn.textContent = old; btn.disabled = false; updateDiceMineButton(); }, 1500);
-    }
-  }
-
-  async function loadDiceRollers() {
-    var sel = $("dice-roller");
-    if (!sel || !configured) return;
-    var rows = [];
-    var res = await db.from("characters").select("name, player, user_id, campaign_id, join_mode").eq("party_id", tableId()).eq("dismissed", false);
-    if (!res.error && res.data) rows = res.data;
-    var names = diceRollerNames(rows);
     var cur = sel.value;
     sel.innerHTML = names.map(function (n) {
       return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + '</option>';
     }).join("");
-    var own = ownDiceRollerName(rows, names);
-    diceOwnRoller = own;
-    var reset = diceRollerResetPending;
-    diceRollerResetPending = false;
     var stored = null;
     try { stored = window.localStorage.getItem("hub-dice-roller"); } catch (e) {}
     var picked = null;
-    if (reset) {
-      // A fresh load or a campaign switch: my own character
-      // first, whatever this device rolled as last time.
-      picked = own || await detectDeviceRoller(names);
-      if (!picked) picked = names[0] || "DM";
-    } else if (cur && names.indexOf(cur) !== -1) {
+    if (cur && names.indexOf(cur) !== -1) {
       picked = cur;
     } else if (stored && names.indexOf(stored) !== -1) {
       picked = stored;
     } else {
-      picked = own || await detectDeviceRoller(names);
+      picked = await detectDeviceRoller(names);
       if (!picked) picked = names[0] || "DM";
     }
     sel.value = picked;
     try { window.localStorage.setItem("hub-dice-roller", picked); } catch (e) {}
-    updateDiceMineButton();
   }
 
   // Modifier auto-fill: pick an ability, skill, or saving throw and the
@@ -24735,31 +24615,12 @@ function noteAchievements() {
     return null;
   }
 
-  async function saveRoll(roller, label, result, detail, natural) {
-    // Fix-batch 170: the roll carries its character's id, resolved
-    // the same way the modifier picker resolves it (charForRoller),
-    // so the achievements trigger credits the deed by identity —
-    // a character id — instead of matching the roller's short name
-    // against the holder's player key, which never matched and
-    // silently cost every Dice-tab roll its achievements. A roll
-    // that resolves to no character row (the DM, a companion)
-    // stores null, as before.
-    var characterId = null;
-    try {
-      var rows = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; });
-      if (!rows.length) {
-        var cres = await db.from("characters").select("*").eq("party_id", tableId()).eq("dismissed", false);
-        if (!cres.error && cres.data) rows = cres.data.filter(function (r) { return r.join_mode !== "pending"; });
-      }
-      var rc = charForRoller(roller, rows);
-      if (rc && rc.id) characterId = rc.id;
-    } catch (e) {}
+  function saveRoll(roller, label, result, detail, natural) {
     db.from("rolls").insert({ campaign_id: campaignId(),
       roller: roller,
       label: label,
       result: result,
       detail: detail,
-      character_id: characterId,
       natural: (natural === undefined || natural === null) ? null : natural
     }).select("id").single().then(function (res) {
       if (res.error) {
@@ -25491,28 +25352,6 @@ function noteAchievements() {
     return String(name || "").toLowerCase().trim().replace(/\s+\d+$/, "");
   }
 
-  // Does a hand-typed name (a combatant, a roll) mean this
-  // character? The match the battle code has always used — the
-  // typed name inside the character's name, or the character's
-  // first name inside the typed name — plus one generalisation:
-  // a familiar short form of the first name also matches when
-  // the two share at least their first four letters (a nickname
-  // is rarely the full first word spelled out). This replaces a
-  // hard-coded nickname-to-player special case that named one
-  // table's players in the code (names rule, 2026-12-19): the
-  // rule is now the same for every character at every table.
-  // Callers that must never guess between two characters use
-  // the unique-match wrappers, which refuse on a second hit.
-  function charNameHit(charName, n) {
-    var cn = String(charName || "").toLowerCase();
-    if (!cn || !n) return false;
-    var first = cn.split(" ")[0];
-    if (cn.indexOf(n) !== -1 || n.indexOf(first) !== -1) return true;
-    var i = 0;
-    while (i < n.length && i < first.length && n.charAt(i) === first.charAt(i)) i++;
-    return i >= 4;
-  }
-
   function findEnemy(name) {
     if (!enemyRef) return null;
     var n = normCombatName(name);
@@ -25540,8 +25379,10 @@ function noteAchievements() {
     if (!n) return null;
     var chars = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; });
     for (var i = 0; i < chars.length; i++) {
-      if (!chars[i].name) continue;
-      if (charNameHit(chars[i].name, n)) return chars[i];
+      var cn = String(chars[i].name || "").toLowerCase();
+      if (!cn) continue;
+      if (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) return chars[i];
+      if (n === "sylvie" && chars[i].player === "angela") return chars[i];
     }
     return null;
   }
@@ -25555,8 +25396,9 @@ function noteAchievements() {
     var chars = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; });
     var match = null;
     for (var i = 0; i < chars.length; i++) {
-      if (!chars[i].name) continue;
-      var hit = charNameHit(chars[i].name, n);
+      var cn = String(chars[i].name || "").toLowerCase();
+      if (!cn) continue;
+      var hit = (cn.indexOf(n) !== -1 || n.indexOf(cn.split(" ")[0]) !== -1) || (n === "sylvie" && chars[i].player === "angela");
       if (!hit) continue;
       if (match) return null;
       match = chars[i];
@@ -26132,28 +25974,10 @@ function noteAchievements() {
   // the row; musicCurrentFile is the file this phone is playing now.
   // Pause is per-device only (the Music tab says so too): pausing
   // here writes nothing shared, and this phone never pauses because
-  // the other phone paused. The row's `playing` flag is not pause
-  // sync — it is the shared stop (fix-batch 165, next block).
+  // the other phone paused. The row's `playing` flag is retired —
+  // nothing reads or writes it for pause sync any more.
   var musicSharedTrack = null;
   var musicSharedStartedAt = null;
-  // Fix-batch 165: the shared stop. The campaign DM can stop the
-  // table's music for everyone (Music tab and music panel): the
-  // stop writes playing=false with stopped_at set, and every
-  // device following the row halts. A start that may speak for
-  // the table writes playing=true and clears stopped_at, which
-  // is also what makes the music-start notification's
-  // false-to-true flip real again. stopped_at is what makes the
-  // stop safe to read: rows written before the stop existed sit
-  // at playing=false with stopped_at null, and no device may
-  // halt for those. musicSharedStoppedAt mirrors the row;
-  // musicStopInForce is the judged state; musicStopExemptAt
-  // remembers a stop this device deliberately played past with
-  // its own Play (a local listen, not a restart of the table),
-  // so its own resync does not halt what it chose to hear — a
-  // newer stop halts it like everyone else.
-  var musicSharedStoppedAt = null;
-  var musicStopInForce = false;
-  var musicStopExemptAt = null;
   var musicCurrentFile = "";
   try {
     var mv = parseFloat(localStorage.getItem("hub-music-volume"));
@@ -26996,24 +26820,12 @@ function noteAchievements() {
       // track of the new mood first). In every existing flow the
       // value written is the mood already in force, so the extra
       // field changes nothing for them.
-      // Fix-batch 165: a start that may speak for the table also
-      // marks the row playing and clears any stop, in the same
-      // write, so followers never see a fresh track under a
-      // standing stop.
-      var patch = { track: track.file, started_at: now, mood: musicMood, updated_at: now };
-      var flags = musicStartFlagFields();
-      if (flags.playing !== undefined) {
-        patch.playing = true;
-        patch.stopped_at = null;
-        musicJudgeStop(true, null, now);
-        musicStopExemptAt = null;
-      }
-      await db.from("music_state").update(patch).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+      await db.from("music_state").update({ track: track.file, started_at: now, mood: musicMood, updated_at: now }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
     } catch (e) { /* offline: the other phone just picks its own track */ }
   }
-  // Which phone this is, for the music-start notification (the
-  // roller's character names the phone's player). Read from the
-  // roller dropdown, which the hub already sets per device.
+  // Which phone this is, for the music-start notification (Milo is
+  // Nathan's phone, Sylvie is Angela's). Read from the roller dropdown,
+  // which the hub already sets per device.
   function musicDeviceName() {
     var roller = null;
     try {
@@ -27581,7 +27393,7 @@ function noteAchievements() {
   // reshuffles the queue if the mood changed.
   async function musicRefreshShared() {
     try {
-      var res = await db.from("music_state").select("mood, track, started_at, manual_mood, playing, stopped_at").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
+      var res = await db.from("music_state").select("mood, track, started_at, manual_mood").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
       if (res.error || !res.data) return;
       var mood = res.data.mood;
       if (!MUSIC_TRACKS.hasOwnProperty(mood)) return;
@@ -27597,14 +27409,6 @@ function noteAchievements() {
       if (musicAdoptManualMood(res.data.manual_mood)) musicUpdateUI();
       musicSharedTrack = res.data.track || null;
       musicSharedStartedAt = res.data.started_at ? Date.parse(res.data.started_at) : null;
-      // Fix-batch 165: judge the shared stop from the fresh row
-      // and halt if it is in force — this is what carries a stop
-      // to a follower on the 15s resync tick, not only on a full
-      // state load. A deliberate local Play (musicStart) runs its
-      // own stop handling after its refresh, while not playing,
-      // so this never fights a Play tap.
-      musicJudgeStop(res.data.playing, res.data.stopped_at, res.data.started_at);
-      musicMaybeHaltForSharedStop();
     } catch (e) { /* offline: fall back to the cached shared track */ }
   }
   // Pull a drifting phone back to the shared song: if the other phone
@@ -27905,26 +27709,6 @@ function noteAchievements() {
     // switch and only plays when Play is tapped; this is that tap.
     try { await musicRefreshShared(); } catch (e) { /* offline: fall back to the cached shared track */ }
     musicPlaying = true;
-    // Fix-batch 165: starting while the DM's stop is in force.
-    // The DM's Play restarts the table: the row is marked
-    // playing again, the stop cleared, and the shared clock
-    // restarted at this moment so followers join here. Anyone
-    // else's Play is a local listen past the stop: the stop
-    // stands for the table, and this device notes its exemption
-    // so its own resync does not halt what it chose to hear.
-    if (musicStopInForce) {
-      if (isDm()) {
-        var startNow = new Date().toISOString();
-        try {
-          await db.from("music_state").update({ playing: true, stopped_at: null, started_at: startNow, updated_at: startNow }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
-        } catch (e) { /* offline: the local start still plays; the next track write re-marks the row */ }
-        musicSharedStartedAt = Date.parse(startNow);
-        musicJudgeStop(true, null, startNow);
-        musicStopExemptAt = null;
-      } else {
-        musicStopExemptAt = musicSharedStoppedAt;
-      }
-    }
     // v405: resume the pause bookmark first. If this phone paused a
     // track and the shared track is still that same track, restart the
     // very element that paused, at the position it paused at — not the
@@ -28058,15 +27842,7 @@ function noteAchievements() {
         var resumeAt = new Date(Date.now() - resumePos * 1000).toISOString();
         musicSharedStartedAt = Date.parse(resumeAt);
         try {
-          var resumePatch = { started_at: resumeAt, updated_at: resumeAt };
-          var resumeFlags = musicStartFlagFields();
-          if (resumeFlags.playing !== undefined) {
-            resumePatch.playing = true;
-            resumePatch.stopped_at = null;
-            musicJudgeStop(true, null, resumeAt);
-            musicStopExemptAt = null;
-          }
-          await db.from("music_state").update(resumePatch).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
+          await db.from("music_state").update({ started_at: resumeAt, updated_at: resumeAt }).eq("campaign_id", campaignId()).eq("id", musicMainRowId());
         } catch (e) { /* offline: the clock stays stale until the next write */ }
         musicUpdateUI();
         musicVerifyAudible();
@@ -28116,73 +27892,6 @@ function noteAchievements() {
     musicPlayTrack(track);
     musicVerifyAudible();
   }
-  // Fix-batch 165: judge the shared stop from a music_state
-  // row's fields. A stop is in force when the row says not
-  // playing, carries a stop time, and that stop is not older
-  // than the start of the track it stopped (a later start has
-  // already answered it). Rows that predate the stop have no
-  // stop time and can never put a stop in force.
-  function musicJudgeStop(playing, stoppedAtIso, startedAtIso) {
-    musicSharedStoppedAt = stoppedAtIso ? Date.parse(stoppedAtIso) : null;
-    var started = startedAtIso ? Date.parse(startedAtIso) : null;
-    musicStopInForce = playing === false && !!musicSharedStoppedAt && (!started || musicSharedStoppedAt >= started);
-    return musicStopInForce;
-  }
-
-  // This device halts because the DM stopped the table's music.
-  // Like a pause, but no bookmark: a Play after a stop follows
-  // the shared state as it then stands, not where this device
-  // left off. Writes nothing — the stop is already shared.
-  function musicHaltForSharedStop() {
-    if (!musicPlaying) return;
-    musicPlaying = false;
-    musicPlayToken++;
-    musicStartInFlight = false;
-    musicPausedFile = null;
-    musicPausedPos = 0;
-    musicClearBookmark();
-    musicCurrentFile = "";
-    if (musicAudioA) { musicStopSlot(musicAudioA); musicAudioA.pause(); }
-    if (musicAudioB) { musicStopSlot(musicAudioB); musicAudioB.pause(); }
-    musicUpdateUI();
-  }
-
-  function musicMaybeHaltForSharedStop() {
-    if (!musicStopInForce || !musicPlaying) return;
-    if (musicStopExemptAt !== null && musicStopExemptAt === musicSharedStoppedAt) return;
-    musicHaltForSharedStop();
-  }
-
-  // The flag fields a start writes when it may speak for the
-  // table: with no stop in force, or on the DM's own device, a
-  // start marks the row playing and clears the stop. A player's
-  // local listen past a stop writes none of this — the stop
-  // stands for the table.
-  function musicStartFlagFields() {
-    if (!musicStopInForce || isDm()) return { playing: true, stopped_at: null };
-    return {};
-  }
-
-  // Stop the table's music (the campaign DM's control, in the
-  // Music tab and the music panel). Writes the shared stop,
-  // then halts this device the same way. A failed write says so
-  // and changes nothing: a silent local halt would read as a
-  // stop the table never got.
-  async function musicStopShared() {
-    if (!isDm()) return;
-    if (!musicReady) { appAlert("The music is not ready yet. Try again in a moment."); return; }
-    var now = new Date().toISOString();
-    var res = await db.from("music_state").update({ playing: false, stopped_at: now, updated_at: now }).eq("campaign_id", campaignId()).eq("id", musicMainRowId()).select("id");
-    if (res.error || !res.data || !res.data.length) {
-      appAlert("The music could not be stopped for the table. Check the connection and try again.");
-      return;
-    }
-    musicJudgeStop(false, now, musicSharedStartedAt ? new Date(musicSharedStartedAt).toISOString() : null);
-    musicStopExemptAt = null;
-    musicHaltForSharedStop();
-    musicUpdateUI();
-  }
-
   function musicPause() {
     musicPlaying = false;
     // Fix pass (checker defect A): a pause also retires any start
@@ -28312,12 +28021,12 @@ function noteAchievements() {
     musicUpdateUI();
   }
   async function loadMusicState(forceFollow) {
-    var res = await db.from("music_state").select("mood, track, started_at, manual_mood, playing, stopped_at").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
+    var res = await db.from("music_state").select("mood, track, started_at, manual_mood").eq("campaign_id", campaignId()).eq("id", musicMainRowId()).single();
     if (res.error || !res.data) {
       // No row for this campaign yet (a new campaign has none): create
       // it with the Opening mood, so the shared mood has somewhere to
       // live. The id is a per-campaign integer (see campaignIntId).
-      var ins = await db.from("music_state").insert({ id: musicMainRowId(), campaign_id: campaignId(), mood: "opening", track: null, started_at: null, started_by: null, playing: false, updated_at: new Date().toISOString() }).select("mood, track, started_at, manual_mood, playing, stopped_at").single();
+      var ins = await db.from("music_state").insert({ id: musicMainRowId(), campaign_id: campaignId(), mood: "opening", track: null, started_at: null, started_by: null, playing: false, updated_at: new Date().toISOString() }).select("mood, track, started_at, manual_mood").single();
       if (ins.error || !ins.data) return; // table not there yet (SQL not run): local mood only
       res = ins;
     }
@@ -28337,15 +28046,6 @@ function noteAchievements() {
     // Remember the shared track so Play and advances can follow it.
     musicSharedTrack = res.data.track || null;
     musicSharedStartedAt = res.data.started_at ? Date.parse(res.data.started_at) : null;
-    // Fix-batch 165: judge the shared stop from the row and halt
-    // if it is in force. This is the Realtime path (a music_state
-    // change re-runs this load), so a follower stops within the
-    // same moment the stop lands; the resync tick's lighter read
-    // (musicRefreshShared) judges it too, for a phone that
-    // missed the event. After a halt, musicPlaying is false and
-    // the follow logic below stays out, as for a paused phone.
-    musicJudgeStop(res.data.playing, res.data.stopped_at, res.data.started_at);
-    musicMaybeHaltForSharedStop();
     // Reshuffle on a mood change even while paused: the queue is
     // mood-sized, and leaving the old mood's queue in place across a
     // switch hands the next Play a stale queue whose indices can run
@@ -28611,9 +28311,6 @@ function noteAchievements() {
     var label = musicMoodLabel(musicMood);
     var tracks = MUSIC_TRACKS[musicMood] || [];
     var status = tracks.length ? (musicPlaying ? ("Now playing: " + musicCurrentTitle) : ("Paused: " + (musicCurrentTitle || label))) : "No tracks yet for " + label + ".";
-    // Fix-batch 165: while the DM's stop stands and this device
-    // is not playing past it, the status says so plainly.
-    if (tracks.length && !musicPlaying && musicStopInForce) status = "Stopped for the table by the DM.";
     try {
       if ("mediaSession" in navigator) {
         navigator.mediaSession.playbackState = musicPlaying ? "playing" : "paused";
@@ -28634,9 +28331,6 @@ function noteAchievements() {
     // canControlMusic() group keeps its other music controls but
     // no longer sees a selector that would only refuse them.
     document.querySelectorAll(".music-mode-row").forEach(function (row) { row.classList.toggle("hidden", !isDm()); });
-    // Fix-batch 165: the shared Stop is the campaign DM's alone,
-    // like the mode row — shown only when isDm().
-    document.querySelectorAll("[data-music-stop]").forEach(function (btn) { btn.classList.toggle("hidden", !isDm()); });
     musicTitleMarquee();
   }
   // Music credits: the 44 Incompetech tracks (Kevin MacLeod, CC-BY 4.0,
@@ -30467,15 +30161,7 @@ function noteAchievements() {
       var uRes = await db.from("map_markers").update({ visited: false }).eq("map_id", rows[i].id).eq("visited", true).select("id");
       if (!uRes.error && uRes.data) placesReset += uRes.data.length;
     }
-    // Fix-batch 166: this delete used to discard its result, so
-    // a filtered failure passed as cleared. The saved rows are
-    // counted first; a delete that errors or comes back short
-    // counts as failed, and the partial-failure note below
-    // covers it like the map rows above.
-    var smRes = await db.from("table_saved_maps").select("id").eq("party_id", tableId()).eq("world_id", worldId);
-    var smExpected = (!smRes.error && smRes.data) ? smRes.data.length : 0;
-    var smDel = await db.from("table_saved_maps").delete().eq("party_id", tableId()).eq("world_id", worldId).select("id");
-    if (smRes.error || smDel.error || !smDel.data || smDel.data.length !== smExpected) failed++;
+    await db.from("table_saved_maps").delete().eq("party_id", tableId()).eq("world_id", worldId);
     if (failed) {
       await appAlert("Cleared what could be cleared on " + w.name + " (" + cellsCleared + " squares, " + placesReset + " places), but " + failed + " map row(s) could not be cleared — the DM may not have rights on an older story. The rest is unchanged.");
     } else {
@@ -33660,11 +33346,7 @@ function noteAchievements() {
     $("dice-roller").addEventListener("change", function () {
       try { window.localStorage.setItem("hub-dice-roller", $("dice-roller").value); } catch (e) {}
       buildModSourcePicker();
-      updateDiceMineButton();
     });
-
-    var diceMineBtn = $("dice-roller-mine");
-    if (diceMineBtn) diceMineBtn.addEventListener("click", function () { diceRollerBackToMine(diceMineBtn); });
 
     $("dice-mod-source").addEventListener("change", function () {
       applyModSource();
@@ -33736,9 +33418,6 @@ function noteAchievements() {
     loadMusicState();
     document.querySelectorAll("[data-music-toggle]").forEach(function (btn) {
       btn.addEventListener("click", function () { musicToggle(); });
-    });
-    document.querySelectorAll("[data-music-stop]").forEach(function (btn) {
-      btn.addEventListener("click", function () { musicStopShared(); });
     });
     document.querySelectorAll("[data-music-skip]").forEach(function (btn) {
       btn.addEventListener("click", function () { musicToggleSkipVote(); });
