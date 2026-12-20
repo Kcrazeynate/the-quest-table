@@ -1,7 +1,7 @@
 {
   "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae",
   "campaign_name": "Dragon of Icespire Peak",
-  "current_goal": "Call Liora, Finn, and Bram in from the doorway, as Norbus invited, and find a way past or through the jelly ooze down the low passage so Norbus and the injured Dazlyn can get out of the dig safely.",
+  "current_goal": "Find a way past or through the jelly ooze down the low passage so Norbus and Dazlyn — Dazlyn now healed and on his feet — can get out of the dig safely.",
   "key_facts": [
     "Dragon of Icespire Peak is the active story on the Nathan & Angela table; the Couples Campaign (Frozen Sick) was completed 2026-12-05.",
     "A trader reports a white dragon, Cryovain, over the ridge at dusk, sheep missing from the high pastures, seen settling on Icespire Peak north of Riverton.",
@@ -72,12 +72,16 @@
     "The plain telling won the dwarves' trust: the crossbow came down and stayed down, Norbus set it on a crate, bolt and all, and greeted the party forearm to forearm, dwarf-fashion.",
     "The jelly explained: two days ago the ooze came through while Norbus and Dazlyn were clearing the rubble in the main chamber and near took Dazlyn; it has been between the dwarves and the door ever since, which is why they were dug in behind the barricade listening for it.",
     "Norbus invited the party to call the rest of their friends in from the doorway ('You have friends still out there, by the sound of the quiet ones. Call them in.'), saying the dwarves had been praying to the wrong god down here and he never did send anybody.",
-    "The party has not told Norbus and Dazlyn about Abbathor's shrine vault or taking the coffer's contents; the dwarves were keeping the temple secret from Riverton, and the party is now keeping its own part of that secret from them."
+    "The party has not told Norbus and Dazlyn about Abbathor's shrine vault or taking the coffer's contents; the dwarves were keeping the temple secret from Riverton, and the party is now keeping its own part of that secret from them.",
+    "Sylvie cast Cure Wounds on Dazlyn Grayshard: dice 2 and 4, corrected to +3 Charisma rather than the +5 spell attack bonus first logged, for 9 points of healing, not 11. The acid-burned side where the jelly got him through his mail knitted closed, color returned to his face, and he stood on his own, saying he owes Sylvie a song's worth and more.",
+    "Sylvie has spent one first-level spell slot on the Cure Wounds: three first-level and both second-level slots remain to her.",
+    "Milo brought Liora, Finn, and Bram in through the rubble: all seven — the five of the party plus Norbus and Dazlyn — are now together in the main chamber, the heart of the dig. The need for quiet is past.",
+    "The jelly is still down the low passage, between the party and home; the dwarves are done being trapped if the way out can be made safe."
   ],
-  "last_scene": "Meeting the Dwarves",
-  "location": "Dwarven Excavation — main chamber, at the dwarves' barricade at the far end; Milo and Sylvie in the light with Norbus and Dazlyn, the rest of the party still at the doorway behind them, invited to come in",
+  "last_scene": "Healing Dazlyn Grayshard",
+  "location": "Dwarven Excavation — main chamber, the heart of the dig; the whole party (Milo, Sylvie, Liora, Finn, and Bram) together with Norbus Ironrune and Dazlyn Grayshard",
   "open_threads": [
-    "Dwarven Excavation: Norbus Ironrune and Dazlyn Grayshard are found, identified, and won over — the plain telling (with the shrine left out) brought the crossbow down for good. Still to do: the great eating ooze down the low passage has kept the injured Dazlyn and Norbus trapped behind their barricade for two days; the party needs a way past or through it to get the dwarves out, and the quest stays Active until they are out safely.",
+    "Dwarven Excavation: Norbus Ironrune and Dazlyn Grayshard are found, won over, and Dazlyn is healed and standing (Sylvie's Cure Wounds, 9 healing). Still to do: the great eating ooze down the low passage has kept the dwarves trapped for two days and is still between the whole party and the way out; the party needs a way past or through it to get the dwarves out, and the quest stays Active until they are out safely.",
     "The shrine secret: the party looted Abbathor's coffer and told the dwarves nothing about the hidden door, shrine, statue, or coffer. Norbus and Dazlyn were hiding the temple from Riverton; what happens if they learn what the party took is an open risk.",
     "Umbrage Hill (southwest): healer Adabra Gwynn not heard from, something large circling her house.",
     "White dragon Cryovain settling on Icespire Peak north of Riverton; sheep missing from the high pastures.",
@@ -119,7 +123,7 @@
   ],
   "party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690",
   "party_name": "Nathan & Angela",
-  "situation": "The plain telling did what polish could not. Sylvie's polished Persuasion pitch failed first (die 4 + 5, 9): the crossbow came back up halfway and the bandaged dwarf, Dazlyn Grayshard, pushed himself upright and demanded plain answers — who sent the party, whose names are on the paper, and how they found the way in. The party told it plain and in order — the Riverton job board, the guard captain taking their names, the camp as found, the prints, the swept-clean patch, the drag trail, the lit lantern — and left the hidden door, shrine, statue, and coffer out of the telling entirely. Halfway through, the crossbow came down and stayed down; at the end the other dwarf set it on a crate and offered the forearm-to-forearm greeting. He is Norbus Ironrune; the bandaged dwarf is Dazlyn Grayshard, hurt and grey-faced. Norbus explained the jelly: a great eating ooze lives down the low passage and comes through the main chamber like a slug through a garden; two days ago it came while they were clearing the rubble and near took Dazlyn, and it has been between the dwarves and the door ever since. Norbus told the party to call the rest of their friends in, saying the dwarves had been praying to the wrong god down here and he never did send anybody.",
-  "updated_at": "2026-12-20T03:28:45Z",
-  "waiting_on": "The party: call Liora, Finn, and Bram in to the barricade, see to Dazlyn's injuries, and decide how to deal with the ooze that has kept the dwarves trapped — it lives down the low passage and has been between them and the door for two days."
+  "situation": "Sylvie cast Cure Wounds on Dazlyn Grayshard: the dice came up 2 and 4, corrected to her Charisma +3 (not the +5 spell attack bonus the log first added), for 9 points of healing, not 11. The acid-burned flesh knitted from the edges in, color came back to his face, and Dazlyn hauled himself standing on a crate, shaky and grinning, saying he owes Sylvie a song's worth and more; Norbus held his elbow a moment. As that landed, Milo brought the rest through the rubble — Finn, Liora, and Bram — so all seven are together in the heart of the dig. Sylvie has spent one first-level spell slot: three first-level and both second-level remain. The jelly is still down the low passage, between all of them and home.",
+  "updated_at": "2026-12-20T03:33:16Z",
+  "waiting_on": "The party: decide how to deal with the jelly ooze still down the low passage, between all seven of them and the way out."
 }
