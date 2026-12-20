@@ -232,5 +232,20 @@
       "The coffer sat open only a crack, its contents unknown, before Milo lifted the lid."
     ],
     "changes": {}
+  },
+  {
+    "scene": "The coffer's riches, split",
+    "date": "2026-12-19",
+    "facts": [
+      "The coffer's contents were revealed but not yet taken, sitting under Abbathor's gaze, before the party decided to take all of it and split it fair."
+    ],
+    "changes": {
+      "gold": "Milo took 50 ancient dwarven gold (409 to 459 GP) and Sylvie took 40 ancient dwarven gold (28 to 68 GP), sixty gold in value apiece counting the garnets.",
+      "items": [
+        "Milo: Garnet (one of the coffer's three garnets)",
+        "Milo: Gold prayer tablet",
+        "Sylvie: Garnets x2 (the other two coffer garnets)"
+      ]
+    }
   }
 ]
