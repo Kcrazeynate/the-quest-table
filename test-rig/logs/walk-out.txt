@@ -10,7 +10,7 @@ FAIL Ended campaign card has NO Leave button (item 105) — {"found":false}
 FAIL Active campaign card DOES offer Leave (control) — {"cards":0,"withLeave":false}
 
 == Pending joiner signs in (Pendina's owner) ==
-FAIL Joiner signs in and sees the campaign they are joining
+PASS Joiner signs in and sees the campaign they are joining
 
 == Characters & sheet (DM, main campaign) ==
 FAIL DM lands on the main campaign
@@ -37,12 +37,12 @@ FAIL Log entry saves and renders
 
 == Level-up owed (P2 owns Rigella) ==
 FAIL P2 lands on the main campaign
-FAIL Rigella shows the level-up owed state after the XP award — {"found":true,"owed":false,"xp":null}
+FAIL Rigella shows the level-up owed state after the XP award — {"found":false}
 
 == Battle tracker (DM) ==
 FAIL Seeded battle is live (round 2)
 FAIL Combatant can be added mid-battle
-PASS Next Turn advances the battle — Round 2 · Rigella's turnLast thing that happened: Rig DM: We -> Round 2 · Rig Goblin A's turnLast thing that happened: Rig D
+FAIL Next Turn advances the battle — Round 2 · Rigella's turnLast thing that happened: Rig DM: We -> Round 2 · Rigella's turnLast thing that happened: Rig DM: We
 FAIL Battle can be ended (clear)
 
 == Quests (DM) ==
@@ -90,7 +90,7 @@ FAIL Character create opens — null
 FAIL Create form takes a name — {"ok":false,"ids":[]}
 
 == AI Chat (P1, outside-AI path) ==
-PASS AI Chat panel opens
+FAIL AI Chat panel opens
 FAIL AI Chat (P1, outside-AI path): section completed — Error: setValue not found: #aichat-input
     at Session.setValue (/home/hatch/workspace/dnd-hub/test-rig/walk/drive.js:228:20)
     at async /home/hatch/workspace/dnd-hub/test-rig/walk/run.js:624:5
@@ -144,4 +144,4 @@ PASS No page exceptions (p2 session)
 PASS No page exceptions (pend session)
 PASS No production API traffic from any session (clone only) — all API traffic stayed on the clone; prod-host image URLs in seeded data are ignored
 
-==== WALK SUMMARY: 25/90 checks passed in 154.3s ====
+==== WALK SUMMARY: 24/90 checks passed in 152.4s ====
