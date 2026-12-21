@@ -1792,7 +1792,7 @@ body.light .push-card {
   padding: 0.75rem 0;
 }
 
-/* AI Chat bubbles. Player messages are warm stone, Rick's replies a
+/* AI Chat bubbles. Player messages are warm stone, DM-voice replies a
    slightly warmer tone with a gold left border, so the two sides of
    the conversation read apart at a glance. No image textures. */
 .aichat-list {
@@ -9939,6 +9939,9 @@ body.light #app-dialog-modal .modal-box {
   height: 0;
   background: rgba(8, 6, 3, 0.66);
   pointer-events: auto;
+  /* Fix-batch 197: a drag on the overlay must not become a
+     page scroll gesture (with the runner's touchmove block). */
+  touch-action: none;
 }
 
 #tour-ring {
@@ -9947,6 +9950,28 @@ body.light #app-dialog-modal .modal-box {
   border-radius: 10px;
   box-shadow: 0 0 0 4px rgba(240, 201, 106, 0.22), 0 0 18px rgba(240, 201, 106, 0.45);
   pointer-events: none;
+}
+
+/* Fix-batch 192: on look-only steps this cover sits over the
+   highlighted control itself. It is transparent — the control
+   and its ring stay fully visible — but it takes the tap, so a
+   player who taps the ringed control anyway goes nowhere and
+   the tour is not derailed. Action steps never show it: their
+   hole stays open for the real tap. */
+#tour-dim-hole {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#tour-caption,
+#tour-card {
+  touch-action: none;
 }
 
 #tour-caption,
