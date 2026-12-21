@@ -1530,6 +1530,48 @@
     location.reload();
   }
 
+  // Seat a co-DM (copy-audit batch): a table may have more than
+  // one DM. The caller stays a DM; the server (set_party_dm)
+  // checks the caller's seat, applies the same subscription gate
+  // transfer uses, and syncs the current room. The member list
+  // reloads so the new "(DM)" label is the visible result.
+  async function makeCoDmFlow(partyId, targetUserId) {
+    var party = partyById(partyId);
+    if (!party) return;
+    var label = profileName(targetUserId);
+    if (!(await appConfirm("Make " + label + " a DM of " + party.name + "? They share the DM's controls and approvals at this table. You stay a DM too."))) return;
+    var res;
+    try { res = await db.rpc("set_party_dm", { p_party_id: partyId, p_user_id: targetUserId, p_make_dm: true }); } catch (e) { res = { error: e }; }
+    if (res.error) {
+      var msg = String((res.error && res.error.message) || "");
+      if (/could not find the function/i.test(msg)) appAlert("Could not make them a DM. " + PARTY_UNAVAILABLE);
+      else appAlert("Could not make them a DM: " + msg);
+      return;
+    }
+    dmVoiceFor = null;
+    await loadPartiesSection();
+  }
+
+  // Stand a co-DM down to player. They stay at the table. The
+  // server refuses when they are the table's last DM, and its
+  // refusal wording is plain, so it is shown as it comes.
+  async function removeCoDmFlow(partyId, targetUserId) {
+    var party = partyById(partyId);
+    if (!party) return;
+    var label = profileName(targetUserId);
+    if (!(await appConfirm("Remove " + label + " as a DM of " + party.name + "? They stay at the table as a player."))) return;
+    var res;
+    try { res = await db.rpc("set_party_dm", { p_party_id: partyId, p_user_id: targetUserId, p_make_dm: false }); } catch (e) { res = { error: e }; }
+    if (res.error) {
+      var msg = String((res.error && res.error.message) || "");
+      if (/could not find the function/i.test(msg)) appAlert("Could not remove the DM role. " + PARTY_UNAVAILABLE);
+      else appAlert("Could not remove the DM role: " + msg);
+      return;
+    }
+    dmVoiceFor = null;
+    await loadPartiesSection();
+  }
+
   // A party invite link (?join-party=<id>) or a bare party id, from
   // the join form. Returns the party id, or null when it is neither.
   function parsePartyInvite(value) {
@@ -1718,6 +1760,17 @@
               actions = '<span class="meta">' + votesAgainst.length + (votesAgainst.length === 1 ? " player voted" : " players voted") + ' to kick</span>' +
                 '<button type="button" class="small-danger" data-party-kick="' + p.id + '" data-kick-target="' + m.user_id + '">Kick</button>';
             }
+            // Co-DM seats (copy-audit batch): a DM can seat another
+            // DM or stand one down, on the same member rows. The
+            // buttons render only for a DM viewer; the server
+            // guards the last DM, so a table always keeps one.
+            if (!you && dm) {
+              if (m.role !== "dm") {
+                actions += '<button type="button" data-party-make-dm="' + p.id + '" data-dm-target="' + m.user_id + '">Make co-DM</button>';
+              } else {
+                actions += '<button type="button" data-party-remove-dm="' + p.id + '" data-dm-target="' + m.user_id + '">Remove DM</button>';
+              }
+            }
             return '<div class="party-member"><span>' + labelHtml + '</span>' + (actions ? '<span class="party-member-actions">' + actions + '</span>' : '') + '</div>';
           }).join("") + '</div>'
         : "";
@@ -1809,6 +1862,12 @@
         var newDm = sel ? sel.value : "";
         if (newDm) transferPartyDmFlow(pid, newDm);
       });
+    });
+    list.querySelectorAll("[data-party-make-dm]").forEach(function (btn) {
+      btn.addEventListener("click", function () { makeCoDmFlow(btn.dataset.partyMakeDm, btn.dataset.dmTarget); });
+    });
+    list.querySelectorAll("[data-party-remove-dm]").forEach(function (btn) {
+      btn.addEventListener("click", function () { removeCoDmFlow(btn.dataset.partyRemoveDm, btn.dataset.dmTarget); });
     });
     list.querySelectorAll("[data-party-rename]").forEach(function (btn) {
       btn.addEventListener("click", function () { renamePartyFlow(btn.dataset.partyRename); });
@@ -2703,7 +2762,7 @@
       showRecoveryError(friendlyAuthError(res.error));
       return;
     }
-    showRecoveryNote("If that email matches an account, a reset link is on its way from Supabase. Look for the subject \"The Quest Table\". The link expires in about an hour.");
+    showRecoveryNote("If that email matches an account, a reset link is on its way. Look for the subject \"The Quest Table\". The link expires in about an hour.");
     var resend = $("recovery-resend-wrap");
     if (resend) resend.classList.remove("hidden");
   }
@@ -4272,7 +4331,7 @@
       list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
-    var res = await db.from("messages").select("author, body, created_at").eq("campaign_id", campaignId()).not("body", "like", "[AI chat]%").order("created_at", { ascending: false }).limit(10);
+    var res = await db.from("messages").select("author, body, created_at, user_id").eq("campaign_id", campaignId()).not("body", "like", "[AI chat]%").order("created_at", { ascending: false }).limit(10);
     if (res.error) {
       list.innerHTML = '<p class="error">Could not load the last few moves.</p>';
       return;
@@ -4295,6 +4354,7 @@
         battleNext = combatants[idx].name;
       }
     } catch (e) {}
+    await loadDmVoiceIds();
     var moves = rows.slice(0, 5);
     if (!moves.length) {
       list.innerHTML = '<p class="empty">No moves yet. Post the first one on the board.</p>';
@@ -4329,9 +4389,9 @@
   // the story moved on. If no reply has come yet, the move is still
   // waiting on the DM.
   function moveOutcome(move, rows, i) {
-    if (move.author === "Rick") return "The DM moved the story.";
+    if (isDmVoicePost(move)) return "The DM moved the story.";
     for (var j = i - 1; j >= 0; j--) {
-      if (rows[j].author === "Rick") {
+      if (isDmVoicePost(rows[j])) {
         var tag = messageTag(rows[j].body);
         return truncateText(tag ? tag.text : rows[j].body, 160);
       }
@@ -4344,7 +4404,7 @@
   function moveNext(move, rows, i, battleNext) {
     if (i > 0) return rows[i - 1].author;
     if (battleNext) return battleNext;
-    return move.author === "Rick" ? "the party" : "the DM";
+    return isDmVoicePost(move) ? "the party" : "the DM";
   }
 
   // The party, with portraits. My character first: the full sheet
@@ -15158,6 +15218,46 @@ function noteAchievements() {
     } catch (e) {}
   }
 
+  // DM voice (copy-audit batch, 2026-12-21): a post speaks as the
+  // DM when the ACCOUNT that posted it (messages.user_id, stamped
+  // by the app on every signed-in post) holds a DM role for this
+  // campaign: the campaign's owner, an owner/dm role in the
+  // campaign, or the DM role at the campaign's table (any DM,
+  // co-DMs included). Site AI DM system posts count too. Names
+  // are never matched: a player who happens to share the DM's
+  // name gets no DM voice, and a DM posting under any name keeps
+  // it. The id set is cached per campaign; the co-DM seat flow
+  // clears the cache when it changes a seat.
+  var dmVoiceFor = null;
+  var dmVoiceIds = {};
+  async function loadDmVoiceIds() {
+    var cid = campaignId();
+    if (!cid || dmVoiceFor === cid) return;
+    dmVoiceFor = cid;
+    dmVoiceIds = {};
+    var add = function (id) { if (id) dmVoiceIds[String(id)] = true; };
+    if (currentCampaign && currentCampaign.owner_id) add(currentCampaign.owner_id);
+    try {
+      var mRes = await db.from("campaign_members").select("user_id, role").eq("campaign_id", cid);
+      if (!mRes.error && mRes.data) mRes.data.forEach(function (m) {
+        if (m.role === "owner" || m.role === "dm") add(m.user_id);
+      });
+    } catch (e) {}
+    var pid = currentCampaign && currentCampaign.party_id;
+    if (pid) {
+      try {
+        var pRes = await db.from("party_members").select("user_id").eq("party_id", pid).eq("role", "dm");
+        if (!pRes.error && pRes.data) pRes.data.forEach(function (m) { add(m.user_id); });
+      } catch (e) {}
+    }
+  }
+  function isDmVoicePost(m) {
+    if (!m) return false;
+    if (m.author === "AI DM") return true;
+    if (!m.user_id) return false;
+    return !!dmVoiceIds[String(m.user_id)];
+  }
+
   async function loadMessages() {
     var list = $("messages-list");
     if (!configured) {
@@ -15181,6 +15281,7 @@ function noteAchievements() {
     }
     // Music Auto (v271, v308): newest board entries drive the mood,
     // merged with the AI-chat DM narration (see maybeAutoMoodFromAll).
+    await loadDmVoiceIds();
     autoMoodBoardRows = res.data.map(autoMoodRow).filter(function (r) { return !!r; });
     maybeAutoMoodFromAll();
     turnLogRows = res.data.slice();
@@ -15405,14 +15506,16 @@ function noteAchievements() {
     }
     aiChatCache = {};
     // Music Auto (v308): AI-chat DM narration feeds the mood too.
+    await loadDmVoiceIds();
     autoMoodAiRows = res.data.map(autoMoodRow).filter(function (r) { return !!r; });
     maybeAutoMoodFromAll();
     list.innerHTML = res.data.map(function (m) {
       aiChatCache[m.id] = aiChatText(m.body);
       // A DM voice gets the gold bubble and the read-aloud Play
-      // button: an outside AI posting as Rick, and (v471) the
-      // site AI DM posting as AI DM.
-      var isDmVoice = m.author === "Rick" || m.author === "AI DM";
+      // button: a post from an account holding a DM role for this
+      // campaign (see isDmVoicePost), and (v471) the site AI DM
+      // posting as AI DM.
+      var isDmVoice = isDmVoicePost(m);
       var playLabel = (m.id === aiChatPlayingId) ? "Pause" : (m.id === aiChatPausedId) ? "Resume" : "Play";
       return '<div class="aichat-bubble' + (isDmVoice ? ' aichat-rick' : ' aichat-player') + '">' +
         '<p class="meta">' + escapeHtml(m.author) + ' - ' + escapeHtml(fmtTime(m.created_at)) + '</p>' +
@@ -17476,52 +17579,163 @@ function noteAchievements() {
     attempt();
   }
 
+  // Fix-batch 190: a step's target can exist and still be
+  // unreachable — inside the closed menu (the player tapped the
+  // Mission Board entry the look-only step was pointing at, the
+  // app navigated and closed the menu, and the next step waited
+  // on a toggle inside it), or below the fold of the menu's own
+  // scroll area (the AI Chat row at phone height). Existence was
+  // the only test, so both dead-ended on a real phone while the
+  // rig's scripted walk — Next instead of the tap, a taller
+  // effective menu — never met them. Before a step is presented
+  // the runner now makes its target visible: open the route it
+  // lives behind through the app's own controls, scroll it into
+  // view inside its container, then measure again. A target
+  // that still cannot be made visible degrades the step to
+  // informational (§3), like a target that never appeared.
+  function tourElVisible(el) {
+    if (!el || !el.getClientRects || !el.getClientRects().length) return false;
+    var cs = window.getComputedStyle(el);
+    if (!cs || cs.display === "none" || cs.visibility === "hidden") return false;
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (cx < 0 || cy < 0 || cx > window.innerWidth || cy > window.innerHeight) return false;
+    // The centre must also sit inside the box of every ancestor
+    // that clips: a row below the menu's fold still has a layout
+    // rect, but the menu's scroll box clips it away, and a ring
+    // drawn at the layout rect lands on whatever is underneath.
+    var node = el.parentElement;
+    while (node && node !== document.body) {
+      var st = window.getComputedStyle(node);
+      if (/(auto|scroll|hidden)/.test(st.overflowY || "") || /(auto|scroll|hidden)/.test(st.overflowX || "")) {
+        var nr = node.getBoundingClientRect();
+        if (nr.width && nr.height && (cx < nr.left || cx > nr.right || cy < nr.top || cy > nr.bottom)) return false;
+      }
+      node = node.parentElement;
+    }
+    return true;
+  }
+
+  // Open the route a target lives behind, through the app's own
+  // controls (the same clicks tourRestoreScreen uses): the menu
+  // button for the closed menu, a submenu's own toggle for its
+  // collapsed rows. The menu opens first because opening it
+  // collapses every submenu. A submenu's toggle itself is never
+  // auto-opened — when the toggle is the step's target, opening
+  // it is the player's tap the step is teaching.
+  function tourOpenRoute(el) {
+    if (!el || !el.closest) return;
+    var menu = $("nav-menu");
+    if (menu && menu.classList.contains("hidden") && el.closest("#nav-menu")) {
+      var menuBtn = $("menu-btn");
+      if (menuBtn) menuBtn.click();
+    }
+    var rows = el.closest(".nav-menu-sub-rows");
+    var sub = rows ? rows.closest(".nav-menu-sub") : null;
+    if (sub && !sub.classList.contains("open")) {
+      var toggle = sub.querySelector(".nav-menu-sub-toggle");
+      if (toggle) toggle.click();
+    }
+  }
+
+  // Scroll each scrollable ancestor just enough to bring the
+  // element inside its box (the menu is the live case). The
+  // window scroll stays the step's own choice (noScroll), as
+  // before — this only moves inner containers.
+  function tourScrollElIntoView(el) {
+    var node = el.parentElement;
+    while (node && node !== document.body) {
+      var st = window.getComputedStyle(node);
+      if (/(auto|scroll)/.test(st.overflowY || "") && node.scrollHeight > node.clientHeight) {
+        var nr = node.getBoundingClientRect();
+        var r = el.getBoundingClientRect();
+        if (r.top < nr.top) node.scrollTop -= (nr.top - r.top) + 8;
+        else if (r.bottom > nr.bottom) node.scrollTop += (r.bottom - nr.bottom) + 8;
+      }
+      if (/(auto|scroll)/.test(st.overflowX || "") && node.scrollWidth > node.clientWidth) {
+        var nx = node.getBoundingClientRect();
+        var rx = el.getBoundingClientRect();
+        if (rx.left < nx.left) node.scrollLeft -= (nx.left - rx.left) + 8;
+        else if (rx.right > nx.right) node.scrollLeft += (rx.right - nx.right) + 8;
+      }
+      node = node.parentElement;
+    }
+  }
+
+  function tourEnsureVisible(step, els, done) {
+    var first = els && els[0];
+    if (!first) { done(false); return; }
+    var tries = 0;
+    function attempt() {
+      if (!tourRun || tourRun.phase !== "steps") return;
+      if (tourElVisible(first)) { done(true); return; }
+      tourOpenRoute(first);
+      tourScrollElIntoView(first);
+      if (tourElVisible(first)) { done(true); return; }
+      tries++;
+      if (tries >= 45) { done(false); return; }
+      requestAnimationFrame(attempt);
+    }
+    attempt();
+  }
+
   function tourShowStep(step) {
     var card = $("tour-card");
     if (card) { card.classList.add("hidden"); card.innerHTML = ""; }
     tourResolveTarget(step, function (els) {
       if (!tourRun || tourRun.phase !== "steps") return;
-      var cap = $("tour-caption");
-      if (!cap) return;
-      var text = $("tour-cap-text");
-      if (text) text.textContent = typeof step.caption === "function" ? step.caption(!!els) : step.caption;
-      var count = $("tour-cap-step");
-      if (count) count.textContent = "Step " + step.n + " of " + step.total;
-      var nextBtn = $("tour-cap-next");
-      // A step whose target never appeared becomes informational
-      // (§3): same caption, with Next, instead of stalling. A step
-      // may also decide its mode at show time (the sheet step:
-      // action while the sheet is closed, informational once it
-      // is already open — tapping then would close it, not open
-      // it, and the tour never teaches the wrong direction).
-      var mode = step.dynamicMode ? step.dynamicMode() : step.mode;
-      var informational = mode !== "action" || !els;
-      if (nextBtn) nextBtn.classList.toggle("hidden", !informational);
-      cap.classList.remove("hidden");
-      if (els) {
-        tourRun.currentEls = els;
-        var first = els[0];
-        if (first && !step.noScroll && first.scrollIntoView) {
-          try { first.scrollIntoView({ block: "center", behavior: "auto" }); } catch (e) {}
-        }
-        requestAnimationFrame(function () {
-          if (!tourRun || tourRun.phase !== "steps") return;
-          var rect = tourPlaceSpotlight(els);
-          tourPlaceCaption(rect);
-        });
-      } else {
-        tourSetFullDim();
-        tourPlaceCaption(null);
-      }
-      if (mode === "action" && els) {
-        tourRun.awaitSel = typeof step.clickSel === "function" ? step.clickSel() : step.clickSel;
-        tourRun.awaitStep = step;
-      } else {
-        tourRun.awaitSel = null;
-        tourRun.awaitStep = null;
-      }
-      if (step.onEnter) step.onEnter();
+      if (!els) { tourPresentStep(step, null, false); return; }
+      tourEnsureVisible(step, els, function (visible) {
+        if (!tourRun || tourRun.phase !== "steps") return;
+        tourPresentStep(step, els, visible);
+      });
     });
+  }
+
+  function tourPresentStep(step, els, visible) {
+    var cap = $("tour-caption");
+    if (!cap) return;
+    var text = $("tour-cap-text");
+    if (text) text.textContent = typeof step.caption === "function" ? step.caption(!!els) : step.caption;
+    var count = $("tour-cap-step");
+    if (count) count.textContent = "Step " + step.n + " of " + step.total;
+    var nextBtn = $("tour-cap-next");
+    // A step whose target never appeared — or appeared but
+    // could not be made visible (fix-batch 190) — becomes
+    // informational (§3): same caption, with Next, instead of
+    // stalling. A step may also decide its mode at show time
+    // (the sheet step: action while the sheet is closed,
+    // informational once it is already open — tapping then
+    // would close it, not open it, and the tour never teaches
+    // the wrong direction).
+    var mode = step.dynamicMode ? step.dynamicMode() : step.mode;
+    var informational = mode !== "action" || !els || !visible;
+    if (nextBtn) nextBtn.classList.toggle("hidden", !informational);
+    cap.classList.remove("hidden");
+    if (els && visible) {
+      tourRun.currentEls = els;
+      var first = els[0];
+      if (first && !step.noScroll && first.scrollIntoView) {
+        try { first.scrollIntoView({ block: "center", behavior: "auto" }); } catch (e) {}
+      }
+      requestAnimationFrame(function () {
+        if (!tourRun || tourRun.phase !== "steps") return;
+        var rect = tourPlaceSpotlight(els);
+        tourPlaceCaption(rect);
+      });
+    } else {
+      tourSetFullDim();
+      tourPlaceCaption(null);
+    }
+    if (mode === "action" && els && visible) {
+      tourRun.awaitSel = typeof step.clickSel === "function" ? step.clickSel() : step.clickSel;
+      tourRun.awaitStep = step;
+    } else {
+      tourRun.awaitSel = null;
+      tourRun.awaitStep = null;
+    }
+    if (step.onEnter) step.onEnter();
   }
 
   // The caption listens for the highlighted control's REAL
@@ -17646,8 +17860,14 @@ function noteAchievements() {
   var TOUR_DOCK_LINE_WIDE_8 = "AI Chat docks too — the Dock on the side button at the top of this panel pins it to the side of the screen, so the chat can stay open beside your game.";
 
   // The menu route and everything after it: identical for the
-  // player walk and the DM adaptation (§6).
-  function tourMenuGroups(firstN, total) {
+  // player walk and the DM adaptation (§6), except the DM walk's
+  // AI key stop (opts.dmKeyStop, added by the copy-audit batch,
+  // 2026-12-21): right after the AI Chat stop, the DM is routed
+  // to Settings → Story → Your AI and shown where the key
+  // connects. Look-only: the tour never asks for or handles a
+  // key, and the caption says where the campaign's own AI DM
+  // switch lives rather than promising the key turns it on.
+  function tourMenuGroups(firstN, total, opts) {
     var groups = [];
     var n = firstN;
     groups.push([tourStep(n, total, {
@@ -17726,6 +17946,46 @@ function noteAchievements() {
       mode: "info", noScroll: true,
       onExit: tourCloseAiIfTourOpened
     })]); n++;
+    if (opts && opts.dmKeyStop) {
+      groups.push([
+        tourStep(n, total, {
+          targets: function () { return [$("menu-btn")]; },
+          caption: "One more door, and for a DM it's the big one: Settings. Tap the menu button.",
+          mode: "action", noScroll: true,
+          clickSel: ["#menu-btn"],
+          verify: tourMenuOpen
+        }),
+        tourStep(n, total, {
+          targets: function () { return [document.querySelector('#nav-menu [data-tab="settings"]')]; },
+          caption: "Tap Settings.",
+          mode: "action", noScroll: true,
+          clickSel: ['#nav-menu [data-tab="settings"]'],
+          verify: function () {
+            var panel = $("tab-settings");
+            return !!panel && panel.classList.contains("active");
+          }
+        }),
+        tourStep(n, total, {
+          targets: function () { return [document.querySelector('[data-settings-tab="story"]')]; },
+          caption: "Your AI connection lives under the Story tab. Tap Story.",
+          mode: "action",
+          clickSel: ['[data-settings-tab="story"]'],
+          verify: function () {
+            var input = $("ai-key-input");
+            var group = input ? input.closest("[data-settings-group]") : null;
+            return !!group && !group.classList.contains("hidden");
+          }
+        }),
+        tourStep(n, total, {
+          targets: function () {
+            var input = $("ai-key-input");
+            return [input ? input.closest(".card") : null];
+          },
+          caption: "This is Your AI — where you connect your own AI key. Connect one, and the site's AI can run this campaign for your table: narrating the story and handling the bookkeeping while your players play. Connecting is free, and the key stays yours — it is saved on your account and never shown to your players. The switch that turns the AI DM on for a campaign lives in Campaign Settings, under AI DM.",
+          mode: "info"
+        })
+      ]); n++;
+    }
     groups.push([tourStep(n, total, {
       targets: function () { return [$("dice-btn")]; },
       caption: "The dice button is always on screen. Your dice tray, your dice designs, and every roll you make live behind it.",
@@ -17802,7 +18062,7 @@ function noteAchievements() {
       return tourFlatten(groups);
     }
     if (situation === "dm") {
-      var dtotal = 11;
+      var dtotal = 12;
       groups.push([tourStep(1, dtotal, {
         targets: function () { return [$("dm-campaign-name")]; },
         caption: "This is your DM screen — the same Home your players get, with the DM's view of the table.",
@@ -17827,7 +18087,7 @@ function noteAchievements() {
           return !document.querySelector('#dm-party-status [data-party-player="' + key + '"]');
         }
       })]);
-      return tourFlatten(groups.concat(tourMenuGroups(4, dtotal)));
+      return tourFlatten(groups.concat(tourMenuGroups(4, dtotal, { dmKeyStop: true })));
     }
     // The campaign walk (§4): eleven steps plus the closing card.
     var ctotal = 11;
@@ -25329,8 +25589,13 @@ function noteAchievements() {
     var lvlInput = $("char-level");
     if (lvlInput) {
       lvlInput.readOnly = !!c;
-      lvlInput.title = c ? "Level comes from XP now. To correct a level, correct the XP." : "";
+      lvlInput.title = c ? "Your level comes from your XP. To correct a level, correct the XP." : "";
     }
+    // The higher-starting-level line (copy-audit batch) belongs to
+    // a brand-new character only; an existing character's level is
+    // already set, so the line hides.
+    var startHint = $("char-level-start-hint");
+    if (startHint) startHint.classList.toggle("hidden", !!c);
     $("char-modal").classList.remove("hidden");
   }
 
@@ -30097,8 +30362,9 @@ function noteAchievements() {
   // v308 only board posts fed it, and the board query excludes
   // "[AI chat]" rows, so a whole session played in the AI chat left
   // the mood (and the background) stuck. Eligibility mirrors the
-  // auto-log rules: the DM's narration counts (Rick's, and the
-  // site AI DM's since v471), board or AI chat;
+  // auto-log rules: the DM's narration counts (any account
+  // holding a DM role for the campaign, and the site AI DM's
+  // since v471), board or AI chat;
   // [Decision] and scene posts count whoever wrote them; player
   // questions, plain player posts, and AI-chat posts by anyone
   // other than the DM do not.
@@ -30110,13 +30376,13 @@ function noteAchievements() {
     var mood = parsed.mood;
     var body = parsed.text;
     if (body.indexOf(AI_CHAT_PREFIX) === 0) {
-      if (m.author !== "Rick" && m.author !== "AI DM") return null;
+      if (!isDmVoicePost(m)) return null;
       body = body.slice(AI_CHAT_PREFIX.length);
     } else if (/^\[Question\]/.test(body)) {
       return null;
     } else if (/^\[(Decision|start of scene|end of scene)\]/.test(body)) {
       // A decision / scene marker counts whoever posted it.
-    } else if (m.author !== "Rick") {
+    } else if (!isDmVoicePost(m)) {
       return null;
     }
     return { body: body, created_at: m.created_at, mood: mood };
