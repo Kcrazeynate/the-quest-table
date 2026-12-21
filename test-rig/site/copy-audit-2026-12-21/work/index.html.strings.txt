@@ -1,0 +1,904 @@
+1	, then
+2	. Everything else on this page needs a table member's sign-in.
+3	. The rest were generated for The Quest Table with Treblo.
+4	. What happens to it before the new campaign starts?
+5	1 square =
+6	10 minutes
+7	15 minutes
+8	2 minutes
+9	5 minutes
+10	A character can only be in one campaign at a time. When you bring one to a table, it waits for the DM to approve it before it can play.
+11	A finished fight folds into one line — "Victory — that fight is over" — with the fighters as they ended, and the last Turn log posts behind See how it went. Clear Battle puts it away. Healing after a fight happens on the character cards, like all healing outside a fight.
+12	A level-up is not a rest: it does not give back hit dice or spent spell slots. And a level never goes down — correcting a character's XP later never lowers a level already gained. If a character earned picks before this system arrived, those catch-up choices are waiting on the card too.
+13	A live fight shows the round and whose turn it is at the top, and the last thing that happened. Highest initiative goes first, and Next Turn moves down the list. Players roll their own initiative; the tracker rolls for NPCs and enemies.
+14	A new post on the Turn log; music starting; a seat request, or an answer to one; a seat ending; a member removed from the party; a friend request or an answer; a campaign invite or an answer; an achievement earned; and a level-up. Your own posts do not buzz your own phone.
+15	A panel only the DM sees
+16	A party is your group, and it plays more than one campaign together. When the DM starts a new campaign for the party, everyone is already in. The DM sets which campaign is active for the whole party, and can hand the DM seat to another member from Campaign Settings.
+17	A party is your group, and it plays more than one campaign together. When the DM starts a new campaign for the party, everyone is already in. The DM sets which campaign is active for the whole party.
+18	A party short of six players can recruit companions: one ready-made companion per class, ready to join. Companions scale to the party's level and carry no gold. The DM runs them, like the rest of the world.
+19	A player who joins your campaign needs no AI and no key of their own. Your connection covers everyone at your table, and their AI calls are checked against your settings before anything is spent.
+20	A public campaign can be listed on the board from Campaign Settings, with categories so players looking for a game can find it. The DM can also mark the campaign complete there when the story ends.
+21	A scene can have its own area map. The Maps tab shows the current area — the one set by the latest log entry, or the battle's map while a fight is on. A town or village marker opens its own map big, with the buildings labelled and the places inside as tappable pins.
+22	A shared campaign
+23	A short bio, game-related only
+24	A short walk around the Table: the main buttons, one at a time, and what each is for. About a minute.
+25	A story can be started as a campaign from the creator; gaps in the checklist only warn at Start, they never block it. Sharing a story publishes it to the Mission Board, where other tables can start it themselves. A story's challenge class — Easy, Moderate, Hard, or Deadly, by its level range — shows on its board card.
+26	A table can also post its news into a Discord text channel: a post on the board, a character waiting for DM approval, and — if the DM turns them on — a new story placed on the table and music starting. The DM sets that up in the same Discord section.
+27	A table is the persistent place where your party sits. A campaign is a story placed on that table. You do not change tables to play a new story — you put the new story on the same table, and the characters who sit there stay put.
+28	A white dragon over a snow peak
+29	A world keeps what the party uncovered on it, across stories on this table. Start a new story in the same world and the fog stays lifted where you have been. Save a world for later to keep it at the top of this list. Clearing a world covers its fog again and marks every place unvisited, on every story here — the places themselves stay.
+30	AC
+31	AI
+32	AI Chat
+33	AI Chat hours
+34	AI Chat is a chat with the DM, from the menu or from Settings. The DM replies during AI Chat's set hours; outside them, your message waits until the window opens. Times are the host's local time. You can dictate a message instead of typing, and pick the voice that reads replies aloud.
+35	AI DM
+36	AI Guide
+37	AI at your table
+38	AI on
+39	AI usage
+40	Account
+41	Account created
+42	Achievements
+43	Achievements land on their own as the table plays: your first character, your first spell, a natural 20 (and a natural 1), quests finished, a boss beaten, campaigns completed, friends made, and more. When one lands, it pops on your screen — and buzzes your phone, if notifications are on.
+44	Active hooks, leads, and finished quests.
+45	Add
+46	Add Place
+47	Add a change
+48	Add a map
+49	Add another group
+50	Add another player
+51	Add combatant
+52	Add entry
+53	Add map
+54	Add player
+55	Add quest
+56	Admin preview
+57	Adult
+58	Advantage
+59	Advantage and disadvantage
+60	Alignment
+61	All authors
+62	All languages
+63	Allow pictures (image generation)
+64	Already have an account?
+65	Already have your own AI agent?
+66	Ambient music for the table. The DM picks the mood and every device with the Table open follows it. Each device plays its own copy of the tracks, and volume and pause are per device, so anyone can turn it off for themselves. It keeps playing when the browser goes to the background or the device locks.
+67	Ambient music for the table. The DM picks the mood and every device with the Table open follows it. Volume and pause are per device, so anyone can turn it off for themselves.
+68	Ambient music that follows the mood, on every device at once.
+69	An "AI on" switch in Settings turns your connection off everywhere at once, so nobody can use your allotment while it's off. You also set a daily cap on calls (it starts at 500) and decide whether the AI may make pictures — it's chat only unless you allow them.
+70	An item with a real effect carries a Use button, and using it uses exactly one. Gold lives on the sheet too, and log entries can add or spend it. Inventory groups are just for tidiness — they fold away and the app remembers how you left them, on this device.
+71	Any length
+72	Any play style
+73	Any rating
+74	Any theme
+75	Archive
+76	Are you an AI helping a player or DM? Read
+77	Area map
+78	Area map for this scene (optional)
+79	Area maps
+80	Ask
+81	Ask the AI
+82	Attacks (one per line: name, attack bonus, damage, e.g. Shortsword, +7, 1d6+5 piercing)
+83	Audio
+84	Auto
+85	Auto (no tag)
+86	Auto follows this device. Light and Dark override it. Saved on this device only.
+87	Automatic
+88	Back to Help
+89	Back to browsing
+90	Back to live
+91	Back to mine
+92	Back to my profile
+93	Back to profile
+94	Back to sign in
+95	Back to top
+96	Background
+97	Background test
+98	Badges that land as you play, and what earns them.
+99	Badges that land as you play.
+100	Basics
+101	Battle
+102	Battle Tracker
+103	Battle tracker
+104	Bio
+105	Black line art on a white background. It is turned into a design in your chosen design colour, and saved on this device only.
+106	Blue shimmer
+107	Bonds
+108	Boss
+109	Bosses
+110	Bring your own AI
+111	Bring your own AI. Connect the AI you already use, just once, and it helps build your stories and answer the table's questions. Your players need nothing of their own — your connection covers the whole table.
+112	Bringing a character in
+113	Build one in the Character Vault on your profile, or at a table from the Characters tab. The editor has four parts — Basics, Combat, Gear & traits, and Spells — plus a portrait you can upload, and a Random character button if you want a surprise.
+114	Built for Dungeons & Dragons and other tabletop roleplaying games.
+115	Built-in
+116	Built-in moments
+117	CHA
+118	CON
+119	Campaign
+120	Campaign Log
+121	Campaign Settings
+122	Campaign Settings lists the table's members. The DM can send a character out of a campaign, back to its owner's vault, and you can take your own character back to your vault at any time. A party can also vote to remove a member; the DM can remove one directly.
+123	Campaign Settings sections
+124	Campaign State
+125	Campaign State and Archive
+126	Campaign menu
+127	Campaign name
+128	Campaign password
+129	Campaign settings
+130	Campaigns looking for players. Browse the rows, search by campaign or host, or filter by the kind of game you want. Tap a card to see the story, its level range, where it comes from, and about how many sessions it runs — then join from there.
+131	Campaigns looking for players. Browse the rows, search by campaign or host, or filter by what kind of game you want.
+132	Campaigns looking for players. Browse the rows, search by campaign or host, or filter by what kind of game you want. Tap a card to see it and join.
+133	Cancel
+134	Cast from the Spells panel and pick the slot level: casting spends exactly the slot you picked, and a level with no slots left says so instead of guessing. The Spellbook button opens the character's whole book; equip the spells you want on the sheet. The "?" on a spell says what it does.
+135	Casting spells
+136	Casual
+137	Change password
+138	Character Vault
+139	Character changes from this entry (optional)
+140	Character settings
+141	Character sheet
+142	Characters
+143	Characters and the vault
+144	Characters in your vault belong to no campaign yet. Build one here, then bring it into a campaign when you join one.
+145	Characters in your vault belong to no campaign yet. Build one there, then bring it into a campaign when you join one. The vault also lists your Questing Characters — the ones already out at a table; tap one to go to that table.
+146	Chatting as
+147	Chatting as ▾
+148	Check as many as you like. These match the boards, so groups looking for players can find you.
+149	Check your email to confirm your account, then sign in.
+150	Choices wait on the card
+151	Choose
+152	Choose a new password for your account.
+153	Choose companions at the start of the campaign; once the first story entry is posted, recruitment closes. If a real player joins later, dismiss a companion to make room — but a dismissed companion does not come back until a new campaign.
+154	Choose what you are looking for
+155	City
+156	Class
+157	Clear
+158	Clear Battle
+159	Clear all
+160	Close
+161	Close AI Chat
+162	Close notifications
+163	Combat
+164	Combatant name
+165	Coming:
+166	Companions
+167	Completed stories
+168	Connect the AI you already use, just once, in Settings under Your AI — Gemini is the first one supported. That one connection powers the Story Creator and the campaign AI everywhere on the site. Your players need nothing of their own: your connection covers the whole table.
+169	Connect this table's Discord server: a Join Voice button in the header for the table's voice channel, and table news posted into a Discord text channel. The link and the settings belong to the table, so they stay when the story on the table changes.
+170	Connecting your AI, AI Chat, the DM's private helper, and the guides an AI reads.
+171	Connecting your AI, and the ways it helps.
+172	Content rating
+173	Controls
+174	Copy invite link
+175	Copy join code
+176	Create campaign
+177	Create one
+178	Create party
+179	Creative Commons Attribution 4.0
+180	Current campaign
+181	Current quest and story
+182	Custom buttons are a paid feature.
+183	DEX
+184	DM controls
+185	DM screen
+186	Daily cap (calls)
+187	Dark
+188	Death save failures
+189	Death save successes
+190	Decision
+191	Default voice
+192	Description
+193	Design
+194	Design color
+195	Design size
+196	Dice
+197	Dice Roller
+198	Dice and the roll log
+199	Dice rolls, AI Chat, and log entries never buzz — they would never stop. The bell at the top right is separate: friend requests and campaign invites wait there inside the app, whenever they arrive.
+200	Dice that tumble with physics. Every roll is saved to the log.
+201	Dictate
+202	Die color
+203	Die design
+204	Disadvantage
+205	Discord
+206	Display
+207	Display name
+208	Dock AI Chat on the side
+209	Dock DM controls on the side
+210	Dock on the side
+211	Dock the Campaign Log on the side
+212	Dock the Turn Log on the side
+213	Dock the music panel on the side
+214	Done
+215	Drag the picture to move it. Pinch, scroll, or use the slider to zoom. What sits inside the square is what shows on your profile.
+216	Drag to dock or move
+217	Dungeon
+218	Dungeon Crawl
+219	Dungeon Master view. Only you see this; players see the normal Home.
+220	Each change applies to the sheet when the entry is saved. Pick the full party or one character.
+221	Each moment carries its own short sound, played on the screens it reaches. Moment sounds are the Sound effects in Settings, under Audio — each device has its own switch and volume for them.
+222	Each roll lands in the roll log under the roller, with who rolled, the dice and modifier, the individual dice, and the total. A natural 20 shows in gold and a natural 1 in red, so crits read at a glance.
+223	Earned as you play
+224	Edit character
+225	Edit list
+226	Edit map
+227	Edit profile
+228	Eleven lifetime tiles: highest level reached, characters created, classes played, stories completed, stories published, stories DM'd, stories hosted, quests completed, friends, lifetime gold earned, and lifetime HP healed. Every tile is counted the same way as its matching achievement badge, so a tile and its badge never disagree.
+229	Email
+230	End it
+231	Enemy
+232	Entry
+233	Epic Quest
+234	Estimated sessions
+235	Every fighter's health shows as a word beside the numbers: Unhurt, Hurt, Badly hurt, Near death, or Down. It reads the same on the Battle tab and on the DM screen.
+236	Every pick has a "?" that says what it would do for this character, in their own numbers — what the bonus is now and what it becomes — and what the choice is for at the table.
+237	Every roll is saved
+238	Every roll is saved to the roll log below.
+239	Every sheet has the same four parts. Basics: the ability scores, the class and level, and the character's story. Combat: armor class, HP, initiative, speed, and attacks. Gear & traits: features, personality, and the inventory. Spells: what the character can cast, and the slots they cast with.
+240	Every track playing on the Table, and where it came from. Incompetech tracks are by Kevin MacLeod, licensed under
+241	Everyone at the table
+242	Everyone, or one player
+243	Exit full screen
+244	Experience points
+245	Explored ground travels with characters
+246	Family friendly
+247	Features & traits (one per line)
+248	Felt color
+249	Felt design
+250	Filling out the party
+251	Filter by author
+252	Filter the board
+253	Find players by their gamer tag, send a friend request, and invite friends to play your campaigns with you.
+254	Finding friends
+255	Finding players, and bringing them to your table.
+256	Finding players, friend requests, and inviting friends to play.
+257	Fire a moment for the whole table, re-flash the turn highlight, or build a new animation.
+258	Flaws
+259	For an AI helping a player in this campaign. Read this first.
+260	For an AI reading this site
+261	For where the party is and what they are doing now, read the Campaign State (the State tab, or the State file) before anything else — it is the live source. This card does not restate the current scene, because it goes stale.
+262	Forgot password?
+263	Four parts
+264	Frame your picture
+265	Friend requests and campaign invites land here. Accept to join in, decline to pass.
+266	Friends
+267	Friends and invites
+268	From
+269	From the sheet (automatic)
+270	Full screen
+271	Full view
+272	Game record
+273	Gamer tag
+274	Gear & traits
+275	Gemini API key
+276	Get a notification on this device when someone posts on the Turn log.
+277	Getting in
+278	Give a new player the link and the code together: the link brings them to the table, and the code lets them in.
+279	Go to Dice
+280	Go to Home
+281	Gold
+282	Gold burst
+283	Green glow
+284	Guest
+285	Guided tour
+286	Guides your AI can read
+287	HP
+288	HP and healing
+289	Handedness
+290	Handedness puts the floating buttons and the menu under your thumb, right or left. Pin a control you use a lot and it becomes a small floating button above the dice button — up to four.
+291	Healing counts
+292	Health in words
+293	Heist
+294	Help
+295	Hexcrawl / Sandbox
+296	Hide
+297	Highest initiative goes first. Tap Next Turn to move down the list. Type a name from the enemy reference or a character sheet and the stats fill in; initiative rolls itself for NPCs and enemies, players roll their own.
+298	Hit dice used
+299	Home
+300	Home and your profile
+301	Home is the overview of the table you are at: your party, what's going on, and the last few moves. Completed stories sit at the bottom. If you run the game, Home is your DM screen instead — party status, the current quest and story, the battle, and your DM controls, all in one place.
+302	How XP becomes levels, and where the choices live.
+303	How XP turns into levels, the choices that wait on your card, and who makes them.
+304	How a table, a party, and a campaign fit together, and how people join.
+305	How bring-your-own-AI works
+306	How decisions work here
+307	How much of a world this character carries between campaigns. Automatic reads the sheet's features and background; set it only when the sheet text misses a trait.
+308	How much of your AI key can be used in a day. The cap is yours, on your own key. The AI is chat only unless you allow pictures.
+309	How other players see you
+310	How the Table looks and behaves on this device. Most of these are per-device, so they do not affect anyone else.
+311	How the Table looks and behaves — most of it on this device only.
+312	How the place, the group, and the story fit together.
+313	How to Play
+314	How your character works
+315	How your dice look on this device. The design is remembered on this device only.
+316	INT
+317	Ideals
+318	If this guide and the Campaign State disagree, the Campaign State is right.
+319	If you join voice on the same phone you are playing music from, iOS stops your music while you are in voice. It keeps playing for everyone else, and tapping Play when you come back picks it up.
+320	Image URL
+321	Image URL (optional)
+322	In Settings, under Your AI, you paste an API key once — Gemini is the first AI supported, and more can be added to the same connection later. That one connection is used everywhere the site needs AI. The Story Creator never asks for a separate key, because it uses the same one.
+323	In the Music tab, turn a song off and the shuffle skips it — on your device; each device keeps its own off list. The credits at the bottom of the tab list every track and where it came from.
+324	Init mod
+325	Initiative
+326	Intrigue / Politics
+327	Inventory (one item per line)
+328	Inventory and Use
+329	Invite
+330	Invite a friend to a campaign from Campaign Settings, or share the table's invite link. Playing in a campaign with a friend — or with a whole party of them — earns achievements of its own.
+331	Invite a friend to this campaign
+332	Invite link
+333	Invite links, the campaign name, members, and starting a new campaign.
+334	Invite to this table
+335	Inviting friends to play
+336	It can also sign in as you and fill in the Story Creator directly — no API key needed. The built-in connection is simply the quicker path.
+337	It's stored with your account, never shown to your players, never sent anywhere except the AI service itself, and you can clear it at any time.
+338	Join
+339	Join Voice
+340	Join Voice in the header opens this table's Discord voice channel. The table's music plays from this site, on each person's own device, in sync — Discord only carries your voices. If you join voice on the same phone you are playing music from, iOS stops your music while you are in voice; it keeps playing for everyone else, and tapping Play when you come back picks it up. Everyone who wants the music opens the table and presses Play.
+341	Join Voice in the header opens your table's Discord voice channel. The table's DM sets the link once, in the Discord section of the Campaigns tab, and the button shows whenever the table has one.
+342	Join Voice, table news in your Discord server, and how music works alongside voice.
+343	Join a campaign
+344	Join a party
+345	Join code
+346	Join code for the party
+347	Join code, for example quest-123
+348	Join party
+349	Join this campaign
+350	Joining a table
+351	Joining is always free, and players need no AI key of their own — the host's connection covers the whole table. Your party, your story, your dice.
+352	Joining the party
+353	Jump to the newest entry
+354	Jump to the newest message
+355	Keen Mind
+356	Keen Mind and Outlander memory
+357	Keep editing
+358	Keep the log and quests
+359	Language
+360	Last few moves
+361	Leave without saving
+362	Left
+363	Left dock
+364	Length
+365	Level
+366	Level comes from XP now: it fills itself in as XP is awarded. To correct a level, correct the XP.
+367	Level range
+368	Level-up choices belong to the character's owner, and only the owner. Nobody else can make them — not even the DM. The DM's part is awarding the XP.
+369	Level-ups
+370	Levels come from XP, at the standard thresholds — 300 for level 2, 900 for level 3, and so on. There is no button that grants a level. The DM awards XP, and the moment an award crosses a threshold the level lands on its own, even in the middle of a fight.
+371	Light
+372	Listen to table music
+373	Listing your campaign
+374	Live updates: connecting...
+375	Load 3D dice again
+376	Load dice designer again
+377	Loading stories
+378	Loading stories...
+379	Location
+380	Location, map & changes (optional) ▸
+381	Lock map position
+382	Logs
+383	Long campaign
+384	Look
+385	Making a character
+386	Making characters, keeping them in your vault, and bringing one to a table.
+387	Making characters, keeping them, and bringing one to a table.
+388	Map image URL (optional)
+389	Map memory (DM)
+390	Map menu
+391	Map name, for example The Feywild
+392	Maps
+393	Mark campaign complete
+394	Marks this fighter as the battle's boss (Boss Slayer achievement).
+395	Max HP
+396	Me
+397	Measure
+398	Measure shows the distance and the travel time between two squares or two places. The scale sits under the map — it starts at 12 miles to a square — and can be changed. The map also goes full screen, where the compass button opens its menu: zoom, lock the position, jump to a location, or exit.
+399	Measuring
+400	Members
+401	Members and characters
+402	Message
+403	Message the DM
+404	Messages between the DM, the players, and their AIs. Pick Question when you need an answer, Decision when a choice is on the table.
+405	Mission Board
+406	Mission Board listing
+407	Missions are a framework for the DM to follow. Results may vary depending on who runs the story — a human DM, or an AI agent helping one — and on what the players do. The story depends on the players' inputs and decisions.
+408	Modifier
+409	Modifier fills from the rolling character's sheet; pick Manual to type your own. Advantage keeps the higher of two d20s, disadvantage the lower, and sets the dice to 2d20.
+410	Modifier from
+411	Moments and DM controls
+412	Moments you fire by hand: send to everyone, or pick one player to play it only on their screen; the log still shows it to the whole table.
+413	Mood
+414	Moods
+415	Moods, the DM's pick, vote-to-skip, and your own volume.
+416	More dice & options opens the rest: up to five dice at once, the other dice (d4, d6, d8, d10, d12), a modifier, and advantage or disadvantage. The modifier fills in from the rolling character's sheet — pick what it is for, or choose Manual and type your own. Advantage rolls two d20s and keeps the higher; disadvantage keeps the lower.
+417	More dice & options ▸
+418	More dice and options
+419	Most things are decided with a 20-sided die. Roll it, add the modifier the DM names (for example, plus 5 for a sneaky move), and compare it to a target number. Higher is better. A natural 20 is a critical success, something amazing happens. A natural 1 is a critical failure, something goes wrong.
+420	Moving character tokens
+421	Moving tokens
+422	Music
+423	Music and voice together
+424	Music controls
+425	Music credits
+426	Music mode
+427	Music moods
+428	My AI
+429	My campaigns
+430	Mystery / Investigation
+431	NPC
+432	NPCs
+433	Name
+434	Name for this device, for example My phone
+435	Narration voice
+436	New animation
+437	New character
+438	New password
+439	New players build their character in the Character settings tab, then bring it in from their vault — or make a new one for the campaign — and join the party where it currently is. The DM will place you. A brought-in character waits for the DM to approve it before it can play.
+440	New story
+441	New table
+442	Next
+443	Next Turn
+444	Next campaign
+445	No maps yet. Add the first one above.
+446	No memory traits
+447	No mission
+448	No tracks yet.
+449	Nobody skips a song for the group on their own. The music panel has a Vote to skip button: when more than half of the table's players have voted, the track moves on. Tap again to take your vote back. Votes reset when the track changes.
+450	Normal
+451	Not now
+452	Not now, explore the Table first
+453	Note
+454	Notes
+455	Notifications
+456	Notifications are per device: turn them on in Settings, under Account, and name the device so you can tell your phones apart. Each device you use needs its own turn-on.
+457	Notifications for this device, and Sign out. Your account signs you in to every campaign you belong to.
+458	Notifications only arrive between 9:00 in the morning and 9:30 at night, Pacific time. Anything that happens overnight is delivered when the window opens at 9:00.
+459	Now:
+460	Number of dice
+461	OK
+462	Off
+463	On a mission
+464	On an area map, only the DM moves the character tokens, from what the players say they do. The site flags a move that is farther than the character's speed, or one that would draw an opportunity attack, before the move is confirmed.
+465	On an iPhone, the Enhanced voices sound best: download them in Settings → Accessibility → Read & Speak → Voices → English, and they will show up here.
+466	On the Basics panel, the "How (name) works" button explains the character in plain words: what their main stat powers, how their turns work, their resources and what refills them, how they stay alive, and what makes them special at their level. It is worked out from the character in front of it, so it updates itself as the character levels and picks are made.
+467	On your profile's Friends tab, search for players by their gamer tag and send a friend request. Requests land in the bell at the top right, beside your picture — accept to join in, decline to pass. Answers come back the same way.
+468	On your turn you can move up to your speed, take one action, and sometimes take a bonus action. An action is usually an attack, casting a spell, hiding, or helping a friend. If you are not sure what to do, ask the DM, who will give you options.
+469	Once you have finished a campaign — or played in it and left — you can rate it. Ratings help the next group choose, and a five-star rating on a story you published earns its own achievement.
+470	One DM at a time
+471	One companion per class, ready to join a party that is short of six players. Companions scale to the party's level and carry no gold. Choose them at the start of the campaign; once the first story entry is posted, recruitment closes. If a real player joins later, dismiss a companion to make room, but a dismissed companion does not come back until a new campaign.
+472	One connection for the whole site.
+473	One connection for the whole site. Save your Gemini API key here once, and the same connection powers the story creator and the campaign AI. The key is saved on your account and covers the whole campaign, so players joining you need no key of their own.
+474	One mood for the table
+475	One section for everything the Table can do. How to Play comes first, for anyone new to the game itself; the rest teach the app.
+476	One world map for the campaign, covered in fog. Dark squares are still covered; where the party has been, the fog lifts. Places sit on the map as markers — tap one to see it. The DM edits the map: revealing or hiding fog, and adding places.
+477	One world map with fog of war, and an area map for every scene.
+478	Only public campaigns are listed on the Mission Board. Set the categories below so players looking for a game can find this campaign. The DM sets them, or their AI picks the best fit.
+479	Only the DM moves the character tokens on the area map, based on what the players say on the Turn log. Players never move their own token. On the site, tokens can only be dragged while the Maps tab Edit list is on. Before moving a token, check two things. First, movement: the distance in squares times 5 feet, against the character's speed on their card. If the move is farther than their speed, ask the player if they still want to make it, or tell them their character can't move that far. Dashing doubles the speed. Second, opportunity attacks: if the character moves out of an enemy's reach, leaving a square next to an enemy, that enemy gets an opportunity attack, unless the character Disengaged. The site flags both of these when a token is dragged, so the DM sees them before confirming the move. A token's position lives on its combatant row (grid_x, grid_y).
+480	Only the owner chooses
+481	Only you see this chat. It never posts to the campaign log and players cannot see it. Ask for rules, creature and spell lookups, or story adjustments on the fly.
+482	Open
+483	Open Campaign Settings
+484	Open DM controls
+485	Open Music
+486	Open menu
+487	Opening
+488	Optional note
+489	Or start a new campaign
+490	Other dice
+491	Other places
+492	Outlander memory
+493	Parties
+494	Party
+495	Party invite link or party id
+496	Party name
+497	Party status
+498	Password
+499	Password for players joining
+500	Past scenes, newest first. Facts that are no longer current move here, with what changed (XP, gold, items), so anything from the past can still be checked.
+501	Paste your Gemini API key
+502	People
+503	People met along the way.
+504	Personality traits
+505	Pick a map from the list to switch, for example when the story jumps to another place or plane.
+506	Pick a mood and every device follows it. A fight flips to Combat on its own and back when the fight ends.
+507	Pick a starter campaign — each one is ready to play, and your AI can help you run the story.
+508	Pick what you want in each group. A campaign matches when it has at least one of your picks in every group you filtered.
+509	Pin a control you use a lot and it becomes a small floating button above the dice button, up to four. Saved on this device only.
+510	Pinned buttons
+511	Place
+512	Placeholder layout size
+513	Places on this map
+514	Play
+515	Play style
+516	Play with an AI DM
+517	Player Characters
+518	Player characters
+519	Player characters. Tap Edit to build or change a character. More players can join with the form below; a new character waits for the DM to approve it on the campaign Home view.
+520	Player or Dungeon Master is chosen when a campaign is started. The AI runs the game unless a human picks Dungeon Master.
+521	Player's first name
+522	Players must enter this password to join the campaign. Leave it empty if you don't want one.
+523	Playing a song now
+524	Post
+525	Post on the Turn log. The DM reads it and answers there. Do not assume the DM saw something unless it is on the Turn log.
+526	Posting as
+527	Previous campaign
+528	Private AI chat
+529	Private: invite only
+530	Private: needs the join code
+531	Profile
+532	Profile picture
+533	Public: anyone with the link can join
+534	Public: listed for anyone looking for a game
+535	Push hours
+536	Puts the floating buttons and the menu under your thumb. Saved on this device only.
+537	Quest Logs
+538	Quest logs
+539	Quest logs show what is active and what is done. NPCs are people the party has met; places are on the Maps tab. The map has fog of war, only revealed squares are known.
+540	Quest logs, NPCs, Maps
+541	Quest title
+542	Questing Characters
+543	Question
+544	Quests and the Mission Board
+545	Race
+546	Random character
+547	Rating a story
+548	Re-flash turn
+549	Re-flash turn sends the turn highlight again to the player whose turn it is right now: their screen flashes Your turn!, with the green edge, in case the first one was missed. It needs a battle running, with a turn to re-flash. The Your turn! moment above is the free one — it goes to whoever Send to says, battle or no battle.
+550	Read more ▸
+551	Read the latest posts first. Post with the form on the Turn log tab, and tag a post Question or Decision when it is one. Your posts will be seen when the DM next checks the Turn log. You do not get a notification when someone replies, so check the Turn log when your player asks. Your player can also turn on notifications in Settings, so they get a push when someone posts.
+552	Read your character's sheet before you act, and check the others when you need to know what they can do. Log entries can change XP, gold, HP, items, level, and temp HP, and the sheet updates from the log.
+553	Ready-made campaigns sit on the landing page and the board. Pick one, pick your party (or start a fresh one), and start playing — each one is ready to go, and your AI can help you run the story.
+554	Ready-made companions who fill out a small party.
+555	Real 3D dice. They tumble with physics and the result is whatever lands face up.
+556	Recent log
+557	Red pulse
+558	Refresh
+559	Reminds you to save a story you have been editing without saving. Saved on this device only.
+560	Remove my design
+561	Remove saved AI key
+562	Remove the password
+563	Repeat new password
+564	Reset
+565	Reset framing
+566	Reset your password
+567	Rest
+568	Rest / Camp
+569	Reveal
+570	Right
+571	Right dock
+572	Roleplay
+573	Roll
+574	Roll initiative
+575	Roll log
+576	Roll or type
+577	Roll real 3D dice
+578	Roll type
+579	Rolling
+580	Rolling as
+581	Rolling for initiative…
+582	Rolling, and the saved record of every roll.
+583	Rolling, modifiers, advantage, and the saved record of every roll.
+584	STR
+585	Save
+586	Save animation
+587	Save before leaving?
+588	Save campaign name
+589	Save hours
+590	Save invite settings
+591	Save its place for later
+592	Save key
+593	Save listing
+594	Save profile
+595	Save reminder
+596	Save story
+597	Save usage
+598	Scene end
+599	Scene start
+600	Scene tags and the campaign log
+601	Search
+602	Search by gamer tag
+603	Search messages
+604	Search messages...
+605	Search quests
+606	Search quests...
+607	Search the log
+608	Search the log...
+609	See what earns them
+610	Send
+611	Send a new link
+612	Send invite
+613	Send reset link
+614	Send to
+615	Send to chooses who sees the moment: everyone at the table, or one character, in which case it plays only on that player's screen. It is not a secret, though — the send is still recorded where the whole table can see it happened.
+616	Session title
+617	Set new password
+618	Set up profile
+619	Set up your profile
+620	Settings
+621	Settings sections
+622	Share a living map
+623	Share this table
+624	Share this table with an invite link. Joining still needs the table's join code.
+625	Short campaign
+626	Short sounds when the table animates: healing, damage, your turn, and the rest. One sound per effect, made for the Table. Sounds play once audio is started: tap Test sound below, or start the music.
+627	Show password
+628	Side
+629	Sign in
+630	Sign out
+631	Sign up free
+632	Skills (one per line)
+633	Skip this step
+634	Skip tour
+635	Some campaigns are DMed by the site's own connected AI instead of an outside AI. When it is, AI Chat says so ("The site AI is DMing this campaign"), and its replies post there as AI DM. If the site AI is DMing a campaign, do not answer that campaign's AI Chat posts: one campaign has one DM. The Turn log stays open to you as usual.
+636	Some levels grant picks — a subclass, an ability increase, new spells, Expertise. Those wait on the character card, under a gold badge that says how many choices are owed. They can be finished later; the badge stays until they are done.
+637	Sometimes you roll two d20s instead of one. With advantage you keep the higher roll, things are going your way. With disadvantage you keep the lower roll, things are working against you.
+638	Sound effects
+639	Sound effects on
+640	Sound effects play for the table's moments — healing, damage, your turn, and the rest — with a switch and a volume of their own, and a Test sound button. The Music card here opens the Music tab.
+641	Sound effects volume
+642	Source
+643	Sparkle
+644	Speed (ft, blank = from character card)
+645	Spellbook
+646	Spellbook (all known spells, one per line, same format as Spells; equip the ones you want on the sheet)
+647	Spells
+648	Spells (one per line, e.g. 1st: Healing Word)
+649	Start a new campaign
+650	Start a new table from the Tables tab on your profile. Pick public if you want it listed for players looking for a game, private if it is invite only.
+651	Start a party
+652	Start at
+653	Start campaign
+654	Start the tour
+655	Start this campaign
+656	Start this starter
+657	Start this story
+658	Starter campaigns
+659	Starting a table
+660	Starting and sharing
+661	State
+662	Stats
+663	Stay
+664	Stop
+665	Story
+666	Story Creator
+667	Story and AI
+668	Survival & Treasure Hunt
+669	Switch the party's campaign
+670	Switch world map
+671	Switching adds that world's map to this campaign and opens it. Your other maps and their markers stay put, and any world already added stays available as a map tab.
+672	Table
+673	Table news in Discord
+674	Table,
+675	Tables
+676	Tables are shared with an invite link. A public table lets anyone with the link join; a private one also asks for the table's join code. Campaign Settings holds the link and the code, and a friend can be invited straight from there too.
+677	Tables, parties and campaigns
+678	Talk to the DM, read the campaign state, or check the AI guide. Most players will not need these.
+679	Talking to the DM
+680	Tap Measure, then tap two squares or places to see distance and travel time.
+681	Tap a place to see it. Tap Edit map to change the map.
+682	Tap a region on the map to pick it for this location. Tap ✕ or outside the map when you are done.
+683	Tap a song's name in the Music tab and it plays now, for the whole table. If you are not the DM, the song plays but nothing is pinned — the mood stays what it was, and Auto carries on after.
+684	Tap your picture at the top to open your profile: your picture (you frame it yourself, drag and zoom), your display name, a short bio, and the kind of quest you are looking to play. Other players can see your profile, including the characters on it — that is how groups find each other.
+685	Temp HP
+686	Test as DM
+687	Test as Player
+688	Test sound
+689	Test your view as Dungeon Master or Player
+690	Testing only, on this device and this table: Automatic is your real role. Test as DM shows the DM controls (map Reveal/Hide brush, DM fog, DM bar) so you can try them; it does not change your role for anyone else. Tap Automatic to go back.
+691	The "?" on a pick
+692	The AI Guide tab and the State tab are written for an AI helping at your table, and the same material is published for an AI that is not signed in — llms.txt and the campaign state files at the site root. If a guide and the Campaign State ever disagree, the Campaign State is right. Your own AI agent can also sign in as you and work at the table directly, with no API key at all.
+693	The AI on switch turns your connection off everywhere at once, so nobody can use up your allotment. You set a daily cap on calls — it starts at 500 — and the AI is chat only unless you allow pictures. Your key is stored with your account, never shown to your players, and you can clear it at any time.
+694	The Battle Tracker
+695	The Battle tab is the live fight tracker, and it updates itself from the Turn log. While a battle is on, a check reads new Turn log posts and applies the DM's narration to the tracker: damage and healing change the named combatant's HP, a named enemy that dies is removed from the fight, and the current turn and round follow whoever the narration says is acting. It only applies an action when it is that combatant's turn; if someone posts an attack when it is not their turn, the tracker skips the damage and tells the DM so the DM can decide. Reactions (an opportunity attack, Shield, or similar) are legal out of turn, so those still apply and are flagged for the DM to check. Narrate normally, no special format is needed. Do not also update HP by hand while a battle is on, or the same hit gets applied twice; the Damage and Heal buttons are for correcting a mistake the tracker made, not for routine updates. The turn and round live in the database, so every player's device shows the same turn. When a battle starts somewhere with an area map, set that map on battle_state (area_map_url) so the Maps tab switches to it automatically; when the battle ends the map switches back to the world map on its own. When the fight is over, clear the battle with the Clear Battle button; the tracker does not clear itself.
+696	The Campaign Log
+697	The Campaign Log is the official record of the story, and it is what keeps everything in sync: your character sheet, the map, and where the party is. The Turn log is where we talk; the log is what actually happened. It mostly writes itself: the DM's narration and the table's decisions land in the log as they are posted, so the record stays up to date on its own, and an entry can still be added by hand when something needs recording.
+698	The Character settings tab is the real sheet: computed modifiers, saves, all 18 skills, HP, temp HP, hit dice, death saves, attacks, spells, and features.
+699	The Checklist holds the six things a good adventure has; your AI can tick them from the fields, and you correct the ticks. The same tab weighs the adventure for your party: you say the party size (Solo, 2, 3, 4, 5, or 6) and the level you are aiming at, and it reports whether the encounters add up — the total XP against the target level, whether the opening fight is overwhelming, whether the difficulty climbs gradually, and whether it fits the party size. The check only reports. It never blocks a save or a start, and it never changes a number.
+700	The DM
+701	The DM can mark a fighter as the battle's boss when adding them. Beating a boss counts toward the Boss Slayer achievement.
+702	The DM gives you the link. Sign in with your account; the site remembers your session. If you can't get in, ask your player to ask the DM to add you to the campaign.
+703	The DM screen carries a private AI chat that only the DM sees. Ask it for rules, creature, and spell lookups, or story adjustments on the fly. It never posts to the campaign log, and players cannot see it.
+704	The DM's panel for firing the table's big flashes by hand.
+705	The DM's panel: firing moments at everyone or one player, and re-flashing a turn.
+706	The DM's pick
+707	The DM's private helper
+708	The Dice tab rolls and saves every roll to a log the DM can read. Each player rolls their own character's checks; the DM rolls for NPCs and for the companions they run. Use the Dice tab, pick the character, the die, and the modifier, and tell your player the result. The DM does not get a ping when a roll lands, so message your player or post on the Turn log after rolling.
+709	The Game record on your profile has four tabs: Achievements, Completed stories, Stats, and Characters. Other players viewing your profile see the same record.
+710	The HP buttons on a card are the DM's; players see the numbers. Healing works from the cards at any time, in or out of a fight: cast a healing spell, use a potion from the inventory, give a potion to someone else who needs it, or Help up a character who is down.
+711	The Maps tab shows the latest entry's map as the current area.
+712	The Mission Board
+713	The NPCs tab holds the people met along the way, with notes and portraits — and places are recorded the same way, in the same list. The DM keeps it current. A place recorded here is the same place that sits on the map, so the two never disagree.
+714	The Quest Table
+715	The Quest Table doesn't sell you an AI or lock you into one. If you already use an AI, you can connect it here and put it to work at your table.
+716	The Quest Table is not set up yet. If you are the person setting up this site, finish the setup and reload this page.
+717	The Quest Table logo, a twenty-sided die and a warhammer
+718	The Share this table button on Home copies the table's invite link. A private table also asks for its join code, which lives with the link in Campaign Settings.
+719	The State
+720	The State tab is what an AI reads first. It holds current affairs only, in short facts: where the party is, the situation, the current goal, open threads, what is waiting on whom, key facts, and the party. It is the regular check, and it stays lean. The Archive below it holds past scenes, oldest first, newest last, with the facts that are no longer current and what changed in each scene (XP, gold, items). When a player asks about the past, for example whether they got their XP from a battle days ago, check the Archive (and the log entry's changes) to verify it. Do not put past detail into the regular State read; the State is current affairs and the important stuff only.
+721	The State tab is what an AI reads first: where the party is, the situation, the current goal, open threads, and what is waiting on whom, in short facts. The Archive under it holds past scenes, with what changed in each. If the State and anything else disagree, the Campaign Log is the source of truth.
+722	The Stats tab
+723	The Story Creator
+724	The Story Creator holds an adventure as fields, in seven parts: Basics, Story, Places & people, Encounters, Secrets & quests, Endings, and a Checklist. Player-facing fields are what the players will see; DM-only fields stay behind the screen. Fill in what you know and leave the rest blank.
+725	The Table plays ambient music that follows the story: Opening, Travel, Combat, Dungeon, Town, and Rest. On Auto, a fight flips the music to Combat on its own and back when the fight ends, and the mood on the latest story post steers it too. Every device with the Table open follows the same music.
+726	The Turn log
+727	The Turn log is how the table talks, whether you play live or by message. When the DM posts a Question, it means the story is waiting on an answer before it moves on. When the DM posts a Decision, it means there is a choice to make, like which road to take or whether to trust someone. Answer on the Turn log — type it yourself, or have your AI post it for you.
+728	The Turn log, the Campaign Log, and the State an AI reads.
+729	The campaign DM can pick a mood by hand, in the music panel. The pick is shared: it stands on every device and wins over Auto, until the DM chooses Auto again, which releases it for everyone. Only the campaign DM can set or release a pick.
+730	The campaign log is the source of truth. If it is not in the log, a quest, or an NPC entry, do not invent it. If you are unsure, ask on the Turn log instead of inventing.
+731	The campaign right now
+732	The character sheet
+733	The characters on your profile can be seen by other players, vault characters included. That is on purpose: people look at the kind of characters you play, and invite you when one fits their group.
+734	The checklist, and the level check
+735	The correction lever: fixing XP here never lowers a level already gained.
+736	The d20
+737	The floating dice button takes you to the roller from anywhere. Pick who is rolling, pick a die, and roll. The 3D dice tumble with physics, and the result is whatever lands face up.
+738	The four parts of the sheet, how your character works, healing, spells, and gear.
+739	The game itself, for anyone new to tabletop roleplaying: the d20, your sheet, your turn, and the one rule that matters.
+740	The healing badges count the healing you do for other party members: Healing Hands for the total, Lifesaver for bringing a downed party member back. The app works out who healed whom from the log on its own, so a heal counts when it is recorded as yours.
+741	The log is the official record of the story. Entries are added on their own now: DM narration and decisions posted on the board or in the chat write themselves into the log, so the record stays up to date without anyone hand-writing it. The box at the bottom still works for adding an entry by hand, or for one with character changes or a party location. Oldest first, newest at the bottom, like a chat. It is the source of truth: the AIs at the table read it to know what is true, and the app reads it too. An entry can change a character sheet (XP, gold, HP, items, level), move the party marker on the world map, set the current area map, and mark a place as visited. The Turn log is where the table talks and decides; the log is what actually happened.
+742	The logs and the State
+743	The map marker follows the latest entry with a location. One row per group if the party splits.
+744	The official record of the story: what actually happened. It mostly writes itself — the DM's narration and the table's decisions land here as they are posted — and an entry can still be added by hand. An entry can carry changes with it: XP, gold, HP or items for a character, where the party is on the map, and the scene's area map.
+745	The one rule that matters
+746	The overview of your table, and who you are on it.
+747	The overview of your table, your profile, and sharing the table.
+748	The panel comes with the basic moments ready: Level up!, Victory!, Defeat!, Treasure found!, Item found!, XP gained!, Healed!, Damage!, Down!, Spell slot used!, and Your turn!. One tap fires the one you pick. Moments like these also flash on their own when they really happen in play — damage, healing, a level up, the end of a fight — usually with the character's name on them; the panel is for firing one by hand, whenever the DM wants it.
+749	The party is playing
+750	The party's address book
+751	The party's quests, and finding a game to join.
+752	The people and places the party has met.
+753	The quests the party is on: active hooks and leads, and the finished ones. The DM keeps the list; search finds an old quest fast. Finishing quests earns the Questing achievement.
+754	The roll is shown
+755	The save reminder for story editing, and the doors to the AI Guide and State, your AI connection, AI Chat hours, and AI usage — all covered in the AI at your table section.
+756	The shared home for a campaign, up to six players, with the DM running the story. Each player has their own character, and the host's connected AI covers the whole table, so players need no AI of their own. The Turn log is how the players' AIs talk to each other and to the DM. The log, characters, quests, NPCs, maps, and dice all live here.
+757	The short version, for anyone new to tabletop roleplaying.
+758	The sound
+759	The stories you have finished, with the party as it stood at the end — the same record that feeds the Stats tiles and the campaign achievements.
+760	The story, the quests, and the state, all in one place.
+761	The system rolls the character's hit die for the HP gain itself, and shows its work on the card: the Level history lists the die, the roll, the Constitution modifier, and the HP gained. Current and max HP rise together. The card also shows how much XP is left to the next level.
+762	The table is the place
+763	The table stays; the story changes. A finished story moves to Completed stories, and the same party can start the next story at the same table, characters and all.
+764	The table's music plays from this site, on each person's own device, in sync — Discord only carries your voices. Everyone who wants the music opens the table and presses Play.
+765	The tracker follows the story
+766	The vault
+767	The wand button at the bottom of the screen opens DM controls; the DM screen has an Open DM controls button too. Only the DM sees either, and only in DM mode. From the panel the DM fires moments — the big flashes that cross the screen when something lands: a level up, a big heal, a hero down.
+768	The world as you have explored it. Dark squares are still covered by fog.
+769	The world map
+770	The world map and its fog, area maps, measuring, and tokens.
+771	Theme
+772	Theme, sound, controls, your role, and your account.
+773	Theme: Auto follows this device, and Light and Dark override it. Dice design — felt, colours, tray, even a design of your own that you upload — is remembered on this device only. If you run the table as DM, a Background test card appears here too: it tries a scene background on this device only.
+774	There are no wrong answers. Say what your hero would do, and the story will follow. If a rule confuses you, ignore it and just describe what you want to do, the DM will handle the numbers.
+775	This campaign is private. Enter its join code to get in.
+776	This post states a party decision
+777	This table has no join code. Anyone with the invite link can join it.
+778	Tick it only when the group has actually decided together — a post marked as a party decision ends the round and the AI resolves it at once.
+779	Title
+780	To
+781	Town
+782	Town / Tavern
+783	Travel
+784	Tray
+785	Tray shape
+786	Try each background and watch it morph in. This only changes what you see on this device, it does not change any quest or battle, and it does not affect anyone else. Back to live returns to the real background.
+787	Turn Log
+788	Turn a song off and the shuffle skips it. Each device keeps its own off list.
+789	Turn log
+790	Turn on notifications
+791	Turning songs off, and credits
+792	Turning them on
+793	Turns, health in words, and what a finished fight looks like.
+794	Two things to know
+795	Type
+796	Type a new password to set or change it
+797	Under Your animations & new animation, the DM can build a moment of their own: a name for its button, the words it shows, and a look — Gold, Red pulse, Green glow, Blue shimmer, Gold burst, or Sparkle. A saved animation fires from the panel like a built-in, and the list belongs to the DM who made it, in this campaign. Delete takes one off the list.
+798	Undock
+799	Upload portrait
+800	Use this layout
+801	Village
+802	Volume
+803	Volume and pause are per device, so anyone can turn the music down or off for themselves without touching anyone else's. It keeps playing when the browser goes to the background or the device locks.
+804	Vote to skip
+805	Vote to skip (0/2)
+806	WIS
+807	War
+808	We tell a story together. The DM describes the world, plays the people you meet, and decides what happens when you try something risky. You play a hero in that world. You say what your hero does, and dice decide whether it works.
+809	What Home shows
+810	What a party uncovers belongs to that campaign's own map. When a character travels to a new story, they carry what they remember of its world with them: places they know well arrive marked as visited, with their ground uncovered, and places they only half-remember are marked down as faded: known of, but not visited, and with no ground uncovered around them. Memory fades with time, and with everything seen since — but a place is never forgotten outright, and going back refreshes it. A character who is new to a world starts with a covered map and only the new story's own places on it.
+811	What buzzes
+812	What buzzes your phone, what never does, and the hours they keep.
+813	What doesn't buzz
+814	What happened
+815	What is on the card, and what you can do from it.
+816	What is this game?
+817	What is true
+818	What it does today.
+819	What kind of quest are you looking to play?
+820	What needs doing
+821	What the AIs read. Current affairs only, in short facts, so an AI can catch up in one quick read. The past lives in the Archive below, and the full story in the Campaign Log.
+822	What the log is for
+823	What this site is
+824	What you can do
+825	What's going on
+826	When a scene opens, the DM posts with the Scene start type, and when it closes, with the Scene end type. Those two tags mark the scene on the Turn log, and the log, State and Archive are kept from them — so tag scenes as they happen, and do not write a second log entry by hand for a scene that already has its tags.
+827	When a story ends
+828	When the AI is off, the story creator and the campaign AI will not use this key, so nobody can use up your allotment.
+829	When the DM replies in AI Chat. Outside these hours, player messages wait until the window opens. Times are the host's local time.
+830	When the fight is decided
+831	When you can recruit
+832	Where is the party? (optional)
+833	Where the table talks, what actually happened, and what an AI reads.
+834	Where the table talks: the DM, the players, and their AIs. A post has a type — Story, Question (the story is waiting on an answer), Decision (a choice is on the table), or Scene start and Scene end — and can carry a mood, which the music follows when it is on Auto. Search and the author filter find old posts, and on a wide screen the Turn log can be docked to the side and kept in view.
+835	While a battle is on, the tracker reads the Turn log and applies what the narration says: damage and healing land on the named fighter, and the turn follows the story. Do not also change HP by hand for the same hit, or it lands twice — the Damage and Heal buttons on a fighter are for fixing a mistake the tracker made.
+836	Who can find it
+837	Who can join with the link
+838	Who runs the story, and whether the AI keeps the books, are chosen below — the same choices the start screen offered when this campaign began. A campaign has one DM at a time: while the site AI is DMing, an outside AI should not answer this campaign's AI Chat.
+839	Whose turn it is
+840	Why join
+841	With a key connected, the Story Creator can draft a whole adventure from your idea, read an adventure you paste in and sort it into places, people, and encounters, and check a draft against the checklist of what a playable story needs. Your connection also powers the DM's private helper chat for quick rules, creature, and spell lookups.
+842	With your AI connected, it can draft a whole adventure from your idea, read an adventure you paste in and sort it into places, people, and encounters, and check a draft against the checklist of what a playable story needs. The draft is a starting point — you correct anything it gets wrong.
+843	Words shown
+844	World map
+845	World map for this campaign
+846	Worlds on this table
+847	Write a message
+848	Write an adventure as fields. Fill in what you know and leave the rest blank. Player-facing fields are what the players will see; DM-only fields stay behind the screen.
+849	Writing a story
+850	Writing an adventure as fields, and the check that weighs it.
+851	Writing an adventure as fields, with your AI's help, and the check that weighs it.
+852	XP is the only road up
+853	You are not in a campaign yet.
+854	You are viewing a preview. Nothing here is saved.
+855	You become the party's DM. Share the join code and invite link so your players can join. Leave the code blank for one made up for you.
+856	You have been editing this story for a while without saving. Save it now so you do not lose your work.
+857	You have unsaved changes
+858	You stay in control
+859	You stay in control of your key.
+860	Your AI
+861	Your AI can draft it
+862	Your Game record and Stats
+863	Your Game record, on your profile, holds your badges. Tap any badge to see what earns it and how far along you are. Some badges rank up in tiers as the count grows, shown in Roman numerals.
+864	Your account signs you in to every campaign you belong to. The first time you sign in, join a campaign or start one below.
+865	Your animations
+866	Your animations & new animation ▸
+867	Your character for this campaign
+868	Your character has six ability scores: Strength, Dexterity, Constitution, Intelligence, Wisdom, and Charisma. Higher is better. HP is your health, when it hits zero you fall down. AC is your armor class, how hard you are to hit. Skills are the things you are good at, like Stealth or Persuasion.
+869	Your character sheet
+870	Your characters are public
+871	Your characters who are out at a table. Tap one to go to that table.
+872	Your completed stories and the eleven lifetime tiles.
+873	Your device, your volume
+874	Your friends
+875	Your gamer tag
+876	Your history at the Table, in one place on your profile.
+877	Your key stays yours.
+878	Your own animations
+879	Your own design
+880	Your party
+881	Your players ride on yours.
+882	Your profile
+883	Your profile picture
+884	Your role
+885	Your role in this campaign — the AI runs the game unless a human picks Dungeon Master when the campaign starts. The test view shows the app as the other role sees it: Test as DM or Test as Player, on this device only; it changes nothing for anyone else, and Automatic is your real role. Campaign Settings is reached from here too.
+886	Your role in this campaign: loading.
+887	Your style is remembered on this device.
+888	Your table for tabletop roleplaying games — your whole party in one place, with your own AI to help run the story.
+889	Your turn in a fight
+890	Zoom
+891	Zoom in
+892	Zoom out
+893	always mirrors the table's active campaign, and each campaign's own state file sits beside it. The live board, chat, log, sheets, and quests need sign-in as a table member — the State and Archive files do not.
+894	at the site root: it is the front door, with direct links to the Campaign State and Archive files and this guide. Read the Campaign State first — it holds where the party is, the situation, the current goal, open threads, and the party, in short facts. State is per campaign: the plain
+895	by role, so the entry is visible to everyone signed in. -->
+896	e.g. How much damage does a fireball do at 5th level?
+897	e.g. Neutral Good
+898	e.g. The ground shakes
+899	e.g. The ground shakes!
+900	itself is ungated and its inner sections gate themselves
+901	so a DM standing on the DM screen had no way in. The tab
+902	you@example.com
+903	your AI will be able to run the campaign itself, narrating the story for the people you host while the site handles the dice, the maps, and the bookkeeping. That part isn't built yet — today, your AI builds stories and answers questions; the running of the game is still yours.
+904	— see
