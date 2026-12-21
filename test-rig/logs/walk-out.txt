@@ -42,7 +42,7 @@ FAIL Rigella shows the level-up owed state after the XP award — {"found":true,
 == Battle tracker (DM) ==
 FAIL Seeded battle is live (round 2)
 FAIL Combatant can be added mid-battle
-FAIL Next Turn advances the battle — Round 2 · Rigella's turnLast thing that happened: Rig DM: We -> Round 2 · Rigella's turnLast thing that happened: Rig DM: We
+PASS Next Turn advances the battle — Round 2 · Rigella's turnLast thing that happened: Rig DM: We -> Round 2 · Rig Goblin A's turnLast thing that happened: Rig D
 FAIL Battle can be ended (clear)
 
 == Quests (DM) ==
@@ -144,4 +144,4 @@ PASS No page exceptions (p2 session)
 PASS No page exceptions (pend session)
 PASS No production API traffic from any session (clone only) — all API traffic stayed on the clone; prod-host image URLs in seeded data are ignored
 
-==== WALK SUMMARY: 24/90 checks passed in 153.3s ====
+==== WALK SUMMARY: 25/90 checks passed in 154.3s ====
