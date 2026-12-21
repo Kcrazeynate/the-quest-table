@@ -9914,14 +9914,20 @@ body.light #app-dialog-modal .modal-box {
    target control — never an overlay on top of it — so the
    player's tap lands on the actual control (the fix-batch 173
    rule). The ring is the site's gold; the caption and the tour's
-   cards wear the standard .card tavern styling. z-index 48 sits
-   above the floating chrome (39-41), the pop-out panels (40) and
-   the new-version notice (45), and below the modals (50), so a
-   modal opening over the tour is never covered by it. */
+   cards wear the standard .card tavern styling. z-index 70 sits
+   above the floating chrome (39-41), the new-version notice
+   (45), the modals (50) and the pop-out / docked panels (to
+   60): the AI Chat panel is z-index 60 and near-full-screen on
+   a phone, and at the step that opens it, it covered the
+   tour's own caption — Next included — so the walk dead-ended
+   there (fix-batch 190). The hole keeps the target itself
+   untouched, so sitting above the panels dims nothing of the
+   target; and a modal opening still ends the tour by rule, so
+   sitting above the modals changes nothing in practice. */
 #tour-root {
   position: fixed;
   inset: 0;
-  z-index: 48;
+  z-index: 70;
   pointer-events: none;
 }
 
