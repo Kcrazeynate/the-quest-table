@@ -1177,6 +1177,10 @@ body.light #join-voice-btn {
   border: none;
   border-bottom: 1px solid rgba(242, 233, 213, 0.08);
   border-radius: 0;
+  /* Fix-batch 180 (sweep find): an aria-expanded disclosure row in
+     the nav menu, same family as .inv-sec-head — clear the base
+     button rule's plaque shadow. */
+  box-shadow: none;
   padding: 0.8rem 0.9rem;
   font-size: 1rem;
   white-space: normal;
@@ -4199,6 +4203,9 @@ button.small {
   border: none;
   border-bottom: 1px solid #3a3125;
   border-radius: 0;
+  /* Fix-batch 180: bare section header (its own underline is the
+     styling) — clear the base button rule's plaque shadow. */
+  box-shadow: none;
   font-size: 0.85rem;
   text-align: left;
 }
@@ -6470,6 +6477,9 @@ body.store #home .home-built-for {
 .home-readmore-btn {
   background: none;
   border: none;
+  /* Fix-batch 180 (sweep find): an aria-expanded "Read more"
+     disclosure — clear the base button rule's plaque shadow. */
+  box-shadow: none;
   color: #f0c96a;
   padding: 0.55rem 1rem; /* fix-batch 134: same tight-frame fix as .link-btn */
   margin: 0.35rem 0 0;
@@ -7337,6 +7347,9 @@ body.light .stat-sub {
   text-align: left;
   border: none;
   border-radius: 0;
+  /* Fix-batch 180: bare chevron row, not a plaque button — clear
+     the base button rule's plaque shadow. */
+  box-shadow: none;
 }
 
 /* The header never changes background or color, open or closed. The
@@ -7505,6 +7518,20 @@ body.light .looking-for-group-picked {
   text-align: left;
   border: none;
   border-radius: 0;
+  /* Fix-batch 180: a drop-down toggle is a bare chevron row, not a
+     plaque button — clear the base button rule's plaque shadow. */
+  box-shadow: none;
+}
+
+/* Same sticky-hover guard as .looking-for-group-toggle: the
+   header never changes background or color, open or closed. The
+   global button:hover rule paints a bronze fill, which sticks on a
+   tapped toggle on touch screens and left gold text on bronze. */
+.board-cat-toggle:hover,
+.board-cat-toggle:focus,
+.board-cat-toggle:active {
+  background: transparent;
+  color: #e8c87a;
 }
 
 .board-cat-chevron {
@@ -8173,7 +8200,10 @@ button.profile-save-saved,button.profile-save-saved:hover{background:#a8d5a8;col
 
 @media (max-width:760px){.notif-bell-btn{width:36px;height:36px}.notif-bell-btn svg{width:20px;height:20px}.profile-avatar-btn{font-size:12px;max-width:150px}}
 
-.profile-avatar-btn:focus,.profile-avatar-btn:active{background:#342f27;color:#f0c96a;outline:none}
+/* Fix-batch 182: :hover pinned to the resting colours too — the
+   global button:hover bronze fill outranked the class rule and, on
+   touch, stuck after a tap, leaving the pill lit. */
+.profile-avatar-btn:hover,.profile-avatar-btn:focus,.profile-avatar-btn:active{background:#342f27;color:#f0c96a;outline:none}
 .profile-avatar-btn:focus-visible{outline:2px solid #d9a441;outline-offset:2px}
 
 /* Character editor/sheet tabs + header pill constrained to content (v280). */
@@ -9877,4 +9907,91 @@ body.light #app-dialog-modal .modal-box {
 .conc-tag {
   font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
   color: #9fd8f0;
+}
+
+/* ---------- Guided tour ----------
+   The spotlight is four dim pieces around a real hole over the
+   target control — never an overlay on top of it — so the
+   player's tap lands on the actual control (the fix-batch 173
+   rule). The ring is the site's gold; the caption and the tour's
+   cards wear the standard .card tavern styling. z-index 48 sits
+   above the floating chrome (39-41), the pop-out panels (40) and
+   the new-version notice (45), and below the modals (50), so a
+   modal opening over the tour is never covered by it. */
+#tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  pointer-events: none;
+}
+
+.tour-dim {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  background: rgba(8, 6, 3, 0.66);
+  pointer-events: auto;
+}
+
+#tour-ring {
+  position: fixed;
+  border: 3px solid #f0c96a;
+  border-radius: 10px;
+  box-shadow: 0 0 0 4px rgba(240, 201, 106, 0.22), 0 0 18px rgba(240, 201, 106, 0.45);
+  pointer-events: none;
+}
+
+#tour-caption,
+#tour-card {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 24px));
+  pointer-events: auto;
+}
+
+#tour-card:empty {
+  display: none;
+}
+
+#tour-caption .tour-cap-btns {
+  align-items: center;
+}
+
+#tour-cap-step {
+  margin-bottom: 0.25rem;
+}
+
+.tour-cap-skipstep {
+  margin: 0.5rem 0 0;
+}
+
+.tour-link-btn {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+  color: #b3a284;
+  font-size: 0.85rem;
+  font-weight: 400;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tour-link-btn:hover {
+  background: none;
+  color: #f0c96a;
+}
+
+/* The offer and the notifications ask live at the top of Home in
+   these slots; an empty slot takes no space. */
+.tour-home-slot:empty {
+  display: none;
+}
+
+.tour-home-slot .card {
+  margin-bottom: 1rem;
 }
