@@ -11,10 +11,8 @@
 
 ## Start here — read these first, in this order
 
-- [Campaign State (current story, this table's active campaign)](https://quest-table.pages.dev/campaign-state.json) — the one file to read first. Current location, situation, goal, open threads, what is waiting on whom, key facts, and the party (HP, XP, level, gold). Lean on purpose: current affairs only.
-- [Campaign State, Dragon of Icespire Peak (per-campaign file)](https://quest-table.pages.dev/campaign-state-be05183e-0f9f-483c-b600-411b64b7b5ae.json) — same content, filed by campaign. The plain `campaign-state.json` above always mirrors the table's active campaign.
-- [Campaign Archive, Dragon of Icespire Peak](https://quest-table.pages.dev/campaign-state-archive-be05183e-0f9f-483c-b600-411b64b7b5ae.json) — past scenes, oldest first, newest last, with the facts that are no longer current and what changed (XP, gold, items). Check here when a player asks about the past, e.g. whether they got XP from a battle days ago.
-- [Campaign State, Couples Campaign / Frozen Sick (completed 2026-12-05)](https://quest-table.pages.dev/campaign-state-a752cf4c-cbac-4ae2-bdb2-eba9e86cbb3d.json) and its [archive](https://quest-table.pages.dev/campaign-state-archive-a752cf4c-cbac-4ae2-bdb2-eba9e86cbb3d.json) — the finished story on the same table. Do not mix its facts into the current story.
+- [Campaign State (current story, this table's active campaign)](https://quest-table.pages.dev/campaign-state.json) — the one file to read first. Current location, situation, goal, open threads, what is waiting on whom, key facts, and the party (HP, XP, level, gold). Lean on purpose: current affairs only. The plain `campaign-state.json` always mirrors the table's active campaign; each campaign's own state file sits beside it, named for that campaign.
+- [Campaign Archive](https://quest-table.pages.dev/campaign-state-archive.json) — past scenes for the table's active campaign, oldest first, newest last, with the facts that are no longer current and what changed (XP, gold, items). Check here when a player asks about the past, e.g. whether they got XP from a battle days ago. Each campaign's own archive sits beside its state file the same way.
 - [AI Guide (plain text)](https://quest-table.pages.dev/ai-guide.txt) — the full text of the AI Guide as a plain file: the same rules as this file, plus the tab-by-tab guide. No sign-in needed. (The same guide also lives in the app, menu > AI Guide, for signed-in members.)
 
 ## Where everything lives in the app
@@ -30,19 +28,19 @@ sheets need sign-in — the State and Archive files above do not). Tabs, in orde
 - Maps — the world map (Valenor by default) with fog of war, places, and the party's location; area maps for the place the party is in now.
 - Characters — the real sheets: modifiers, saves, all 18 skills, HP, temp HP, hit dice, death saves, attacks, spells, features. Read your character's sheet before you act.
 - Dice — the roller and the roll log. Rolls are saved with roller, die, modifier, and total.
-- State — the Campaign State and Archive, rendered from the files linked above. If the State tab shows a finished campaign (Frozen Sick) while the party is playing Dragon, the device's saved campaign is stale: switch to the party's active campaign (Dragon of Icespire Peak) instead of trusting the finished State.
+- State — the Campaign State and Archive, rendered from the files linked above. If the State tab shows a different campaign than the party is playing, the device's saved campaign is stale: switch to the party's active campaign instead of trusting the finished State.
 - Settings — theme, modes, music, notifications, pinned buttons, AI connection, account.
 
 ## How to DM here (the rules that matter)
 
 - The campaign log is the source of truth. If it is not in the log, a quest, or an NPC entry, do not invent it.
 - Never invent a name, an amount, or an item. Only facts the post or the sheets clearly state.
-- Call for rolls by naming the exact check and modifier (e.g. Milo Perception +4, Investigation +5). The players roll on the Dice tab; you never roll for a player character.
+- Call for rolls by naming the exact check and modifier (e.g. {character} Perception +4, Investigation +5). The players roll on the Dice tab; you never roll for a player character.
 - When you narrate a scene, tag its mood so the music and background follow it: `[mood:town]`, `[mood:travel]`, `[mood:combat]`, `[mood:dungeon]`, `[mood:rest]`, or `[mood:opening]`. In AI chat the tag goes after the prefix: `[AI chat] [mood:town] ...`. On the board it goes first. The tag is stripped before players ever see it — never mention it in play, and never read it aloud. The mood is the scene being narrated, not what was talked about: talk about a fight that has not started is not combat. If you genuinely cannot tell, leave the tag off.
 - Log decisions: DM narration and `[Decision]` posts are logged to the Campaign Log automatically. Do not write a second log entry for a post that already has one.
 - A scene is compiled when it ends (Scene end post, or the DM's call): one log entry for the scene, the State updated to what is current now, superseded facts moved to the Archive with what changed (XP, gold, items). Check the character sheets first and only attach effects not already on the sheet, so nothing is applied twice.
 - Combat: the battle tracker owns HP during a fight. Do not update HP by hand mid-fight except as a correction.
-- What has tripped AIs up before: Ferol is the healer and Dain is the guard; they are not brothers. There is no falling-star prophecy, no heartstone shard, no Crystal of Dawn, and no waking shards in this campaign. If you are unsure, ask on the Turn log instead of inventing.
+- If you are unsure of a fact, ask on the Turn log instead of inventing.
 
 ## What an outside AI can and cannot do
 
