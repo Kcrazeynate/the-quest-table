@@ -165,6 +165,59 @@
     if (role !== "player" && role !== "dm") return;
     try { localStorage.setItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + id, role); } catch (e) {}
   }
+  // ---------- Tour DM-mode borrow marker (fix-batch 195, crash-safe) ----------
+  //
+  // The DM walk borrows DM mode through the stored role choice
+  // (see tourStart). The borrow writes a marker BEFORE it flips
+  // the stored choice, recording the choice it found ("dm",
+  // "player", or "" when none was stored). tourHideOverlay
+  // restores the choice and clears the marker on every polite
+  // exit. If the page dies mid-tour — reload, tab close, app
+  // kill — no exit path runs, so both sign-in paths reconcile
+  // before the first mode derivation: on a fresh load no tour is
+  // live, so any marker this user left behind is stale by
+  // definition; the recorded choice is restored and the marker
+  // cleared. A borrow can therefore never outlive the page that
+  // made it.
+  var TOUR_DM_BORROW_PREFIX = "hub-tour-dm-borrow-";
+  function tourDmBorrowKey(userId, tid) {
+    return TOUR_DM_BORROW_PREFIX + userId + ":" + tid;
+  }
+  function tourMarkDmBorrow(prevChoice) {
+    if (!currentUser) return;
+    var tid = tableId();
+    if (!tid) return;
+    try {
+      localStorage.setItem(tourDmBorrowKey(currentUser.id, tid), prevChoice || "");
+    } catch (e) {}
+  }
+  function tourClearDmBorrow() {
+    if (!currentUser) return;
+    var tid = tableId();
+    if (!tid) return;
+    try { localStorage.removeItem(tourDmBorrowKey(currentUser.id, tid)); } catch (e) {}
+  }
+  function tourReconcileDmBorrow() {
+    if (!currentUser || tourRun) return;
+    var prefix = TOUR_DM_BORROW_PREFIX + currentUser.id + ":";
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(prefix) === 0) keys.push(k);
+      }
+      keys.forEach(function (k) {
+        var tid = k.slice(prefix.length);
+        var prev = localStorage.getItem(k);
+        if (prev === "dm" || prev === "player") {
+          localStorage.setItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + tid, prev);
+        } else {
+          localStorage.removeItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + tid);
+        }
+        localStorage.removeItem(k);
+      });
+    } catch (e) {}
+  }
   // ---------- DM / Player test override (v334) ----------
   //
   // The automatic role stays the default: deriveAutoHubMode()
@@ -1530,6 +1583,48 @@
     location.reload();
   }
 
+  // Seat a co-DM (copy-audit batch): a table may have more than
+  // one DM. The caller stays a DM; the server (set_party_dm)
+  // checks the caller's seat, applies the same subscription gate
+  // transfer uses, and syncs the current room. The member list
+  // reloads so the new "(DM)" label is the visible result.
+  async function makeCoDmFlow(partyId, targetUserId) {
+    var party = partyById(partyId);
+    if (!party) return;
+    var label = profileName(targetUserId);
+    if (!(await appConfirm("Make " + label + " a DM of " + party.name + "? They share the DM's controls and approvals at this table. You stay a DM too."))) return;
+    var res;
+    try { res = await db.rpc("set_party_dm", { p_party_id: partyId, p_user_id: targetUserId, p_make_dm: true }); } catch (e) { res = { error: e }; }
+    if (res.error) {
+      var msg = String((res.error && res.error.message) || "");
+      if (/could not find the function/i.test(msg)) appAlert("Could not make them a DM. " + PARTY_UNAVAILABLE);
+      else appAlert("Could not make them a DM: " + msg);
+      return;
+    }
+    dmVoiceFor = null;
+    await loadPartiesSection();
+  }
+
+  // Stand a co-DM down to player. They stay at the table. The
+  // server refuses when they are the table's last DM, and its
+  // refusal wording is plain, so it is shown as it comes.
+  async function removeCoDmFlow(partyId, targetUserId) {
+    var party = partyById(partyId);
+    if (!party) return;
+    var label = profileName(targetUserId);
+    if (!(await appConfirm("Remove " + label + " as a DM of " + party.name + "? They stay at the table as a player."))) return;
+    var res;
+    try { res = await db.rpc("set_party_dm", { p_party_id: partyId, p_user_id: targetUserId, p_make_dm: false }); } catch (e) { res = { error: e }; }
+    if (res.error) {
+      var msg = String((res.error && res.error.message) || "");
+      if (/could not find the function/i.test(msg)) appAlert("Could not remove the DM role. " + PARTY_UNAVAILABLE);
+      else appAlert("Could not remove the DM role: " + msg);
+      return;
+    }
+    dmVoiceFor = null;
+    await loadPartiesSection();
+  }
+
   // A party invite link (?join-party=<id>) or a bare party id, from
   // the join form. Returns the party id, or null when it is neither.
   function parsePartyInvite(value) {
@@ -1718,6 +1813,17 @@
               actions = '<span class="meta">' + votesAgainst.length + (votesAgainst.length === 1 ? " player voted" : " players voted") + ' to kick</span>' +
                 '<button type="button" class="small-danger" data-party-kick="' + p.id + '" data-kick-target="' + m.user_id + '">Kick</button>';
             }
+            // Co-DM seats (copy-audit batch): a DM can seat another
+            // DM or stand one down, on the same member rows. The
+            // buttons render only for a DM viewer; the server
+            // guards the last DM, so a table always keeps one.
+            if (!you && dm) {
+              if (m.role !== "dm") {
+                actions += '<button type="button" data-party-make-dm="' + p.id + '" data-dm-target="' + m.user_id + '">Make co-DM</button>';
+              } else {
+                actions += '<button type="button" data-party-remove-dm="' + p.id + '" data-dm-target="' + m.user_id + '">Remove DM</button>';
+              }
+            }
             return '<div class="party-member"><span>' + labelHtml + '</span>' + (actions ? '<span class="party-member-actions">' + actions + '</span>' : '') + '</div>';
           }).join("") + '</div>'
         : "";
@@ -1809,6 +1915,12 @@
         var newDm = sel ? sel.value : "";
         if (newDm) transferPartyDmFlow(pid, newDm);
       });
+    });
+    list.querySelectorAll("[data-party-make-dm]").forEach(function (btn) {
+      btn.addEventListener("click", function () { makeCoDmFlow(btn.dataset.partyMakeDm, btn.dataset.dmTarget); });
+    });
+    list.querySelectorAll("[data-party-remove-dm]").forEach(function (btn) {
+      btn.addEventListener("click", function () { removeCoDmFlow(btn.dataset.partyRemoveDm, btn.dataset.dmTarget); });
     });
     list.querySelectorAll("[data-party-rename]").forEach(function (btn) {
       btn.addEventListener("click", function () { renamePartyFlow(btn.dataset.partyRename); });
@@ -2236,6 +2348,10 @@
       showAuthError("Could not load your campaigns. Check the connection and try again.");
       return;
     }
+    // Fix-batch 195: heal a DM-mode borrow left behind by a tour
+    // whose page died mid-walk, before the first mode derivation
+    // reads the stored role choice.
+    tourReconcileDmBorrow();
     // The mode follows the host's chosen role for this campaign
     // (v257). Derive it now, so the first render after sign-in
     // already uses the right DM-ness.
@@ -2703,7 +2819,7 @@
       showRecoveryError(friendlyAuthError(res.error));
       return;
     }
-    showRecoveryNote("If that email matches an account, a reset link is on its way from Supabase. Look for the subject \"The Quest Table\". The link expires in about an hour.");
+    showRecoveryNote("If that email matches an account, a reset link is on its way. Look for the subject \"The Quest Table\". The link expires in about an hour.");
     var resend = $("recovery-resend-wrap");
     if (resend) resend.classList.remove("hidden");
   }
@@ -2997,6 +3113,11 @@
         showAuthError("Could not load your campaigns. Check the connection and try again.");
         return;
       }
+      // Fix-batch 195: heal a DM-mode borrow left behind by a
+      // tour whose page died mid-walk, before the first mode
+      // derivation reads the stored role choice. (This is the
+      // returning-session path — the one a reload takes.)
+      tourReconcileDmBorrow();
       // The mode follows the host's chosen role for this campaign
       // (v257). Derive it now, so the first render after sign-in
       // already uses the right DM-ness.
@@ -4272,7 +4393,7 @@
       list.innerHTML = '<p class="empty">This part of the Table could not be loaded. Try reloading the page.</p>';
       return;
     }
-    var res = await db.from("messages").select("author, body, created_at").eq("campaign_id", campaignId()).not("body", "like", "[AI chat]%").order("created_at", { ascending: false }).limit(10);
+    var res = await db.from("messages").select("author, body, created_at, user_id").eq("campaign_id", campaignId()).not("body", "like", "[AI chat]%").order("created_at", { ascending: false }).limit(10);
     if (res.error) {
       list.innerHTML = '<p class="error">Could not load the last few moves.</p>';
       return;
@@ -4295,6 +4416,7 @@
         battleNext = combatants[idx].name;
       }
     } catch (e) {}
+    await loadDmVoiceIds();
     var moves = rows.slice(0, 5);
     if (!moves.length) {
       list.innerHTML = '<p class="empty">No moves yet. Post the first one on the board.</p>';
@@ -4329,9 +4451,9 @@
   // the story moved on. If no reply has come yet, the move is still
   // waiting on the DM.
   function moveOutcome(move, rows, i) {
-    if (move.author === "Rick") return "The DM moved the story.";
+    if (isDmVoicePost(move)) return "The DM moved the story.";
     for (var j = i - 1; j >= 0; j--) {
-      if (rows[j].author === "Rick") {
+      if (isDmVoicePost(rows[j])) {
         var tag = messageTag(rows[j].body);
         return truncateText(tag ? tag.text : rows[j].body, 160);
       }
@@ -4344,7 +4466,7 @@
   function moveNext(move, rows, i, battleNext) {
     if (i > 0) return rows[i - 1].author;
     if (battleNext) return battleNext;
-    return move.author === "Rick" ? "the party" : "the DM";
+    return isDmVoicePost(move) ? "the party" : "the DM";
   }
 
   // The party, with portraits. My character first: the full sheet
@@ -15158,6 +15280,46 @@ function noteAchievements() {
     } catch (e) {}
   }
 
+  // DM voice (copy-audit batch, 2026-12-21): a post speaks as the
+  // DM when the ACCOUNT that posted it (messages.user_id, stamped
+  // by the app on every signed-in post) holds a DM role for this
+  // campaign: the campaign's owner, an owner/dm role in the
+  // campaign, or the DM role at the campaign's table (any DM,
+  // co-DMs included). Site AI DM system posts count too. Names
+  // are never matched: a player who happens to share the DM's
+  // name gets no DM voice, and a DM posting under any name keeps
+  // it. The id set is cached per campaign; the co-DM seat flow
+  // clears the cache when it changes a seat.
+  var dmVoiceFor = null;
+  var dmVoiceIds = {};
+  async function loadDmVoiceIds() {
+    var cid = campaignId();
+    if (!cid || dmVoiceFor === cid) return;
+    dmVoiceFor = cid;
+    dmVoiceIds = {};
+    var add = function (id) { if (id) dmVoiceIds[String(id)] = true; };
+    if (currentCampaign && currentCampaign.owner_id) add(currentCampaign.owner_id);
+    try {
+      var mRes = await db.from("campaign_members").select("user_id, role").eq("campaign_id", cid);
+      if (!mRes.error && mRes.data) mRes.data.forEach(function (m) {
+        if (m.role === "owner" || m.role === "dm") add(m.user_id);
+      });
+    } catch (e) {}
+    var pid = currentCampaign && currentCampaign.party_id;
+    if (pid) {
+      try {
+        var pRes = await db.from("party_members").select("user_id").eq("party_id", pid).eq("role", "dm");
+        if (!pRes.error && pRes.data) pRes.data.forEach(function (m) { add(m.user_id); });
+      } catch (e) {}
+    }
+  }
+  function isDmVoicePost(m) {
+    if (!m) return false;
+    if (m.author === "AI DM") return true;
+    if (!m.user_id) return false;
+    return !!dmVoiceIds[String(m.user_id)];
+  }
+
   async function loadMessages() {
     var list = $("messages-list");
     if (!configured) {
@@ -15181,6 +15343,7 @@ function noteAchievements() {
     }
     // Music Auto (v271, v308): newest board entries drive the mood,
     // merged with the AI-chat DM narration (see maybeAutoMoodFromAll).
+    await loadDmVoiceIds();
     autoMoodBoardRows = res.data.map(autoMoodRow).filter(function (r) { return !!r; });
     maybeAutoMoodFromAll();
     turnLogRows = res.data.slice();
@@ -15405,14 +15568,16 @@ function noteAchievements() {
     }
     aiChatCache = {};
     // Music Auto (v308): AI-chat DM narration feeds the mood too.
+    await loadDmVoiceIds();
     autoMoodAiRows = res.data.map(autoMoodRow).filter(function (r) { return !!r; });
     maybeAutoMoodFromAll();
     list.innerHTML = res.data.map(function (m) {
       aiChatCache[m.id] = aiChatText(m.body);
       // A DM voice gets the gold bubble and the read-aloud Play
-      // button: an outside AI posting as Rick, and (v471) the
-      // site AI DM posting as AI DM.
-      var isDmVoice = m.author === "Rick" || m.author === "AI DM";
+      // button: a post from an account holding a DM role for this
+      // campaign (see isDmVoicePost), and (v471) the site AI DM
+      // posting as AI DM.
+      var isDmVoice = isDmVoicePost(m);
       var playLabel = (m.id === aiChatPlayingId) ? "Pause" : (m.id === aiChatPausedId) ? "Resume" : "Play";
       return '<div class="aichat-bubble' + (isDmVoice ? ' aichat-rick' : ' aichat-player') + '">' +
         '<p class="meta">' + escapeHtml(m.author) + ' - ' + escapeHtml(fmtTime(m.created_at)) + '</p>' +
@@ -16231,7 +16396,7 @@ function noteAchievements() {
     loadAiDmAudit();
   }
 
-  // Reads a Rick reply aloud with the browser speech synthesis.
+  // Reads a DM-voice reply aloud with the browser speech synthesis.
   // Tapping Play on a reply starts it and turns the button into
   // Pause; tapping Pause pauses it, and tapping again resumes it.
   // Tapping Play on another reply stops the one already playing.
@@ -16327,7 +16492,7 @@ function noteAchievements() {
   }
 
   // Narration voice picker for the AI Chat. Lists the voices on this
-  // device, remembers the pick per device, and uses it when a Rick
+  // device, remembers the pick per device, and uses it when a DM
   // reply is played aloud. Voices load asynchronously, so the list is
   // filled again when the browser reports them. The voice list is
   // filtered to the device language by default, with a language
@@ -17232,9 +17397,23 @@ function noteAchievements() {
   }
 
   function tourSituation() {
-    if (currentCampaign && homeView() === "campaign") return isActingDm() ? "dm" : "campaign";
+    // Fix-batch 195: the walk follows the ROLE, not the acting
+    // mode. Mode resolves to "player" for any DM who also plays
+    // a character in the campaign (the stored choice, then
+    // has-a-character wins), so keying the walk off isActingDm()
+    // handed those DMs the player walk and shut them out of the
+    // DM walk — key stop included. The test below is the mode
+    // logic's own DM branch (deriveAutoHubMode): campaign role
+    // owner/dm, or party DM at this table. The DM walk is the
+    // superset for a DM who plays — its sheet step covers their
+    // own character. Acting mode everywhere else is untouched.
+    var dmHere = false;
+    if (currentCampaign) {
+      try { dmHere = !!(isDm() || isPartyDm(currentParty ? currentParty.id : null)); } catch (e) { dmHere = false; }
+    }
+    if (currentCampaign && homeView() === "campaign") return dmHere ? "dm" : "campaign";
     if (!currentCampaign && (!myCampaigns || !myCampaigns.length)) return "explorer";
-    if (currentCampaign) return isActingDm() ? "dm" : "campaign";
+    if (currentCampaign) return dmHere ? "dm" : "campaign";
     return "explorer";
   }
 
@@ -17245,7 +17424,8 @@ function noteAchievements() {
     // the walk matches the player's situation once Home shows it.
     if (currentCampaign && homeView() !== "campaign" && tourSituation() !== "explorer") setHomeView("campaign");
     switchTab("home", false);
-    var steps = tourBuildSteps(tourSituation());
+    var situation = tourSituation();
+    var steps = tourBuildSteps(situation);
     if (!steps.length) return;
     var menu = $("nav-menu");
     var panel = $("aichat-panel");
@@ -17255,8 +17435,39 @@ function noteAchievements() {
         menuOpen: !!(menu && !menu.classList.contains("hidden")),
         aiOpen: !!(panel && !panel.classList.contains("hidden"))
       },
-      awaitSel: null, awaitStep: null, currentEls: []
+      awaitSel: null, awaitStep: null, currentEls: [], modeFlip: false
     };
+    // Fix-batch 195, second half: the DM walk's first steps live
+    // on the DM screen, and the DM screen only exists while the
+    // user is acting as DM — a role-DM who plays a character is
+    // in player mode, so without this the walk's opening steps
+    // would point into a hidden view and degrade. For the walk's
+    // duration only, the tour borrows DM mode through the stored
+    // role choice — the app's own switch for "acting as DM at
+    // this table". A bare mode apply is not enough: the DM
+    // screen's refresh re-derives the mode from the character
+    // rows (a DM who plays derives back to Player) and tears a
+    // borrowed mode down mid-walk, while a stored choice is the
+    // one input the derivation always honours. The previous
+    // choice — including "no choice stored" — is restored
+    // verbatim on every exit path (see tourHideOverlay); a page
+    // that dies mid-walk runs no exit path, so the borrow is
+    // also marked beforehand and healed on the next load (see
+    // tourReconcileDmBorrow). The borrow never happens against
+    // a deliberate test override. Outside the tour, acting mode
+    // is exactly as it was.
+    if (situation === "dm" && !isActingDm() && getRoleTestOverride() === "auto") {
+      tourRun.modeFlip = true;
+      tourRun.prevRoleChoice = myRoleChoice();
+      // Crash-safety (checker BIG-1): the marker goes down BEFORE
+      // the stored choice flips, so a page that dies mid-walk
+      // leaves behind everything the next load needs to heal
+      // itself (see tourReconcileDmBorrow).
+      tourMarkDmBorrow(tourRun.prevRoleChoice);
+      setMyRoleChoice("dm");
+      applyHubMode("dm");
+      loadHomeOverview();
+    }
     tourClearHomeCards();
     var root = $("tour-root");
     if (root) root.classList.remove("hidden");
@@ -17313,8 +17524,8 @@ function noteAchievements() {
   function tourShowEndCard() {
     var card = document.createElement("div");
     card.innerHTML =
-      '<p class="title">That\'s the Table</p>' +
-      '<p>Everything else is in the menu, and Settings → Help explains every part in writing. You can run this tour again any time from Settings → Help.</p>' +
+      '<p class="title">That\'s the basics</p>' +
+      '<p>There\'s a lot more of the Table than this walk covers — explore the menu on your own and find the rest. Settings → Help explains every part in writing, and you can run this tour again any time from Settings → Help.</p>' +
       '<div class="row"><button type="button" class="primary" data-tour-done>Done</button></div>';
     card.querySelector("[data-tour-done]").addEventListener("click", function () {
       tourHideOverlay();
@@ -17346,6 +17557,24 @@ function noteAchievements() {
   }
 
   function tourHideOverlay() {
+    // Fix-batch 195: hand back the stored role choice the DM
+    // walk borrowed (see tourStart) — the player's own value if
+    // they had one, or no stored choice at all if they did not,
+    // so the stored choice and the automatic rule decide exactly
+    // as they did before the tour. Then re-derive the mode the
+    // app's own way.
+    if (tourRun && tourRun.modeFlip) {
+      tourRun.modeFlip = false;
+      try {
+        if (tourRun.prevRoleChoice === "dm" || tourRun.prevRoleChoice === "player") {
+          setMyRoleChoice(tourRun.prevRoleChoice);
+        } else if (currentUser && tableId()) {
+          localStorage.removeItem(ROLE_CHOICE_PREFIX + currentUser.id + ":" + tableId());
+        }
+      } catch (e) {}
+      tourClearDmBorrow();
+      try { refreshHubMode().then(function () { loadHomeOverview(); }); } catch (e) {}
+    }
     var root = $("tour-root");
     if (root) root.classList.add("hidden");
     var cap = $("tour-caption");
@@ -17390,6 +17619,11 @@ function noteAchievements() {
 
   // ---------- Spotlight ----------
 
+  function tourHideHoleCover() {
+    var hole = $("tour-dim-hole");
+    if (hole) { hole.classList.add("hidden"); hole.style.width = "0px"; hole.style.height = "0px"; }
+  }
+
   function tourClearSpotlight() {
     ["tour-dim-top", "tour-dim-bottom", "tour-dim-left", "tour-dim-right"].forEach(function (id) {
       var d = $(id);
@@ -17397,6 +17631,7 @@ function noteAchievements() {
     });
     var ring = $("tour-ring");
     if (ring) ring.classList.add("hidden");
+    tourHideHoleCover();
     if (tourRun) tourRun.currentEls = [];
   }
 
@@ -17409,9 +17644,10 @@ function noteAchievements() {
     });
     var ring = $("tour-ring");
     if (ring) ring.classList.add("hidden");
+    tourHideHoleCover();
   }
 
-  function tourPlaceSpotlight(els) {
+  function tourPlaceSpotlight(els, coverHole) {
     var pad = 6;
     var vw = window.innerWidth, vh = window.innerHeight;
     var rect = null;
@@ -17446,6 +17682,23 @@ function noteAchievements() {
       ring.style.width = (right - left) + "px"; ring.style.height = (bottom - top) + "px";
       ring.classList.remove("hidden");
     }
+    // Fix-batch 192: a look-only step covers its hole. The ring
+    // still shows what the caption is talking about, but the
+    // transparent cover over the control itself takes any tap,
+    // so the player cannot navigate away mid-step; Next is the
+    // only way forward. Action steps pass coverHole=false and
+    // the hole stays open for the real tap, as shipped.
+    var hole = $("tour-dim-hole");
+    if (hole) {
+      if (coverHole) {
+        hole.style.left = left + "px"; hole.style.top = top + "px";
+        hole.style.width = (right - left) + "px"; hole.style.height = (bottom - top) + "px";
+        hole.classList.remove("hidden");
+      } else {
+        hole.classList.add("hidden");
+        hole.style.width = "0px"; hole.style.height = "0px";
+      }
+    }
     return rect;
   }
 
@@ -17453,9 +17706,36 @@ function noteAchievements() {
     var cap = $("tour-caption");
     if (!cap) return;
     var vh = window.innerHeight;
-    var atTop = !!rect && (rect.top + rect.bottom) / 2 > vh * 0.5;
-    cap.style.top = atTop ? "calc(max(12px, env(safe-area-inset-top)) + 8px)" : "";
-    cap.style.bottom = atTop ? "" : "calc(max(12px, env(safe-area-inset-bottom)) + 8px)";
+    cap.style.top = "";
+    cap.style.bottom = "";
+    if (!rect) {
+      cap.style.bottom = "calc(max(12px, env(safe-area-inset-bottom)) + 8px)";
+      return;
+    }
+    // Fix-batch 193: the caption must not cover what it talks
+    // about. The old rule chose top or bottom by the target's
+    // centre alone, so a panel target (the AI Chat at step 8)
+    // got the caption across its own header — hiding the close
+    // × and the dock button the caption names. Placement now
+    // looks for room first: above the target if the gap fits,
+    // below it if that gap fits, and only when the target spans
+    // the screen (a panel) does the caption sit over the
+    // target's middle band, clear of the header controls at
+    // its top and the input row at its bottom.
+    var capH = cap.offsetHeight || 150;
+    var need = capH + 28;
+    if (rect.top >= need) {
+      cap.style.top = "calc(max(12px, env(safe-area-inset-top)) + 8px)";
+      return;
+    }
+    if (vh - rect.bottom >= need) {
+      cap.style.bottom = "calc(max(12px, env(safe-area-inset-bottom)) + 8px)";
+      return;
+    }
+    var mid = (rect.top + rect.bottom) / 2;
+    var top = Math.round(mid - capH / 2);
+    top = Math.max(8, Math.min(top, vh - capH - 8));
+    cap.style.top = top + "px";
   }
 
   // Resolve a step's target, giving the app a brief moment to
@@ -17560,18 +17840,58 @@ function noteAchievements() {
     }
   }
 
-  function tourEnsureVisible(step, els, done) {
-    var first = els && els[0];
-    if (!first) { done(false); return; }
+  // Scroll the page so a step's subject is in view. A subject
+  // taller than the screen (an open character sheet) aligns its
+  // TOP — centring it pushes the top, where its tabs and the
+  // ring's start live, off the screen (fix-batch 191).
+  function tourScrollPageTo(el) {
+    if (!el || !el.scrollIntoView) return;
+    var r = el.getBoundingClientRect();
+    var tall = r.height > window.innerHeight * 0.85;
+    try { el.scrollIntoView({ block: tall ? "start" : "center", behavior: "auto" }); } catch (e) {}
+  }
+
+  function tourEnsureVisible(step, done) {
     var tries = 0;
+    var lastEls = null;
     function attempt() {
       if (!tourRun || tourRun.phase !== "steps") return;
-      if (tourElVisible(first)) { done(true); return; }
-      tourOpenRoute(first);
-      tourScrollElIntoView(first);
-      if (tourElVisible(first)) { done(true); return; }
+      // Re-resolve on every attempt (fix-batch 191): a list that
+      // re-renders while the step is being made visible — Home's
+      // party list lands async — replaces the node, and a
+      // detached node can never measure visible, so the step
+      // degraded on a stale element while its caption described
+      // the fresh one.
+      var els = step.targets();
+      var found = els && els.length && els.every(function (el) { return !!el; });
+      var first = found ? els[0] : null;
+      if (first) lastEls = els;
+      if (first && tourElVisible(first)) { done(true, els); return; }
+      if (first) {
+        // Runner authority (Nathan's ruling, fix-batch 191): the
+        // runner may set view state — open the route, expand a
+        // card, switch a tab — so the step's subject is true and
+        // visible, instead of only describing it. A step's
+        // prepare() does that for its own subject; it never
+        // performs the tap the step teaches (those steps wait
+        // for the player, exactly as before).
+        if (step.prepare) { try { step.prepare(); } catch (e) {} }
+        tourOpenRoute(first);
+        tourScrollElIntoView(first);
+        // Fix-batch 191: the window itself is a scroll container
+        // too. A target below the page fold — the party section
+        // under a tall campaign header, on a smaller phone —
+        // could never be made visible before: the route opener
+        // and the container scroller do not move the page, the
+        // attempts ran out, and the step degraded to full dim
+        // with a caption asserting content the player could not
+        // see. Steps that set noScroll (the menu route) keep
+        // the page still, exactly as before.
+        if (!step.noScroll) tourScrollPageTo(first);
+        if (tourElVisible(first)) { done(true, els); return; }
+      }
       tries++;
-      if (tries >= 45) { done(false); return; }
+      if (tries >= 45) { done(false, lastEls); return; }
       requestAnimationFrame(attempt);
     }
     attempt();
@@ -17583,9 +17903,9 @@ function noteAchievements() {
     tourResolveTarget(step, function (els) {
       if (!tourRun || tourRun.phase !== "steps") return;
       if (!els) { tourPresentStep(step, null, false); return; }
-      tourEnsureVisible(step, els, function (visible) {
+      tourEnsureVisible(step, function (visible, freshEls) {
         if (!tourRun || tourRun.phase !== "steps") return;
-        tourPresentStep(step, els, visible);
+        tourPresentStep(step, freshEls || els, visible);
       });
     });
   }
@@ -17612,13 +17932,14 @@ function noteAchievements() {
     cap.classList.remove("hidden");
     if (els && visible) {
       tourRun.currentEls = els;
+      // Fix-batch 192: informational steps cover their hole (see
+      // tourPlaceSpotlight); the resize re-place reads this back.
+      tourRun.coverHole = informational;
       var first = els[0];
-      if (first && !step.noScroll && first.scrollIntoView) {
-        try { first.scrollIntoView({ block: "center", behavior: "auto" }); } catch (e) {}
-      }
+      if (first && !step.noScroll) tourScrollPageTo(first);
       requestAnimationFrame(function () {
         if (!tourRun || tourRun.phase !== "steps") return;
-        var rect = tourPlaceSpotlight(els);
+        var rect = tourPlaceSpotlight(els, informational);
         tourPlaceCaption(rect);
       });
     } else {
@@ -17688,9 +18009,25 @@ function noteAchievements() {
   }
   window.addEventListener("resize", function () {
     if (!tourRun || tourRun.phase !== "steps" || !tourRun.currentEls || !tourRun.currentEls.length) return;
-    var rect = tourPlaceSpotlight(tourRun.currentEls);
+    var rect = tourPlaceSpotlight(tourRun.currentEls, !!tourRun.coverHole);
     tourPlaceCaption(rect);
   });
+
+  // Fix-batch 197: while the tour is up, the player's own
+  // scrolling is locked. A drag on the dim used to scroll the
+  // page behind the overlay, carrying the target out from under
+  // its ring and desyncing the walk. The block sits on the
+  // overlay's own elements and only while a tour is running;
+  // the runner's programmatic scrolling (scrollIntoView,
+  // container scrollTop) is not a gesture and keeps working,
+  // and the lock lifts when the tour ends.
+  (function () {
+    var root = $("tour-root");
+    if (!root) return;
+    var block = function (e) { if (tourRun) e.preventDefault(); };
+    root.addEventListener("touchmove", block, { passive: false });
+    root.addEventListener("wheel", block, { passive: false });
+  })();
 
   // Caption buttons + Settings re-run (delegated: the caption's
   // buttons are static HTML, the Help card's button likewise).
@@ -17757,8 +18094,14 @@ function noteAchievements() {
   var TOUR_DOCK_LINE_WIDE_8 = "AI Chat docks too — the Dock on the side button at the top of this panel pins it to the side of the screen, so the chat can stay open beside your game.";
 
   // The menu route and everything after it: identical for the
-  // player walk and the DM adaptation (§6).
-  function tourMenuGroups(firstN, total) {
+  // player walk and the DM adaptation (§6), except the DM walk's
+  // AI key stop (opts.dmKeyStop, added by the copy-audit batch,
+  // 2026-12-21): right after the AI Chat stop, the DM is routed
+  // to Settings → Story → Your AI and shown where the key
+  // connects. Look-only: the tour never asks for or handles a
+  // key, and the caption says where the campaign's own AI DM
+  // switch lives rather than promising the key turns it on.
+  function tourMenuGroups(firstN, total, opts) {
     var groups = [];
     var n = firstN;
     groups.push([tourStep(n, total, {
@@ -17837,6 +18180,46 @@ function noteAchievements() {
       mode: "info", noScroll: true,
       onExit: tourCloseAiIfTourOpened
     })]); n++;
+    if (opts && opts.dmKeyStop) {
+      groups.push([
+        tourStep(n, total, {
+          targets: function () { return [$("menu-btn")]; },
+          caption: "One more door, and for a DM it's the big one: Settings. Tap the menu button.",
+          mode: "action", noScroll: true,
+          clickSel: ["#menu-btn"],
+          verify: tourMenuOpen
+        }),
+        tourStep(n, total, {
+          targets: function () { return [document.querySelector('#nav-menu [data-tab="settings"]')]; },
+          caption: "Tap Settings.",
+          mode: "action", noScroll: true,
+          clickSel: ['#nav-menu [data-tab="settings"]'],
+          verify: function () {
+            var panel = $("tab-settings");
+            return !!panel && panel.classList.contains("active");
+          }
+        }),
+        tourStep(n, total, {
+          targets: function () { return [document.querySelector('[data-settings-tab="story"]')]; },
+          caption: "Your AI connection lives under the Story tab. Tap Story.",
+          mode: "action",
+          clickSel: ['[data-settings-tab="story"]'],
+          verify: function () {
+            var input = $("ai-key-input");
+            var group = input ? input.closest("[data-settings-group]") : null;
+            return !!group && !group.classList.contains("hidden");
+          }
+        }),
+        tourStep(n, total, {
+          targets: function () {
+            var input = $("ai-key-input");
+            return [input ? input.closest(".card") : null];
+          },
+          caption: "This is Your AI — where you connect your own AI key. Connect one, and the site's AI can run this campaign for your table: narrating the story and handling the bookkeeping while your players play. Connecting is free, and the key stays yours — it is saved on your account and never shown to your players. The switch that turns the AI DM on for a campaign lives in Campaign Settings, under AI DM.",
+          mode: "info"
+        })
+      ]); n++;
+    }
     groups.push([tourStep(n, total, {
       targets: function () { return [$("dice-btn")]; },
       caption: "The dice button is always on screen. Your dice tray, your dice designs, and every roll you make live behind it.",
@@ -17913,18 +18296,36 @@ function noteAchievements() {
       return tourFlatten(groups);
     }
     if (situation === "dm") {
-      var dtotal = 11;
+      var dtotal = 13;
       groups.push([tourStep(1, dtotal, {
         targets: function () { return [$("dm-campaign-name")]; },
         caption: "This is your DM screen — the same Home your players get, with the DM's view of the table.",
         mode: "info"
       })]);
+      // The DM controls stop (fix-batch 196): the floating wand
+      // is the DM's main tool and the walk never pointed at it.
+      // Look-only, like the key stop. The button renders only in
+      // DM mode; the walk borrows DM mode for a role-DM (fix 195),
+      // so it is normally on screen — but if it is not (a test
+      // override holding player mode, say), the caption degrades
+      // to wording that teaches where it lives instead of ringing
+      // empty air, and Next still moves on.
       groups.push([tourStep(2, dtotal, {
+        targets: function () { return [$("dm-btn")]; },
+        caption: function () {
+          var b = $("dm-btn");
+          var vis = !!b && !b.classList.contains("hidden") && !!(b.getClientRects && b.getClientRects().length);
+          if (vis) return "This wand button is your DM controls — only DMs see it, and it floats over every tab. Tap it to open the DM bar: moments you fire by hand for the whole table or a single player, a fresh flash of whose turn it is, and animations you build yourself.";
+          return "In DM mode, a wand button floats over every tab: your DM controls, opening the DM bar with its moments and turn tools. You are not in DM mode right now, so the button is not on screen — it appears whenever a DM has DM mode on at this table.";
+        },
+        mode: "info"
+      })]);
+      groups.push([tourStep(3, dtotal, {
         targets: function () { return [$("dm-party-status")]; },
         caption: "Your party's status lives here. When a player brings a character to your table, they wait here for your approval.",
         mode: "info"
       })]);
-      groups.push([tourStep(3, dtotal, {
+      groups.push([tourStep(4, dtotal, {
         targets: function () {
           var key = myPlayerKey();
           if (!key) return [null];
@@ -17938,7 +18339,7 @@ function noteAchievements() {
           return !document.querySelector('#dm-party-status [data-party-player="' + key + '"]');
         }
       })]);
-      return tourFlatten(groups.concat(tourMenuGroups(4, dtotal)));
+      return tourFlatten(groups.concat(tourMenuGroups(5, dtotal, { dmKeyStop: true })));
     }
     // The campaign walk (§4): eleven steps plus the closing card.
     var ctotal = 11;
@@ -17971,6 +18372,15 @@ function noteAchievements() {
       targets: function () { return [tourMyCardEl()]; },
       caption: "Your sheet: hit points, abilities, gear and spells, in the tabs along the top. Edit changes it. And when your XP earns you a level, your level-up choices appear right here on this card.",
       mode: "info",
+      // Runner authority (fix-batch 191): the caption describes
+      // the OPEN sheet. If the card is here but closed — the
+      // player skipped step 2's tap — the runner opens it
+      // through the card's own toggle, so the step's subject is
+      // true before it is presented.
+      prepare: function () {
+        var zone = tourMyCardZone();
+        if (zone && !tourMySheetOpen()) zone.click();
+      },
       autoSkip: function () { return !tourMyCardEl(); }
     })]);
     return tourFlatten(groups.concat(tourMenuGroups(4, ctotal)));
@@ -25440,8 +25850,13 @@ function noteAchievements() {
     var lvlInput = $("char-level");
     if (lvlInput) {
       lvlInput.readOnly = !!c;
-      lvlInput.title = c ? "Level comes from XP now. To correct a level, correct the XP." : "";
+      lvlInput.title = c ? "Your level comes from your XP. To correct a level, correct the XP." : "";
     }
+    // The higher-starting-level line (copy-audit batch) belongs to
+    // a brand-new character only; an existing character's level is
+    // already set, so the line hides.
+    var startHint = $("char-level-start-hint");
+    if (startHint) startHint.classList.toggle("hidden", !!c);
     $("char-modal").classList.remove("hidden");
   }
 
@@ -30208,8 +30623,9 @@ function noteAchievements() {
   // v308 only board posts fed it, and the board query excludes
   // "[AI chat]" rows, so a whole session played in the AI chat left
   // the mood (and the background) stuck. Eligibility mirrors the
-  // auto-log rules: the DM's narration counts (Rick's, and the
-  // site AI DM's since v471), board or AI chat;
+  // auto-log rules: the DM's narration counts (any account
+  // holding a DM role for the campaign, and the site AI DM's
+  // since v471), board or AI chat;
   // [Decision] and scene posts count whoever wrote them; player
   // questions, plain player posts, and AI-chat posts by anyone
   // other than the DM do not.
@@ -30221,13 +30637,13 @@ function noteAchievements() {
     var mood = parsed.mood;
     var body = parsed.text;
     if (body.indexOf(AI_CHAT_PREFIX) === 0) {
-      if (m.author !== "Rick" && m.author !== "AI DM") return null;
+      if (!isDmVoicePost(m)) return null;
       body = body.slice(AI_CHAT_PREFIX.length);
     } else if (/^\[Question\]/.test(body)) {
       return null;
     } else if (/^\[(Decision|start of scene|end of scene)\]/.test(body)) {
       // A decision / scene marker counts whoever posted it.
-    } else if (m.author !== "Rick") {
+    } else if (!isDmVoicePost(m)) {
       return null;
     }
     return { body: body, created_at: m.created_at, mood: mood };
