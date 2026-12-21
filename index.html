@@ -6,7 +6,7 @@
 <!-- Build stamp: bumped on EVERY deploy, in lockstep with
      version.json (fix-batch 125). The new-version checker in
      app.js reads this number as the running build. -->
-<meta name="qt-build" content="508">
+<meta name="qt-build" content="509">
 <title>The Quest Table</title>
 <link rel="icon" href="assets/icon-180.png?v=2">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
@@ -16,7 +16,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=508">
+<link rel="stylesheet" href="styles.css?v=509">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -275,6 +275,7 @@
   <main>
     <section id="tab-home" class="tab-panel active">
       <div id="home-profile-view" class="hidden">
+        <div class="tour-home-slot" id="tour-slot-profile"></div>
         <h2 id="home-profile-name">Your profile</h2>
         <div class="row profile-tabs">
           <button type="button" class="profile-tab active" data-profile-tab="profile">Profile</button>
@@ -402,6 +403,7 @@
         </div>
       </div>
       <div id="home-campaign-view">
+        <div class="tour-home-slot" id="tour-slot-campaign"></div>
         <div class="row home-title-row">
           <h2 id="home-campaign-name">Home</h2>
         </div>
@@ -453,6 +455,7 @@
            It replaces the player Home view for the DM only; players
            never see it. The sections are filled in by loadDmScreen. -->
       <div id="home-dm-view" class="hidden">
+        <div class="tour-home-slot" id="tour-slot-dm"></div>
         <div class="row home-title-row">
           <h2 id="dm-campaign-name">DM screen</h2>
         </div>
@@ -1881,6 +1884,13 @@
             </div>
           </div>
           <div class="card">
+            <p class="title">Guided tour</p>
+            <p class="hint">A short walk around the Table: the main buttons, one at a time, and what each is for. About a minute.</p>
+            <div class="row">
+              <button type="button" id="tour-rerun-btn">Start the tour</button>
+            </div>
+          </div>
+          <div class="card">
             <p class="title">Home and your profile</p>
             <p class="hint">The overview of your table, your profile, and sharing the table.</p>
             <div class="row">
@@ -2958,7 +2968,27 @@
      engine; first character, board, story or battle-XP flow for the
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
+<!-- Guided tour overlay: four dim pieces leave a real hole over
+     the highlighted control, so the player's tap lands on the
+     control itself, never on a tour overlay. -->
+<div id="tour-root" class="hidden" aria-hidden="true">
+  <div class="tour-dim" id="tour-dim-top"></div>
+  <div class="tour-dim" id="tour-dim-bottom"></div>
+  <div class="tour-dim" id="tour-dim-left"></div>
+  <div class="tour-dim" id="tour-dim-right"></div>
+  <div id="tour-ring" class="hidden"></div>
+  <div id="tour-caption" class="card hidden">
+    <p id="tour-cap-text"></p>
+    <p class="meta" id="tour-cap-step"></p>
+    <div class="row tour-cap-btns">
+      <button type="button" id="tour-cap-next" class="primary">Next</button>
+      <button type="button" id="tour-cap-skip-tour">Skip tour</button>
+      <button type="button" id="tour-cap-skip-step" class="tour-link-btn">Skip this step</button>
+    </div>
+  </div>
+  <div id="tour-card" class="hidden"></div>
+</div>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=508"></script>
+<script src="app.js?v=509"></script>
 </body>
 </html>
