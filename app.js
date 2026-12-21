@@ -29,6 +29,7 @@
   var COUPLES_CAMPAIGN_ID = "a752cf4c-cbac-4ae2-bdb2-eba9e86cbb3d";
   var ACTIVE_CAMPAIGN_KEY = "hub-active-campaign";
   var MY_PLAYER_KEY_PREFIX = "hub-my-player-";
+  var CLAIM_DISMISSED_PREFIX = "hub-claim-dismissed-";
 
   var currentUser = null;       // supabase auth user, once signed in
   var myMemberships = [];       // campaign_members rows for currentUser
@@ -389,11 +390,15 @@
   function battleRowId() { return campaignIntId("battle"); }
 
   // Which player character belongs to the signed-in user on this device.
-  // Guessed from the account's own rows when the account first signs
-  // in (see guessMyPlayerKey: ownership by user_id first, then the
-  // account's gamer tag), and changeable in the Campaigns tab. The
-  // DM approval flow sets it when a character is created. Until it
-  // is set, the user has no "own" character.
+  // Resolved automatically from the account's own rows (see
+  // guessMyPlayerKey: ownership by user_id first, then the account's
+  // gamer tag) — there is no picker anymore (fix-batch 181, Nathan's
+  // ruling: "Shouldn't it be automatic"). The DM approval flow sets
+  // it when a character is created. The one case the automatic
+  // resolution cannot settle — a legacy character linked to no
+  // account whose key matches no tag — gets a one-time claim prompt
+  // on Home (see resolveMyCharacterAndClaims). Until it is set, the
+  // user has no "own" character.
   function myPlayerKey() {
     if (!campaignId()) return null;
     try { return localStorage.getItem(MY_PLAYER_KEY_PREFIX + campaignId()) || null; } catch (e) { return null; }
@@ -3717,7 +3722,7 @@
   function loadHomeActions() {
     fillHomeInviteBlock("home");
     fillHomeInviteBlock("dm");
-    fillMyCharacterSelects();
+    resolveMyCharacterAndClaims();
   }
 
   async function loadHomeOverview() {
@@ -15853,17 +15858,62 @@ function noteAchievements() {
     });
   }
 
-  // Endorse / follow answers are written by the player's own client
-  // as themselves (the database enforces exactly that), then the
-  // intake is told — a vote cast here counts even if this app
+  // Endorse / follow answers are written for the player through
+  // the ai_dm_write_answer RPC, which writes as the caller
+  // (auth.uid() inside; the database enforces exactly that), then
+  // the intake is told — a vote cast here counts even if this app
   // closes a second later, because the webhook door re-derives the
-  // same state (design 12.3).
+  // same state (design 12.3). Why an RPC and not a direct client
+  // write is Fix-batch 183's fixer note inside aiDmWriteAnswer.
+  // Fix-batch 183: my live current answer for a round, read
+  // fresh from the database (null when there is none, or when
+  // the read itself fails). aiDmWriteAnswer's withdraw check
+  // works from this, never from the rendered snapshot alone —
+  // see its note. (The follow/endorse write itself no longer
+  // needs the row: the ai_dm_write_answer RPC finds and
+  // supersedes it server-side.)
+  async function aiDmFetchMyCurrentAnswer(roundId) {
+    try {
+      var res = await db.from("ai_dm_collection_answers").select("*")
+        .eq("round_id", roundId).eq("user_id", currentUser.id).eq("is_current", true)
+        .order("created_at", { ascending: true });
+      if (res.error || !res.data || !res.data.length) return null;
+      return res.data[0];
+    } catch (e) { return null; }
+  }
+
   async function aiDmWriteAnswer(type, endorsedMessageId) {
     var round = aiDmRoundCache;
     if (!round || !currentUser) return;
+    // Fix-batch 183: revalidate against the live rows before
+    // writing. This function used to act entirely on the cached
+    // snapshot (aiDmRoundCache / aiDmAnswersCache, refreshed on
+    // chat load and the 15s poll), but the server moves the same
+    // state on its own schedule: it writes an "action" answer
+    // from a player's ordinary post and resolves the round when
+    // the turn lands. The database refuses writes against a
+    // round that is no longer collecting (the supersede update
+    // and the insert are both gated on it in RLS, so a stale
+    // round's supersede comes back with zero rows), and the
+    // one-current-answer index refuses an insert over a current
+    // answer the cache has not seen yet. A tap on a stale
+    // snapshot therefore failed with the "could not be saved"
+    // dialog even though nothing was wrong with the connection
+    // (the item 6 re-run's Follow tap, 2026-12-20: rounds were
+    // opening and resolving every minute or two). Read the
+    // round's live status and my live current answer first; if
+    // the round has wrapped up, refresh the banner and say so
+    // plainly instead of attempting the write.
+    var rRes = await db.from("ai_dm_collection_rounds").select("id, status")
+      .eq("id", round.id).limit(1);
+    var liveRound = (!rRes.error && rRes.data && rRes.data.length) ? rRes.data[0] : null;
+    if (!liveRound || liveRound.status !== "collecting") {
+      await loadCollectionLine();
+      appAlert("That round just wrapped up — the table has moved on.");
+      return;
+    }
     // Withdraw: tapping your current endorsement again removes it.
-    var mine = aiDmAnswersCache.filter(function (a) { return a.user_id === currentUser.id; });
-    var current = mine.length ? mine[0] : null;
+    var current = await aiDmFetchMyCurrentAnswer(round.id);
     if (type === "endorse" && current && current.answer_type === "endorse" &&
         String(current.endorsed_message_id) === String(endorsedMessageId)) {
       // Fix-batch 166: the withdraw used to discard its result,
@@ -15877,23 +15927,54 @@ function noteAchievements() {
         return;
       }
     } else {
-      if (current) {
-        // Fix-batch 166: the supersede write, same family. If it
-        // fails, the old answer is still current — inserting the
-        // new one over it would leave two current answers, so
-        // say so and stop instead, like the insert error below.
-        var sup = await db.from("ai_dm_collection_answers")
-          .update({ is_current: false, superseded_at: new Date().toISOString() }).eq("id", current.id).select("id");
-        if (sup.error || !sup.data || !sup.data.length) {
-          appAlert("That answer could not be saved. Check the connection and try again.");
+      // Fix-batch 183, fixer round: the swap itself goes through
+      // the ai_dm_write_answer RPC — a guarded server door — not
+      // a client supersede + insert. The first staged fix tried
+      // the client pair (revalidate, supersede my live current
+      // answer, insert), and the independent checker proved it
+      // cannot clear the incident's branch: the answers UPDATE
+      // policy requires the post-update row's answer_type to be
+      // 'endorse' or 'follow', and superseding an 'action' answer
+      // leaves its type 'action', so the update is refused for
+      // ANY client, the row's owner included (isolated proof on
+      // the clone: PATCH supersede of an action row -> 403/42501;
+      // the identical PATCH on a follow row -> 200). Whenever the
+      // server has written my current answer from an ordinary
+      // post — the item 6 incident's exact shape — no client
+      // write can move it out of the current slot. The RPC checks
+      // the caller is signed in, a campaign member, and a round
+      // participant; that the round is still collecting; and that
+      // the type is follow/endorse only. It then supersedes my
+      // current answer the server's own way (the row stays in the
+      // table, marked superseded, so the turn audit keeps the
+      // full history) and inserts the new answer as current, in
+      // one atomic operation under a lock on the round. The
+      // withdraw above stays a direct delete: the DELETE policy
+      // carries no answer-type term, and that path already works.
+      var res = await db.rpc("ai_dm_write_answer", {
+        p_round_id: round.id,
+        p_answer_type: type,
+        p_endorsed_message_id: endorsedMessageId || null,
+      });
+      if (res.error) {
+        // The round can still wrap up in the seconds between the
+        // revalidation above and this call landing (the RPC
+        // refuses a non-collecting round). If it did, that is the
+        // wrapped-up case, not a connection failure: refresh and
+        // say so plainly, exactly as the revalidation does. Any
+        // other refusal is a genuine failure and keeps item 166's
+        // dialog.
+        var rRes2 = await db.from("ai_dm_collection_rounds").select("id, status")
+          .eq("id", round.id).limit(1);
+        var liveRound2 = (!rRes2.error && rRes2.data && rRes2.data.length) ? rRes2.data[0] : null;
+        if (!liveRound2 || liveRound2.status !== "collecting") {
+          await loadCollectionLine();
+          appAlert("That round just wrapped up — the table has moved on.");
           return;
         }
+        appAlert("That answer could not be saved. Check the connection and try again.");
+        return;
       }
-      var ins = await db.from("ai_dm_collection_answers").insert({
-        round_id: round.id, campaign_id: campaignId(), user_id: currentUser.id,
-        answer_type: type, endorsed_message_id: endorsedMessageId || null, message_id: null,
-      });
-      if (ins.error) { appAlert("That answer could not be saved. Check the connection and try again."); return; }
     }
     await loadCollectionLine();
     maybeAiDmTurn();
@@ -18872,7 +18953,9 @@ function noteAchievements() {
       });
     } catch (e) {}
     charPlayers = players;
-    // Guess which character is mine, once, from the email address.
+    // Resolve which character is mine, once, from these rows:
+    // ownership by user_id first, then the gamer tag (fix-batch 181
+    // made this the only mechanism — there is no picker anymore).
     if (!myPlayerKey()) {
       var guessed = guessMyPlayerKey(rows);
       if (guessed) setMyPlayerKey(guessed);
@@ -31595,54 +31678,96 @@ function noteAchievements() {
     });
   }
 
-  // Which character is mine in this campaign (fix-batch 160): the
-  // picker moved from Campaign Settings to the table's Home, in
-  // both layouts, so it sits next to the party it names. One fill
-  // feeds both Home selects from one read — this is the settings
-  // picker's own logic, moved, not a copy of it. The DM uses the
-  // pick to know whose sheet you may edit, and the dice roller
-  // uses it to name you. Only my own characters are listed:
-  // another player's character is never mine, so it does not
-  // appear here at all.
-  async function fillMyCharacterSelects() {
-    var sels = [$("home-my-character-select"), $("dm-my-character-select")].filter(function (s) { return !!s; });
-    if (!sels.length || !currentCampaign) return;
-    var ownRes = await db.from("characters").select("player, name, user_id, join_mode").eq("party_id", tableId()).eq("dismissed", false);
-    var players = [];
-    var queryFailed = false;
-    if (!ownRes.error && ownRes.data) {
-      ownRes.data.forEach(function (c) {
-        if (isNpcPlayer(c.player)) return;
-        if (c.join_mode === "pending") return;
-        if (currentUser && c.user_id && c.user_id !== currentUser.id) return;
-        players.push({ player: c.player, label: c.name || c.player });
-      });
-    } else {
-      queryFailed = true;
+  // Which character is mine in this campaign (fix-batch 181): the
+  // picker that used to sit here (fix-batch 160, Home and DM screen)
+  // is gone — "my character" resolves automatically, the same
+  // resolution the Home party loader and the Characters tab already
+  // ran on landing: a row owned by my account (user_id) first, then
+  // a row whose player key matches my gamer tag. The database
+  // allows one active character per account per table, so there is
+  // never a pick to make. The picker's one real remaining job was
+  // claiming a legacy character: a row linked to no account whose
+  // key matches no tag. Only when my key resolves neither way AND
+  // such a row sits at this table does a one-time claim prompt
+  // render into the Home / DM-screen claim blocks; claiming writes
+  // my user_id onto the row, so the automatic resolution finds it
+  // from then on, and a "not mine" answer is remembered on this
+  // device so the prompt never repeats for that character.
+  function claimDismissedIds() {
+    if (!campaignId() || !currentUser) return [];
+    try {
+      var raw = localStorage.getItem(CLAIM_DISMISSED_PREFIX + campaignId() + ":" + currentUser.id);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  function dismissClaim(id) {
+    if (!campaignId() || !currentUser) return;
+    var ids = claimDismissedIds();
+    if (ids.indexOf(id) === -1) ids.push(id);
+    try { localStorage.setItem(CLAIM_DISMISSED_PREFIX + campaignId() + ":" + currentUser.id, JSON.stringify(ids)); } catch (e) {}
+  }
+  async function resolveMyCharacterAndClaims() {
+    var blocks = [$("home-claim-block"), $("dm-claim-block")].filter(function (b) { return !!b; });
+    blocks.forEach(function (b) { b.innerHTML = ""; });
+    if (!currentCampaign || !currentUser) return;
+    var res = await db.from("characters").select("id, player, name, user_id, join_mode").eq("party_id", tableId()).eq("dismissed", false);
+    if (res.error || !res.data) return; // A failed read shows no prompt.
+    var rows = res.data;
+    if (!myPlayerKey()) {
+      var guessed = guessMyPlayerKey(rows);
+      if (guessed) setMyPlayerKey(guessed);
     }
-    if (queryFailed && charPlayers.length) {
-      players = charPlayers.slice();
-    }
-    var html = '<option value="">No character yet</option>' + players.map(function (p) {
-      var c = charByPlayer[p.player];
-      var name = c && c.name ? c.name : p.label;
-      return '<option value="' + escapeHtml(p.player) + '">' + escapeHtml(name) + '</option>';
-    }).join("");
-    var mine = myPlayerKey() || "";
-    if (!mine && !queryFailed && ownRes.data) {
-      // Same resolution the Home party loader and the Characters
-      // tab use: guess the key from these rows once and save it,
-      // so the picker names your character on first landing
-      // instead of waiting for another loader to save it first
-      // (the Settings picker only ever ran after those loaders).
-      var guessed = guessMyPlayerKey(ownRes.data);
-      if (guessed) { setMyPlayerKey(guessed); mine = guessed; }
-    }
-    sels.forEach(function (sel) {
-      sel.innerHTML = html;
-      sel.value = mine;
-      if (sel.value !== mine) sel.value = "";
+    if (myPlayerKey()) return; // Resolved: nothing to claim.
+    var dismissed = claimDismissedIds();
+    var candidates = rows.filter(function (c) {
+      return !isNpcPlayer(c.player)
+        && c.join_mode !== "pending"
+        && !c.user_id
+        && dismissed.indexOf(c.id) === -1;
     });
+    if (!candidates.length) return;
+    var html = candidates.map(function (c) {
+      var name = c.name || c.player;
+      return '<div class="card"><p class="title">Is ' + escapeHtml(name) + ' your character?</p>'
+        + '<p class="hint">This character is not linked to any account yet. If it is yours, claim it and it stays linked to your account. If it belongs to someone else, say so and you will not be asked about it again.</p>'
+        + '<div class="row"><button type="button" data-claim-yes="' + escapeHtml(c.id) + '">Yes, that is mine</button>'
+        + '<button type="button" data-claim-no="' + escapeHtml(c.id) + '">Not mine</button></div></div>';
+    }).join("");
+    blocks.forEach(function (b) {
+      b.innerHTML = html;
+      b.querySelectorAll("[data-claim-yes]").forEach(function (btn) {
+        btn.addEventListener("click", function () { claimCharacter(btn.getAttribute("data-claim-yes"), candidates); });
+      });
+      b.querySelectorAll("[data-claim-no]").forEach(function (btn) {
+        btn.addEventListener("click", function () { dismissClaim(btn.getAttribute("data-claim-no")); resolveMyCharacterAndClaims(); });
+      });
+    });
+  }
+  async function claimCharacter(id, candidates) {
+    var c = null;
+    (candidates || []).forEach(function (x) { if (x.id === id) c = x; });
+    if (!c || !currentUser) return;
+    // Link the row to this account through the claim_character RPC
+    // (fix-batch 181 claim step): the shipped "Own update" policy
+    // can never admit an unlinked row for a plain member, so the
+    // write goes through the guarded server function instead. It
+    // re-checks every candidate rule server-side (the row still
+    // unlinked, not an NPC/pending/dismissed row, the claimer a
+    // member of the row's party who owns no active character
+    // there) and sets user_id = auth.uid() itself. The result is
+    // checked (the v501 pattern): an empty result means the claim
+    // was refused or someone else claimed it first, and nothing is
+    // assumed.
+    var res = await db.rpc("claim_character", { p_character_id: c.id });
+    if (res.error || !res.data || !res.data.length) {
+      appAlert("That character could not be claimed. It may have been claimed by someone else just now. Check the connection and try again.");
+      resolveMyCharacterAndClaims();
+      return;
+    }
+    setMyPlayerKey(c.player);
+    resolveMyCharacterAndClaims();
+    loadCharacters();
   }
 
   async function loadCampaigns() {
@@ -33822,13 +33947,6 @@ function noteAchievements() {
         }
         if (note) note.textContent = "That password did not match. Check the password and try again.";
       }
-    });
-    // My character pickers (fix-batch 160): one on the player Home
-    // and one on the DM screen, both storing the same key the
-    // Campaign Settings picker used to store.
-    ["home-my-character-select", "dm-my-character-select"].forEach(function (id) {
-      var sel = $(id);
-      if (sel) sel.addEventListener("change", function () { setMyPlayerKey(sel.value || null); });
     });
     // Home invite copy buttons (fix-batch 160): copy the table's
     // invite link or its join code, confirming on the button that
