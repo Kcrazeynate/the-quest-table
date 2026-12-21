@@ -1,0 +1,130 @@
+1	 It opens the story, so the party meets it at their starting level.
+2	 XP against a High budget of 
+3	 XP against a Low budget of 
+4	 XP per character, taking a party from level 
+5	 is above the High budget for a level 
+6	 is below the Low budget for a level 
+7	 jumps sharply in difficulty from the encounter before it.
+8	 party of 
+9	 to level 
+10	 — short of the story's top level 
+11	) — it may feel like a pushover for this party.
+12	. More or tougher encounters would close the gap.
+13	1st level: ...
+14	1st: Y
+15	:skill-proficiency@
+16	@catchup
+17	Cantrip: X
+18	Cantrips: A, B
+19	Deadly mission
+20	Easy mission
+21	Eldritch Invocations
+22	Encounter 
+23	Hard mission
+24	High
+25	Low
+26	Moderate
+27	Moderate mission
+28	Spellcasting
+29	The encounters award about 
+30	The last priced encounter is gentler than the hardest fight before it — the climax may not feel like the peak.
+31	Unknown enemy
+32	\n
+33	above High
+34	asi@
+35	cantrip-pick@
+36	cantrip-pick@catchup
+37	epic-boon@
+38	expertise@
+39	invocations@
+40	s diffing) so the harness can prove
+// the two agree; the database stays the authority at runtime — the
+// card reads owed choices from character_owed_choices, never from
+// this module. Data comes from class-data.js (window.QT_CLASS_DATA),
+// generated from the verified Stage 0 JSONs.
+//
+// Loaded before app.js (see index.html). In node, module.exports
+// carries the same object.
+(function (root) {
+  "use strict";
+
+  function makeLevelUp(data) {
+    var THRESHOLDS = data.xpThresholds; // index 0 = level 1 .. 19 = level 20
+    var CR_XP = data.crXp;
+    var BUDGETS = data.budgets2024;
+    var CLASSES = data.classes;
+
+    function classKeyOf(cls) {
+      var s = String(cls || "").replace(/\(.*\)/, "").trim().toLowerCase();
+      var words = s.split(/\s+/).filter(Boolean);
+      return words.length ? words[words.length - 1] : "";
+    }
+
+    function subclassOf(cls) {
+      var m = String(cls || "").match(/\(([^)]+)\)/);
+      return m ? m[1].trim() : null;
+    }
+
+    function classData(cls) {
+      return CLASSES[classKeyOf(cls)] || null;
+    }
+
+    function levelForXp(xp) {
+      var x = Math.max(0, Math.floor(xp || 0));
+      var lvl = 1;
+      for (var i = 0; i < THRESHOLDS.length; i++) {
+        if (x >= THRESHOLDS[i]) lvl = i + 1;
+      }
+      return lvl;
+    }
+
+    // { level, nextAt (XP for the next level, null at 20), remaining }
+    function xpProgress(xp) {
+      var lvl = levelForXp(xp);
+      if (lvl >= 20) return { level: 20, nextAt: null, remaining: 0 };
+      var nextAt = THRESHOLDS[lvl]; // THRESHOLDS[level] is the NEXT level
+41	s diffing, for the harness and for the
+    // creator-side preview. char: { class, level, skills: [names],
+    // features: text, expertise: [names], background, spells: text }.
+    // Returns { subclass, seededExpertise, appendedFeatures, owed:
+    // [{ kind, grantKey, picks, feature, reportOnly }] }.
+    function catchupOwed(cd, char) {
+      var out = { subclass: null, seededExpertise: [], appendedFeatures: [], owed: [] };
+      if (!cd) return out;
+      var level = char.level || 1;
+      var featuresText = String(char.features || "");
+      var lower = featuresText.toLowerCase();
+      var subclassName = char.subclass || subclassOf(char.class) || null;
+
+      // Seed Expertise from the features mirror line.
+      var expMatch = featuresText.match(/Expertise \(([^)]*)\)/i);
+      if (expMatch) {
+        out.seededExpertise = expMatch[1].split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+      }
+      var expertise = (char.expertise && char.expertise.length) ? char.expertise.slice() : out.seededExpertise.slice();
+
+      // Automatic features + generic choice features, levels 1..level.
+      var subEntry = subclassName ? subclassEntry(cd, subclassName) : null;
+      for (var l = 1; l <= level; l++) {
+        var g = grantsAtLevel(cd, l, subclassName);
+        g.automatic.forEach(function (name) {
+          if (lower.indexOf(name.toLowerCase()) === -1 && out.appendedFeatures.indexOf(name) === -1) {
+            out.appendedFeatures.push(name);
+          }
+        });
+        g.grants.forEach(function (gr) {
+          if (gr.kind === "subclass" || gr.kind === "expertise" || gr.kind === "asi-or-feat" ||
+              gr.kind === "spell-pick" || gr.kind === "cantrip-pick") return;
+          // Invocations and epic-boon grants take the generic path,
+          // exactly as run_catchup does: owed unless the feature line
+          // is already on the sheet, under grants_at_level
+42	s own, or the
+    // subclass
+43	s split:
+      // spell deficits are owed by pick-casters only, but cantrip
+      // deficits are owed by any caster whose spellcasting block
+      // tracks cantrips known (prepared casters included). Both use
+      // the SQL
+44	spell-pick@
+45	spell-pick@catchup
+46	subclass@
