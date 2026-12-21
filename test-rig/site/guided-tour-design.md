@@ -194,3 +194,14 @@ Nathan's ruling: a new player must be told notifications exist, early — they a
 - Whether *Skip this step* and *Skip tour* are both needed on every caption, or Skip tour alone suffices with the missing-target fallback — §3's dead-end rule is the requirement, the buttons are the mechanism.
 - The tour's internal step list as data (one entry per step: target, caption, advance rule), carrying the tour's version id (§8), so future steps — map overhaul, narration voices — and future tour versions can be added without reworking the runner.
 - Fix-batch 176's stale-copy fix is **not** in this build unless Nathan says so; it is a separate one-line copy change whose timing he already has noted.
+
+---
+
+## Addendum — 2026-12-21 (copy-audit batch): the DM walk gains an AI key stop
+
+Nathan's ruling, 2026-12-21 ~11:55 PT: the AI running the game is the site's main feature, and the tour skipping the AI key entirely was a real gap. The **DM walk only** gains one stop (the player and explorer walks are unchanged, step for step):
+
+- **Placement:** immediately after the AI Chat stop — the DM has just met the chat; now they learn where the AI behind it connects. The DM walk goes from eleven steps to twelve; the new stop is step 9, and the dice/pinning stops renumber after it.
+- **Route:** menu → Settings → the Story tab → the **Your AI** card, using the tour's existing mechanics — the real route, the real control highlighted, the visibility rule (fix-batch 190) guaranteeing the target is genuinely on screen. The route hops are action steps (the player taps each); the Your AI stop itself is look-only and advances on Next.
+- **Look-only, strictly:** the tour never asks for, handles, or fakes a key. The caption teaches three true things: the site's AI can run the campaign; this is where the DM connects their own AI key; connecting is free and the key stays theirs (saved on their account, never shown to players). It names where the per-campaign AI DM switch lives (Campaign Settings → AI DM) and does **not** promise the key alone turns the AI DM on.
+- **Versioning:** the stop is amended into tour **v1 in place**. No new tour version is minted and the tour is **not** re-offered to accounts that already settled v1; the amendment simply stands in the walk for anyone who runs it from here on (first run or Settings → Help re-run).
