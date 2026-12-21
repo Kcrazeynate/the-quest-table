@@ -3760,6 +3760,7 @@
     }
     if (view === "profile") {
       showProfilePanel(activeProfilePanel);
+      tourMaybeShowHomeCards();
       return;
     }
     if (isDmView) {
@@ -3779,6 +3780,7 @@
       // as DM of new test, "Neither does mine").
       renderCompletedCampaigns($("dm-completed-campaigns"), tableCompletedCampaigns());
       loadDmScreen();
+      tourMaybeShowHomeCards();
       return;
     }
     if (nameEl) nameEl.textContent = currentCampaign ? currentCampaign.name : "Home";
@@ -3849,6 +3851,7 @@
     loadHomeGlance();
     loadHomeMoves();
     loadHomeParty();
+    tourMaybeShowHomeCards();
   }
 
   // ---------- DM screen (v257) ----------
@@ -16834,6 +16837,1032 @@ function noteAchievements() {
     } catch (e) {
       status.textContent = "Could not turn on notifications. Check the connection and try again.";
     }
+  }
+
+  // ---------- Guided tour (fix-batch 177 rides along, §7) ----------
+  //
+  // Angela's guided tour, designed in guided-tour-design.md and
+  // ruled by Nathan 2026-12-20/21. A runner over a list of steps:
+  // the screen dims except for a REAL hole over the target control
+  // (four dim pieces around it, never an overlay on top of it, so
+  // the player's tap lands on the actual control — the fix-batch
+  // 173 rule), a gold ring marks the spot, and a caption docked
+  // clear of the target explains it. Action steps advance on the
+  // control's own click event, resolved through closest() because
+  // a real tap lands on the button's haptic-tick label, and each
+  // action step verifies the app actually reacted before moving
+  // on. No polling, no timers decide an advance. Informational
+  // steps advance on Next. Every caption carries Skip tour and
+  // Skip this step, so no step can dead-end; a step whose target
+  // is not on screen quietly becomes informational.
+  //
+  // Memory is on the ACCOUNT (profiles.tour_offers, one key per
+  // tour version; profiles.push_ask for the notifications ask),
+  // written the moment an answer happens, so the offer truly
+  // happens once per player per version, on whichever device
+  // comes first. Tour content is versioned: this is version 1
+  // ("The basics"). A future version gets its own key and its own
+  // one-time offer under the same rules; old versions never
+  // resurrect. Settings → Help carries the re-run.
+  //
+  // The notifications ask (fix-batch 177) is the tour's closing
+  // card when the tour is taken, and its own card on Home once
+  // the offer is settled — once per account, with the real
+  // subscribe path and a ready-made device label (the Settings
+  // path stops cold on an empty label, and a first-run player
+  // cannot be asked to invent a device name mid-prompt). Where
+  // push is not supported in this browser context (an iPhone
+  // browser tab), the card explains Add to Home Screen instead
+  // and NEVER fires a permission request; that outcome is
+  // recorded as "explained", and the real ask fires once when
+  // the player later opens the installed app.
+
+  var TOUR_VERSION_KEY = "v1";
+  var tourDbSupported = true;   // false when the profiles columns are not there yet
+  var tourStateLoaded = false;
+  var tourStateLoading = false;
+  var tourOffers = {};          // { v1: "answered" }
+  var tourPushAskState = null;  // null | "answered" | "explained"
+  var tourMyTag = "";
+
+  async function tourLoadState() {
+    if (tourStateLoaded || tourStateLoading || !currentUser || !configured) return;
+    tourStateLoading = true;
+    try {
+      var res = await db.from("profiles").select("display_name, tour_offers, push_ask").eq("user_id", currentUser.id);
+      if (res.error) {
+        // The columns are not on this database yet (the migration
+        // has not run): the tour stays silent rather than failing.
+        if (res.error.code === "42703" || (res.error.message && (res.error.message.indexOf("tour_offers") !== -1 || res.error.message.indexOf("push_ask") !== -1))) {
+          tourDbSupported = false;
+        }
+        tourStateLoaded = true; // a failed read must not spin; nothing shows
+        return;
+      }
+      var row = res.data && res.data[0];
+      if (row) {
+        tourMyTag = row.display_name || "";
+        if (row.tour_offers && typeof row.tour_offers === "object") tourOffers = row.tour_offers;
+        tourPushAskState = row.push_ask || null;
+      }
+      tourStateLoaded = true;
+    } catch (e) {
+      tourStateLoaded = true;
+    } finally {
+      tourStateLoading = false;
+      tourRenderHomeCards();
+    }
+  }
+
+  async function tourSaveProfilePatch(patch) {
+    if (!currentUser || !tourDbSupported) return;
+    patch.user_id = currentUser.id;
+    patch.updated_at = new Date().toISOString();
+    try { await db.from("profiles").upsert(patch, { onConflict: "user_id" }); } catch (e) {}
+  }
+
+  function tourOfferAnswered() {
+    return tourOffers[TOUR_VERSION_KEY] === "answered";
+  }
+
+  // Written the moment any answer happens — Start, Not now, a
+  // finish, or a skip — so a crash or a closed tab mid-tour can
+  // never resurrect the offer (§8).
+  async function tourMarkOfferAnswered() {
+    if (tourOfferAnswered()) return;
+    tourOffers[TOUR_VERSION_KEY] = "answered";
+    await tourSaveProfilePatch({ tour_offers: tourOffers });
+    tourRenderHomeCards();
+  }
+
+  async function tourMarkPushAsk(value) {
+    // No home-card re-render from here: whichever card recorded
+    // the answer removes itself (its settle path), and re-rendering
+    // mid-answer would wipe a card the player is still reading.
+    tourPushAskState = value;
+    await tourSaveProfilePatch({ push_ask: value });
+  }
+
+  // ---------- The clear-Home gate (§1, §9 rule 3) ----------
+  // The offer and the ask only ever show on a clear Home: no modal
+  // open, no other prompt waiting (the character prompt, the
+  // legacy claim prompt), no panel the player opened themselves,
+  // and Home actually on screen.
+
+  function tourAnyModalOpen() {
+    return !!document.querySelector(".modal:not(.hidden)");
+  }
+
+  function tourHomeIsClear() {
+    var app = $("app");
+    if (!app || app.classList.contains("hidden")) return false;
+    var gate = $("gate");
+    if (gate && !gate.classList.contains("hidden")) return false;
+    var home = $("tab-home");
+    if (!home || !home.classList.contains("active")) return false;
+    if (tourAnyModalOpen()) return false;
+    var claim = $("home-claim-block");
+    if (claim && claim.children.length) return false;
+    var dclaim = $("dm-claim-block");
+    if (dclaim && dclaim.children.length) return false;
+    var menu = $("nav-menu");
+    if (menu && !menu.classList.contains("hidden")) return false;
+    var panels = ["aichat-panel", "music-panel", "spellbook-panel", "notifications-panel", "dm-panel"];
+    for (var i = 0; i < panels.length; i++) {
+      var p = $(panels[i]);
+      if (p && !p.classList.contains("hidden") && !p.classList.contains("docked")) return false;
+    }
+    return true;
+  }
+
+  function tourVisibleHomeView() {
+    var views = [
+      { name: "profile", view: $("home-profile-view"), slot: $("tour-slot-profile") },
+      { name: "campaign", view: $("home-campaign-view"), slot: $("tour-slot-campaign") },
+      { name: "dm", view: $("home-dm-view"), slot: $("tour-slot-dm") }
+    ];
+    for (var i = 0; i < views.length; i++) {
+      if (views[i].view && !views[i].view.classList.contains("hidden")) return views[i];
+    }
+    return null;
+  }
+
+  // ---------- Home cards: the offer, then the ask ----------
+
+  function tourClearHomeCards() {
+    ["tour-slot-profile", "tour-slot-campaign", "tour-slot-dm"].forEach(function (id) {
+      var slot = $(id);
+      if (slot && slot.childNodes.length) slot.innerHTML = "";
+    });
+  }
+
+  // Called from loadHomeOverview (all three exits) and whenever
+  // the things that gate the cards change (a modal closing, the
+  // claim prompt rendering). Cheap and idempotent.
+  function tourMaybeShowHomeCards() {
+    if (!currentUser || !configured) { tourClearHomeCards(); return; }
+    if (!tourStateLoaded) { tourLoadState(); return; }
+    tourRenderHomeCards();
+  }
+
+  // The gate observer below fires on every class change in the
+  // app, so rendering is signature-guarded: when what should be
+  // on screen has not changed, nothing in the DOM is touched.
+  var tourHomeCardSig = null;
+
+  function tourRenderHomeCards() {
+    var sig = "";
+    var view = null;
+    if (tourDbSupported && tourStateLoaded && currentUser && !tourRun && tourHomeIsClear()) {
+      view = tourVisibleHomeView();
+      if (view && view.slot) {
+        if (!tourOfferAnswered()) sig = "offer:" + view.name;
+        else if (view.name !== "profile" && campaignId() && tourPushAskEligible()) sig = "push:" + view.name + ":" + tourPushVariant();
+      }
+    }
+    if (sig === tourHomeCardSig) {
+      // Unchanged — unless the card was removed from under us
+      // (its own settle path), in which case fall through once.
+      if (!sig) return;
+      var slotEl = view && view.slot;
+      if (slotEl && slotEl.childNodes.length) return;
+    }
+    tourHomeCardSig = sig;
+    tourClearHomeCards();
+    if (!sig || !view || !view.slot) return;
+    if (sig.indexOf("offer:") === 0) {
+      view.slot.appendChild(tourBuildOfferCard());
+      return;
+    }
+    // The offer is settled: the notifications ask stands as its
+    // own card, on campaign landings only (a subscription files
+    // against the campaign in view, so the profile view waits).
+    view.slot.appendChild(tourBuildPushCard(null));
+  }
+
+  function tourBuildOfferCard() {
+    var card = document.createElement("div");
+    card.className = "card tour-offer-card";
+    card.innerHTML =
+      '<p class="title">New to the Table?</p>' +
+      '<p>Take a short tour. It points at the main buttons, one at a time, and says what each one is for — and you tap the buttons yourself, so you learn the way by walking it. About a minute.</p>' +
+      '<div class="row"><button type="button" class="primary" data-tour-start>Start the tour</button>' +
+      '<button type="button" data-tour-notnow>Not now</button></div>';
+    card.querySelector("[data-tour-start]").addEventListener("click", async function () {
+      await tourMarkOfferAnswered();
+      tourStart(true);
+    });
+    card.querySelector("[data-tour-notnow]").addEventListener("click", async function () {
+      await tourMarkOfferAnswered();
+    });
+    return card;
+  }
+
+  // ---------- The notifications ask (fix-batch 177, §7) ----------
+
+  function tourPushAskEligible() {
+    if (tourPushAskState === "answered") return false;
+    if (tourPushAskState === "explained") {
+      // Explained once in a browser tab: the real ask fires once,
+      // when the player later opens the installed app, where push
+      // is supported. Still unsupported here means stay silent.
+      return pushSupported();
+    }
+    return true;
+  }
+
+  function tourPushVariant() {
+    if (!pushSupported()) return "install";
+    if (typeof Notification !== "undefined" && Notification.permission === "denied") return "denied";
+    return "real";
+  }
+
+  function tourPushLabel() {
+    var tag = tourMyTag || (currentUser && currentUser.user_metadata && currentUser.user_metadata.display_name) || "";
+    var ua = navigator.userAgent || "";
+    var kind = "computer";
+    if (/iPad/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) kind = "tablet";
+    else if (/iPhone|iPod/i.test(ua) || /Mobile/i.test(ua)) kind = "phone";
+    return tag ? tag + "'s " + kind : "My " + kind;
+  }
+
+  var TOUR_PUSH_BODY = "Get a ping on this device when your table posts, when the DM is waiting on you, or when a friend request comes in. You can turn them off again any time in Settings.";
+  var TOUR_PUSH_CLOSING = "Notifications live on each device separately. If you play on another phone or computer, turn them on there too — each device has its own switch, in Settings.";
+  var TOUR_PUSH_INSTALL_BODY = "On this phone, notifications only work when the Table is on your home screen. Add it there first — Share, then Add to Home Screen — and open the Table from that icon. When you do, the Table can ask you again, properly.";
+  var TOUR_PUSH_DENIED_BODY = "Notifications are blocked for this site. Allow them in your device settings, then turn them on any time in Settings → Account.";
+
+  // Builds the ask card. onSettled (optional) runs after any
+  // outcome that closes the card — the tour's closing-card use
+  // chains the end card off it. A dismissed permission prompt
+  // does NOT settle: the card stays, with a note, unrecorded.
+  function tourBuildPushCard(onSettled) {
+    var variant = tourPushVariant();
+    var card = document.createElement("div");
+    card.className = "card tour-push-card";
+    var settled = false;
+    function settle() {
+      if (settled) return;
+      settled = true;
+      if (card.parentNode) card.parentNode.removeChild(card);
+      if (onSettled) onSettled();
+    }
+    function renderDenied() {
+      // The browser says notifications were refused for the site:
+      // say so plainly and point at the device settings (§7).
+      // The ask is recorded as answered when the player taps
+      // Got it — the card, like the offer, stays until answered.
+      card.innerHTML =
+        '<p class="title">Turn on notifications?</p>' +
+        '<p>' + escapeHtml(TOUR_PUSH_DENIED_BODY) + '</p>' +
+        '<p class="hint">' + escapeHtml(TOUR_PUSH_CLOSING) + '</p>' +
+        '<div class="row"><button type="button" data-tour-push-gotit>Got it</button></div>';
+      card.querySelector("[data-tour-push-gotit]").addEventListener("click", async function () {
+        await tourMarkPushAsk("answered");
+        settle();
+      });
+    }
+    if (variant === "denied") { renderDenied(); return card; }
+    if (variant === "install") {
+      card.innerHTML =
+        '<p class="title">Turn on notifications?</p>' +
+        '<p>' + escapeHtml(TOUR_PUSH_INSTALL_BODY) + '</p>' +
+        '<p class="hint">' + escapeHtml(TOUR_PUSH_CLOSING) + '</p>' +
+        '<div class="row"><button type="button" data-tour-push-gotit>Got it</button></div>';
+      card.querySelector("[data-tour-push-gotit]").addEventListener("click", async function () {
+        await tourMarkPushAsk("explained");
+        settle();
+      });
+      return card;
+    }
+    card.innerHTML =
+      '<p class="title">Turn on notifications?</p>' +
+      '<p>' + escapeHtml(TOUR_PUSH_BODY) + '</p>' +
+      '<p class="hint">' + escapeHtml(TOUR_PUSH_CLOSING) + '</p>' +
+      '<div class="row"><button type="button" class="primary" data-tour-push-on>Turn on notifications</button>' +
+      '<button type="button" data-tour-push-no>Not now</button></div>' +
+      '<p class="hint hidden" data-tour-push-note></p>';
+    card.querySelector("[data-tour-push-no]").addEventListener("click", async function () {
+      await tourMarkPushAsk("answered");
+      settle();
+    });
+    card.querySelector("[data-tour-push-on]").addEventListener("click", async function () {
+      var note = card.querySelector("[data-tour-push-note]");
+      var onBtn = card.querySelector("[data-tour-push-on]");
+      if (onBtn) onBtn.disabled = true;
+      var result = await tourPushTurnOn();
+      if (result === "on") {
+        await tourMarkPushAsk("answered");
+        card.innerHTML =
+          '<p class="title">Notifications are on</p>' +
+          '<p>This device will get a ping when your table posts, when the DM is waiting on you, or when a friend request comes in.</p>' +
+          '<p class="hint">' + escapeHtml(TOUR_PUSH_CLOSING) + '</p>' +
+          '<div class="row"><button type="button" class="primary" data-tour-push-done>Done</button></div>';
+        card.querySelector("[data-tour-push-done]").addEventListener("click", settle);
+        return;
+      }
+      if (onBtn) onBtn.disabled = false;
+      if (result === "denied") { renderDenied(); return; }
+      if (note) {
+        note.textContent = result === "dismissed"
+          ? "Notifications need permission to work. You can turn them on any time in Settings → Account."
+          : "Could not turn on notifications. Check the connection and try again.";
+        note.classList.remove("hidden");
+      }
+    });
+    return card;
+  }
+
+  // The real subscribe path — the same one the Settings button
+  // runs (permission, subscribe, file the subscription against
+  // the campaign in view) — with the ready-made device label the
+  // prompt supplies. Returns "on", "dismissed" (the permission
+  // prompt was closed or refused at the prompt), "denied" (the
+  // browser already refuses), or "failed".
+  async function tourPushTurnOn() {
+    if (!pushSupported()) return "failed";
+    if (typeof Notification !== "undefined" && Notification.permission === "denied") return "denied";
+    var permission;
+    try { permission = await Notification.requestPermission(); } catch (e) { return "failed"; }
+    if (permission === "denied") return "denied";
+    if (permission !== "granted") return "dismissed";
+    try {
+      if (!pushRegistration) {
+        // setupPush() registers the worker at app start; this is
+        // only a backstop for a start that raced or failed.
+        pushRegistration = await navigator.serviceWorker.register("sw.js");
+      }
+      var sub = await pushRegistration.pushManager.getSubscription();
+      if (!sub) {
+        sub = await pushRegistration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(CONFIG.VAPID_PUBLIC_KEY)
+        });
+      }
+      var json = sub.toJSON();
+      var res = await db.from("push_subscriptions").upsert({
+        campaign_id: campaignId(),
+        user_id: currentUser.id,
+        label: tourPushLabel(),
+        endpoint: json.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth
+      }, { onConflict: "endpoint" });
+      if (res.error) throw new Error(res.error.message);
+      try { await refreshPushStatus(); } catch (e) {}
+      try { await refreshPushDevices(); } catch (e) {}
+      return "on";
+    } catch (e) {
+      return "failed";
+    }
+  }
+
+  // ---------- The tour runner ----------
+
+  var tourRun = null; // { steps, idx, fromOffer, phase, snapshot, awaitSel, currentEls }
+
+  function tourDockWide() {
+    // The app's own dock-live condition (dockIsLive): the side
+    // grids exist at 1,400px and up. Wide screens get the docking
+    // line that points at the real Dock on the side button;
+    // narrower screens get the look-only mention. (The button is
+    // rendered at every width — fix-batch 187 — but below 1,400px
+    // tapping it does nothing visible, so the tour never points
+    // at it there, and no caption claims it is absent.)
+    return typeof dockIsLive === "function" ? dockIsLive() : window.matchMedia("(min-width: 1400px)").matches;
+  }
+
+  function tourSituation() {
+    if (currentCampaign && homeView() === "campaign") return isActingDm() ? "dm" : "campaign";
+    if (!currentCampaign && (!myCampaigns || !myCampaigns.length)) return "explorer";
+    if (currentCampaign) return isActingDm() ? "dm" : "campaign";
+    return "explorer";
+  }
+
+  function tourStart(fromOffer) {
+    if (tourRun || !currentUser) return;
+    if (tourAnyModalOpen()) return;
+    // Land on Home first (the Settings re-run starts here too):
+    // the walk matches the player's situation once Home shows it.
+    if (currentCampaign && homeView() !== "campaign" && tourSituation() !== "explorer") setHomeView("campaign");
+    switchTab("home", false);
+    var steps = tourBuildSteps(tourSituation());
+    if (!steps.length) return;
+    var menu = $("nav-menu");
+    var panel = $("aichat-panel");
+    tourRun = {
+      steps: steps, idx: -1, fromOffer: !!fromOffer, phase: "steps",
+      snapshot: {
+        menuOpen: !!(menu && !menu.classList.contains("hidden")),
+        aiOpen: !!(panel && !panel.classList.contains("hidden"))
+      },
+      awaitSel: null, awaitStep: null, currentEls: []
+    };
+    tourClearHomeCards();
+    var root = $("tour-root");
+    if (root) root.classList.remove("hidden");
+    tourAdvance();
+  }
+
+  function tourAdvance() {
+    if (!tourRun || tourRun.phase !== "steps") return;
+    var prev = tourRun.steps[tourRun.idx];
+    if (prev && prev.onExit) prev.onExit();
+    tourRun.idx++;
+    // Steps whose moment has passed (no character for the sheet
+    // step, no own character for the DM's sheet step) skip
+    // silently, exactly as the design rules.
+    while (tourRun.idx < tourRun.steps.length) {
+      var st = tourRun.steps[tourRun.idx];
+      if (st.autoSkip && st.autoSkip()) { tourRun.idx++; continue; }
+      break;
+    }
+    if (tourRun.idx >= tourRun.steps.length) { tourFinishWalk(); return; }
+    tourShowStep(tourRun.steps[tourRun.idx]);
+  }
+
+  function tourSkipStep() {
+    if (!tourRun || tourRun.phase !== "steps") return;
+    tourRun.awaitSel = null;
+    tourAdvance();
+  }
+
+  function tourSkipTour() {
+    if (!tourRun) return;
+    tourRun.phase = "done";
+    tourRestoreScreen();
+    tourHideOverlay();
+    tourRun = null;
+    tourRenderHomeCards();
+  }
+
+  function tourFinishWalk() {
+    if (!tourRun) return;
+    var fromOffer = tourRun.fromOffer;
+    tourRun.phase = "card";
+    tourRestoreScreen();
+    // The notifications ask is the closing card when the tour was
+    // taken from the offer and the ask is still owed — campaign
+    // landings only; the explorer walk never carries it (§5, §7).
+    if (fromOffer && campaignId() && tourSituation() !== "explorer" && tourPushAskEligible()) {
+      tourShowOverlayCard(tourBuildPushCard(function () { tourShowEndCard(); }));
+      return;
+    }
+    tourShowEndCard();
+  }
+
+  function tourShowEndCard() {
+    var card = document.createElement("div");
+    card.innerHTML =
+      '<p class="title">That\'s the Table</p>' +
+      '<p>Everything else is in the menu, and Settings → Help explains every part in writing. You can run this tour again any time from Settings → Help.</p>' +
+      '<div class="row"><button type="button" class="primary" data-tour-done>Done</button></div>';
+    card.querySelector("[data-tour-done]").addEventListener("click", function () {
+      tourHideOverlay();
+      tourRun = null;
+      tourRenderHomeCards();
+    });
+    tourShowOverlayCard(card);
+  }
+
+  function tourShowOverlayCard(cardEl) {
+    tourClearSpotlight();
+    var box = $("tour-card");
+    if (!box) return;
+    box.innerHTML = "";
+    // The push card builder returns a .card of its own; the end
+    // card arrives as a fragment. Normalise: overlay cards live
+    // directly in #tour-card, which carries the card styling.
+    if (cardEl.classList && cardEl.classList.contains("card")) {
+      box.className = "";
+      box.appendChild(cardEl);
+    } else {
+      box.className = "card";
+      while (cardEl.firstChild) box.appendChild(cardEl.firstChild);
+    }
+    box.style.top = "";
+    box.style.bottom = "calc(max(12px, env(safe-area-inset-bottom)) + 8px)";
+    box.classList.remove("hidden");
+    tourSetFullDim();
+  }
+
+  function tourHideOverlay() {
+    var root = $("tour-root");
+    if (root) root.classList.add("hidden");
+    var cap = $("tour-caption");
+    if (cap) cap.classList.add("hidden");
+    var card = $("tour-card");
+    if (card) { card.classList.add("hidden"); card.innerHTML = ""; }
+    tourClearSpotlight();
+  }
+
+  // Restore the screen exactly: dim off, and only what the tour
+  // caused to open is closed — through the app's own controls,
+  // so the app's own state stays true. Anything the player had
+  // open before the tour started is left alone.
+  function tourRestoreScreen() {
+    tourClearSpotlight();
+    var cap = $("tour-caption");
+    if (cap) cap.classList.add("hidden");
+    if (!tourRun) return;
+    var snap = tourRun.snapshot || {};
+    var panel = $("aichat-panel");
+    if (panel && !panel.classList.contains("hidden") && !snap.aiOpen) {
+      var closeBtn = $("aichat-close-btn");
+      if (closeBtn) closeBtn.click();
+    }
+    var menu = $("nav-menu");
+    if (menu && !menu.classList.contains("hidden") && !snap.menuOpen) {
+      var menuBtn = $("menu-btn");
+      if (menuBtn) menuBtn.click();
+    }
+    var homePanel = $("tab-home");
+    if (homePanel && !homePanel.classList.contains("active")) switchTab("home", false);
+  }
+
+  function tourCloseAiIfTourOpened() {
+    if (!tourRun || !tourRun.snapshot || tourRun.snapshot.aiOpen) return;
+    var panel = $("aichat-panel");
+    if (panel && !panel.classList.contains("hidden")) {
+      var closeBtn = $("aichat-close-btn");
+      if (closeBtn) closeBtn.click();
+    }
+  }
+
+  // ---------- Spotlight ----------
+
+  function tourClearSpotlight() {
+    ["tour-dim-top", "tour-dim-bottom", "tour-dim-left", "tour-dim-right"].forEach(function (id) {
+      var d = $(id);
+      if (d) { d.style.width = "0px"; d.style.height = "0px"; }
+    });
+    var ring = $("tour-ring");
+    if (ring) ring.classList.add("hidden");
+    if (tourRun) tourRun.currentEls = [];
+  }
+
+  function tourSetFullDim() {
+    var t = $("tour-dim-top");
+    if (t) { t.style.left = "0px"; t.style.top = "0px"; t.style.width = "100vw"; t.style.height = "100vh"; }
+    ["tour-dim-bottom", "tour-dim-left", "tour-dim-right"].forEach(function (id) {
+      var d = $(id);
+      if (d) { d.style.width = "0px"; d.style.height = "0px"; }
+    });
+    var ring = $("tour-ring");
+    if (ring) ring.classList.add("hidden");
+  }
+
+  function tourPlaceSpotlight(els) {
+    var pad = 6;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var rect = null;
+    (els || []).forEach(function (el) {
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      if (!r.width && !r.height) return;
+      if (!rect) rect = { top: r.top, left: r.left, bottom: r.bottom, right: r.right };
+      else {
+        rect.top = Math.min(rect.top, r.top);
+        rect.left = Math.min(rect.left, r.left);
+        rect.bottom = Math.max(rect.bottom, r.bottom);
+        rect.right = Math.max(rect.right, r.right);
+      }
+    });
+    if (!rect) { tourSetFullDim(); return null; }
+    var top = Math.max(0, rect.top - pad), left = Math.max(0, rect.left - pad);
+    var bottom = Math.min(vh, rect.bottom + pad), right = Math.min(vw, rect.right + pad);
+    function setDim(id, x, y, w, h) {
+      var d = $(id);
+      if (!d) return;
+      d.style.left = x + "px"; d.style.top = y + "px";
+      d.style.width = Math.max(0, w) + "px"; d.style.height = Math.max(0, h) + "px";
+    }
+    setDim("tour-dim-top", 0, 0, vw, top);
+    setDim("tour-dim-bottom", 0, bottom, vw, vh - bottom);
+    setDim("tour-dim-left", 0, top, left, bottom - top);
+    setDim("tour-dim-right", right, top, vw - right, bottom - top);
+    var ring = $("tour-ring");
+    if (ring) {
+      ring.style.left = left + "px"; ring.style.top = top + "px";
+      ring.style.width = (right - left) + "px"; ring.style.height = (bottom - top) + "px";
+      ring.classList.remove("hidden");
+    }
+    return rect;
+  }
+
+  function tourPlaceCaption(rect) {
+    var cap = $("tour-caption");
+    if (!cap) return;
+    var vh = window.innerHeight;
+    var atTop = !!rect && (rect.top + rect.bottom) / 2 > vh * 0.5;
+    cap.style.top = atTop ? "calc(max(12px, env(safe-area-inset-top)) + 8px)" : "";
+    cap.style.bottom = atTop ? "" : "calc(max(12px, env(safe-area-inset-bottom)) + 8px)";
+  }
+
+  // Resolve a step's target, giving the app a brief moment to
+  // render it (Home's party list lands async). The wait is a
+  // MutationObserver plus animation frames — render plumbing,
+  // never an advance mechanism: advances happen on real clicks
+  // and the caption's own buttons only.
+  function tourResolveTarget(step, done) {
+    var tries = 0;
+    function attempt() {
+      if (!tourRun || tourRun.phase !== "steps") return;
+      var els = step.targets();
+      var found = els && els.length && els.every(function (el) { return !!el; });
+      if (found || tries >= 90) { done(found ? els : null); return; }
+      tries++;
+      requestAnimationFrame(attempt);
+    }
+    attempt();
+  }
+
+  function tourShowStep(step) {
+    var card = $("tour-card");
+    if (card) { card.classList.add("hidden"); card.innerHTML = ""; }
+    tourResolveTarget(step, function (els) {
+      if (!tourRun || tourRun.phase !== "steps") return;
+      var cap = $("tour-caption");
+      if (!cap) return;
+      var text = $("tour-cap-text");
+      if (text) text.textContent = typeof step.caption === "function" ? step.caption(!!els) : step.caption;
+      var count = $("tour-cap-step");
+      if (count) count.textContent = "Step " + step.n + " of " + step.total;
+      var nextBtn = $("tour-cap-next");
+      // A step whose target never appeared becomes informational
+      // (§3): same caption, with Next, instead of stalling. A step
+      // may also decide its mode at show time (the sheet step:
+      // action while the sheet is closed, informational once it
+      // is already open — tapping then would close it, not open
+      // it, and the tour never teaches the wrong direction).
+      var mode = step.dynamicMode ? step.dynamicMode() : step.mode;
+      var informational = mode !== "action" || !els;
+      if (nextBtn) nextBtn.classList.toggle("hidden", !informational);
+      cap.classList.remove("hidden");
+      if (els) {
+        tourRun.currentEls = els;
+        var first = els[0];
+        if (first && !step.noScroll && first.scrollIntoView) {
+          try { first.scrollIntoView({ block: "center", behavior: "auto" }); } catch (e) {}
+        }
+        requestAnimationFrame(function () {
+          if (!tourRun || tourRun.phase !== "steps") return;
+          var rect = tourPlaceSpotlight(els);
+          tourPlaceCaption(rect);
+        });
+      } else {
+        tourSetFullDim();
+        tourPlaceCaption(null);
+      }
+      if (mode === "action" && els) {
+        tourRun.awaitSel = typeof step.clickSel === "function" ? step.clickSel() : step.clickSel;
+        tourRun.awaitStep = step;
+      } else {
+        tourRun.awaitSel = null;
+        tourRun.awaitStep = null;
+      }
+      if (step.onEnter) step.onEnter();
+    });
+  }
+
+  // The caption listens for the highlighted control's REAL
+  // activation (Nathan's ruling 2): one capture-phase listener,
+  // resolved through closest() because a real tap lands on the
+  // control's haptic-tick label (fix-batch 173). The app's own
+  // handler runs in the same dispatch; the tour advances just
+  // after, and only when the step's verify() sees the app
+  // actually reacted — a tap the app ignored (a real button
+  // inside a card's toggle bar, say) never advances the tour.
+  document.addEventListener("click", function (e) {
+    if (!tourRun || tourRun.phase !== "steps" || !tourRun.awaitSel) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest("#tour-root")) return;
+    var sels = tourRun.awaitSel;
+    var hit = false;
+    for (var i = 0; i < sels.length; i++) {
+      if (t.closest(sels[i])) { hit = true; break; }
+    }
+    if (!hit) return;
+    var step = tourRun.awaitStep;
+    tourRun.awaitSel = null;
+    tourRun.awaitStep = null;
+    setTimeout(function () {
+      if (!tourRun || tourRun.phase !== "steps") return;
+      if (step && step.verify && !step.verify()) {
+        // The app did not react: stay on the step and listen again.
+        tourRun.awaitSel = sels;
+        tourRun.awaitStep = step;
+        return;
+      }
+      tourAdvance();
+    }, 90);
+  }, true);
+
+  // A modal opening over the tour ends it (§9 rule 3: never
+  // stack). The same observer re-checks the Home cards whenever
+  // a modal closes or the claim prompt changes, which is how the
+  // offer waits out the character prompt and then appears.
+  if (window.MutationObserver) {
+    var tourGateCheckPending = false;
+    var tourGateObserver = new MutationObserver(function () {
+      if (tourGateCheckPending) return;
+      tourGateCheckPending = true;
+      requestAnimationFrame(function () {
+        tourGateCheckPending = false;
+        if (tourRun && tourRun.phase === "steps" && tourAnyModalOpen()) { tourSkipTour(); return; }
+        tourMaybeShowHomeCards();
+      });
+    });
+    tourGateObserver.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true, childList: true });
+  }
+  window.addEventListener("resize", function () {
+    if (!tourRun || tourRun.phase !== "steps" || !tourRun.currentEls || !tourRun.currentEls.length) return;
+    var rect = tourPlaceSpotlight(tourRun.currentEls);
+    tourPlaceCaption(rect);
+  });
+
+  // Caption buttons + Settings re-run (delegated: the caption's
+  // buttons are static HTML, the Help card's button likewise).
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest("#tour-cap-next") || t.closest("#tour-cap-skip-step")) { tourSkipStep(); return; }
+    if (t.closest("#tour-cap-skip-tour")) { tourSkipTour(); return; }
+    if (t.closest("#tour-rerun-btn")) {
+      // The Help shelf's Guided tour card: leaves Settings,
+      // returns Home, and runs the walk that matches the
+      // player's situation. Re-running resets nothing.
+      tourStart(false);
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && tourRun && tourRun.phase === "steps") tourSkipTour();
+  });
+
+  // ---------- The step lists (design §4, §5, §6) ----------
+  //
+  // Steps are data: target(s), caption, advance rule. Captions
+  // and targets resolve at show time, so a step can adapt to
+  // what is actually on screen (sheet open or closed, dock-wide
+  // or phone, pin present or unpinned) without the runner
+  // changing. Groups share a step number: the hops inside the
+  // menu are one numbered step, as the design counts them.
+
+  function tourStep(n, total, def) {
+    def.n = n; def.total = total;
+    return def;
+  }
+
+  function tourMyCardZone() {
+    var key = myPlayerKey();
+    if (!key) return null;
+    return document.querySelector('#home-party [data-card-toggle="' + key + '"]');
+  }
+  function tourMyCardEl() {
+    var zone = tourMyCardZone();
+    return zone ? zone.closest(".card") : null;
+  }
+  function tourMySheetOpen() {
+    var card = tourMyCardEl();
+    if (!card) return false;
+    var details = card.querySelector("[data-npc-details]");
+    return !!details && !details.classList.contains("hidden");
+  }
+  function tourMenuOpen() {
+    var menu = $("nav-menu");
+    return !!menu && !menu.classList.contains("hidden");
+  }
+  function tourLogsSubmenuOpen() {
+    var sub = document.querySelector('#nav-menu [data-submenu="logs"]');
+    return !!sub && sub.classList.contains("open");
+  }
+  function tourAiPanelOpen() {
+    var panel = $("aichat-panel");
+    return !!panel && !panel.classList.contains("hidden");
+  }
+
+  var TOUR_DOCK_LINE_WIDE_6 = "On a screen this wide, the logs don't have to live in here. Each log has a Dock on the side button at its top — it pins the log to the side of the screen, so it stays in view while you play.";
+  var TOUR_DOCK_LINE_PHONE = "On a computer or bigger screen, you can dock this to the side so it stays in view while you play.";
+  var TOUR_DOCK_LINE_WIDE_8 = "AI Chat docks too — the Dock on the side button at the top of this panel pins it to the side of the screen, so the chat can stay open beside your game.";
+
+  // The menu route and everything after it: identical for the
+  // player walk and the DM adaptation (§6).
+  function tourMenuGroups(firstN, total) {
+    var groups = [];
+    var n = firstN;
+    groups.push([tourStep(n, total, {
+      targets: function () { return [$("menu-btn")]; },
+      caption: "This button opens the menu. Every part of the Table lives in there. Tap it.",
+      mode: "action", noScroll: true,
+      clickSel: ["#menu-btn"],
+      verify: tourMenuOpen
+    })]); n++;
+    groups.push([tourStep(n, total, {
+      targets: function () { return [document.querySelector('#nav-menu [data-tab="mission"]')]; },
+      caption: "The Mission Board: campaigns looking for players, and games you can join. Worth knowing where it lives — it's how new tables find their people.",
+      mode: "info", noScroll: true
+    })]); n++;
+    groups.push([
+      tourStep(n, total, {
+        targets: function () { return [document.querySelector('#nav-menu [data-submenu="logs"] .nav-menu-sub-toggle')]; },
+        caption: "Your table's logs live together under Logs. Tap Logs.",
+        mode: "action", noScroll: true,
+        clickSel: ['#nav-menu [data-submenu="logs"] .nav-menu-sub-toggle'],
+        verify: tourLogsSubmenuOpen
+      }),
+      tourStep(n, total, {
+        targets: function () { return [document.querySelector('#nav-menu [data-tab="board"]')]; },
+        caption: "The Turn log is where your table talks day to day — posts, questions, and decisions as they happen. Tap it and take a look.",
+        mode: "action", noScroll: true,
+        clickSel: ['#nav-menu [data-tab="board"]'],
+        verify: function () {
+          var panel = $("tab-board");
+          return !!panel && panel.classList.contains("active");
+        }
+      }),
+      tourStep(n, total, {
+        targets: function () {
+          return tourDockWide()
+            ? [document.querySelector('#tab-board .panel-dock-btn[data-dock-btn="board"]')]
+            : [$("tab-board")];
+        },
+        caption: function () { return tourDockWide() ? TOUR_DOCK_LINE_WIDE_6 : TOUR_DOCK_LINE_PHONE; },
+        mode: "info"
+      })
+    ]); n++;
+    groups.push([
+      tourStep(n, total, {
+        targets: function () { return [$("menu-btn")]; },
+        caption: "AI Chat lives behind the same door — menu, then Logs. Tap the menu button.",
+        mode: "action", noScroll: true,
+        clickSel: ["#menu-btn"],
+        verify: tourMenuOpen
+      }),
+      tourStep(n, total, {
+        targets: function () { return [document.querySelector('#nav-menu [data-submenu="logs"] .nav-menu-sub-toggle')]; },
+        caption: "Now tap Logs.",
+        mode: "action", noScroll: true,
+        clickSel: ['#nav-menu [data-submenu="logs"] .nav-menu-sub-toggle'],
+        verify: tourLogsSubmenuOpen
+      }),
+      tourStep(n, total, {
+        targets: function () { return [document.querySelector('#nav-menu [data-open-aichat]')]; },
+        caption: "AI Chat is where you talk with the DM during a game — say what your character does, ask questions, answer when the DM is waiting on you. Tap it to look inside.",
+        mode: "action", noScroll: true,
+        clickSel: ["#nav-menu [data-open-aichat]"],
+        verify: tourAiPanelOpen
+      })
+    ]); n++;
+    groups.push([tourStep(n, total, {
+      targets: function () {
+        return tourDockWide()
+          ? [document.querySelector('#aichat-panel [data-dock-btn="aichat"]')]
+          : [$("aichat-panel")];
+      },
+      caption: function () {
+        return "This is the chat. Type at the bottom and send. Close it with the × when you're done — it stays one tap away in the menu. " +
+          (tourDockWide() ? TOUR_DOCK_LINE_WIDE_8 : TOUR_DOCK_LINE_PHONE);
+      },
+      mode: "info", noScroll: true,
+      onExit: tourCloseAiIfTourOpened
+    })]); n++;
+    groups.push([tourStep(n, total, {
+      targets: function () { return [$("dice-btn")]; },
+      caption: "The dice button is always on screen. Your dice tray, your dice designs, and every roll you make live behind it.",
+      mode: "info", noScroll: true
+    })]); n++;
+    groups.push([tourStep(n, total, {
+      targets: function () { return [$("pinned-btns")]; },
+      caption: "See the small buttons floating above the dice button? Those are pinned buttons — shortcuts you choose, up to four. They're picked in Settings, under Pinned buttons: a Pin button sits beside each control's name there.",
+      mode: "info", noScroll: true
+    })]); n++;
+    groups.push([tourStep(n, total, {
+      targets: function () {
+        return [document.querySelector('#pinned-btns [data-pinned="aichat"]') || $("pinned-btns")];
+      },
+      caption: function () {
+        var pinned = document.querySelector('#pinned-btns [data-pinned="aichat"]');
+        if (pinned) return "This one is AI Chat — it comes pinned for you from the start, so the DM chat is always one tap away. In Settings → Pinned buttons you can unpin it, or pin the Turn log, the Mission Board, Maps, and more the same way.";
+        return "AI Chat comes pinned here from the start, so the DM chat is always one tap away. It is not pinned on this device right now — in Settings → Pinned buttons you can pin it again, or pin the Turn log, the Mission Board, Maps, and more the same way.";
+      },
+      mode: "info", noScroll: true
+    })]); n++;
+    return groups;
+  }
+
+  function tourFlatten(groups) {
+    var out = [];
+    groups.forEach(function (g) { g.forEach(function (s) { out.push(s); }); });
+    return out;
+  }
+
+  function tourBuildSteps(situation) {
+    var groups = [];
+    if (situation === "explorer") {
+      var total = 3;
+      groups.push([tourStep(1, total, {
+        targets: function () { return [$("home-profile-name")]; },
+        caption: "This is your profile — how other players see you. You don't have a table yet, and that's fine: two things here work without one.",
+        mode: "info"
+      })]);
+      groups.push([
+        tourStep(2, total, {
+          targets: function () { return [document.querySelector('[data-profile-tab="vault"]')]; },
+          caption: "Your Character Vault. Tap it — you can build a character here any time, and it waits in your vault until you join a table.",
+          mode: "action",
+          clickSel: ['[data-profile-tab="vault"]'],
+          verify: function () {
+            var panel = $("profile-panel-vault");
+            return !!panel && !panel.classList.contains("hidden");
+          }
+        }),
+        tourStep(2, total, {
+          targets: function () { return [$("vault-new-btn")]; },
+          caption: "That's the button when you're ready. No need to make one now.",
+          mode: "info"
+        })
+      ]);
+      groups.push([
+        tourStep(3, total, {
+          targets: function () { return [document.querySelector('[data-profile-tab="campaigns"]')]; },
+          caption: "And this is Tables: join a table you've been invited to, or start your own. Looking for a game instead? The menu button has the Mission Board, where campaigns looking for players are listed.",
+          mode: "action",
+          clickSel: ['[data-profile-tab="campaigns"]'],
+          verify: function () {
+            var panel = $("profile-panel-campaigns");
+            return !!panel && !panel.classList.contains("hidden");
+          }
+        }),
+        tourStep(3, total, {
+          targets: function () { return [$("profile-panel-campaigns")]; },
+          caption: "Your tables live here — the ones you belong to, and the start of a new one when you're ready.",
+          mode: "info"
+        })
+      ]);
+      return tourFlatten(groups);
+    }
+    if (situation === "dm") {
+      var dtotal = 11;
+      groups.push([tourStep(1, dtotal, {
+        targets: function () { return [$("dm-campaign-name")]; },
+        caption: "This is your DM screen — the same Home your players get, with the DM's view of the table.",
+        mode: "info"
+      })]);
+      groups.push([tourStep(2, dtotal, {
+        targets: function () { return [$("dm-party-status")]; },
+        caption: "Your party's status lives here. When a player brings a character to your table, they wait here for your approval.",
+        mode: "info"
+      })]);
+      groups.push([tourStep(3, dtotal, {
+        targets: function () {
+          var key = myPlayerKey();
+          if (!key) return [null];
+          return [document.querySelector('#dm-party-status [data-party-player="' + key + '"]')];
+        },
+        caption: "This one is your own character at this table. Tapping the card opens your sheet on the Characters tab — and when your XP earns you a level, your level-up choices appear right there on the sheet.",
+        mode: "info",
+        autoSkip: function () {
+          var key = myPlayerKey();
+          if (!key) return true;
+          return !document.querySelector('#dm-party-status [data-party-player="' + key + '"]');
+        }
+      })]);
+      return tourFlatten(groups.concat(tourMenuGroups(4, dtotal)));
+    }
+    // The campaign walk (§4): eleven steps plus the closing card.
+    var ctotal = 11;
+    groups.push([tourStep(1, ctotal, {
+      targets: function () { return [$("home-campaign-name"), $("home-glance")]; },
+      caption: "This is Home, your table's front page. Up top is your campaign; here is what's going on in the story, and your party is just below.",
+      mode: "info"
+    })]);
+    groups.push([tourStep(2, ctotal, {
+      targets: function () { return [tourMyCardZone() || $("home-party")]; },
+      caption: function (found) {
+        if (!tourMyCardZone()) return "Your party gathers here. When you have a character in this campaign, your card sits at the top of this list — tap it to open your full character sheet.";
+        if (tourMySheetOpen()) return "This is your character's card, with your sheet open on it. Tap the card's top bar to close it, and tap again to open it any time.";
+        return "This is your character's card. Tap it to open your full character sheet.";
+      },
+      mode: "action",
+      clickSel: function () {
+        var key = myPlayerKey();
+        return key ? ['#home-party [data-card-toggle="' + key + '"]'] : ["#home-party"];
+      },
+      verify: function () { return tourMySheetOpen() || !tourMyCardZone(); },
+      // Decided at show time: with the sheet already open (or
+      // no card yet) this step is informational, not an action.
+      dynamicMode: function () {
+        if (!tourMyCardZone() || tourMySheetOpen()) return "info";
+        return "action";
+      }
+    })]);
+    groups.push([tourStep(3, ctotal, {
+      targets: function () { return [tourMyCardEl()]; },
+      caption: "Your sheet: hit points, abilities, gear and spells, in the tabs along the top. Edit changes it. And when your XP earns you a level, your level-up choices appear right here on this card.",
+      mode: "info",
+      autoSkip: function () { return !tourMyCardEl(); }
+    })]);
+    return tourFlatten(groups.concat(tourMenuGroups(4, ctotal)));
   }
 
   // ---------- Campaign Log ----------
