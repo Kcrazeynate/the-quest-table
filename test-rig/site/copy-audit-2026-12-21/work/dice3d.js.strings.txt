@@ -1,0 +1,1108 @@
+1	, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("20", cx, cy + 6);
+  } else if (style.feltDesign === "moon") {
+    // A crescent moon in the center, cream gold over the felt, with
+    // a scatter of small stars around it.
+    var mx = W / 2, my = H / 2, mr = 260;
+    ctx.fillStyle = designInk(0.9);
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+    // cut the crescent with a felt-coloured disc, offset up and right
+    ctx.fillStyle = base;
+    ctx.beginPath(); ctx.arc(mx + 110, my - 50, mr * 0.92, 0, Math.PI * 2); ctx.fill();
+    // small stars around the moon
+    for (var st = 0; st < 40; st++) {
+      var sx2 = randRange(60, W - 60), sy2 = randRange(60, H - 60);
+      var ddx = sx2 - mx, ddy = sy2 - my;
+      if (Math.sqrt(ddx * ddx + ddy * ddy) < mr + 60) continue;
+      var sr2 = randRange(2, 6);
+      ctx.fillStyle = designInk(randRange(0.5, 0.95));
+      ctx.beginPath(); ctx.arc(sx2, sy2, sr2, 0, Math.PI * 2); ctx.fill();
+    }
+    for (var st2 = 0; st2 < 8; st2++) {
+      var fx = randRange(80, W - 80), fy = randRange(80, H - 80);
+      var fdx = fx - mx, fdy = fy - my;
+      if (Math.sqrt(fdx * fdx + fdy * fdy) < mr + 80) continue;
+      var fr = randRange(10, 18);
+      ctx.fillStyle = designInk(0.95);
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - fr); ctx.quadraticCurveTo(fx, fy, fx + fr, fy);
+      ctx.quadraticCurveTo(fx, fy, fx, fy + fr); ctx.quadraticCurveTo(fx, fy, fx - fr, fy);
+      ctx.quadraticCurveTo(fx, fy, fx, fy - fr); ctx.fill();
+    }
+  } else if (FELT_ART_IDS.indexOf(style.feltDesign) !== -1 || style.feltDesign === "custom") {
+    // One of the line-art designs, or the player
+2	Amethyst
+3	Black
+4	Blood Red
+5	Burgundy
+6	Charcoal
+7	Cherry
+8	Chocolate
+9	Classic
+10	Copper
+11	Cream
+12	Crescent Moon
+13	Crimson
+14	D20 Outline
+15	Ebony
+16	Emerald
+17	Forest
+18	Forest Green
+19	Glitter
+20	Gold
+21	Jade
+22	Keep it
+23	Lavender
+24	Leather
+25	Mahogany
+26	Maple
+27	Marble
+28	Metal
+29	Midnight
+30	Midnight Blue
+31	Mottled
+32	My Design
+33	Navy
+34	Oak
+35	Onyx
+36	Oxblood
+37	Pearl
+38	Plain
+39	Plum
+40	Remove
+41	Remove your custom dice design? You can upload it again any time.
+42	Resin
+43	Rose
+44	Rose Pink
+45	Roses
+46	Royal Purple
+47	Sapphire
+48	Silver
+49	Slate
+50	Starlight
+51	Teal
+52	Topaz
+53	Walnut
+54	glitterMetal
+55	glitterRough
+56	px Georgia, 'Times New Roman', serif
+57	s
+// opacity follows its brightest channel, so the pure-black
+// background goes transparent while the bloom keeps its colour,
+// dark red petal shadows included (their red channel sits well
+// clear of the black floor). Semi-transparent edge pixels are
+// un-multiplied from black so the bloom
+58	s borders, zoomed in a
+    // little, the way the other shapes fill their frame. The
+    // horizontal fit still applies, so on narrow screens the
+    // width decides and no die can sit outside the frame. The
+    // 0.97 leaves a sliver of margin so the rim never clips.
+    var halfProj = b.halfD * dir.y + WALL_H * dir.z;
+    var distHex = halfProj / (Math.tan(vHalf) * 0.97);
+    need = Math.max(distH, distHex);
+  }
+  camera.position.set(0, 0, 0.2).addScaledVector(dir, need);
+  camera.lookAt(0, 0, 0.2);
+  camera.updateProjectionMatrix();
+}
+
+var lastTime = 0;
+function animate(time) {
+  requestAnimationFrame(animate);
+  var now = time || 0;
+  var dt = lastTime ? Math.min((now - lastTime) / 1000, 0.05) : 1 / 60;
+  lastTime = now;
+  if (world) world.step(1 / 60, dt, 3);
+  // Sync meshes to physics bodies, and catch any die that escaped.
+  var tb = trayBounds();
+  dice.forEach(function (d) {
+    d.group.position.copy(d.body.position);
+    d.group.quaternion.copy(d.body.quaternion);
+    var p = d.body.position;
+    if (p.y < -1 || Math.abs(p.x) > tb.halfW + 2.5 || Math.abs(p.z) > tb.halfD + 2.5) {
+      d.body.position.set(randRange(-2, 2), randRange(3.5, 5), randRange(-1.5, 1.5));
+      d.body.velocity.set(randRange(-1, 1), randRange(-2, -0.5), randRange(-1, 1));
+      d.body.angularVelocity.set(randRange(-6, 6), randRange(-6, 6), randRange(-6, 6));
+      d.body.wakeUp();
+    }
+  });
+  if (rollState) checkRollSettled();
+  if (renderer && scene && camera) renderer.render(scene, camera);
+}
+
+function allDiceStill() {
+  return rollState.dice.every(function (d) {
+    var b = d.body;
+    if (b.sleepState === CANNON.Body.SLEEPING) return true;
+    return b.velocity.length() < 0.12 && b.angularVelocity.length() < 0.12;
+  });
+}
+
+function checkRollSettled() {
+  if (!rollState) return;
+  if (Date.now() > rollState.deadline) { finishRoll(true); return; }
+  if (allDiceStill()) {
+    rollState.stillFrames++;
+    if (rollState.stillFrames >= 10) finishRoll(false);
+  } else {
+    rollState.stillFrames = 0;
+  }
+}
+
+function finishRoll(forced) {
+  var rs = rollState;
+  if (!rs) return;
+  var reads = rs.dice.map(function (d) { return readDieValue(d); });
+  var cockedIdx = [];
+  reads.forEach(function (r, i) { if (r.cocked) cockedIdx.push(i); });
+  if (cockedIdx.length && !forced && rs.nudges < 3) {
+    // Nudge each cocked die with a fresh toss and keep waiting.
+    rs.nudges++;
+    rs.stillFrames = 0;
+    rs.deadline = Date.now() + 6000;
+    cockedIdx.forEach(function (i) {
+      var b = rs.dice[i].body;
+      b.velocity.set(randRange(-2.5, 2.5), randRange(1.5, 3.5), randRange(-2.5, 2.5));
+      b.angularVelocity.set(randRange(-9, 9), randRange(-9, 9), randRange(-9, 9));
+      b.wakeUp();
+    });
+    return;
+  }
+  rollState = null;
+  rolling = false;
+  rs.resolve(reads.map(function (r) { return r.value; }));
+}
+
+// ---------- rolling ----------
+// Spawn one die with random position, orientation, velocity and spin.
+function spawnDie(sides) {
+  var die = buildDie(sides);
+  die.body.position.set(randRange(-2.2, 2.2), randRange(3.5, 5), randRange(-1.6, 1.6));
+  var e = new CANNON.Vec3(randRange(0, Math.PI * 2), randRange(0, Math.PI * 2), randRange(0, Math.PI * 2));
+  die.body.quaternion.setFromEuler(e.x, e.y, e.z);
+  die.body.velocity.set(randRange(-2.5, 2.5), randRange(-3.5, -1), randRange(-2.5, 2.5));
+  die.body.angularVelocity.set(randRange(-12, 12), randRange(-12, 12), randRange(-12, 12));
+  die.body.wakeUp();
+  scene.add(die.group);
+  world.addBody(die.body);
+  dice.push(die);
+  return die;
+}
+
+function isSharedDieTexture(tex) {
+  return tex === DIE_TEX.marble || tex === DIE_TEX.glitter || tex === DIE_TEX.brushed || tex === DIE_TEX.pearl || tex === DIE_TEX.glitterMetal || tex === DIE_TEX.glitterRough;
+}
+
+function clearDice() {
+  dice.forEach(function (d) {
+    scene.remove(d.group);
+    world.removeBody(d.body);
+    d.group.traverse(function (o) {
+      if (o.material) {
+        // Do not dispose the shared die body textures (DIE_TEX); they
+        // are reused by the next dice. Disposing one here killed the
+        // glitter/marble/brushed look after the first re-roll. Only
+        // dispose one-off textures like the face numbers.
+        var map = o.material.map;
+        if (map && !isSharedDieTexture(map)) map.dispose();
+        o.material.dispose();
+      }
+      if (o.geometry) o.geometry.dispose();
+    });
+  });
+  dice = [];
+}
+
+// Roll `count` dice of `sides` with real physics. Resolves to the face
+// values, one per die, in spawn order.
+function rollDice(sides, count) {
+  if (!initialized) return Promise.reject(new Error("3D dice not ready"));
+  if (rolling) return Promise.reject(new Error("already rolling"));
+  rolling = true;
+  clearDice();
+  var spawned = [];
+  for (var i = 0; i < count; i++) spawned.push(spawnDie(sides));
+  return new Promise(function (resolve, reject) {
+    rollState = { resolve: resolve, reject: reject, dice: spawned, deadline: Date.now() + 8000, stillFrames: 0, nudges: 0 };
+  });
+}
+
+// ---------- styles ----------
+// Re-apply the tray rim material (gold or wood).
+function applyTray() {
+  if (!rimMeshes.length) return;
+  rimMeshes.forEach(function (m) {
+    var old = m.material;
+    m.material = makeRimMaterial();
+    if (old) {
+      if (old.map) old.map.dispose();
+      old.dispose();
+    }
+  });
+}
+
+// Re-apply the felt texture to the tray floor.
+function applyFelt() {
+  if (!trayFloor) return;
+  var old = trayFloor.material.map;
+  var tex = makeFeltTexture();
+  applyFeltMap(tex);
+  trayFloor.material.map = tex;
+  // Leather is polished and glossy; the other felts are matte cloth.
+  trayFloor.material.roughness = style.feltDesign === "leather" ? 0.35 : 0.95;
+  trayFloor.material.needsUpdate = true;
+  if (old) old.dispose();
+}
+
+// Re-apply the die material and face ink to dice already sitting in the tray.
+function applyDieStyle() {
+  dice.forEach(function (d) {
+    var oldMat = d.bodyMesh.material;
+    d.bodyMesh.material = makeDieMaterial();
+    if (oldMat) oldMat.dispose();
+    d.facePlanes.forEach(function (plane, fi) {
+      var oldTex = plane.material.map;
+      plane.material.map = makeFaceTexture(d.faces[fi].value, d.sides);
+      plane.material.needsUpdate = true;
+      if (oldTex) oldTex.dispose();
+    });
+  });
+}
+
+function setStyle(patch) {
+  if (patch.feltColor) style.feltColor = patch.feltColor;
+  if (patch.feltDesign) style.feltDesign = patch.feltDesign;
+  if (patch.dieColor) style.dieColor = patch.dieColor;
+  if (patch.dieDesign) style.dieDesign = patch.dieDesign;
+  if (patch.tray) style.tray = patch.tray;
+  if (patch.designColor) style.designColor = patch.designColor;
+  if (typeof patch.designZoom === "number") style.designZoom = Math.max(0.5, Math.min(2, patch.designZoom));
+  var shapeChanged = false;
+  if (patch.trayShape === "rectangle" || patch.trayShape === "square" || patch.trayShape === "hexagon") {
+    if (style.trayShape !== patch.trayShape) shapeChanged = true;
+    style.trayShape = patch.trayShape;
+  }
+  saveStyle(style);
+  applyFelt();
+  applyDieStyle();
+  applyTray();
+  syncPickers();
+  if (shapeChanged && initialized) buildTray();
+}
+
+// Switch the tray shape (rectangle, square, or hexagon). The shape
+// is saved per device with the other dice styles, and the tray is
+// rebuilt in place when the roller is already open.
+function setTrayShape(shape) {
+  if (shape !== "rectangle" && shape !== "square" && shape !== "hexagon") return;
+  setStyle({ trayShape: shape });
+}
+
+// ---------- pickers ----------
+// The Design section is a collapsed <details> with six dropdowns.
+function buildPickers() {
+  function buildOne(selectId, list, key) {
+    var sel = document.getElementById(selectId);
+    if (!sel) return;
+    sel.innerHTML = "";
+    list.forEach(function (opt) {
+      var o = document.createElement("option");
+      o.value = opt.id;
+      o.textContent = opt.name;
+      sel.appendChild(o);
+    });
+    sel.value = style[key];
+    sel.addEventListener("change", function () {
+      var patch = {};
+      patch[key] = sel.value;
+      setStyle(patch);
+    });
+  }
+  buildOne("felt-color-select", FELT_COLORS, "feltColor");
+  buildOne("felt-design-select", FELT_DESIGNS, "feltDesign");
+  buildOne("design-color-select", DESIGN_COLORS, "designColor");
+  buildOne("die-color-select", DIE_COLORS, "dieColor");
+  buildOne("die-design-select", DIE_DESIGNS, "dieDesign");
+  buildOne("tray-select", TRAY_MATERIALS, "tray");
+  buildOne("tray-shape-select", TRAY_SHAPES, "trayShape");
+  // Picking "My Design" with nothing uploaded opens the file picker.
+  var fd = document.getElementById("felt-design-select");
+  if (fd) {
+    fd.addEventListener("change", function () {
+      if (fd.value === "custom" && !customArtReady) {
+        var up2 = document.getElementById("design-upload");
+        if (up2) up2.click();
+      }
+    });
+  }
+  // Custom design upload: a black-on-white image becomes a design.
+  var up = document.getElementById("design-upload");
+  if (up) {
+    up.addEventListener("change", function () {
+      var file = up.files && up.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          processCustomDesign(img, function (dataUrl) {
+            if (!saveCustomDesign(dataUrl)) {
+              // v242: the styled app dialog when the app has loaded,
+              // native alert only if it has not.
+              if (window.appAlert) window.appAlert("That image is too large to save on this device. Try a smaller one.");
+              else alert("That image is too large to save on this device. Try a smaller one.");
+              return;
+            }
+            var m = new Image();
+            m.onload = function () {
+              customArt = m;
+              customArtReady = true;
+              setStyle({ feltDesign: "custom" });
+              updateCustomDesignUI();
+            };
+            m.src = dataUrl;
+          });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      up.value = "";
+    });
+  }
+  var rm = document.getElementById("design-remove");
+  if (rm) {
+    rm.addEventListener("click", async function () {
+      // Delete pattern (fix-batch 98): removing the design asks
+      // first — the app
+59	s glint only lines up with the
+  // camera while a die is tumbling, so settled dice went dull. This
+  // one sits near the camera and keeps a highlight on the top faces
+  // (and the glitter flakes) even after the dice stop.
+  var camLight = new THREE.DirectionalLight(0xfff2d0, 0.9);
+  camLight.position.set(0, 9, 7);
+  scene.add(camLight);
+  // Physics world.
+  world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+  world.allowSleep = true;
+  world.defaultContactMaterial.friction = 0.25;
+  world.defaultContactMaterial.restitution = 0.5;
+  var ground = new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Plane() });
+  ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+  world.addBody(ground);
+  // Felt floor, rim, and physics walls for the current tray shape.
+  buildTray();
+  resize();
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { resize(); }).observe(containerEl);
+  } else {
+    window.addEventListener("resize", resize);
+  }
+  initialized = true;
+  animate();
+  return true;
+}
+
+function resize() {
+  if (!renderer || !containerEl || !camera) return;
+  var w = containerEl.clientWidth || 320;
+  var h = containerEl.clientHeight || 300;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  fitCameraToTray();
+}
+
+// Keep the whole tray in view: on narrow (portrait) screens the tray is
+// wider than the camera shows, so dice at the edges get cut off. Pull the
+// camera back along its view direction until the tray fits, so no die can
+// ever sit outside the frame. Never closer than the default framing.
+function fitCameraToTray() {
+  if (!camera || !containerEl) return;
+  var w = containerEl.clientWidth || 320;
+  var h = containerEl.clientHeight || 300;
+  var aspect = w / h;
+  var vHalf = THREE.MathUtils.degToRad(camera.fov / 2);
+  var hHalf = Math.atan(Math.tan(vHalf) * aspect);
+  var b = trayBounds();
+  // Distance so the tray width fits horizontally, with room for a die at the edge.
+  var distH = (b.halfW + 0.6) / Math.tan(hHalf);
+  // Distance so the tray depth fits vertically.
+  var distV = (b.halfD + 0.6) / Math.tan(vHalf);
+  var need = Math.max(distH, distV, 10.53);
+  // Direction from the look-at point to the default camera position.
+  var dir = new THREE.Vector3(0, 8.2, 6.6).normalize();
+  if (style.trayShape === "hexagon") {
+    // Fix-batch 174: the hexagon gets its own fit. The general fit
+    // above leaves it floating in the middle of the window with
+    // black bands above and below: its depth is measured as if the
+    // floor stood upright facing the camera, and the default
+    // framing distance (10.53, set by the wide rectangle) is a
+    // floor the hexagon never gets past, even though its flat top
+    // and bottom edges project much shorter than its depth. Fit
+    // it instead by its true projected height — floor depth
+    // foreshortened by the camera
+60	s reference images. Preload them at module load so
+// they are ready when the Dice tab opens; when one finishes loading,
+// The built-in line-art felt designs (fairy, dagger, heraldic, demon,
+// panda, wizard, gnome) were removed 2026-11-26: the custom upload
+// makes them obsolete. Only the uploaded "My Design" uses the art
+// branch now, so nothing is preloaded here.
+var FELT_ART_IDS = [];
+var feltArt = {}, feltArtReady = {};
+
+// A design the player uploads themself: black line art on white.
+// It is turned into a white mask on this device and saved in
+// localStorage, so it stays on this device only.
+var CUSTOM_DESIGN_KEY = "hub-dice3d-custom-design";
+var customArt = null, customArtReady = false;
+
+function loadCustomDesign() {
+  try {
+    var raw = window.localStorage.getItem(CUSTOM_DESIGN_KEY);
+    if (!raw) return;
+    var img = new Image();
+    img.onload = function () {
+      customArt = img;
+      customArtReady = true;
+      try { if (trayFloor && style.feltDesign === "custom") applyFelt(); } catch (e) {}
+    };
+    img.src = raw;
+  } catch (e) {}
+}
+
+function processCustomDesign(img, done) {
+  // Downscale to max 900 long side, then turn black-on-white into a
+  // white mask: darkness becomes opacity, paper becomes transparent.
+  var iw = img.naturalWidth, ih = img.naturalHeight;
+  var sc = Math.min(1, 900 / Math.max(iw, ih));
+  var w = Math.max(1, Math.round(iw * sc)), h = Math.max(1, Math.round(ih * sc));
+  var c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  var ctx = c.getContext("2d");
+  ctx.drawImage(img, 0, 0, w, h);
+  var data = ctx.getImageData(0, 0, w, h);
+  var d = data.data;
+  function lumAt(x, y) {
+    var i = (y * w + x) * 4;
+    return 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+  }
+  var corners = [lumAt(2, 2), lumAt(w - 3, 2), lumAt(2, h - 3), lumAt(w - 3, h - 3)].sort(function (a, b) { return a - b; });
+  var bg = corners[1];
+  var cutoff = Math.max(120, bg - 8);
+  for (var i = 0; i < d.length; i += 4) {
+    var lum = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+    lum = Math.max(0, Math.min(255, (lum - 128) * 1.3 + 128));
+    var a = 0;
+    if (lum < cutoff) a = Math.round(255 * (1 - lum / cutoff));
+    if (a < 25) a = 0;
+    d[i] = 255; d[i+1] = 255; d[i+2] = 255; d[i+3] = a;
+  }
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      if (x < 4 || y < 4 || x >= w - 4 || y >= h - 4) d[(y * w + x) * 4 + 3] = 0;
+    }
+  }
+  ctx.putImageData(data, 0, 0);
+  done(c.toDataURL("image/png"));
+}
+
+function saveCustomDesign(dataUrl) {
+  try {
+    window.localStorage.setItem(CUSTOM_DESIGN_KEY, dataUrl);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function removeCustomDesign() {
+  try { window.localStorage.removeItem(CUSTOM_DESIGN_KEY); } catch (e) {}
+  customArt = null; customArtReady = false;
+}
+
+function updateCustomDesignUI() {
+  var rm = document.getElementById("design-remove");
+  if (!rm) return;
+  var has = false;
+  try { has = !!window.localStorage.getItem(CUSTOM_DESIGN_KEY); } catch (e) {}
+  rm.classList.toggle("hidden", !has);
+}
+
+loadCustomDesign();
+
+// ---------- crypto random ----------
+function randRange(min, max) {
+  if (window.crypto && window.crypto.getRandomValues) {
+    var arr = new Uint32Array(1);
+    window.crypto.getRandomValues(arr);
+    return min + (arr[0] / 4294967296) * (max - min);
+  }
+  return min + Math.random() * (max - min);
+}
+
+// Number ink: dark on light dice, gold on dark dice and on metal.
+function faceInkColor() {
+  var die = findById(DIE_COLORS, style.dieColor, DIE_COLORS[0]);
+  if (style.dieDesign === "pearl") return "#171410";
+  if (style.dieDesign === "metal") return "#e8c96a";
+  if (die.dark) return "#e8c96a";
+  return "#171410";
+}
+
+// ---------- canvas textures ----------
+function canvasTexture(size, draw) {
+  var c = document.createElement("canvas");
+  c.width = size; c.height = size;
+  var ctx = c.getContext("2d");
+  draw(ctx, size);
+  var tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// A small studio-like cubemap so metals have something to reflect.
+// Without an environment map, a high-metalness die only catches the
+// scene lights and reads as nearly black. Bright warm top, dark floor.
+function makeEnvironment() {
+  function face(top, mid, bottom) {
+    var c = document.createElement("canvas");
+    c.width = 64; c.height = 64;
+    var g = c.getContext("2d");
+    var grad = g.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, top);
+    grad.addColorStop(0.5, mid);
+    grad.addColorStop(1, bottom);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  var tex = new THREE.CubeTexture([
+    face("#fff2d0", "#c9a227", "#171410"),
+    face("#fff2d0", "#8a7a4a", "#171410"),
+    face("#ffffff", "#fff2d0", "#c9a227"),
+    face("#3a2f22", "#171410", "#0a0806"),
+    face("#fff2d0", "#b8a05a", "#171410"),
+    face("#fff2d0", "#8a7a4a", "#171410")
+  ]);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Felt texture for the tray floor. One single image across the whole
+// tray, no tiling: the canvas is 1200x800, the same 3:2 aspect as the
+// 9x6 tray floor, and the texture is clamped, never repeated. Each
+// design is one composition across that whole image.
+function makeFeltTexture() {
+  var felt = findById(FELT_COLORS, style.feltColor, FELT_COLORS[0]);
+  var base = felt.css;
+  var W = 1200, H = 800;
+  var c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  var ctx = c.getContext("2d");
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, W, H);
+  // Fine woven cloth grain over the whole felt, so it reads as fabric
+  // and not flat paint, under every design.
+  ctx.globalAlpha = 0.05;
+  ctx.strokeStyle = "rgba(255,255,255,0.5)";
+  ctx.lineWidth = 1;
+  for (var wx = 0; wx < W; wx += 4) {
+    ctx.beginPath(); ctx.moveTo(wx, 0); ctx.lineTo(wx, H); ctx.stroke();
+  }
+  for (var wy = 0; wy < H; wy += 4) {
+    ctx.beginPath(); ctx.moveTo(0, wy); ctx.lineTo(W, wy); ctx.stroke();
+  }
+  ctx.globalAlpha = 0.04;
+  ctx.strokeStyle = "rgba(0,0,0,0.6)";
+  for (var wx2 = 2; wx2 < W; wx2 += 4) {
+    ctx.beginPath(); ctx.moveTo(wx2, 0); ctx.lineTo(wx2, H); ctx.stroke();
+  }
+  for (var wy2 = 2; wy2 < H; wy2 += 4) {
+    ctx.beginPath(); ctx.moveTo(0, wy2); ctx.lineTo(W, wy2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  if (style.feltDesign === "mottled") {
+    // Mottled like the reference wallpaper, as one composition
+    // across the whole tray: big irregular patches with torn edges
+    // and real contrast, in lighter and darker felt plus warm gold
+    // and cool blue-grey tints. No tiling, so no seam to hide.
+    function patch(cx, cy, r, fill) {
+      var pts = [];
+      for (var k = 0; k < 12; k++) {
+        var ang = (k / 12) * Math.PI * 2;
+        var rr = r * randRange(0.55, 1.05);
+        pts.push([Math.cos(ang) * rr, Math.sin(ang) * rr]);
+      }
+      ctx.beginPath();
+      for (var k2 = 0; k2 <= 12; k2++) {
+        var p = pts[k2 % 12];
+        var px = cx + p[0];
+        var py = cy + p[1];
+        if (k2 === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    for (var i = 0; i < 22; i++) {
+      var px = randRange(0, W), py = randRange(0, H), pr = randRange(130, 260);
+      var roll = Math.random();
+      var fill;
+      if (roll < 0.35) fill = "rgba(255,255,255,0.16)";
+      else if (roll < 0.65) fill = "rgba(0,0,0,0.20)";
+      else if (roll < 0.82) fill = "rgba(180,150,80,0.16)";
+      else fill = "rgba(90,110,140,0.16)";
+      patch(px, py, pr, fill);
+    }
+    for (var i2 = 0; i2 < 28; i2++) {
+      var qx = randRange(0, W), qy = randRange(0, H), qr = randRange(55, 120);
+      var roll2 = Math.random();
+      var fill2;
+      if (roll2 < 0.4) fill2 = "rgba(255,255,255,0.14)";
+      else if (roll2 < 0.7) fill2 = "rgba(0,0,0,0.18)";
+      else if (roll2 < 0.85) fill2 = "rgba(180,150,80,0.14)";
+      else fill2 = "rgba(90,110,140,0.14)";
+      patch(qx, qy, qr, fill2);
+    }
+    for (var g = 0; g < 2500; g++) {
+      ctx.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.04)";
+      ctx.beginPath(); ctx.arc(randRange(0, W), randRange(0, H), randRange(1, 4), 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (style.feltDesign === "leather") {
+    // Real hide, as one piece across the whole tray: a network of
+    // fine irregular creases, not round pebbles, over soft patches
+    // of lighter and darker brown. Warm reddish-brown tint so it
+    // reads as leather, and the gloss (low roughness) sells the sheen.
+    for (var i = 0; i < 20; i++) {
+      var bx = randRange(0, W), by = randRange(0, H), br = randRange(110, 240);
+      var warm = Math.random() < 0.5;
+      var bg = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+      bg.addColorStop(0, warm ? "rgba(200,120,60,0.14)" : "rgba(60,25,10,0.16)");
+      bg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    }
+    // fine crease network: short dark strokes with a slight bend
+    for (var j = 0; j < 2000; j++) {
+      var cx = randRange(0, W), cy = randRange(0, H);
+      var ang = randRange(0, Math.PI * 2);
+      var len = randRange(6, 22);
+      var bend = randRange(-0.6, 0.6);
+      var mx = cx + Math.cos(ang + bend) * len * 0.5;
+      var my = cy + Math.sin(ang + bend) * len * 0.5;
+      var ex = cx + Math.cos(ang) * len;
+      var ey = cy + Math.sin(ang) * len;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.quadraticCurveTo(mx, my, ex, ey);
+      ctx.strokeStyle = Math.random() < 0.7 ? "rgba(40,15,5,0.16)" : "rgba(255,190,130,0.10)";
+      ctx.lineWidth = randRange(0.6, 1.6);
+      ctx.stroke();
+    }
+    // a few deeper creases
+    for (var k = 0; k < 220; k++) {
+      var dx = randRange(0, W), dy = randRange(0, H);
+      var dang = randRange(0, Math.PI * 2);
+      var dlen = randRange(20, 55);
+      var dmx = dx + Math.cos(dang + 0.4) * dlen * 0.5;
+      var dmy = dy + Math.sin(dang + 0.4) * dlen * 0.5;
+      var dex = dx + Math.cos(dang) * dlen;
+      var dey = dy + Math.sin(dang) * dlen;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.quadraticCurveTo(dmx, dmy, dex, dey);
+      ctx.strokeStyle = "rgba(35,12,4,0.22)";
+      ctx.lineWidth = randRange(1, 2);
+      ctx.stroke();
+    }
+  } else if (style.feltDesign === "roses") {
+    // One real rose photograph, composited over the chosen felt
+    // colour, as a single image across the whole tray, no tiling.
+    // The photograph ships opaque on black, so it is keyed at
+    // draw time (fix-batch 175, keyedRoseCanvas above): the black
+    // background goes transparent and the felt colour shows
+    // through around the bloom, as this design always intended.
+    if (roseImgReady && roseImg) {
+      var rs = 720;
+      ctx.drawImage(keyedRoseCanvas() || roseImg, (W - rs) / 2, (H - rs) / 2, rs, rs);
+    }
+    // wash the felt colour over the top so the rose sits IN the
+    // fabric, then re-grain so the cloth texture covers it too.
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+    for (var n = 0; n < 1200; n++) {
+      ctx.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.05)";
+      ctx.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+    }
+  } else if (style.feltDesign === "starlight") {
+    // One nebula across the whole tray, like the reference: dense
+    // orange clouds on the right, teal and blue in the center and
+    // left, violet through it, a bright star cluster, and a very
+    // dense star field. No tiling.
+    ctx.fillStyle = "rgba(8,10,24,0.55)";
+    ctx.fillRect(0, 0, W, H);
+    function cloud(x, y, r, rc, gc, bc, alpha) {
+      var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(" + rc + "," + gc + "," + bc + "," + alpha + ")");
+      g.addColorStop(1, "rgba(" + rc + "," + gc + "," + bc + ",0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    // orange clouds, right side and lower right
+    cloud(950, 280, 260, 200, 110, 50, 0.55);
+    cloud(1050, 420, 230, 180, 90, 40, 0.5);
+    cloud(880, 540, 210, 220, 140, 70, 0.45);
+    cloud(1080, 660, 210, 150, 80, 50, 0.45);
+    cloud(760, 660, 200, 190, 110, 60, 0.4);
+    // teal and blue clouds, center and left
+    cloud(350, 320, 240, 60, 140, 150, 0.5);
+    cloud(500, 480, 230, 50, 110, 140, 0.45);
+    cloud(300, 540, 200, 70, 130, 130, 0.4);
+    cloud(550, 240, 200, 70, 150, 160, 0.4);
+    cloud(220, 150, 180, 40, 60, 110, 0.4);
+    // violet clouds through the middle
+    cloud(650, 380, 210, 120, 70, 150, 0.4);
+    cloud(750, 220, 180, 90, 60, 130, 0.35);
+    cloud(450, 660, 180, 100, 60, 140, 0.35);
+    cloud(1020, 130, 160, 140, 80, 120, 0.3);
+    // bright star cluster core, center-left
+    var core = ctx.createRadialGradient(520, 430, 0, 520, 430, 150);
+    core.addColorStop(0, "rgba(220,240,255,0.5)");
+    core.addColorStop(0.5, "rgba(160,210,240,0.25)");
+    core.addColorStop(1, "rgba(160,210,240,0)");
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(520, 430, 150, 0, Math.PI * 2); ctx.fill();
+    // dense tiny star field
+    for (var n = 0; n < 1400; n++) {
+      var starA = randRange(0.35, 1);
+      var warm = Math.random() < 0.3;
+      ctx.fillStyle = warm ? "rgba(255,220,180," + starA + ")" : "rgba(230,240,255," + starA + ")";
+      ctx.beginPath(); ctx.arc(randRange(0, W), randRange(0, H), randRange(0.6, 2), 0, Math.PI * 2); ctx.fill();
+    }
+    // more medium stars with a small glow
+    for (var m2 = 0; m2 < 120; m2++) {
+      var mx = randRange(10, W - 10), my = randRange(10, H - 10), mr = randRange(2, 3.5);
+      var mg = ctx.createRadialGradient(mx, my, 0, mx, my, mr * 3);
+      mg.addColorStop(0, "rgba(255,255,255,0.5)");
+      mg.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = mg;
+      ctx.beginPath(); ctx.arc(mx, my, mr * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+    }
+    // a handful of bright four-point stars with a glow
+    for (var m3 = 0; m3 < 20; m3++) {
+      var sx = randRange(20, W - 20), sy = randRange(20, H - 20), sr = randRange(8, 16);
+      var hg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr * 2.5);
+      hg.addColorStop(0, "rgba(255,240,200,0.4)");
+      hg.addColorStop(1, "rgba(255,240,200,0)");
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(sx, sy, sr * 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,246,220,0.95)";
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - sr); ctx.quadraticCurveTo(sx, sy, sx + sr, sy);
+      ctx.quadraticCurveTo(sx, sy, sx, sy + sr); ctx.quadraticCurveTo(sx, sy, sx - sr, sy);
+      ctx.quadraticCurveTo(sx, sy, sx, sy - sr); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.beginPath(); ctx.arc(sx, sy, sr * 0.22, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (style.feltDesign === "d20") {
+    // A wireframe d20 outline in the center, like the printed trays:
+    // outer hexagon, inner triangle, and the spokes between them,
+    // with a 20 in the middle. Light gold line over the felt.
+    var cx = W / 2, cy = H / 2, R = 280;
+    var ink = designInk(0.85);
+    function pt(ang, r) {
+      var a = ang * Math.PI / 180;
+      return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+    }
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 6;
+    ctx.lineJoin = "round";
+    ctx.shadowColor = "rgba(240,220,170,0.5)";
+    ctx.shadowBlur = 12;
+    // outer hexagon, pointy top
+    var hex = [-90, -30, 30, 90, 150, 210].map(function (a) { return pt(a, R); });
+    ctx.beginPath();
+    hex.forEach(function (p, i) { if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); });
+    ctx.closePath();
+    ctx.stroke();
+    // inner triangle, the top face
+    var tri = [pt(-90, R * 0.45), pt(30, R * 0.45), pt(150, R * 0.45)];
+    ctx.beginPath();
+    tri.forEach(function (p, i) { if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); });
+    ctx.closePath();
+    ctx.stroke();
+    // spokes from each inner vertex to the nearest outer vertices
+    ctx.beginPath();
+    ctx.moveTo(tri[0][0], tri[0][1]); ctx.lineTo(hex[0][0], hex[0][1]);
+    ctx.moveTo(tri[1][0], tri[1][1]); ctx.lineTo(hex[2][0], hex[2][1]);
+    ctx.moveTo(tri[1][0], tri[1][1]); ctx.lineTo(hex[3][0], hex[3][1]);
+    ctx.moveTo(tri[2][0], tri[2][1]); ctx.lineTo(hex[4][0], hex[4][1]);
+    ctx.moveTo(tri[2][0], tri[2][1]); ctx.lineTo(hex[3][0], hex[3][1]);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = ink;
+    ctx.font = "800 110px Georgia, 
+61	s vertices around its centroid, so edges are consecutive.
+function orderFaceVerts(face) {
+  var n = face.normal;
+  var up = Math.abs(n.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  var u = new THREE.Vector3().crossVectors(n, up).normalize();
+  var v = new THREE.Vector3().crossVectors(n, u).normalize();
+  var c = face.centroid;
+  var withAngle = face.verts.map(function (p) {
+    var d = new THREE.Vector3().subVectors(p, c);
+    return { p: p, angle: Math.atan2(d.dot(v), d.dot(u)) };
+  });
+  withAngle.sort(function (a, b) { return a.angle - b.angle; });
+  return withAngle.map(function (w) { return w.p; });
+}
+
+// Inradius: distance from the face centroid to its nearest edge.
+function faceInradius(face) {
+  var ordered = orderFaceVerts(face);
+  var c = face.centroid;
+  var best = Infinity;
+  for (var i = 0; i < ordered.length; i++) {
+    var p1 = ordered[i], p2 = ordered[(i + 1) % ordered.length];
+    var edge = new THREE.Vector3().subVectors(p2, p1);
+    var toC = new THREE.Vector3().subVectors(c, p1);
+    var cross = new THREE.Vector3().crossVectors(edge, toC);
+    var d = cross.length() / edge.length();
+    if (d < best) best = d;
+  }
+  return best === Infinity ? 0.2 : best;
+}
+
+// Pair opposite faces so they sum to sides+1, like a real die.
+function assignFaceValues(faces, sides) {
+  var values = new Array(faces.length).fill(0);
+  var used = new Array(faces.length).fill(false);
+  var next = 1;
+  for (var i = 0; i < faces.length; i++) {
+    if (used[i]) continue;
+    var opp = -1;
+    for (var j = 0; j < faces.length; j++) {
+      if (j === i || used[j]) continue;
+      if (faces[i].normal.dot(faces[j].normal) < -0.99) { opp = j; break; }
+    }
+    if (opp >= 0) {
+      values[i] = next;
+      values[opp] = sides + 1 - next;
+      used[i] = true; used[opp] = true;
+      next++;
+    } else {
+      values[i] = next;
+      used[i] = true;
+      next++;
+    }
+  }
+  return values;
+}
+
+// ---------- d10: pentagonal trapezohedron ----------
+// Built as the polar dual of a uniform pentagonal antiprism, so every kite
+// face is exactly flat. Returns a non-indexed triangle BufferGeometry.
+function buildTrapezohedronGeometry(radius) {
+  var r = 1, h = 0.5; // uniform antiprism: height is half the radius
+  var top = [], bottom = [];
+  for (var k = 0; k < 5; k++) {
+    var aT = (90 + 72 * k) * Math.PI / 180;
+    top.push(new THREE.Vector3(r * Math.cos(aT), h, r * Math.sin(aT)));
+    var aB = (90 + 36 + 72 * k) * Math.PI / 180;
+    bottom.push(new THREE.Vector3(r * Math.cos(aB), -h, r * Math.sin(aB)));
+  }
+  // Dual vertex of a face = pole of its plane (normal / distance).
+  function faceDual(verts) {
+    var a = verts[0], b = verts[1], c = verts[2];
+    var ab = new THREE.Vector3().subVectors(b, a);
+    var ac = new THREE.Vector3().subVectors(c, a);
+    var n = new THREE.Vector3().crossVectors(ab, ac).normalize();
+    var centroid = new THREE.Vector3();
+    verts.forEach(function (v) { centroid.add(v); });
+    centroid.multiplyScalar(1 / verts.length);
+    if (n.dot(centroid) < 0) n.negate();
+    var d = n.dot(centroid);
+    return n.clone().multiplyScalar(1 / d);
+  }
+  var capTopDual = faceDual(top);
+  var capBottomDual = faceDual(bottom);
+  var upDual = [], downDual = [];
+  for (var j = 0; j < 5; j++) {
+    upDual.push(faceDual([top[j], top[(j + 1) % 5], bottom[j]]));
+    downDual.push(faceDual([bottom[j], top[(j + 1) % 5], bottom[(j + 1) % 5]]));
+  }
+  // Each kite is the dual vertices of the faces meeting at one antiprism
+  // vertex; its outward normal points along that vertex.
+  var kites = [];
+  for (var m = 0; m < 5; m++) {
+    kites.push({ verts: [capTopDual, upDual[m], downDual[(m + 4) % 5], upDual[(m + 4) % 5]], dir: top[m] });
+    kites.push({ verts: [capBottomDual, upDual[m], downDual[m], downDual[(m + 4) % 5]], dir: bottom[m] });
+  }
+  // Triangulate each kite (ordered by angle around its centroid) into 2
+  // triangles, wound so the normal points outward.
+  var positions = [];
+  kites.forEach(function (kite) {
+    var n = kite.dir.clone().normalize();
+    var centroid = new THREE.Vector3();
+    kite.verts.forEach(function (v) { centroid.add(v); });
+    centroid.multiplyScalar(1 / kite.verts.length);
+    var up = Math.abs(n.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    var u = new THREE.Vector3().crossVectors(n, up).normalize();
+    var v = new THREE.Vector3().crossVectors(n, u).normalize();
+    var ordered = kite.verts.map(function (p) {
+      var d = new THREE.Vector3().subVectors(p, centroid);
+      return { p: p, angle: Math.atan2(d.dot(v), d.dot(u)) };
+    }).sort(function (a, b) { return a.angle - b.angle; }).map(function (w) { return w.p; });
+    var tris = [[ordered[0], ordered[1], ordered[2]], [ordered[0], ordered[2], ordered[3]]];
+    tris.forEach(function (t) {
+      var ab = new THREE.Vector3().subVectors(t[1], t[0]);
+      var ac = new THREE.Vector3().subVectors(t[2], t[0]);
+      var tn = new THREE.Vector3().crossVectors(ab, ac);
+      var tc = new THREE.Vector3().addVectors(t[0], t[1]).add(t[2]).multiplyScalar(1 / 3);
+      if (tn.dot(tc) < 0) { var tmp = t[1]; t[1] = t[2]; t[2] = tmp; }
+      t.forEach(function (p) { positions.push(p.x, p.y, p.z); });
+    });
+  });
+  var geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  // Scale so the circumradius matches the other dice.
+  var maxR = 0;
+  for (var i = 0; i < positions.length; i += 3) {
+    var len = Math.sqrt(positions[i] * positions[i] + positions[i + 1] * positions[i + 1] + positions[i + 2] * positions[i + 2]);
+    if (len > maxR) maxR = len;
+  }
+  if (maxR > 0) geo.scale(radius / maxR, radius / maxR, radius / maxR);
+  return geo;
+}
+
+// Base geometry per die type, non-indexed triangles.
+function dieGeometry(sides) {
+  var g;
+  if (sides === 4) g = new THREE.TetrahedronGeometry(0.85);
+  else if (sides === 6) g = new THREE.BoxGeometry(0.9, 0.9, 0.9).toNonIndexed();
+  else if (sides === 8) g = new THREE.OctahedronGeometry(0.75);
+  else if (sides === 10) g = buildTrapezohedronGeometry(0.75);
+  else if (sides === 12) g = new THREE.DodecahedronGeometry(0.75);
+  else g = new THREE.IcosahedronGeometry(0.75);
+  if (g.index) g = g.toNonIndexed();
+  return g;
+}
+
+// Cannon convex shape from a non-indexed triangle geometry. Vertices are
+// deduplicated; each triangle becomes one face of the convex polyhedron.
+function cannonShapeFromGeometry(geometry) {
+  var pos = geometry.attributes.position;
+  var verts = [];
+  var indexMap = {};
+  var faces = [];
+  function getIndex(x, y, z) {
+    var key = x.toFixed(4) + "," + y.toFixed(4) + "," + z.toFixed(4);
+    if (indexMap[key] === undefined) {
+      indexMap[key] = verts.length;
+      verts.push(new CANNON.Vec3(x, y, z));
+    }
+    return indexMap[key];
+  }
+  for (var i = 0; i + 2 < pos.count; i += 3) {
+    faces.push([
+      getIndex(pos.getX(i), pos.getY(i), pos.getZ(i)),
+      getIndex(pos.getX(i + 1), pos.getY(i + 1), pos.getZ(i + 1)),
+      getIndex(pos.getX(i + 2), pos.getY(i + 2), pos.getZ(i + 2))
+    ]);
+  }
+  return new CANNON.ConvexPolyhedron({ vertices: verts, faces: faces });
+}
+
+// ---------- die factory ----------
+// Builds one die: a solid polyhedron body plus a number (or pip) plane on
+// every face, and the matching cannon body. Returns:
+// { group, body, sides, faces: [{normal, value}], readDown }
+function buildDie(sides) {
+  var geo = dieGeometry(sides);
+  var faces = extractFaces(geo);
+  var values = assignFaceValues(faces, sides);
+  var group = new THREE.Group();
+  var bodyMesh = new THREE.Mesh(geo, makeDieMaterial());
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  group.add(bodyMesh);
+  var facePlanes = [];
+  faces.forEach(function (face, fi) {
+    var inr = faceInradius(face);
+    var side = Math.max(0.16, 1.8 * inr);
+    var tex = makeFaceTexture(values[fi], sides);
+    var mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+    var plane = new THREE.Mesh(new THREE.PlaneGeometry(side, side), mat);
+    var offset = face.normal.clone().multiplyScalar(0.006);
+    plane.position.copy(face.centroid).add(offset);
+    plane.lookAt(face.centroid.clone().add(face.normal).multiplyScalar(2));
+    group.add(plane);
+    facePlanes.push(plane);
+  });
+  var shape = cannonShapeFromGeometry(geo);
+  var body = new CANNON.Body({
+    mass: 1,
+    shape: shape,
+    allowSleep: true,
+    sleepSpeedLimit: 0.35,
+    sleepTimeLimit: 0.35
+  });
+  body.linearDamping = 0.07;
+  body.angularDamping = 0.07;
+  // A d4 rests on a face, so its result is the face pointing down.
+  return {
+    group: group,
+    body: body,
+    bodyMesh: bodyMesh,
+    facePlanes: facePlanes,
+    sides: sides,
+    faces: faces.map(function (f, fi) { return { normal: f.normal.clone(), value: values[fi] }; }),
+    readDown: sides === 4
+  };
+}
+
+// Read the value a die shows. Returns { value, cocked }.
+function readDieValue(die) {
+  var q = die.body.quaternion;
+  var best = null, bestScore = -Infinity;
+  die.faces.forEach(function (f) {
+    var w = new CANNON.Vec3(f.normal.x, f.normal.y, f.normal.z);
+    var rw = q.vmult(w);
+    var score = die.readDown ? -rw.y : rw.y;
+    if (score > bestScore) { bestScore = score; best = f; }
+  });
+  // A settled die has its reading face nearly flat; a lean means cocked.
+  var cocked = bestScore < 0.85;
+  return { value: best ? best.value : 1, cocked: cocked };
+}
+
+// ---------- scene ----------
+// Tray inner size 9 x 6. Dice are about 1 unit across.
+var TRAY_W = 9, TRAY_D = 6, WALL_H = 0.9, WALL_T = 0.45, WALL_PHYS_H = 6;
+// Tray shapes: the rectangle is the original 9x6 tray and the default.
+// The square is 7x7. The hexagon is a regular hexagon with flat top
+// and bottom edges (pointy left and right), circumradius 3.6, so it
+// is 7.2 wide and about 6.2 deep, close to the square in area.
+var TRAY_SHAPES = [
+  { id: "rectangle", name: "Rectangle" },
+  { id: "square", name: "Square" },
+  { id: "hexagon", name: "Hexagon" }
+];
+var SQUARE_SIZE = 7, HEX_RADIUS = 3.6;
+var renderer = null, scene = null, camera = null, world = null;
+var trayFloor = null, containerEl = null, initialized = false, rolling = false;
+var rimMeshes = []; // the tray rim boxes, so the tray style can change them
+var wallBodies = []; // the physics wall bodies, so the tray can be rebuilt
+var dice = []; // live dice: {group, body, sides, faces, readDown, bodyMesh, facePlanes}
+var rollState = null; // {resolve, reject, dice, deadline, stillFrames, nudges}
+var dieContactMat = null;
+
+// The current tray
