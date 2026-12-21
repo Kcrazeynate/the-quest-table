@@ -17476,52 +17476,163 @@ function noteAchievements() {
     attempt();
   }
 
+  // Fix-batch 190: a step's target can exist and still be
+  // unreachable — inside the closed menu (the player tapped the
+  // Mission Board entry the look-only step was pointing at, the
+  // app navigated and closed the menu, and the next step waited
+  // on a toggle inside it), or below the fold of the menu's own
+  // scroll area (the AI Chat row at phone height). Existence was
+  // the only test, so both dead-ended on a real phone while the
+  // rig's scripted walk — Next instead of the tap, a taller
+  // effective menu — never met them. Before a step is presented
+  // the runner now makes its target visible: open the route it
+  // lives behind through the app's own controls, scroll it into
+  // view inside its container, then measure again. A target
+  // that still cannot be made visible degrades the step to
+  // informational (§3), like a target that never appeared.
+  function tourElVisible(el) {
+    if (!el || !el.getClientRects || !el.getClientRects().length) return false;
+    var cs = window.getComputedStyle(el);
+    if (!cs || cs.display === "none" || cs.visibility === "hidden") return false;
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (cx < 0 || cy < 0 || cx > window.innerWidth || cy > window.innerHeight) return false;
+    // The centre must also sit inside the box of every ancestor
+    // that clips: a row below the menu's fold still has a layout
+    // rect, but the menu's scroll box clips it away, and a ring
+    // drawn at the layout rect lands on whatever is underneath.
+    var node = el.parentElement;
+    while (node && node !== document.body) {
+      var st = window.getComputedStyle(node);
+      if (/(auto|scroll|hidden)/.test(st.overflowY || "") || /(auto|scroll|hidden)/.test(st.overflowX || "")) {
+        var nr = node.getBoundingClientRect();
+        if (nr.width && nr.height && (cx < nr.left || cx > nr.right || cy < nr.top || cy > nr.bottom)) return false;
+      }
+      node = node.parentElement;
+    }
+    return true;
+  }
+
+  // Open the route a target lives behind, through the app's own
+  // controls (the same clicks tourRestoreScreen uses): the menu
+  // button for the closed menu, a submenu's own toggle for its
+  // collapsed rows. The menu opens first because opening it
+  // collapses every submenu. A submenu's toggle itself is never
+  // auto-opened — when the toggle is the step's target, opening
+  // it is the player's tap the step is teaching.
+  function tourOpenRoute(el) {
+    if (!el || !el.closest) return;
+    var menu = $("nav-menu");
+    if (menu && menu.classList.contains("hidden") && el.closest("#nav-menu")) {
+      var menuBtn = $("menu-btn");
+      if (menuBtn) menuBtn.click();
+    }
+    var rows = el.closest(".nav-menu-sub-rows");
+    var sub = rows ? rows.closest(".nav-menu-sub") : null;
+    if (sub && !sub.classList.contains("open")) {
+      var toggle = sub.querySelector(".nav-menu-sub-toggle");
+      if (toggle) toggle.click();
+    }
+  }
+
+  // Scroll each scrollable ancestor just enough to bring the
+  // element inside its box (the menu is the live case). The
+  // window scroll stays the step's own choice (noScroll), as
+  // before — this only moves inner containers.
+  function tourScrollElIntoView(el) {
+    var node = el.parentElement;
+    while (node && node !== document.body) {
+      var st = window.getComputedStyle(node);
+      if (/(auto|scroll)/.test(st.overflowY || "") && node.scrollHeight > node.clientHeight) {
+        var nr = node.getBoundingClientRect();
+        var r = el.getBoundingClientRect();
+        if (r.top < nr.top) node.scrollTop -= (nr.top - r.top) + 8;
+        else if (r.bottom > nr.bottom) node.scrollTop += (r.bottom - nr.bottom) + 8;
+      }
+      if (/(auto|scroll)/.test(st.overflowX || "") && node.scrollWidth > node.clientWidth) {
+        var nx = node.getBoundingClientRect();
+        var rx = el.getBoundingClientRect();
+        if (rx.left < nx.left) node.scrollLeft -= (nx.left - rx.left) + 8;
+        else if (rx.right > nx.right) node.scrollLeft += (rx.right - nx.right) + 8;
+      }
+      node = node.parentElement;
+    }
+  }
+
+  function tourEnsureVisible(step, els, done) {
+    var first = els && els[0];
+    if (!first) { done(false); return; }
+    var tries = 0;
+    function attempt() {
+      if (!tourRun || tourRun.phase !== "steps") return;
+      if (tourElVisible(first)) { done(true); return; }
+      tourOpenRoute(first);
+      tourScrollElIntoView(first);
+      if (tourElVisible(first)) { done(true); return; }
+      tries++;
+      if (tries >= 45) { done(false); return; }
+      requestAnimationFrame(attempt);
+    }
+    attempt();
+  }
+
   function tourShowStep(step) {
     var card = $("tour-card");
     if (card) { card.classList.add("hidden"); card.innerHTML = ""; }
     tourResolveTarget(step, function (els) {
       if (!tourRun || tourRun.phase !== "steps") return;
-      var cap = $("tour-caption");
-      if (!cap) return;
-      var text = $("tour-cap-text");
-      if (text) text.textContent = typeof step.caption === "function" ? step.caption(!!els) : step.caption;
-      var count = $("tour-cap-step");
-      if (count) count.textContent = "Step " + step.n + " of " + step.total;
-      var nextBtn = $("tour-cap-next");
-      // A step whose target never appeared becomes informational
-      // (§3): same caption, with Next, instead of stalling. A step
-      // may also decide its mode at show time (the sheet step:
-      // action while the sheet is closed, informational once it
-      // is already open — tapping then would close it, not open
-      // it, and the tour never teaches the wrong direction).
-      var mode = step.dynamicMode ? step.dynamicMode() : step.mode;
-      var informational = mode !== "action" || !els;
-      if (nextBtn) nextBtn.classList.toggle("hidden", !informational);
-      cap.classList.remove("hidden");
-      if (els) {
-        tourRun.currentEls = els;
-        var first = els[0];
-        if (first && !step.noScroll && first.scrollIntoView) {
-          try { first.scrollIntoView({ block: "center", behavior: "auto" }); } catch (e) {}
-        }
-        requestAnimationFrame(function () {
-          if (!tourRun || tourRun.phase !== "steps") return;
-          var rect = tourPlaceSpotlight(els);
-          tourPlaceCaption(rect);
-        });
-      } else {
-        tourSetFullDim();
-        tourPlaceCaption(null);
-      }
-      if (mode === "action" && els) {
-        tourRun.awaitSel = typeof step.clickSel === "function" ? step.clickSel() : step.clickSel;
-        tourRun.awaitStep = step;
-      } else {
-        tourRun.awaitSel = null;
-        tourRun.awaitStep = null;
-      }
-      if (step.onEnter) step.onEnter();
+      if (!els) { tourPresentStep(step, null, false); return; }
+      tourEnsureVisible(step, els, function (visible) {
+        if (!tourRun || tourRun.phase !== "steps") return;
+        tourPresentStep(step, els, visible);
+      });
     });
+  }
+
+  function tourPresentStep(step, els, visible) {
+    var cap = $("tour-caption");
+    if (!cap) return;
+    var text = $("tour-cap-text");
+    if (text) text.textContent = typeof step.caption === "function" ? step.caption(!!els) : step.caption;
+    var count = $("tour-cap-step");
+    if (count) count.textContent = "Step " + step.n + " of " + step.total;
+    var nextBtn = $("tour-cap-next");
+    // A step whose target never appeared — or appeared but
+    // could not be made visible (fix-batch 190) — becomes
+    // informational (§3): same caption, with Next, instead of
+    // stalling. A step may also decide its mode at show time
+    // (the sheet step: action while the sheet is closed,
+    // informational once it is already open — tapping then
+    // would close it, not open it, and the tour never teaches
+    // the wrong direction).
+    var mode = step.dynamicMode ? step.dynamicMode() : step.mode;
+    var informational = mode !== "action" || !els || !visible;
+    if (nextBtn) nextBtn.classList.toggle("hidden", !informational);
+    cap.classList.remove("hidden");
+    if (els && visible) {
+      tourRun.currentEls = els;
+      var first = els[0];
+      if (first && !step.noScroll && first.scrollIntoView) {
+        try { first.scrollIntoView({ block: "center", behavior: "auto" }); } catch (e) {}
+      }
+      requestAnimationFrame(function () {
+        if (!tourRun || tourRun.phase !== "steps") return;
+        var rect = tourPlaceSpotlight(els);
+        tourPlaceCaption(rect);
+      });
+    } else {
+      tourSetFullDim();
+      tourPlaceCaption(null);
+    }
+    if (mode === "action" && els && visible) {
+      tourRun.awaitSel = typeof step.clickSel === "function" ? step.clickSel() : step.clickSel;
+      tourRun.awaitStep = step;
+    } else {
+      tourRun.awaitSel = null;
+      tourRun.awaitStep = null;
+    }
+    if (step.onEnter) step.onEnter();
   }
 
   // The caption listens for the highlighted control's REAL
