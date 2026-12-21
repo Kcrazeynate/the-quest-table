@@ -2970,14 +2970,18 @@
      character data), using these exact versioned URLs so the
      30-day immutable cache rules in _headers keep working. -->
 <!-- Guided tour overlay: four dim pieces leave a real hole over
-     the highlighted control, so the player's tap lands on the
-     control itself, never on a tour overlay. -->
+     the highlighted control on ACTION steps, so the player's tap
+     lands on the control itself, never on a tour overlay. On
+     look-only steps the hole is covered instead (tour-dim-hole):
+     the ring still shows, but a tap lands on the cover and does
+     nothing — highlighting is not an invitation (fix-batch 192). -->
 <div id="tour-root" class="hidden" aria-hidden="true">
   <div class="tour-dim" id="tour-dim-top"></div>
   <div class="tour-dim" id="tour-dim-bottom"></div>
   <div class="tour-dim" id="tour-dim-left"></div>
   <div class="tour-dim" id="tour-dim-right"></div>
   <div id="tour-ring" class="hidden"></div>
+  <div id="tour-dim-hole" class="hidden"></div>
   <div id="tour-caption" class="card hidden">
     <p id="tour-cap-text"></p>
     <p class="meta" id="tour-cap-step"></p>
