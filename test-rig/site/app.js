@@ -36,6 +36,11 @@
   var myCampaigns = [];         // campaigns rows for myMemberships
   var currentCampaign = null;   // the active campaign row { id, name }
   var currentRole = null;       // 'owner' | 'dm' | 'player' | null
+  // Fix-batch 215: the campaign the user deliberately opened during
+  // this page session, recorded by switchCampaignInPlace and honoured
+  // by resolveActiveCampaignId. In-memory only: it is always null on
+  // a fresh page load, so the sign-in restore rules never see it.
+  var deliberateViewCampaignId = null;
   var appStarted = false;       // true once initApp has run (v241: enterApp is now called from the gate too, so guard against binding the app handlers twice)
 
   // ---------- parties (Phase 4) ----------
@@ -1123,6 +1128,19 @@
   }
 
   function resolveActiveCampaignId() {
+    // Fix-batch 215: a campaign deliberately opened during this page
+    // session wins over every restore rule below — including a
+    // finished one, which the saved-id rule further down would
+    // otherwise discard as stale. The marker is in-memory only and
+    // always null on a fresh page load, so a sign-in (or a returning
+    // session) resolves exactly as it always has: a device whose
+    // saved campaign is finished still lands on the party's active
+    // campaign. Only an explicit in-session switch sets the marker.
+    if (deliberateViewCampaignId) {
+      var deliberateCampaign = null;
+      myCampaigns.forEach(function (c) { if (c.id === deliberateViewCampaignId) deliberateCampaign = c; });
+      if (deliberateCampaign) return deliberateCampaign.id;
+    }
     var saved = null;
     try { saved = localStorage.getItem(ACTIVE_CAMPAIGN_KEY); } catch (e) {}
     if (saved) {
@@ -1216,6 +1234,15 @@
   // cannot be re-read, or the new campaign is not the one resolved,
   // fall back to the old reload, which is the known-good recovery.
   async function switchCampaignInPlace(id) {
+    // Fix-batch 215: every in-place switch is a deliberate choice of
+    // exactly this campaign (each caller saves the same id via
+    // setActiveCampaign first), so record it as this session's
+    // deliberate view before the membership reload re-resolves.
+    // Without this, the resolver's finished-campaign guard discarded
+    // the choice for a completed campaign, the guard below reloaded
+    // the page, and a finished campaign's View bounced back to the
+    // party's active campaign — leaving Reopen campaign unreachable.
+    deliberateViewCampaignId = id;
     var ok = await loadMyMemberships();
     if (!ok || !currentCampaign || currentCampaign.id !== id) { location.reload(); return; }
     // Per-campaign caches: the next tab open or music read rebuilds
@@ -7649,11 +7676,24 @@ function noteAchievements() {
       completeBtn.textContent = done ? "Reopen campaign" : "Mark campaign complete";
       completeBtn.onclick = async function () {
         // Reopening is a deliberate act, named before it happens
-        // (fix 188): the one act clears the completed mark and
-        // makes this campaign the table's active campaign again.
+        // (fix 188): the one act clears the completed mark. It
+        // makes this campaign the table's active campaign again
+        // only when the table is holding; when another campaign
+        // has since been placed, that campaign stays active and
+        // the confirm says so (Nathan's F1 ruling, 2026-12-21).
         if (done) {
           var reopenName = (currentCampaign && currentCampaign.name) || "this campaign";
-          var reopenOk = await appConfirm("Reopen " + reopenName + "? It becomes the table's active campaign again.", "Reopen campaign", "Cancel");
+          var reopenParty = campaignParty(currentCampaign);
+          var reopenActiveId = reopenParty ? reopenParty.active_campaign_id : null;
+          var reopenMsg;
+          if (!reopenActiveId || reopenActiveId === currentCampaign.id) {
+            reopenMsg = "Reopen " + reopenName + "? It becomes the table's active campaign again.";
+          } else {
+            var reopenActiveName = "";
+            myCampaigns.forEach(function (c) { if (c.id === reopenActiveId) reopenActiveName = c.name || ""; });
+            reopenMsg = "Reopen " + reopenName + "? " + (reopenActiveName || "Another campaign") + " stays the table's active campaign. You can switch to " + reopenName + " afterwards from its campaign card.";
+          }
+          var reopenOk = await appConfirm(reopenMsg, "Reopen campaign", "Cancel");
           if (!reopenOk) return;
         }
         // The Phase 4 guard trigger blocks direct completed_at writes,
@@ -21289,9 +21329,10 @@ function noteAchievements() {
   // Rest rules (also in the item 5 report): a long rest clears
   // every condition except exhaustion, which drops one level (and
   // ends at zero), and petrified, which takes magic to undo. A
-  // short rest clears nothing on its own. No rest button exists
-  // yet (Order item 7 builds them); these are the rules it will
-  // apply, kept here so the tracker and the buttons share them.
+  // short rest clears nothing on its own. The rest buttons
+  // (Order item 7) apply these same rules server-side — the SQL
+  // rest_conditions_after mirrors this helper — kept in step so
+  // the tracker and the buttons share them.
   function condAfterRest(conditions, kind) {
     var list = condList(conditions);
     if (kind !== "long") return list;
@@ -25346,6 +25387,34 @@ function noteAchievements() {
         escapeHtml(hdChar ? (hdChar.name || "someone") : "someone") + ' · ' +
         escapeHtml(HEAL_METHOD_LABELS[hdNow.method] || hdNow.method) + ' — tap to change</div>';
     }
+    // Rests (Order item 7): Short/Long Rest buttons on the sheet
+    // (the owner on their own, the DM on any), gone while a battle
+    // is running — the same precedent as the HP buttons above. At
+    // 0 HP the buttons give way to a plain note: resting is not
+    // how a downed character gets back up. A party short rest can
+    // also leave a hit-dice prompt waiting on this sheet.
+    var restHtml = '';
+    if (canEdit && !isNpc) {
+      var restPrompt = restPromptByChar[c.id];
+      if (restPrompt && !inCombat) {
+        restHtml += '<div class="rest-prompt-banner"><p>The party took a short rest, and ' +
+          escapeHtml(c.name || "this character") + ' can still roll hit dice for it.</p>' +
+          '<button type="button" class="small" data-mode="interact" data-rest-prompt data-player="' + p.player + '">Roll hit dice</button></div>';
+      }
+      if (!inCombat) {
+        if (displayHp <= 0) {
+          restHtml += '<p class="meta">Too hurt to rest — resting needs at least 1 HP, so healing comes first.</p>';
+        } else {
+          restHtml += '<div class="rest-actions"><span>Rest</span> ' +
+            '<button type="button" class="small" data-mode="interact" data-rest-open="short" data-player="' + p.player + '">Short rest</button> ' +
+            '<button type="button" class="small" data-mode="interact" data-rest-open="long" data-player="' + p.player + '">Long rest</button>' +
+            (restPoolUserIds().length >= 2
+              ? ' <button type="button" class="small" data-mode="interact" data-rest-party data-player="' + p.player + '">Party rest</button>'
+              : '') +
+            '</div>';
+        }
+      }
+    }
     var sheetTabs = '<div class="row profile-tabs char-sheet-tabs" role="tablist">' +
       '<button type="button" class="profile-tab active" data-char-sheet-tab="basics">Basics</button>' +
       '<button type="button" class="profile-tab" data-char-sheet-tab="combat">Combat</button>' +
@@ -25376,6 +25445,7 @@ function noteAchievements() {
       hdBtns + '</div>' +
       '<div class="death-saves"><span>Death Saves</span><span class="ds-group"><span class="ds-label">Success</span>' + deathSaveDots(c, "success", p.player) + '</span><span class="ds-group"><span class="ds-label">Failure</span>' + deathSaveDots(c, "failure", p.player) + '</span></div>' +
       healActionsHtml +
+      restHtml +
       '<div class="cond-section" data-cond-scope><p><strong>Conditions</strong></p>' +
       condChipsHtml(dispConds, dispConc, canEdit && !inCombat, ' data-player="' + p.player + '"', speedFor(c.race)) +
       '<div class="cond-info hidden" data-cond-info></div>' +
@@ -25634,6 +25704,21 @@ function noteAchievements() {
     root.querySelectorAll("[data-help-up]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         helpUp(btn.dataset.helpUp);
+      });
+    });
+    root.querySelectorAll("[data-rest-open]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openRestPanel(btn.dataset.player, btn.dataset.restOpen, "solo");
+      });
+    });
+    root.querySelectorAll("[data-rest-party]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openRestPanel(btn.dataset.player, null, "party");
+      });
+    });
+    root.querySelectorAll("[data-rest-prompt]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openRestPanel(btn.dataset.player, "short", "prompt");
       });
     });
     root.querySelectorAll("[data-give-potion]").forEach(function (btn) {
@@ -26344,6 +26429,313 @@ function noteAchievements() {
     if (res.data && res.data.campaign_completed) {
       await loadCampaigns();
       appAlert("That was the last open quest, so the campaign is complete.");
+    }
+  }
+
+  // ---------- rests (Order item 7) ----------
+  // Short and Long Rest buttons live on the character sheet (the
+  // owner on their own, the DM on any). The panel opens on the
+  // hit-dice prompt — the player rolls their own dice, one at a
+  // time, on BOTH rests (Nathan's standing ruling, 2026-12-17) —
+  // and one Finish tap applies the rest itself as a single
+  // recorded change through the rest RPCs (the doors verify
+  // ownership, keep battles and 0 HP out, and write the rest's
+  // Campaign Log entry server-side). Class feature uses (Rage,
+  // Bardic Inspiration, and the rest) are not tracked anywhere
+  // in the app, so a rest neither restores them nor says it does.
+  //
+  // A party rest runs on ready-presses: everyone with a character
+  // at the table presses ready, and the rest applies on its own;
+  // a majority lets a DM start it; after the wait below, the
+  // proposer or a DM can move it forward.
+  // REST_FORCE_WAIT_MS is 10 minutes, Nathan's number (2026-12-21);
+  // Nathan's number. The server holds the same value as
+  // v_force_wait in apply_party_rest; the two must agree.
+  var REST_FORCE_WAIT_MS = 10 * 60 * 1000;
+
+  var restPanelState = null; // { player, charId, kind, mode, revision, hp, maxHp, diceLeft }
+  var restProposal = null;   // { row, votes: [userId] } for the active campaign
+  var restPromptByChar = {}; // character_id -> unresolved rest_prompts row
+  var restStateSig = "";
+
+  // The voting pool, mirroring the server's rest_pool: one vote
+  // per account among the approved, seated player characters at
+  // this table. A DM who plays a character votes as a player.
+  function restPoolUserIds() {
+    var seen = {};
+    Object.keys(charByPlayer).forEach(function (k) {
+      var c = charByPlayer[k];
+      if (!c || !c.user_id || c.dismissed || c.join_mode === "pending") return;
+      if (c.status && c.status !== "approved") return;
+      if (isNpcPlayer(c.player)) return;
+      seen[c.user_id] = true;
+    });
+    return Object.keys(seen);
+  }
+
+  function restCharByUser(userId) {
+    var found = null;
+    Object.keys(charByPlayer).forEach(function (k) {
+      if (!found && charByPlayer[k] && charByPlayer[k].user_id === userId) found = charByPlayer[k];
+    });
+    return found;
+  }
+
+  async function loadRestState() {
+    if (!configured || !db || !currentUser || !campaignId()) {
+      if (restProposal || Object.keys(restPromptByChar).length) {
+        restProposal = null;
+        restPromptByChar = {};
+        renderRestBars();
+      }
+      return;
+    }
+    var pres = await db.from("rest_proposals")
+      .select("*")
+      .eq("campaign_id", campaignId())
+      .eq("status", "open")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    var prop = (!pres.error && pres.data && pres.data[0]) || null;
+    var votes = [];
+    if (prop) {
+      var vres = await db.from("rest_votes").select("user_id").eq("proposal_id", prop.id);
+      if (!vres.error && vres.data) votes = vres.data.map(function (r) { return r.user_id; });
+    }
+    restProposal = prop ? { row: prop, votes: votes } : null;
+    var qres = await db.from("rest_prompts").select("*").is("resolved_at", null);
+    var byChar = {};
+    if (!qres.error && qres.data) {
+      qres.data.forEach(function (r) {
+        // Only prompts for characters at this table render here.
+        Object.keys(charByPlayer).forEach(function (k) {
+          if (charByPlayer[k] && charByPlayer[k].id === r.character_id) byChar[r.character_id] = r;
+        });
+      });
+    }
+    restPromptByChar = byChar;
+    renderRestBars();
+    // A changed proposal/prompt picture can mean a card needs its
+    // prompt banner (or needs it gone): re-render the cards, but
+    // only when the picture actually changed.
+    var sig = (prop ? prop.id + ":" + votes.length : "-") + "|" + Object.keys(byChar).sort().join(",");
+    if (restStateSig && sig !== restStateSig) loadCharacters();
+    restStateSig = sig;
+  }
+
+  function renderRestBars() {
+    var html = "";
+    if (restProposal && currentUser) {
+      var row = restProposal.row;
+      var pool = restPoolUserIds();
+      var ready = restProposal.votes.length;
+      var proposer = restCharByUser(row.proposed_by);
+      var proposerName = proposer ? (proposer.name || "A player") : "A player";
+      var iAmPool = pool.indexOf(currentUser.id) >= 0;
+      var iVoted = restProposal.votes.indexOf(currentUser.id) >= 0;
+      var majority = pool.length > 0 && ready * 2 > pool.length;
+      var waitPassed = (Date.now() - new Date(row.created_at).getTime()) >= REST_FORCE_WAIT_MS;
+      var iCanDm = isPartyDm(tableId());
+      html = '<div class="rest-vote"><p><strong>' + escapeHtml(proposerName) + '</strong> proposed a ' +
+        (row.kind === "long" ? "long" : "short") + ' rest for the party. ' +
+        ready + ' of ' + pool.length + ' ready.</p><div class="row">' +
+        (iAmPool && !iVoted
+          ? '<button type="button" data-mode="interact" data-rest-vote="' + row.id + '">I\u2019m ready to rest</button>'
+          : '') +
+        (iVoted ? '<span class="meta">You\u2019re ready.</span>' : '') +
+        (majority && iCanDm
+          ? '<button type="button" data-mode="interact" data-rest-apply="dm" data-rest-proposal="' + row.id + '">Rest the party</button>'
+          : '') +
+        (waitPassed && (row.proposed_by === currentUser.id || iCanDm)
+          ? '<button type="button" data-mode="interact" data-rest-apply="force" data-rest-proposal="' + row.id + '">Move the rest forward</button>'
+          : '') +
+        ((row.proposed_by === currentUser.id || iCanDm)
+          ? '<button type="button" data-mode="interact" data-rest-cancel="' + row.id + '">Cancel the proposal</button>'
+          : '') +
+        '</div></div>';
+    }
+    ["rest-vote-bar", "aichat-rest-bar"].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.innerHTML = html;
+      el.querySelectorAll("[data-rest-vote]").forEach(function (btn) {
+        btn.addEventListener("click", function () { voteRest(btn.dataset.restVote); });
+      });
+      el.querySelectorAll("[data-rest-apply]").forEach(function (btn) {
+        btn.addEventListener("click", function () { applyRestProposal(btn.dataset.restProposal, btn.dataset.restApply); });
+      });
+      el.querySelectorAll("[data-rest-cancel]").forEach(function (btn) {
+        btn.addEventListener("click", function () { cancelRestProposal(btn.dataset.restCancel); });
+      });
+    });
+  }
+
+  async function voteRest(proposalId) {
+    var res = await db.rpc("vote_party_rest", { p_proposal_id: proposalId });
+    if (res.error) { appAlert(gateErrorMessage(res.error) || "Could not record your press."); return; }
+    await loadRestState();
+    if (res.data && res.data.applied) { loadCharacters(); loadLogEntries(); }
+  }
+
+  async function applyRestProposal(proposalId, via) {
+    var res = await db.rpc("apply_party_rest", { p_proposal_id: proposalId, p_via: via });
+    if (res.error) { appAlert(gateErrorMessage(res.error) || "Could not start the rest."); return; }
+    await loadRestState();
+    loadCharacters();
+    loadLogEntries();
+  }
+
+  async function cancelRestProposal(proposalId) {
+    var res = await db.rpc("cancel_party_rest", { p_proposal_id: proposalId });
+    if (res.error) { appAlert(gateErrorMessage(res.error) || "Could not cancel the proposal."); return; }
+    await loadRestState();
+  }
+
+  function openRestPanel(player, kind, mode) {
+    var modal = $("rest-modal");
+    if (!modal) return;
+    var c = charByPlayer[player];
+    if (!c) return;
+    restPanelState = {
+      player: player, charId: c.id, kind: kind, mode: mode,
+      revision: (c.revision === null || c.revision === undefined) ? 0 : c.revision,
+      hp: c.hp || 0, maxHp: (c.max_hp === null || c.max_hp === undefined) ? (c.hp || 0) : c.max_hp,
+      diceLeft: hitDiceLeft(c)
+    };
+    $("rest-result").innerHTML = "";
+    var finishBtn = $("rest-finish");
+    var doneBtn = $("rest-done");
+    finishBtn.classList.toggle("hidden", mode !== "solo");
+    doneBtn.classList.toggle("hidden", mode !== "prompt");
+    if (mode === "party") {
+      $("rest-title").textContent = "Party rest";
+      $("rest-note").textContent = "Propose a rest for the whole party. Everyone with a character at the table presses ready; when everyone is ready, the rest happens on its own. If most of the party is ready, the DM can start it.";
+      $("rest-dice").innerHTML =
+        '<div class="row"><button type="button" id="rest-propose-short">Propose a short rest</button>' +
+        '<button type="button" id="rest-propose-long">Propose a long rest</button></div>';
+      $("rest-propose-short").onclick = function () { proposeRest("short"); };
+      $("rest-propose-long").onclick = function () { proposeRest("long"); };
+    } else {
+      $("rest-title").textContent = (kind === "long" ? "Long rest" : "Short rest") + " — " + (c.name || "Character");
+      $("rest-note").textContent = mode === "prompt"
+        ? "The party took a short rest. Roll any hit dice you want for it, then tap Done."
+        : (kind === "long"
+          ? "Finishing the rest brings HP back to full, clears temporary HP, and returns every spell slot. Concentration ends, and most conditions clear; exhaustion drops one level."
+          : "Finishing the rest records it in the Campaign Log." +
+            (classKey(c.class) === "warlock" ? " Your pact slots come back." : ""));
+      renderRestDice();
+    }
+    $("rest-finish").onclick = finishRest;
+    $("rest-done").onclick = doneRestPrompts;
+    $("rest-cancel").onclick = closeRestPanel;
+    modal.classList.remove("hidden");
+  }
+
+  function closeRestPanel() {
+    var modal = $("rest-modal");
+    if (modal) modal.classList.add("hidden");
+    restPanelState = null;
+  }
+
+  function renderRestDice() {
+    var st = restPanelState;
+    if (!st) return;
+    var c = charByPlayer[st.player];
+    if (!c) return;
+    var die = hitDieFor(c);
+    var conMod = abilityMod(c.con);
+    var box = $("rest-dice");
+    var line = '<p>Hit dice: ' + st.diceLeft + ' of ' + hitDiceTotal(c) + ' left (d' + die + '). ' +
+      'HP ' + st.hp + ' of ' + st.maxHp + '.</p>';
+    if (st.hp >= st.maxHp) {
+      line += '<p class="meta">HP is already full — no need to roll.</p>';
+    } else if (st.diceLeft <= 0) {
+      line += '<p class="meta">No hit dice left to roll.</p>';
+    } else {
+      line += '<p class="meta">Roll one die at a time. Each roll heals the roll ' +
+        (conMod > 0 ? '+ ' + conMod : conMod < 0 ? '− ' + Math.abs(conMod) : '+ 0') +
+        ' for Constitution.</p>' +
+        '<button type="button" id="rest-roll">Roll a hit die (d' + die + ')</button>';
+    }
+    box.innerHTML = line;
+    var rollBtn = $("rest-roll");
+    if (rollBtn) rollBtn.onclick = rollRestDie;
+  }
+
+  async function rollRestDie() {
+    var st = restPanelState;
+    if (!st) return;
+    var c = charByPlayer[st.player];
+    if (!c) return;
+    var die = hitDieFor(c);
+    var roll = rollDie(die);
+    var res = await db.rpc("rest_spend_hit_die", {
+      p_character_id: st.charId, p_expected_revision: st.revision, p_roll: roll
+    });
+    if (res.error) {
+      appAlert(gateErrorMessage(res.error) || "Could not spend that hit die.");
+      return;
+    }
+    var d = res.data || {};
+    st.revision = d.revision;
+    st.hp = d.hp;
+    st.diceLeft = d.dice_left;
+    var result = $("rest-result");
+    result.innerHTML += '<p>Rolled ' + d.roll +
+      (d.con_mod > 0 ? ' + ' + d.con_mod : d.con_mod < 0 ? ' − ' + Math.abs(d.con_mod) : '') +
+      ' → +' + d.healed + ' HP. HP is now ' + d.hp + ' of ' + st.maxHp + '.</p>';
+    // The roll belongs in the dice log, credited to the character
+    // (fix-batch 170 resolves the character from the roller name).
+    saveRoll(shortCharName(c.name || st.player), "Hit die", d.healed,
+      "d" + die + " rolled " + d.roll +
+      (d.con_mod > 0 ? " + " + d.con_mod : d.con_mod < 0 ? " - " + Math.abs(d.con_mod) : "") +
+      " → +" + d.healed + " HP", d.roll);
+    renderRestDice();
+    loadCharacters();
+  }
+
+  async function finishRest() {
+    var st = restPanelState;
+    if (!st) return;
+    var res = await db.rpc("apply_character_rest", {
+      p_character_id: st.charId, p_rest_kind: st.kind, p_expected_revision: st.revision
+    });
+    if (res.error) {
+      appAlert(gateErrorMessage(res.error) || "Could not finish the rest.");
+      return;
+    }
+    closeRestPanel();
+    loadCharacters();
+    loadLogEntries();
+    loadRestState();
+  }
+
+  async function doneRestPrompts() {
+    var st = restPanelState;
+    if (!st) return;
+    var res = await db.rpc("resolve_rest_prompts", { p_character_id: st.charId });
+    if (res.error) {
+      appAlert(gateErrorMessage(res.error) || "Could not settle the hit dice.");
+      return;
+    }
+    closeRestPanel();
+    await loadRestState();
+    loadCharacters();
+  }
+
+  async function proposeRest(kind) {
+    var res = await db.rpc("propose_party_rest", { p_campaign_id: campaignId(), p_kind: kind });
+    if (res.error) {
+      appAlert(gateErrorMessage(res.error) || "Could not propose the rest.");
+      return;
+    }
+    closeRestPanel();
+    await loadRestState();
+    if (res.data && res.data.applied) {
+      loadCharacters();
+      loadLogEntries();
+    } else {
+      appAlert("Rest proposed. The ready bar is at the top of the Characters tab and in AI Chat.");
     }
   }
 
@@ -36194,6 +36586,11 @@ function noteAchievements() {
     // character_changes on some clients too, so the automatic
     // animations need the same 3-second fallback.
     setInterval(pollCharacterChanges, 3000);
+    // Rest state poll (Order item 7): party-rest proposals, votes
+    // and hit-dice prompts ride the same 3-second fallback as the
+    // character changes, so a ready-press on another phone shows
+    // up here without a reload.
+    setInterval(function () { loadRestState(); }, 3000);
     // Achievement pop poll (v424): a badge the signed-in user earns
     // while this client is open pops as a DM-style overlay. There is
     // no Realtime feed for awards; the poll is the only path, on the
