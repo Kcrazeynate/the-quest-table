@@ -1,0 +1,1 @@
+update auth.users set encrypted_password = crypt('TestRig-2026!x', gen_salt('bf')), updated_at = now() where email='rig-pend@test.local'; select 'touched' as r;
