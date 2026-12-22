@@ -1794,6 +1794,11 @@
     list.innerHTML = myParties.map(function (p) {
       var active = null;
       myCampaigns.forEach(function (c) { if (c.id === p.active_campaign_id) active = c; });
+      // Holding state (fix 188): a completed campaign is never
+      // the table's active campaign, even if a stale pointer
+      // still names it — the table is between campaigns until
+      // the next one is placed on it.
+      if (active && active.completed_at) active = null;
       var dm = p.role === "dm";
       var members = memberRows.filter(function (m) { return m.party_id === p.id; });
       var memberHtml = members.length
@@ -7643,6 +7648,27 @@ function noteAchievements() {
       completeBtn.disabled = false;
       completeBtn.textContent = done ? "Reopen campaign" : "Mark campaign complete";
       completeBtn.onclick = async function () {
+        // Reopening is a deliberate act, named before it happens
+        // (fix 188): the one act clears the completed mark. It
+        // makes this campaign the table's active campaign again
+        // only when the table is holding; when another campaign
+        // has since been placed, that campaign stays active and
+        // the confirm says so (Nathan's F1 ruling, 2026-12-21).
+        if (done) {
+          var reopenName = (currentCampaign && currentCampaign.name) || "this campaign";
+          var reopenParty = campaignParty(currentCampaign);
+          var reopenActiveId = reopenParty ? reopenParty.active_campaign_id : null;
+          var reopenMsg;
+          if (!reopenActiveId || reopenActiveId === currentCampaign.id) {
+            reopenMsg = "Reopen " + reopenName + "? It becomes the table's active campaign again.";
+          } else {
+            var reopenActiveName = "";
+            myCampaigns.forEach(function (c) { if (c.id === reopenActiveId) reopenActiveName = c.name || ""; });
+            reopenMsg = "Reopen " + reopenName + "? " + (reopenActiveName || "Another campaign") + " stays the table's active campaign. You can switch to " + reopenName + " afterwards from its campaign card.";
+          }
+          var reopenOk = await appConfirm(reopenMsg, "Reopen campaign", "Cancel");
+          if (!reopenOk) return;
+        }
         // The Phase 4 guard trigger blocks direct completed_at writes,
         // so mark it complete through the RPC. Before the Phase 4
         // migration the RPC does not exist yet; fall back to the direct
@@ -14025,7 +14051,7 @@ function noteAchievements() {
     // job must not block the start.
     if (starter.quests) {
       for (var qi = 0; qi < starter.quests.length; qi++) {
-        try { await db.rpc("create_quest", { p_campaign_id: newCampaignId, p_title: starter.quests[qi].title, p_description: starter.quests[qi].description || null }); } catch (e) { /* keep starting */ }
+        try { await db.rpc("create_quest", { p_campaign_id: newCampaignId, p_title: starter.quests[qi].title, p_description: starter.quests[qi].description || null, p_giver: starter.quests[qi].giver || null, p_reward_gold: typeof starter.quests[qi].reward_gold === "number" ? starter.quests[qi].reward_gold : null, p_reward_xp: typeof starter.quests[qi].reward_xp === "number" ? starter.quests[qi].reward_xp : null }); } catch (e) { /* keep starting */ }
       }
     }
     // The host's role in this campaign (v257): Player or Dungeon
@@ -23641,6 +23667,7 @@ function noteAchievements() {
       bossSeen: {},      // combatant id -> true
       bossDown: {},      // combatant id -> true (seen at 0 HP)
       enemySeen: {},     // enemy combatant id -> true (auto Victory/Defeat)
+      enemyMemory: {},   // enemy combatant id -> { name, hp } last seen (item 8: XP pricing remembers enemies who left the tracker)
       partyDownSeen: false, // any party-side combatant seen at 0 HP
       terminalSent: false,  // this client already asked for Victory/Defeat
       key: null          // earliest combatant created_at = battle key
@@ -23650,7 +23677,10 @@ function noteAchievements() {
     if (!battleTrack) return;
     combatants.forEach(function (c) {
       if (c.side === "party" && c.hp <= 0) battleTrack.anyoneDropped = true;
-      if (c.side === "enemy") battleTrack.enemySeen[c.id] = true;
+      if (c.side === "enemy") {
+        battleTrack.enemySeen[c.id] = true;
+        battleTrack.enemyMemory[c.id] = { name: c.name, hp: c.hp };
+      }
       if (c.side === "party" && c.hp <= 0) battleTrack.partyDownSeen = true;
       if (c.is_boss) {
         battleTrack.bossSeen[c.id] = true;
@@ -26171,9 +26201,15 @@ function noteAchievements() {
     }
     list.innerHTML = rows.map(function (quest) {
       var done = quest.status === "Done";
+      var rewardParts = [];
+      if (quest.reward_gold) rewardParts.push(quest.reward_gold + " gold");
+      if (quest.reward_xp) rewardParts.push(quest.reward_xp + " XP");
       return '<div class="card">' +
         '<p class="title">' + escapeHtml(quest.title) + ' <span class="badge' + (done ? " done" : "") + '">' + escapeHtml(quest.status) + '</span></p>' +
         '<p>' + escapeHtml(quest.description || "") + '</p>' +
+        (quest.giver ? '<p class="meta">Given by ' + escapeHtml(quest.giver) + '</p>' : '') +
+        (rewardParts.length ? '<p class="meta">Reward: ' + escapeHtml(rewardParts.join(" · ")) + ' each</p>' : '') +
+        (quest.reward_paid_at ? '<p class="meta">Reward paid.</p>' : '') +
         '<p class="meta">' + escapeHtml(fmtTime(quest.created_at)) + '</p>' +
         // Quests are DM-only to change (see the Security section of
         // PHASE-1-DESIGN.md): players see the list, the DM gets the buttons.
@@ -26190,6 +26226,16 @@ function noteAchievements() {
       btn.addEventListener("click", async function () {
         if (!isActingDm()) return; // quests are DM-only
         var next = btn.dataset.status === "Done" ? "Active" : "Done";
+        // Completing a quest opens the payment sheet first (item
+        // 8): the DM confirms who gets how much, or marks it done
+        // without paying. It never pays on a bare tap. Marking a
+        // quest Active again stays the plain flip it has always
+        // been — no money moves on a reopen.
+        if (next === "Done") {
+          var quest = null;
+          questRows.forEach(function (q) { if (q.id === btn.dataset.questToggle) quest = q; });
+          if (quest) { openQuestComplete(quest); return; }
+        }
         var qres = await db.rpc("set_quest_status", { p_quest_id: btn.dataset.questToggle, p_status: next });
         if (qres.error) appAlert(gateErrorMessage(qres.error) || "Could not update the quest.");
         loadQuests();
@@ -26206,6 +26252,114 @@ function noteAchievements() {
     });
   }
 
+  // ---------- quest completion sheet (item 8) ----------
+  // Mark Done opens this sheet: every approved character at the
+  // table, ticked, at the quest's full stated reward each, all
+  // editable. "Complete quest" pays through the guarded
+  // complete_quest RPC (status + payout + Log entry + paid
+  // stamp in one transaction); "Mark done without paying" is
+  // the escape. A quest whose reward is already paid shows that,
+  // and paying again takes the pay-again tick on this sheet.
+  var questCompleteState = null;
+
+  async function openQuestComplete(quest) {
+    var modal = $("quest-complete-modal");
+    if (!modal) return;
+    questCompleteState = { quest: quest };
+    $("quest-complete-note").textContent = "Completing " + (quest.title || "this quest") + " pays the reward to each ticked character. Unticking a character leaves them out; the amounts can be changed for anyone.";
+    var lastOpen = questRows.filter(function (q) { return q.status === "Active" && q.id !== quest.id; }).length === 0;
+    var warn = $("quest-complete-warn");
+    if (lastOpen) {
+      warn.textContent = "This is the last open quest — finishing it completes the campaign.";
+      warn.classList.remove("hidden");
+    } else {
+      warn.textContent = "";
+      warn.classList.add("hidden");
+    }
+    var paidNote = $("quest-complete-paid");
+    if (quest.reward_paid_at) {
+      paidNote.innerHTML = 'The reward for this quest was paid on ' + escapeHtml(fmtTime(quest.reward_paid_at)) + '. ' +
+        '<label><input type="checkbox" id="quest-complete-again"> Pay the reward again</label>';
+      paidNote.classList.remove("hidden");
+    } else {
+      paidNote.innerHTML = "";
+      paidNote.classList.add("hidden");
+    }
+    var list = $("quest-complete-list");
+    list.innerHTML = '<p class="meta">Loading the table\u2019s characters\u2026</p>';
+    modal.classList.remove("hidden");
+    var chars = [];
+    var res = await db.from("characters")
+      .select("id, player, name, status, join_mode, dismissed")
+      .eq("party_id", tableId());
+    if (!res.error && res.data) {
+      chars = res.data.filter(function (c) {
+        return !isNpcPlayer(c.player) && c.join_mode !== "pending" && !c.dismissed && c.status === "approved";
+      });
+    }
+    if (!questCompleteState || questCompleteState.quest.id !== quest.id) return; // sheet closed or moved on
+    if (!chars.length) {
+      list.innerHTML = '<p class="empty">No approved characters at this table to pay. The quest can still be marked done without paying.</p>';
+    } else {
+      list.innerHTML = chars.map(function (c) {
+        return '<div class="quest-pay-row">' +
+          '<label><input type="checkbox" class="quest-pay-tick" data-char-id="' + c.id + '" checked> ' + escapeHtml(c.name || c.player) + '</label> ' +
+          '<label>Gold <input type="number" class="quest-pay-gold" data-char-id="' + c.id + '" min="0" step="1" value="' + (quest.reward_gold || "") + '" placeholder="0"></label> ' +
+          '<label>XP <input type="number" class="quest-pay-xp" data-char-id="' + c.id + '" min="0" step="1" value="' + (quest.reward_xp || "") + '" placeholder="0"></label>' +
+          '</div>';
+      }).join("");
+    }
+    $("quest-complete-pay").onclick = function () { submitQuestComplete(true); };
+    $("quest-complete-nopay").onclick = function () { submitQuestComplete(false); };
+    $("quest-complete-cancel").onclick = closeQuestComplete;
+  }
+
+  function closeQuestComplete() {
+    var modal = $("quest-complete-modal");
+    if (modal) modal.classList.add("hidden");
+    questCompleteState = null;
+  }
+
+  async function submitQuestComplete(pay) {
+    if (!questCompleteState) return;
+    var quest = questCompleteState.quest;
+    var payouts = null;
+    var payAgain = false;
+    if (pay) {
+      var againBox = $("quest-complete-again");
+      payAgain = !!(againBox && againBox.checked);
+      // Already paid and no deliberate pay-again: complete
+      // without paying (the RPC enforces the same rule).
+      if (!(quest.reward_paid_at && !payAgain)) {
+        payouts = [];
+        var bad = false;
+        document.querySelectorAll("#quest-complete-list .quest-pay-row").forEach(function (row) {
+          var tick = row.querySelector(".quest-pay-tick");
+          if (!tick || !tick.checked) return;
+          var goldEl = row.querySelector(".quest-pay-gold");
+          var xpEl = row.querySelector(".quest-pay-xp");
+          var gold = goldEl && goldEl.value !== "" ? parseInt(goldEl.value, 10) : 0;
+          var xp = xpEl && xpEl.value !== "" ? parseInt(xpEl.value, 10) : 0;
+          if (isNaN(gold) || isNaN(xp) || gold < 0 || xp < 0) { bad = true; return; }
+          if (gold > 0 || xp > 0) payouts.push({ character_id: tick.dataset.charId, gold: gold, xp: xp });
+        });
+        if (bad) { appAlert("Reward amounts cannot be negative."); return; }
+        if (!payouts.length) payouts = null;
+      }
+    }
+    var res = await db.rpc("complete_quest", { p_quest_id: quest.id, p_payouts: payouts, p_pay_again: payAgain });
+    if (res.error) {
+      appAlert(gateErrorMessage(res.error) || "Could not complete the quest.");
+      return;
+    }
+    closeQuestComplete();
+    loadQuests();
+    if (res.data && res.data.campaign_completed) {
+      await loadCampaigns();
+      appAlert("That was the last open quest, so the campaign is complete.");
+    }
+  }
+
   async function addQuest(e) {
     e.preventDefault();
     if (!configured) return setupNeeded();
@@ -26213,13 +26367,26 @@ function noteAchievements() {
     var title = $("quest-title").value.trim();
     var description = $("quest-description").value.trim();
     if (!title) return;
-    var res = await db.rpc("create_quest", { p_campaign_id: campaignId(), p_title: title, p_description: description });
+    var giver = $("quest-giver") ? $("quest-giver").value.trim() : "";
+    var goldRaw = $("quest-reward-gold") ? $("quest-reward-gold").value : "";
+    var xpRaw = $("quest-reward-xp") ? $("quest-reward-xp").value : "";
+    var rewardGold = goldRaw === "" ? null : parseInt(goldRaw, 10);
+    var rewardXp = xpRaw === "" ? null : parseInt(xpRaw, 10);
+    if ((rewardGold !== null && (isNaN(rewardGold) || rewardGold < 0)) ||
+        (rewardXp !== null && (isNaN(rewardXp) || rewardXp < 0))) {
+      appAlert("Reward amounts cannot be negative.");
+      return;
+    }
+    var res = await db.rpc("create_quest", { p_campaign_id: campaignId(), p_title: title, p_description: description, p_giver: giver || null, p_reward_gold: rewardGold, p_reward_xp: rewardXp });
     if (res.error) {
       appAlert("Could not add the quest. Check the connection and try again.");
       return;
     }
     $("quest-title").value = "";
     $("quest-description").value = "";
+    if ($("quest-giver")) $("quest-giver").value = "";
+    if ($("quest-reward-gold")) $("quest-reward-gold").value = "";
+    if ($("quest-reward-xp")) $("quest-reward-xp").value = "";
     loadQuests();
   }
 
@@ -27514,6 +27681,12 @@ function noteAchievements() {
           // Wave 2: removing the last fighter also ends the battle;
           // report it for combat achievements before the delete.
           await recordCombatOutcome();
+          // Item 8: the last-fighter removal runs the same ending
+          // sequence as Clear Battle — the XP offer (priced from
+          // tracker memory, the removed fighter counting as gone)
+          // and the battle's Campaign Log entry.
+          var lastAwards = await offerBattleXpAward(id);
+          await writeBattleLogEntry(lastAwards, id);
         }
         var cdel = await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).eq("id", id).select("id"); });
         if (!cdel || cdel.error || !cdel.data || !cdel.data.length) {
@@ -27875,49 +28048,144 @@ function noteAchievements() {
     btn.textContent = text;
     if (hapticLabel) btn.appendChild(hapticLabel);
   }
-  // Price the defeated enemies and offer the DM a pre-filled XP
-  // award (per hero, adjustable). Cancelling awards nothing; the
-  // log's XP effect stays available for any other amount.
-  async function offerBattleXpAward() {
-    if (!combatants.length) return;
-    var defeated = combatants.filter(function (cb) { return cb.side === "enemy" && (cb.hp || 0) <= 0; });
-    if (!defeated.length) return;
+  // Price every enemy no longer standing (item 8): in the
+  // tracker at 0 HP, or gone from the tracker entirely — killed,
+  // fled, or removed. The price comes from tracker memory, so an
+  // enemy removed earlier in the fight still counts; the
+  // Victory rule already treats "gone" as beaten, and the XP
+  // follows the same rule. Returns { total, unpriced, names }.
+  function priceBattleEnemies(excludeId) {
+    var out = { total: 0, unpriced: [], names: [] };
+    if (!battleTrack) return out;
+    var present = {};
+    combatants.forEach(function (c) { present[c.id] = c; });
+    // The last-fighter removal prices the battle before the row
+    // is deleted: the fighter being removed already counts as
+    // gone from the tracker.
+    if (excludeId) delete present[excludeId];
+    Object.keys(battleTrack.enemyMemory).forEach(function (id) {
+      var mem = battleTrack.enemyMemory[id];
+      var now = present[id];
+      if (now && (now.hp || 0) > 0) return; // still standing
+      var ref = findEnemy(mem.name);
+      var xp = ref && window.QTLevelUp ? QTLevelUp.xpForCr(ref.cr) : null;
+      if (xp === null || xp === undefined) { out.unpriced.push(mem.name); return; }
+      out.total += xp;
+      out.names.push(mem.name);
+    });
+    return out;
+  }
+
+  function uniqueNames(names) {
+    var seen = {}, out = [];
+    names.forEach(function (n) { if (!seen[n]) { seen[n] = true; out.push(n); } });
+    return out;
+  }
+
+  // Price the enemies no longer standing and offer the DM a
+  // pre-filled XP award (per hero, adjustable). The heroes are
+  // the characters who actually fought — the ones the tracker
+  // saw on the party side — not every hero at the table, so a
+  // character who sat the fight out gets no share (item 8). A
+  // defeat still pays for the enemies dropped before the party
+  // fell. Cancelling awards nothing; the log's XP effect stays
+  // available for any other amount. Returns the awards that
+  // landed, [{ character_id, player, name, amount }], so the
+  // battle Log entry can record them as effect rows.
+  async function offerBattleXpAward(excludeId) {
+    if (!battleTrack || !Object.keys(battleTrack.enemyMemory).length) return [];
     // Perf Batch B: pricing reads QTLevelUp.xpForCr. If the
     // character data cannot load, say so plainly instead of calling
     // every enemy unpriced; the log's XP effect stays available.
     if (!(await ensureCharData())) {
       appAlert("The battle is cleared. The XP tables could not load, so no XP was pre-filled. Award XP from the log instead.");
-      return;
+      return [];
     }
     if (!enemyRef) { try { await loadEnemyRef(); } catch (e) { /* priced below as unpriced */ } }
-    var total = 0, unpriced = [];
-    defeated.forEach(function (cb) {
-      var ref = findEnemy(cb.name);
-      var xp = ref && window.QTLevelUp ? QTLevelUp.xpForCr(ref.cr) : null;
-      if (xp === null || xp === undefined) { unpriced.push(cb.name); return; }
-      total += xp;
-    });
-    var heroes = Object.keys(charByPlayer).map(function (k) { return charByPlayer[k]; })
-      .filter(function (c) { return c && c.id && !isNpcPlayer(c.player); });
-    if (!heroes.length || total <= 0) {
-      if (unpriced.length) appAlert("The battle is cleared. These defeated enemies have no CR on file, so no XP was pre-filled: " + unpriced.join(", ") + ". Award XP from the log if they were worth any.");
-      return;
+    var priced = priceBattleEnemies(excludeId);
+    var heroIds = Object.keys(battleTrack.participants);
+    var heroes = [];
+    if (heroIds.length) {
+      var hres = await db.from("characters").select("id, player, name").in("id", heroIds);
+      if (!hres.error && hres.data) heroes = hres.data.filter(function (c) { return c && !isNpcPlayer(c.player); });
     }
-    var each = Math.floor(total / heroes.length);
-    var msg = "The defeated enemies are worth " + total + " XP in total" +
-      (unpriced.length ? " (not counting " + unpriced.join(", ") + " — no CR on file)" : "") +
-      ". Award this much XP to each of the " + heroes.length + " heroes (adjust if you like):";
+    if (!heroes.length || priced.total <= 0) {
+      if (priced.unpriced.length) appAlert("The battle is cleared. These enemies have no CR on file, so no XP was pre-filled: " + uniqueNames(priced.unpriced).join(", ") + ". Award XP from the log if they were worth any.");
+      return [];
+    }
+    var each = Math.floor(priced.total / heroes.length);
+    var msg = "The enemies no longer standing are worth " + priced.total + " XP in total" +
+      (priced.unpriced.length ? " (not counting " + uniqueNames(priced.unpriced).join(", ") + " — no CR on file)" : "") +
+      ". Award this much XP to each of the " + heroes.length + " heroes who fought (adjust if you like):";
     var answer = await appPrompt(msg, String(each));
-    if (answer === null || answer === undefined) return;
+    if (answer === null || answer === undefined) return [];
     var amount = parseInt(answer, 10);
-    if (isNaN(amount) || amount === 0) return;
+    if (isNaN(amount) || amount === 0) return [];
+    var awards = [];
     for (var i = 0; i < heroes.length; i++) {
       var res = await db.rpc("award_xp", {
         p_character_id: heroes[i].id, p_amount: amount,
-        p_detail: "Battle: defeated enemies (" + total + " XP shared)",
+        p_detail: "Battle: enemies no longer standing (" + priced.total + " XP shared)",
         p_source: "battle", p_source_ref: campaignId()
       });
       if (res.error) appAlert("The battle XP did not apply to " + (heroes[i].name || heroes[i].player) + ": " + (res.error.message || "unknown error"));
+      else awards.push({ character_id: heroes[i].id, player: heroes[i].player, name: heroes[i].name, amount: amount });
+    }
+    return awards;
+  }
+
+  // One Campaign Log entry per human-run battle, written by the
+  // DM's client as the battle ends (item 8): the result, who
+  // fought, how long it lasted, and the XP that was awarded as
+  // effect rows. The effect rows are records only — the award
+  // above already paid, and log effects are never re-applied —
+  // the same shape the AI path's battle entries take. A battle
+  // the tracker never saw an enemy in gets no entry.
+  async function writeBattleLogEntry(awards, excludeId) {
+    if (!battleTrack) return;
+    var enemyNames = Object.keys(battleTrack.enemyMemory).map(function (id) { return battleTrack.enemyMemory[id].name; });
+    if (!enemyNames.length) return;
+    // The result is read from the tracker's own memory, not the
+    // shared combatants rows: refreshCombatantList() can replace
+    // those rows mid-sequence with a narrow select (no side, no
+    // character_id), which would misread the ending. The tracker
+    // holds everything the verdict needs — enemy memory with
+    // last-seen HP, the participants, and their last-seen HP —
+    // and present rows still override HP by combatant id.
+    var presentHp = {};
+    combatants.forEach(function (c) { presentHp[c.id] = c.hp; });
+    var excludedCharId = null;
+    if (excludeId) {
+      combatants.forEach(function (c) { if (c.id === excludeId) excludedCharId = c.character_id || null; });
+    }
+    var enemyStands = Object.keys(battleTrack.enemyMemory).some(function (id) {
+      if (excludeId && id === excludeId) return false; // the fighter being removed already counts as gone
+      return presentHp[id] !== undefined ? presentHp[id] > 0 : false;
+    });
+    var partyIds = Object.keys(battleTrack.participants).filter(function (cid) { return cid !== excludedCharId; });
+    var partyStands = partyIds.some(function (cid) { return (battleTrack.lastHp[cid] || 0) > 0; });
+    var partyPresent = partyIds.length;
+    var title = "Battle ended";
+    if (!enemyStands && partyStands) title = "Battle won";
+    else if (enemyStands && !partyStands && (partyPresent > 0 || battleTrack.partyDownSeen)) title = "Battle lost";
+    var fighterNames = [];
+    var ids = Object.keys(battleTrack.participants);
+    if (ids.length) {
+      var fres = await db.from("characters").select("id, name").in("id", ids);
+      if (!fres.error && fres.data) fighterNames = fres.data.map(function (c) { return c.name; }).filter(Boolean);
+    }
+    var rounds = battleState ? battleState.round : null;
+    var body = (fighterNames.length ? fighterNames.join(", ") + " fought " : "The party fought ") +
+      uniqueNames(enemyNames).join(", ") + "." +
+      (rounds ? " The battle lasted " + rounds + (rounds === 1 ? " round." : " rounds.") : "");
+    var res = await db.from("log_entries").insert({ campaign_id: campaignId(), title: title, body: body }).select("id").single();
+    if (res.error || !res.data) { console.warn("battle log entry failed", res.error); return; }
+    if (awards && awards.length) {
+      var fxRows = awards.map(function (a) {
+        return { log_id: res.data.id, campaign_id: campaignId(), target: a.player, kind: "xp", amount: a.amount };
+      });
+      var fx = await db.from("log_effects").insert(fxRows);
+      if (fx.error) console.warn("battle log effects failed", fx.error);
     }
   }
 
@@ -27952,10 +28220,13 @@ function noteAchievements() {
     // still-standing rows). Never blocks the clear.
     await recordCombatOutcome();
     // Level-up system (ruling 10): the award reads its XP from the
-    // fight itself. The defeated enemies are priced from the enemy
-    // reference (CR -> XP), split across the heroes, and the DM
-    // confirms or adjusts the per-hero amount before anything lands.
-    await offerBattleXpAward();
+    // fight itself. The enemies no longer standing are priced from
+    // the enemy reference (CR -> XP), split across the heroes who
+    // fought, and the DM confirms or adjusts the per-hero amount
+    // before anything lands. The battle's Log entry follows, with
+    // the awards as effect rows (item 8).
+    var clearAwards = await offerBattleXpAward();
+    await writeBattleLogEntry(clearAwards);
     var fightersPresent = combatants.length;
     var bdel = await combatRetry(function () { return db.from("combatants").delete().eq("campaign_id", campaignId()).neq("id", "00000000-0000-0000-0000-000000000000").select("id"); });
     var bDeleted = (bdel && bdel.data) ? bdel.data.length : 0;
