@@ -1238,6 +1238,8 @@ Retest note (Nathan, 2026-12-17): the vault half of check #9 can't be re-run as-
 ---
 
 ## 140. Every pop-up's title must name what it's for — the shared dialog hard-codes "The Quest Table" (Nathan's ruling, phone check #10, 2026-12-17)
+
+**RULED (Nathan, 2026-12-22): A — sweep every pop-up in the batch**, not only the destructive ones.
 Check #10: dice tray remove-a-design works and asks first, but the confirm's title just says "The Quest Table" and its text is generic ("remove the dice, you can upload it again later") without naming the design. Verified in code: the shared dialog (`#app-dialog-modal`, index.html) has a hard-coded `<h2 id="app-dialog-title">The Quest Table</h2>`, and `appConfirm`/`appAlert`/`appPrompt` never set a title — so EVERY pop-up on the site carries the app name as its title. Nathan's ruling (2026-12-17): "every pop-up should be labeled based on what it's for, and it doesn't need to say The Quest Table on it" — the title names the action/target, the way the delete pattern names its target. Fix: give the shared dialog a title parameter and sweep every dialog call site so its title names the action (e.g. "Remove this design?") and its body names the specific target where one exists (the dice-design remove body must name the design). This extends the item-98 pattern (the confirm names its target) from the body to the title. The build brief must enumerate the call sites it retitles. Size M (many call sites, one mechanism).
 
 ---
@@ -1262,6 +1264,8 @@ Verified in live v493 styles.css: `.story-help-btn` is a deliberate 20px circle 
 ---
 
 ## 144. PROPOSED (awaiting Nathan's go): auto-fill the Enemies list for already-created stories from the Creatures line (Nathan's question, phone check #14, 2026-12-17)
+
+**RULED (Nathan, 2026-12-22): A — build it**: the "Fill enemies from the Creatures line" action PLUS the one-time pass over his existing stories, unmatched names reported to him, never guessed.
 Check #14 itself PASSED (CR dropdown clean, CR 0 (10 XP) at top, no _comment — item 104 confirmed on the phone). Nathan's question: his existing stories have each encounter's Creatures line filled ("Animated Armor", "Veteran") but the newer Enemies list (name, count, CR) is empty, so Encounter XP reads 0 and every enemy must be added by hand. Feasibility verified in code/data: the site already serves enemy-reference.json (name → CR, SRD + custom), and the editor prices from per-enemy {name, count, cr} rows. Proposed build: a "Fill enemies from the Creatures line" action in the encounter editor (plus a one-time pass over his existing stories) that parses the Creatures line, matches names against the reference, and writes rows with the reference CR and a parsed count (leading number if present, else 1). Honest limits, by design: unmatched or ambiguous names are left for hand entry and listed in a review report — never guessed silently; Nathan reviews matches before anything writes to a story he cares about. The Creatures line stays the words for the fight, as it already does. Size M.
 
 ---
@@ -1293,6 +1297,8 @@ The AI Chat panel sits just inside the blurred banner: its top edge and header t
 ---
 
 ## 149. Campaign Log add-entry box drifts over the entries while scrolling instead of holding its place (Nathan, desktop, 2026-12-17)
+
+**RULED (Nathan, 2026-12-22): A — dock all three composers** (Campaign Log, Turn Log, Quest Logs) the same way; no silent split.
 Nathan's screenshot: the add-entry composer (Title / Entry / Location, map & changes / Add entry) floats over the top log entry ("Sylvie plays the Lantern common room", Dec 10, 8:37 PM), covering its text; as he scrolls, the box moves with the page and drifts across entries instead of staying put. Code context: the composer is `.chat-composer` — `position: sticky; bottom: 0.5rem` (styles.css 8098), a design that dates to v363, where the composer is meant to hold at the bottom of the screen while the entries scroll beneath it, and the floating buttons lift to clear it. In the shot it is NOT holding at the screen's bottom edge — it rides mid-list over the entries. Diagnosis to pin the actual scroll context and containing block (sticky bottom only holds within its parent; an ancestor transform or a panel-level scroller can make it slide exactly like this), across both the full Log tab and the dock layout, and confirm the other two sticky composers (Turn Log, Quest Logs — same class) behave the same or differently. Fix must keep the v363 clearance behaviour (back-to-top and jump buttons lifting above the composer). Size S.
 Corroborated 2026-12-17 by Nathan's second screenshot, scrolled further: the composer has travelled down-page with the scroll, sitting below the "Changes: Sylvara Dawnmere +5 gold" entry — same drift, second position. The box moves with the content instead of holding at the screen's bottom edge.
 RULING ADDED 2026-12-17 (Nathan, third screenshot): with "Location, map & changes" expanded, the form grows to nearly the full screen height and totally covers the entries at the top — impossible to read the log while the form is open. His ruling: it shouldn't do that — the form must not overlay the log content; it should sit in the flow, taking its own space and pushing content rather than covering it. This supersedes the v363 sticky-overlay design for the log composer: the fix is no longer "make the sticky hold" but "take the composer out of the overlay model into normal flow."
@@ -1343,6 +1349,10 @@ Nathan's report and ruling: he signed out, signed back in, and the app loaded hi
 ---
 
 ## 157. Join a party form: the field asking for "party id" cannot be answered with the join code a new player actually has (found 2026-12-17, Rick's Emberford seating)
+
+**Screenshot note (Nathan, 2026-12-22):** he photographed the HOST side (Campaign Settings → Invite) after the one-box ruling and was still confused. Explained in chat: this screen is the DM handing things out, not the player joining; the link carries the table's identity (`?join=`), the join code is the key, "Who can join with the link: Private" means link finds + code opens (which is why the player form had two boxes), and the campaign password is a separate third lock. His one-box ruling changes the PLAYER side only: the typed code does both jobs. Link path unchanged: public link = one step; private link = lands on the table, one box asks for the code. Also spotted in the shot: the Join code field's placeholder example reads "quest-123", a format no real code uses (today party-xxxxxx, table- after fix 200) — tidy the example to the real format in the same batch.
+
+**RULED (Nathan, 2026-12-22, superseding the A/B/C directions): ONE box.** His question — "Why does there even have to be two boxes seen by the player if the site will find the table based off the one code provided to the new player?" — is the design. The join form becomes a single field, "Enter your join code": the code alone finds the table and joins it. The two-box form was a leftover of two join routes (link carrying the table UUID, typed code) both exposed to the player; the link path needs no box at all, since clicking the link already carries everything. Labels on the one box say plainly what it is and where the code comes from.
 The Join a party form (Campaign Settings → Parties) has two fields: "Party invite link or party id" and "Join code". What a joining player is typically handed is the join code — which itself starts with "party-" (e.g. party-0c1dc0) and reads exactly like an ID. Rick's seating session tried the code in both fields, and the full invite URL built with the code (?party=party-0c1dc0): all failed, no Emberford. Only the table's raw UUID in field 1 plus the code in field 2 worked — and a new player has no way to know or find that UUID. Fails the dual-audience test: the person the form exists for cannot fill it in with what they were given. Directions for the brief (Nathan's call): accept the join code in the first field as well and resolve it to the party server-side, and/or relabel and help-text the fields so it is plain where each value comes from ("the link your DM shared with you" vs "the code"). Check what "Share this table" actually hands over today and make the two ends meet. Size S.
 
 ---
@@ -1567,7 +1577,9 @@ Nathan's verdict on the dice designer's metals (the gold tray, and the metal-fin
 
 Nathan, on his phone with the AI Chat panel open: the dock button (panel icon in the header, beside the ×) "is still there it just doesn't do anything." **Verified in live code the same night:** every dockable panel (Turn Log, Campaign Log, Music, AI Chat, DM controls) renders its `.panel-dock-btn` at every width, but the dock grid is live only at ≥1,400px (`.dock-zone` CSS; `dockIsLive()` gates on it). On a phone, `toggleDock` falls through to `dockAutoPlace`, which hunts for a placement against a grid that isn't on screen — at best nothing happens at all, at worst it silently SAVES a remembered placement that only takes effect later on a wide screen. Either way the tap gives zero visible feedback: a dead control on every phone, against the locked button rule (every tap gives visible feedback, no silent taps) and the no-dead-controls rule. **Fix shapes (Nathan's call):** (A) hide the dock buttons below 1,400px, where docking can't work; (B) keep the button visible, and on a phone the tap answers with a short note in substance "Docking needs a bigger screen — on a computer you can pin this panel to the side." **RULED by Nathan 2026-12-21 ~00:07 PT: (A) — hide the dock button on phones** (below the 1,400px dock-live line; the button returns wherever docking actually works). Builds with the next batch on his word. Note for the guided-tour build (in flight 2026-12-21): the tour's phone caption teaches that docking exists on bigger screens — still true — but the design's premise that there is no button to tap at phone width is wrong; the button is there, and this item is why it must not be pointed at on a phone.
 
-## 188. A completed campaign still shows as its table's "(active)" campaign in the Tables list (Nathan, 2026-12-21, with screenshot)
+## 188. A completed campaign still shows as its table's "(active)" campaign in the Tables list (Nathan, 2026-12-21, with screenshot) — SHIPPED v512
+
+**SHIPPED v512 (2026-12-21, inside Order item 8):** both completion doors (`set_campaign_complete` and the last-quest auto-complete trigger) clear the table's active-campaign pointer in the same transaction; reopening is the only act that restores it (manual-only, are-you-sure naming the campaign, and per Nathan's F1 ruling it restores only when the table is holding); the Tables card also guards client-side. The launch backfill (migration section F, run as its own step) cleared exactly the two stale production pointers — this entry's solo Frozen Sick table and the concluded item-6 test table — verified by a pre/post pointer census; the solo Frozen Sick campaign row itself is untouched and zero stale pointers remain. Package: `fix-rehearsal/2026-12-21-item8-build/`. Phone check still owed: the Tables holding-state line on a real phone, including this table after the backfill.
 
 Nathan, in Settings → Tables: a table named "Frozen Sick" still presents as an active table — "Your role: DM · Active campaign: Frozen Sick", "Campaigns: Frozen Sick (active)". **Verified against production data the same night:** it is the solo Frozen Sick table (party `90f0dc2c-1658-4da1-af59-5f902aedbd56`, join code party-b07b1d); its only campaign (solo Frozen Sick, `9defe64d-b2a1-4834-beac-27bda1d9f3f1`) was marked completed 2026-12-17, but the table's `active_campaign_id` still points at it, and the Tables list prints "(active)" without ever looking at `completed_at`. Two layers: completing a campaign never clears or moves the table's active pointer, and the list's label doesn't check completion. The couples table doesn't show the problem because Dragon became active there — the pointer moved when the next campaign started; a table with no next campaign sits in the stale state forever. This is Order item 8's territory (Nathan's completion plumbing already specifies the table "sets the holding-pattern state until the next campaign"). **Fix shapes (Nathan's call):** (A) display-only — the list stops calling a completed campaign active and shows it as completed; the pointer is untouched. (B) the item-8 behaviour — completing a campaign clears the active pointer and the table shows a holding state ("no active campaign") until the next campaign is placed on it; bigger, and properly item 8's build. **RULED by Nathan 2026-12-21 ~00:12 PT: (B) — the holding state, built with Order item 8.** This entry is therefore not a standalone batch build; it is item 8 scope, and it also settles what the Tables list shows for such a table (holding state, never "(active)" for a completed campaign). Also recorded on the ORDER item 8 line.
 
@@ -1671,4 +1683,168 @@ Pinned by Nathan 2026-12-17 ~08:29 PT ("pin that for a little bit later"). A sho
 
 ## 198. Battle terminal check reads combatant rows a refresh can narrow (found by the item 8 build, 2026-12-21)
 
+**RULED (Nathan, 2026-12-22): A — pulled into the small-fix batch** (off the bottom of the queue); fix reads from tracker memory like the item 8 writer.
+
 **Found by the item 8 builder during proof (2026-12-21):** the pre-existing `battleTerminalCheck` reads the shared combatant rows the same way the item 8 log writer originally did — and `refreshCombatantList()` can swap those rows mid-sequence for a narrow select with no `side`, so the terminal check can read a battle's state from rows missing the fields it needs. The item 8 log writer was fixed during the build to read the result from tracker memory instead (defeats first logged "Battle ended" before the fix; re-proven after). The older `battleTerminalCheck` carries the same exposure, untouched by item 8. Fix direction: read from tracker memory like the item 8 writer. Not play-blocking on any observed evidence; joins the queue at the bottom.
+
+## 199. Campaign Settings Table tab: current table first, "Your other tables" below (Nathan's design, 2026-12-21)
+
+**Nathan's report (2026-12-21 ~22:10 PT):** inside Campaign Settings, the Table tab's Parties section lists every table he belongs to with no separation from the current campaign's table, under a page headed "Campaign Settings" — it reads as if all of it belongs to the campaign he is in. Verified in code: `loadPartiesSection()` renders `myParties` (all of them) in that section; the v499 rescope moved the other all-tables blocks to the profile Tables panel but left this one behind.
+
+**Nathan's design (ruled 2026-12-21, supersedes Rick's trim proposal, which he declined):** do NOT remove the other tables from the tab. Restructure the list: (1) the current campaign's table shows at the top as its own card, with its invite link; (2) a visible break with a header reading "Your other tables"; (3) the remaining tables' cards below the header. They can live together — what matters is that which table you are currently in, and which are your other tables, is unmistakable.
+
+**Status:** design ruled; builds with the next batch on Nathan's word (small-fix batching rule). Related open question, separate surface: whether the profile Tables panel itself should also open on the current table — asked 2026-12-21 (options widget), unanswered; this entry does not settle it.
+
+**Refinement (Nathan, 2026-12-21 ~22:12 PT):** every table renders as its own split-off card, clearly separated from the next — not one connected run of rows. As they stand now the cards run together and read as parts of one environment; the separation itself is what makes plain that each table is its own place. Applies to the whole list under the design above: current table's card, header, then each other table as its own distinct card.
+
+## 200. One word for the room: "party" becomes "table" in all player-facing wording (Nathan's ruling, 2026-12-21)
+
+**Nathan's ruling (2026-12-21 ~22:15 PT):** "we are the Quest table so our parties are tables. So we need to fix that wording throughout both the coding if needed and the site." Came out of the fix-199 discussion: the system uses party/table/room for one object (the `parties` record: members, DM seat, join code, seated characters, active-campaign pointer), and the two player-facing names feed the confusion 199 addresses.
+
+**Scope as Rick will build it (Nathan to correct if wrong):**
+- Every player-visible use of "party" that names the container — Parties section, "Leave party", "Start a party", "Join a party", join-code labels, Help passages, prompts and notes — becomes "table" wording.
+- Code follows where a player can see it (labels, messages, comments that surface); database identifiers (`parties`, `party_members`, `party_id`) stay — internal only, and renaming them is a large migration with no player benefit. "If needed" in Nathan's ruling is read as: where it matters.
+- Join codes: existing codes begin `party-` and are in the wild (testers, shared links). New codes can be minted `table-` only if the join path accepts BOTH prefixes forever; no existing code or link may break. The audit lists every place the prefix is parsed before any change.
+- One distinction the audit must surface rather than steamroll: "party" as the adventuring group in play text ("your party" of characters, battle and rest wording) is ordinary D&D vocabulary, separate from party-as-container. The audit lists those instances separately for Nathan's eye instead of changing them by default.
+
+**Method:** copy-audit pass first — every user-facing "party" instance with context and its proposed change, in a report for Nathan — then the sweep builds on his go, most naturally in the same batch as 199.
+
+**Scope narrowed (Nathan, 2026-12-21 ~22:16 PT):** internal code naming does not matter as long as the code works correctly — `parties` and friends stay untouched in the code and database. Fix 200 is a player-facing wording sweep only (plus the join-code prefix care above, which is behaviour, not naming).
+
+## 201. AI Chat button needs an unread badge (Nathan, 2026-12-21)
+
+**Nathan's requirement (2026-12-21 ~22:49 PT):** the AI Chat button carries a notification badge when a new message has been posted by a player, the DM, or the AI. Reason, in his words: "If we are going to be switching to maps and character cards there should be a visible indicator that there is a new message." Surfaced during the item 7 rest design (the rest-confirm idea has players moving between cards, map, and chat), but it is a general gap, not a rests feature: anyone on another surface today has no way to see chat moved.
+
+**Scope notes for the build:** the badge belongs on the chat button wherever it appears (the pinned button — AI Chat is the default pin — and the menu entry), driven by the same unread logic regardless of author (player, DM, or AI posts all count); it clears when the player opens the chat and has seen the newest post. Per-device read state, like the rest of the per-device UI. Builds on Nathan's word; not folded into item 7 unless he says so.
+
+## 202. Quiet rule heads-up to the human DM (Nathan's design, 2026-12-21)
+
+**Nathan's direction (2026-12-21 ~23:21 PT):** "We need to work on the Human DM part, having the AI be able to quietly tell the DM when a rule like that has possibly been violated." Born from the concentration-save example: the site tracks concentration and sees every damage event, so it can notice when a concentrating character takes damage and no concentration save follows.
+
+**Design principles, from Nathan's framing and the site's standing patterns:**
+- **DM-only and quiet.** The note goes to the DM alone, never to the players, never in the shared chat or Log. It is a whisper, not a call-out.
+- **"Possibly" is the register.** The site often cannot be sure (a roll may have happened off-app, a house rule may cover it), so the wording says a rule may have been missed and leaves the call entirely with the DM. It never blocks play, never undoes anything, never nags twice about the same moment.
+- **Checkable rules only.** A rule qualifies only when the site's own data can see both halves (the trigger and the missing follow-up): concentration save after damage is the founding case. Rules needing an action-economy or positioning engine the tracker does not have stay out until the data exists.
+- Neighbours ORDER item 10 (human play visible to the AI DM): item 10 lets the AI read human play for its own turns; this item is the human-DM direction, the AI watching over a human-run game.
+
+**Status:** design direction given; joins the queue at the bottom. Scope (which rules are checkable, where the whisper lives, how it avoids nagging) comes back as a scoping pass before any build.
+
+**Name (Nathan, 2026-12-21):** the feature is the live DM's **co-pilot** — the AI rides along in a human-run game, watching the bookkeeping and whispering to the DM, never running the game itself.
+
+## 203. A DM's saved house-rule library, portable across tables (Nathan, 2026-12-21)
+
+**Nathan's design (2026-12-21 ~23:24 PT):** a DM can put house rules into the site and save them, so when they move to a different table they can choose which of their saved house rules to add to the new table without retyping them.
+
+**Shape from his words:** the library belongs to the DM (account level), each house rule is its own saved entry, and setting up a table means picking which saved rules apply there. A table's chosen set is per-table state; the library is the DM's to carry anywhere.
+
+**Why it pairs with 202 (the DM co-pilot):** the co-pilot's "possibly" needs the table's house rules to know when a book rule has been deliberately set aside at this table — a whisper about something the table chose on purpose is noise. The table's active house-rule set is the co-pilot's exception list.
+
+**Scoping questions parked for its pass:** whether a table's active house rules are shown to its players (house rules are normally shared knowledge at a real table), what happens to a table's set when the DM who brought them leaves, and whether a rule is free text only or can carry a machine-readable switch the co-pilot can actually check (free text first is the honest default; a rule the site cannot parse can still be displayed, it just cannot silence a whisper).
+
+**Status:** Nathan's design, joins the queue at the bottom alongside 202.
+
+## 204. Item 5 defect found by the item 7 build: a non-DM owner's conditions change fails at the whitelist (2026-12-21)
+
+**Found by the item 7 builder during clone proof (2026-12-21):** a character OWNER who is not the DM calling `apply_character_change` with kind 'conditions' fails at the `block_character_stat_change` trigger whitelist — the item 5 (conditions & concentration, v504) owner path looks broken at the database layer. The DM path works; the owner-on-their-own-sheet path does not. Not fixed by item 7 (out of its scope); the item 7 build worked around it server-side for rests. Needs its own verification pass against production behaviour and a fix on Nathan's word.
+
+## 205. DM reference catalog: enemy and NPC cards (Nathan's design, 2026-12-21)
+
+**Nathan's direction (2026-12-21 ~23:40 PT), in substance:** the private AI chat is a real tool for rule questions, but the DM also needs a catalog for quick lookup — pulling up enemy cards and NPCs. A live DM normally spends hours creating folders of encounter references so they do not have to remember each enemy's state, and for NPCs it goes deeper still.
+
+**What the cards carry (Nathan's fields):**
+- Enemies: their stats, and their behaviour — does this one attack right away, does it have a trigger, does it have dialogue.
+- NPCs, especially important ones: personality, and living state toward the party — trust, anger, and the like. More extensive the more important the NPC.
+
+**The two halves Nathan named:** (1) a place to PUT that information, where a DM who wants to define someone that deeply can; (2) a way to REFERENCE it when needed, quick lookup in the moment. **The co-pilot (fix 202) helps manage all of it** — the cards are its memory of who these people and creatures are.
+
+**Connections already in the system (for the scoping pass to reconcile, not duplicate):** the battle tracker's combatants, the creatures/enemy reference behind the tracker, the NPC "met" flag (item 121, with fix 129 / ORDER item 10 giving humans a way to mark it), and the Campaign State document the AI DM reads. The catalog should be the DM-facing home those pieces draw from, not a second copy of anyone.
+
+**Status:** Nathan's design, joins the queue at the bottom with 202/203 (the DM co-pilot group). Depth is the DM's choice per card: a shallow card is fine, a deep one is supported — never a form that demands everything.
+
+## 206–210. DM toolbox candidates from Nathan's ranking (2026-12-21)
+
+Nathan, asked what else a DM needs (2026-12-21 ~23:51 PT), ruled: **all of them eventually, whisper and private roll FIRST** (his reasoning: they are the simple ones), **then the encounter builder, then the rest.**
+
+- **206. Whisper:** a DM can send a message to ONE player that only that player sees (the note passed under the table: "only you noticed this"). Nothing in the app does this today; all chat is whole-table.
+- **207. Private (secret) roll:** the DM rolls behind the screen — a roll that happens, is recorded for the DM, and is not shown to the players.
+- **208. Encounter builder:** price a fight for this party (party levels + enemy stats + the book's difficulty math) before running it. Eats from the enemy catalog (205); better built after the catalog exists.
+- **209. DM notebook:** a DM-only notes home for the campaign (what's behind the door, what the NPC is hiding) — the site has no DM-only scratch space today.
+- **210. Session recap draft:** the co-pilot drafts the "last time on..." recap from the Campaign Log for the DM to approve and post.
+
+Rick's sequencing note (given to Nathan the same night, his to overrule): whisper + secret roll first (agreed — simplest, no dependencies, unlock play patterns a digital table cannot fake); then the catalog (205), because the co-pilot (202) and the encounter builder (208) both eat from it; then the co-pilot + house rules (202/203); then the encounter builder; notebook and recap last (recap gets better as the Log gets richer — items 7 and 8 already enriched it).
+
+**Order AGREED (Nathan, 2026-12-21 ~23:58 PT):** he accepted Rick's sequencing. The DM toolbox builds in this order: (1) whisper + secret roll (206/207), (2) the catalog (205), (3) co-pilot + house rules (202/203), (4) encounter builder (208), (5) notebook + recap (209/210). Agreement on the order only — each still starts on his word, in queue discipline with the ORDER list.
+
+## 211. Join codes: system-generated only, never typed, with a regenerate button — and fun (Nathan, 2026-12-22)
+
+**RULED (Nathan, 2026-12-22 ~00:29 PT):** "I like the generated one and the regenerate button, never typed." The DM never types or invents a join code. The Invite screen's typed Join code field goes away; in its place the system-issued code, displayed, with a **Regenerate** button (are-you-sure naming what happens: the old code stops working, anyone holding it needs the new one). Regenerating is the leak remedy.
+
+**Fun format (Nathan's ask, same message):** "Can we still make it generate fun codes? For example the code always has a fun fantasy reference in the code like DragonDen(random code)? And the first part can be randomized too?" — Yes, recorded as the design: the code is built from a randomized fantasy word or word-pair drawn from a built-in pool (both parts randomized, per his question) plus a random tail, so codes read like `dragonden-4821` rather than hex. The pool + tail keep the total space large (the code is address AND key since fix 157's one-box ruling, so it must stay unguessable — fun words, never a DM-chosen or sequential code). Join lookup normalizes what a player types (case and separators forgiving) so a code read aloud survives being typed back.
+
+**Standing guarantees:** existing codes (`party-…` and any current format) keep working untouched — stored strings never change (fix 200's audit established nothing parses the prefix, so the new format is free to differ). New tables and regenerated codes get the fun format. Builds with the small-fix clearing, alongside 157 (one-box join) and 200 (wording sweep); the `table-` prefix question from 200's audit is superseded for NEW codes by this format — 200's sweep of labels/copy is unaffected.
+
+**Tail (Nathan, 2026-12-22 ~00:31 PT):** the random tail may mix letters and numbers, not digits only — more combinations in the same short length.
+
+**Regenerate cap (Nathan, 2026-12-22 ~00:33 PT):** regenerating is capped per day — his reason: "people will keep trying for one they like." The cap exists to stop code-shopping; the number itself is his to name (Rick's suggestion recorded alongside: a small number, 3 per day, is enough for a genuine leak plus a mistake, and few enough that fishing for a favourite stays tedious).
+
+**Cap number — RULED (Nathan, 2026-12-22 ~00:34 PT): 4 regenerations per day.** His reasoning: "so they can try once or twice if they don't like it" — a little room for taste, not enough for a fishing session. Supersedes Rick's suggested 3.
+
+**Retired codes (Nathan's question, 2026-12-22 ~00:35 PT — "what happens to the unused codes? they get listed and never generated again?"):** Yes, exactly that, and it is a safety rule, not tidiness: a code that was ever live (regenerated away, or belonging to a deleted table) goes onto a retired list and is never issued again, because an old code survives in screenshots and chat messages — if it were reissued to a new table, someone typing the old code would land in a stranger's game. Build shape: a small retired-codes record (code + when retired) written on every regenerate and every table deletion; the generator draws until its candidate is in neither the live codes nor the retired list. Codes merely drawn and discarded during a collision retry were never issued and need no listing.
+
+**Cap number — FINAL (Nathan, 2026-12-22 ~00:36 PT): 3 regenerations per day**, superseding the 4 he set a minute earlier — the retired-forever rule landed in between (every burned code is gone for good, which makes each regeneration costlier than it first looked).
+
+**Second cap — RULED (Nathan, 2026-12-22 ~00:40 PT, from Rick's options): 3 regenerations per day AND at most 9 in any 7 days** (rolling window). His concern was sustained fishing — "some crazy people trying three times a day for weeks to get the code they want" — and the weekly wall is what makes that tedious to the point of pointlessness. Fix 211's regeneration rule is now complete: generated-only, fun format, never typed, regenerate button, old code retired forever, caps 3/day and 9/7-days.
+
+**Weekly cap is hidden until hit (Nathan, 2026-12-22 ~00:44 PT):** the 9-in-7-days limit is not advertised anywhere in the Invite UI. The regenerate flow speaks only of the daily allowance. The weekly limit is revealed once, at the moment someone reaches it by fishing, in a pop-up telling them they have reached the weekly limit (titled per fix 140's rule, naming when they can regenerate again). Design intent: an honest DM never learns it exists; only a fisher ever meets it.
+
+**Loophole closed (Nathan, 2026-12-22 ~00:44 PT — "What about making new tables and deleting them to get a code??"):** the caps attach to the ACCOUNT, not the table. Every code issued to a DM counts against the same allowance — a new table's first code and a regeneration draw from the one pool (3/day, 9/7-days). Spinning up tables to draw fresh codes hits the same wall by the third table, and every deleted table's code is retired forever on top of it. The generator enforces the cap at issuance, whichever door asked. **(Superseded in part by the burned-codes rule below: the account-level attachment stands, but what counts against the allowance is discards, not issuance — build to the paragraph below, not this one.)**
+
+**Legitimate-DM edge (Nathan, 2026-12-22 ~00:48 PT):** a legitimate DM starting ten real tables in a few days would hit the 9-in-7-days issuance cap — the cap as first written counts the wrong thing. **Design answer (Rick's, put to Nathan the same night): the caps count BURNED codes, not issued ones.** A code issued to a table that lives never touches the allowance. The allowance burns when a code is discarded: a regeneration, or a table deleted while young (inside 7 days of creation — deleting an old table is housekeeping, not fishing, and its code still retires forever for safety without eating the week's allowance). The legitimate ten-table DM burns zero and is never capped; the fisher burns on every spin and hits the same 3/day, 9/7-days wall. Retirement (never reissue) applies to every ever-live code regardless; the caps rate-limit only the burning. **Accepted by Nathan 2026-12-22 ~00:49 PT ("Yes").** Fix 211 was not named in his 00:51 loop grant (140, 144, 149, 157, 198), so it waits for its own go.
+
+## 212. Weapons as real data: a master weapons table the site knows (Nathan, 2026-12-22)
+
+**Direction set by Nathan (2026-12-22 ~01:20-01:28 PT):** "It should be a database that the site can know." Verified starting point: today a character's weapons/attacks are free text on the sheet — nothing reads them back, the site cannot roll a weapon's damage or check a damage amount against the weapon. The only structured weapon data in the code is the random generator's per-class kit lists (name, ability, die, type — four fields, no properties), flattened into the text box at creation. There is no weapon-rules database: no properties (versatile + its two-handed die, finesse as a property, heavy, light, reach, thrown ranges, loading, two-handed, ammunition) and no 2024 mastery properties (Cleave, Graze, Nick, Push, Sap, Slow, Topple, Vex).
+
+**Design shape (worked out with Nathan the same night):**
+- One master weapons table, one row per weapon: name, category (simple/martial, melee/ranged), damage die, damage type, properties, mastery, range, versatile die.
+- A character's weapon is a reference to a row, not text. The sheet computes attack bonus and damage from the character's live stats; one-tap attack/damage rolls and the co-pilot's damage checks (fix 202) and AI DM verification read the same data. The BG3 model, at web-app size: weapons as data objects, characters holding instances.
+- **Magical/enchanted weapons layer on top of the base row:** the instance carries a +1/+2/+3 bonus, extra damage (die + type, e.g. 2d6 fire), and a short free-text note for bespoke effects no table can hold. Numbers compute; the weird part stays words.
+- **Existing sheets:** their attack lines are text and cannot be machine-converted reliably — a one-time pick flow: on first edit after the change, the owner picks their weapons from the table (old text stays visible as a note until they do). New characters start structured.
+- Kin: the DM reference catalog (205) is the same species of reference data; the encounter builder (208) and co-pilot (202) eat from it.
+
+**Placement:** ORDER OF BUILD item 24 (bottom of the list, per queue discipline). A real build, in the family of items 7/8 — not a small fix; does not jump the small-fix clearing.
+
+## 213. A real loot system (Nathan, 2026-12-22)
+
+**Direction set by Nathan (2026-12-22 ~01:29-01:31 PT),** as the natural sequel to weapons-as-data (212): today loot is prose like weapons were — a coffer split is done by hand and items land on sheets as typed lines; the site knows nothing the party is carrying away.
+
+**Design shape (worked out with Nathan the same night):** a loot pile for the fight or the room. The DM (or the AI DM) drops real items into it — weapons, armor, consumables, valuables with a gold worth — drawn from the same item data the weapons table starts (212). Players claim an item with a tap and it lands on their sheet as a real instance, magic layer included. Gold in the pile splits evenly with one tap, or by shares when the table wants it uneven. Unclaimed loot stays visible in the pile instead of vanishing into notes. Item 8's payout plumbing (quest rewards paying gold/XP through the guarded door, once, with a Log entry) is the money half's precedent — loot is that plumbing pointed at things.
+
+**Placement:** ORDER OF BUILD item 25, directly behind 212 (it eats from the same data model; building loot before weapons-as-data would mean building it on text twice).
+
+## 214 — Party fate: a wake-up after a total party wipe (Nathan, 2026-12-22)
+
+**Born 2026-12-22 ~10:22-10:31 PT** from Nathan asking what the code does when the whole party dies. Verified current behaviour: the tracker calls the defeat (enemy standing, whole party at 0 HP), the "Defeat!" announcement fires once, and the battle ending pays partial XP and writes the "Battle lost" Log entry — but there is no TPK state: downed characters sit at 0 HP with death saves, the code never declares anyone dead, and the party is stuck in limbo until the DM fixes sheets by hand. Nathan: "we should have some kind of setup so that it doesn't just stay stuck they should basically respawn somewhere injured or something and have to remake their way to wherever they were trying to complete a quest... In a jail or back where they started something."
+
+**Rulebook grounding (checked with Nathan in chat):** the books have NO party-wipe procedure — death is per character (death saves), and a TPK's aftermath is the DM's call. Two written supports: a stabilised character wakes at 1 HP after 1d4 hours; a melee attacker may choose to knock out instead of kill (the capture door). This feature is the site making the DM's traditional call one tap.
+
+**Design shape (Nathan's, with Rick's structuring, 👍 from Nathan 2026-12-22):** when a battle ends in a full party wipe, the DM gets a **party fate** step: choose where the party wakes. The sensible options are keyed to WHAT beat them, with the fitting ones surfaced first:
+- **Capturers** (bandits, cultists, guards): wake in a jail/cell, gear held nearby; escape is the game now.
+- **Eaters** (dragon, beasts, anything hunting food): wake in the lair, dragged back as larder — or, Nathan's favourite, swallowed whole: wake in the belly and cut your way out.
+- **The uncaring** (undead, constructs, oozes): wake where they fell, hours later, on the book's stable-at-1-HP rule.
+- **People with a code** (knights, rivals, a lord's soldiers): stripped and dumped back at the start point / town gate; the walk back is the cost.
+Plus a custom fate the DM writes. The party wakes **injured** (low HP; exact state — HP amount, exhaustion, gear loss per fate — still to be ruled at scoping), their map position moves to the wake place, death saves clear, the quest stays open, and getting back to where they fell is play. The DM picks in the moment (no table default — a jail makes sense against bandits and none against a dragon).
+
+**Catalog tie-in:** the DM reference catalog (fix 205, ORDER item 20) enemy cards carry a behaviour note; "what it does with the fallen" is one line on that card, and the fate step reads it to order its suggestions. The feature works without the catalog (the four natures above are the built-in defaults); the catalog makes it specific per enemy.
+
+**Placement:** ORDER OF BUILD item 26 (Nathan: "Put it on the list," 2026-12-22). No build go.
+
+## 215 — A completed campaign cannot be viewed, so Reopen campaign is unreachable (FOUND by Nathan's phone check, 2026-12-22)
+
+**Found 2026-12-22 ~10:33 PT** during the staged item 8 phone checks: Nathan tapped View on the ended "AI DM Cycle Test - Item 6" campaign (Completed campaigns section) and the app bounced him back to Dragon of Icespire Peak; the ended campaign never populated. He reached Campaign B only through the campaign picker, which lists non-completed campaigns only.
+
+**Root cause (verified in live app.js):** two deliberate behaviours collide. (1) `resolveActiveCampaignId()` treats a saved COMPLETED campaign as stale — it clears the saved id and falls through to a party's active campaign (an older guard so a device that saved Frozen Sick before Dragon started would not keep opening the finished story forever). (2) The Completed campaigns View button calls `setActiveCampaign(id)` + `switchCampaignInPlace(id)`, whose guard reloads the page when the re-resolved `currentCampaign` is not the requested id — which, for any completed campaign, it never is, because of (1). The story picker also filters completed campaigns out (`!c.completed_at`). Net effect: **there is no working door into a completed campaign's view, and the Reopen campaign control (v512, item 8) lives inside that view's Campaign Settings — the feature shipped with its door shut.** The resolver comment even promises "a player can still open a finished campaign deliberately from the campaign switcher" — the View path defeats that promise.
+
+**Fix shape (for scoping):** a deliberate in-session View of a completed campaign must stick for the session: the stale-save guard should apply only to the automatic restore at sign-in, not to an explicit View tap. The switcher's in-place guard needs a way to honour an explicit completed-campaign view (e.g. a session-level deliberate-view marker the resolver respects), while the sign-in behaviour stays exactly as it is today. Phone-check fallout: item 8's reopen checks (both F1 branches) cannot be run until this is fixed; the staged fixture table keeps its staged state meanwhile.
+
+**Placement RULED by Nathan (2026-12-22 ~10:37 PT):** fix 215 joins the small-fix clearing as its next group (group 3). Build and stage now; its browser proof rides the same healthy clone window the group 1 re-check (199/201) is waiting on.
