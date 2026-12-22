@@ -6,7 +6,7 @@
 <!-- Build stamp: bumped on EVERY deploy, in lockstep with
      version.json (fix-batch 125). The new-version checker in
      app.js reads this number as the running build. -->
-<meta name="qt-build" content="513">
+<meta name="qt-build" content="514">
 <title>The Quest Table</title>
 <link rel="icon" href="assets/icon-180.png?v=2">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
@@ -656,6 +656,7 @@
     <section id="tab-characters" class="tab-panel">
       <h2>Player Characters</h2>
       <p class="hint">Player characters. Tap Edit to build or change a character. More players can join with the form below; a new character waits for the DM to approve it on the campaign Home view.</p>
+      <div id="rest-vote-bar"></div>
       <div id="characters-list" class="list"></div>
       <form id="add-player-form" class="form" data-mode="interact">
         <label for="new-player-name">Add another player</label>
@@ -2275,6 +2276,7 @@
     </div>
     <p class="hint hidden" id="aichat-dm-banner"></p>
     <div id="aichat-collection" class="hidden"></div>
+    <div id="aichat-rest-bar"></div>
     <div id="aichat-list" class="aichat-list"></div>
     <button type="button" id="aichat-new-btn" class="aichat-new-btn hidden" aria-label="Jump to the newest message" title="Jump to the newest message"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16M5 13l7 7 7-7" /></svg></button>
     <form id="aichat-form" class="form" data-mode="interact">
@@ -2874,6 +2876,24 @@
   </div>
 </div>
 
+<!-- Rest panel (Order item 7): the hit-dice prompt and the one-tap
+     finish for a short or long rest, the party-rest proposal
+     chooser, and the hit-dice prompt a party short rest leaves
+     waiting on a sheet. -->
+<div id="rest-modal" class="modal story-modal hidden" role="dialog" aria-modal="true" aria-labelledby="rest-title">
+  <div class="modal-box">
+    <h2 id="rest-title">Rest</h2>
+    <p id="rest-note"></p>
+    <div id="rest-dice"></div>
+    <div id="rest-result"></div>
+    <div class="row">
+      <button type="button" id="rest-finish">Finish rest</button>
+      <button type="button" id="rest-done" class="hidden">Done</button>
+      <button type="button" id="rest-cancel">Not now</button>
+    </div>
+  </div>
+</div>
+
 <div id="heal-picker-modal" class="modal story-modal hidden" role="dialog" aria-modal="true" aria-labelledby="heal-picker-title">
   <div class="modal-box">
     <h2 id="heal-picker-title">Choose</h2>
@@ -3015,6 +3035,6 @@
   <div id="tour-card" class="hidden"></div>
 </div>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=512"></script>
+<script src="app.js?v=514"></script>
 </body>
 </html>
