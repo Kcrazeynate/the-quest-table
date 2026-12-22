@@ -1,0 +1,18 @@
+[
+{"skills": ["Insight", "Religion"], "background": "Acolyte"},
+{"skills": ["Investigation", "Persuasion"], "background": "Artisan"},
+{"skills": ["Deception", "Sleight of Hand"], "background": "Charlatan"},
+{"skills": ["Sleight of Hand", "Stealth"], "background": "Criminal"},
+{"skills": ["Acrobatics", "Performance"], "background": "Entertainer"},
+{"skills": ["Animal Handling", "Nature"], "background": "Farmer"},
+{"skills": ["Athletics", "Perception"], "background": "Guard"},
+{"skills": ["Stealth", "Survival"], "background": "Guide"},
+{"skills": ["Medicine", "Religion"], "background": "Hermit"},
+{"skills": ["Animal Handling", "Persuasion"], "background": "Merchant"},
+{"skills": ["History", "Persuasion"], "background": "Noble"},
+{"skills": ["Arcana", "History"], "background": "Sage"},
+{"skills": ["Acrobatics", "Perception"], "background": "Sailor"},
+{"skills": ["Investigation", "Perception"], "background": "Scribe"},
+{"skills": ["Athletics", "Intimidation"], "background": "Soldier"},
+{"skills": ["Insight", "Stealth"], "background": "Wayfarer"}
+]
