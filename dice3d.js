@@ -1749,7 +1749,7 @@ function buildPickers() {
             if (!saveCustomDesign(dataUrl)) {
               // v242: the styled app dialog when the app has loaded,
               // native alert only if it has not.
-              if (window.appAlert) window.appAlert("That image is too large to save on this device. Try a smaller one.");
+              if (window.appAlert) window.appAlert("That image is too large to save on this device. Try a smaller one.", "Save this design");
               else alert("That image is too large to save on this device. Try a smaller one.");
               return;
             }
@@ -1777,7 +1777,7 @@ function buildPickers() {
       // window.appConfirm bridge in app.js), native confirm
       // otherwise.
       var msg = "Remove your custom dice design? You can upload it again any time.";
-      var ok = window.appConfirm ? await window.appConfirm(msg, "Remove", "Keep it") : window.confirm(msg);
+      var ok = window.appConfirm ? await window.appConfirm("Remove your custom dice design? You can upload it again any time.", "Remove", "Keep it", "Remove this design?") : window.confirm(msg);
       if (!ok) return;
       removeCustomDesign();
       setStyle({ feltDesign: "plain" });
