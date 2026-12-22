@@ -6,7 +6,7 @@
 <!-- Build stamp: bumped on EVERY deploy, in lockstep with
      version.json (fix-batch 125). The new-version checker in
      app.js reads this number as the running build. -->
-<meta name="qt-build" content="514">
+<meta name="qt-build" content="515">
 <title>The Quest Table</title>
 <link rel="icon" href="assets/icon-180.png?v=2">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
@@ -16,7 +16,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Quest Table">
-<link rel="stylesheet" href="styles.css?v=511">
+<link rel="stylesheet" href="styles.css?v=515">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=5"></script>
 <script type="importmap">
@@ -1638,7 +1638,7 @@
               </div>
               <div id="campaign-invite-settings">
                 <label for="campaign-join-code">Join code</label>
-                <input type="text" id="campaign-join-code" placeholder="Join code, for example quest-123" autocomplete="off">
+                <input type="text" id="campaign-join-code" placeholder="Join code, for example party-3f9a1c" autocomplete="off">
                 <label for="campaign-is-public">Who can join with the link</label>
                 <select id="campaign-is-public">
                   <option value="private">Private: needs the join code</option>
@@ -1674,17 +1674,16 @@
               <label for="party-create-name">Start a party</label>
               <input type="text" id="party-create-name" placeholder="Party name" autocomplete="off">
               <label for="party-create-code">Join code for the party</label>
-              <input type="text" id="party-create-code" placeholder="Join code, for example quest-123" autocomplete="off">
+              <input type="text" id="party-create-code" placeholder="Join code, for example party-3f9a1c" autocomplete="off">
               <div class="row">
                 <button type="button" id="party-create-btn">Create party</button>
               </div>
               <p class="hint">You become the party's DM. Share the join code and invite link so your players can join. Leave the code blank for one made up for you.</p>
             </div>
             <div id="party-join-box" class="card hidden">
-              <label for="party-join-id">Join a party</label>
-              <input type="text" id="party-join-id" placeholder="Party invite link or party id" autocomplete="off">
-              <label for="party-join-code">Join code</label>
+              <label for="party-join-code">Enter your join code</label>
               <input type="text" id="party-join-code" placeholder="Join code" autocomplete="off">
+              <p class="hint">Enter the code your DM shared with you. The code finds the table and joins it.</p>
               <div class="row">
                 <button type="button" id="party-join-btn">Join party</button>
               </div>
@@ -3035,6 +3034,6 @@
   <div id="tour-card" class="hidden"></div>
 </div>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=514"></script>
+<script src="app.js?v=515"></script>
 </body>
 </html>
