@@ -46,7 +46,7 @@ sheets need sign-in — the State and Archive files above do not). Tabs, in orde
 
 - CAN read, without any login: this file, the Campaign State and Archive files above, and the public site.
 - CANNOT read the live board, chat, log, sheets, or quests without signing in as a member of the table — those live in the database behind sign-in. If you cannot see them, ask the player to ask the DM to add your account to the table.
-- The site's own Gemini connection (Story Creator drafting, DM tools) is separate from any player's personal key in Settings, which is Story Creator only and never updates campaign play or the State.
+- One connection for the whole site: a member saves a Gemini API key once in Settings, under Your AI, and that same connection powers the story creator and the campaign AI. The key is saved on the owner's account and covers the campaign, so players joining need no key of their own.
 
 ## Current story
 
