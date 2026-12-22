@@ -1,0 +1,9 @@
+[
+{"id": 90990404, "round": 1, "updated_at": "2026-12-20T18:01:35.010979+00:00", "campaign_id": "9755f63d-e62a-4ab1-a9b5-919f2acd14b0", "area_map_url": null, "terminal_result": null, "terminal_battle_key": null, "current_combatant_id": null},
+{"id": 370105276, "round": 2, "updated_at": "2026-12-11T04:42:06+00:00", "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae", "area_map_url": null, "terminal_result": "victory", "terminal_battle_key": "2026-12-20T04:18:46.135636+00:00", "current_combatant_id": null},
+{"id": 1, "round": 2, "updated_at": "2026-11-22T03:49:59.001091+00:00", "campaign_id": "a752cf4c-cbac-4ae2-bdb2-eba9e86cbb3d", "area_map_url": "https://kcrazeynate.github.io/couples-dnd-hub/assets/area-forest-road.jpg", "terminal_result": null, "terminal_battle_key": null, "current_combatant_id": null},
+{"id": 278823183, "round": 1, "updated_at": "2026-12-04T02:36:59.151582+00:00", "campaign_id": "d322193f-0dc9-4100-869d-e0f9c6f25aae", "area_map_url": null, "terminal_result": null, "terminal_battle_key": null, "current_combatant_id": null},
+{"id": 266155967, "round": 1, "updated_at": "2026-12-09T23:28:39.455382+00:00", "campaign_id": "9defe64d-b2a1-4834-beac-27bda1d9f3f1", "area_map_url": null, "terminal_result": null, "terminal_battle_key": null, "current_combatant_id": null},
+{"id": 938715495, "round": 1, "updated_at": "2026-12-16T05:22:20.65125+00:00", "campaign_id": "2821c18c-fdc0-4de1-bc0a-63cbaa98fe1e", "area_map_url": null, "terminal_result": null, "terminal_battle_key": null, "current_combatant_id": null},
+{"id": 252554358, "round": 1, "updated_at": "2026-12-17T18:12:59.015274+00:00", "campaign_id": "4e988101-01ec-4a9e-87fe-24a3b4f3a176", "area_map_url": null, "terminal_result": null, "terminal_battle_key": null, "current_combatant_id": null}
+]
