@@ -6,11 +6,11 @@ Drafted 2026-12-20. Wording assumes the link goes out after fix-batch 173 is fix
 
 Hey — here's the link to The Quest Table: https://quest-table.pages.dev/
 
-It's a live work in progress, and you're getting it early. The core game works: make a character, join a table, play with the dice roller, the battle tracker, music, and maps. The AI can also run a campaign for you — that's the newest part and it's working, but still young.
+It's a live work in progress, and you're getting it early. The core game works: make a character, join a table, play with the dice roller, the battle tracker, music, and maps. You can also bring your own AI to run a campaign: connect a free Gemini key, which is the one I recommend, and the AI will DM the game for your table. That part is the newest and still young.
 
 A few things are still being built, so you don't trip over them:
 
-- Finishing a quest doesn't pay out its gold and XP automatically yet — your DM handles rewards by hand for now. Automatic payouts are coming.
+- If the AI is running your campaign, finishing a quest pays out its gold and XP on its own. At a table with a human DM, the DM hands rewards out by hand for now. Automatic payouts for every table are coming.
 - Resting works, but the one-tap Short Rest / Long Rest buttons aren't in yet.
 - Achievements sometimes show up a little late instead of the moment they happen.
 - Most places use stand-in maps for now — a generic picture that stands in for that place. Maps drawn for each place are coming.
