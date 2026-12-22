@@ -1,0 +1,1 @@
+select (select count(*) from public.combatants where campaign_id='71570000-0000-4000-8000-000000000103') as combatants_left, (select terminal_result from public.battle_state where campaign_id='71570000-0000-4000-8000-000000000103') as terminal_result;
