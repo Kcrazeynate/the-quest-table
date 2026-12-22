@@ -1,0 +1,3 @@
+[
+{"party_id": "a84ec9c9-d441-4c10-87bc-f6ca78aff690", "last_error": null, "updated_at": "2026-12-15T01:22:49.540872+00:00", "updated_by": "b9544048-5add-48bf-b465-24cd339c5bb0", "disabled_at": null, "webhook_url": "https://discord.com/api/webhooks/1582206112059621499/aKjoMtpeWM2TFL4kZyIShoLd6gryjIvouzs7E16q1acZw88Gmb2t47YA0-OPZ_Y0tXQ4", "last_sent_at": "2026-12-20T04:49:40.986473+00:00", "notify_approvals": true, "notify_board_posts": true, "notify_music_start": true, "notify_story_start": true, "consecutive_failures": 0}
+]
