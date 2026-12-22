@@ -1698,3 +1698,67 @@ Pinned by Nathan 2026-12-17 ~08:29 PT ("pin that for a little bit later"). A sho
 **Method:** copy-audit pass first — every user-facing "party" instance with context and its proposed change, in a report for Nathan — then the sweep builds on his go, most naturally in the same batch as 199.
 
 **Scope narrowed (Nathan, 2026-12-21 ~22:16 PT):** internal code naming does not matter as long as the code works correctly — `parties` and friends stay untouched in the code and database. Fix 200 is a player-facing wording sweep only (plus the join-code prefix care above, which is behaviour, not naming).
+
+## 201. AI Chat button needs an unread badge (Nathan, 2026-12-21)
+
+**Nathan's requirement (2026-12-21 ~22:49 PT):** the AI Chat button carries a notification badge when a new message has been posted by a player, the DM, or the AI. Reason, in his words: "If we are going to be switching to maps and character cards there should be a visible indicator that there is a new message." Surfaced during the item 7 rest design (the rest-confirm idea has players moving between cards, map, and chat), but it is a general gap, not a rests feature: anyone on another surface today has no way to see chat moved.
+
+**Scope notes for the build:** the badge belongs on the chat button wherever it appears (the pinned button — AI Chat is the default pin — and the menu entry), driven by the same unread logic regardless of author (player, DM, or AI posts all count); it clears when the player opens the chat and has seen the newest post. Per-device read state, like the rest of the per-device UI. Builds on Nathan's word; not folded into item 7 unless he says so.
+
+## 202. Quiet rule heads-up to the human DM (Nathan's design, 2026-12-21)
+
+**Nathan's direction (2026-12-21 ~23:21 PT):** "We need to work on the Human DM part, having the AI be able to quietly tell the DM when a rule like that has possibly been violated." Born from the concentration-save example: the site tracks concentration and sees every damage event, so it can notice when a concentrating character takes damage and no concentration save follows.
+
+**Design principles, from Nathan's framing and the site's standing patterns:**
+- **DM-only and quiet.** The note goes to the DM alone, never to the players, never in the shared chat or Log. It is a whisper, not a call-out.
+- **"Possibly" is the register.** The site often cannot be sure (a roll may have happened off-app, a house rule may cover it), so the wording says a rule may have been missed and leaves the call entirely with the DM. It never blocks play, never undoes anything, never nags twice about the same moment.
+- **Checkable rules only.** A rule qualifies only when the site's own data can see both halves (the trigger and the missing follow-up): concentration save after damage is the founding case. Rules needing an action-economy or positioning engine the tracker does not have stay out until the data exists.
+- Neighbours ORDER item 10 (human play visible to the AI DM): item 10 lets the AI read human play for its own turns; this item is the human-DM direction, the AI watching over a human-run game.
+
+**Status:** design direction given; joins the queue at the bottom. Scope (which rules are checkable, where the whisper lives, how it avoids nagging) comes back as a scoping pass before any build.
+
+**Name (Nathan, 2026-12-21):** the feature is the live DM's **co-pilot** — the AI rides along in a human-run game, watching the bookkeeping and whispering to the DM, never running the game itself.
+
+## 203. A DM's saved house-rule library, portable across tables (Nathan, 2026-12-21)
+
+**Nathan's design (2026-12-21 ~23:24 PT):** a DM can put house rules into the site and save them, so when they move to a different table they can choose which of their saved house rules to add to the new table without retyping them.
+
+**Shape from his words:** the library belongs to the DM (account level), each house rule is its own saved entry, and setting up a table means picking which saved rules apply there. A table's chosen set is per-table state; the library is the DM's to carry anywhere.
+
+**Why it pairs with 202 (the DM co-pilot):** the co-pilot's "possibly" needs the table's house rules to know when a book rule has been deliberately set aside at this table — a whisper about something the table chose on purpose is noise. The table's active house-rule set is the co-pilot's exception list.
+
+**Scoping questions parked for its pass:** whether a table's active house rules are shown to its players (house rules are normally shared knowledge at a real table), what happens to a table's set when the DM who brought them leaves, and whether a rule is free text only or can carry a machine-readable switch the co-pilot can actually check (free text first is the honest default; a rule the site cannot parse can still be displayed, it just cannot silence a whisper).
+
+**Status:** Nathan's design, joins the queue at the bottom alongside 202.
+
+## 204. Item 5 defect found by the item 7 build: a non-DM owner's conditions change fails at the whitelist (2026-12-21)
+
+**Found by the item 7 builder during clone proof (2026-12-21):** a character OWNER who is not the DM calling `apply_character_change` with kind 'conditions' fails at the `block_character_stat_change` trigger whitelist — the item 5 (conditions & concentration, v504) owner path looks broken at the database layer. The DM path works; the owner-on-their-own-sheet path does not. Not fixed by item 7 (out of its scope); the item 7 build worked around it server-side for rests. Needs its own verification pass against production behaviour and a fix on Nathan's word.
+
+## 205. DM reference catalog: enemy and NPC cards (Nathan's design, 2026-12-21)
+
+**Nathan's direction (2026-12-21 ~23:40 PT), in substance:** the private AI chat is a real tool for rule questions, but the DM also needs a catalog for quick lookup — pulling up enemy cards and NPCs. A live DM normally spends hours creating folders of encounter references so they do not have to remember each enemy's state, and for NPCs it goes deeper still.
+
+**What the cards carry (Nathan's fields):**
+- Enemies: their stats, and their behaviour — does this one attack right away, does it have a trigger, does it have dialogue.
+- NPCs, especially important ones: personality, and living state toward the party — trust, anger, and the like. More extensive the more important the NPC.
+
+**The two halves Nathan named:** (1) a place to PUT that information, where a DM who wants to define someone that deeply can; (2) a way to REFERENCE it when needed, quick lookup in the moment. **The co-pilot (fix 202) helps manage all of it** — the cards are its memory of who these people and creatures are.
+
+**Connections already in the system (for the scoping pass to reconcile, not duplicate):** the battle tracker's combatants, the creatures/enemy reference behind the tracker, the NPC "met" flag (item 121, with fix 129 / ORDER item 10 giving humans a way to mark it), and the Campaign State document the AI DM reads. The catalog should be the DM-facing home those pieces draw from, not a second copy of anyone.
+
+**Status:** Nathan's design, joins the queue at the bottom with 202/203 (the DM co-pilot group). Depth is the DM's choice per card: a shallow card is fine, a deep one is supported — never a form that demands everything.
+
+## 206–210. DM toolbox candidates from Nathan's ranking (2026-12-21)
+
+Nathan, asked what else a DM needs (2026-12-21 ~23:51 PT), ruled: **all of them eventually, whisper and private roll FIRST** (his reasoning: they are the simple ones), **then the encounter builder, then the rest.**
+
+- **206. Whisper:** a DM can send a message to ONE player that only that player sees (the note passed under the table: "only you noticed this"). Nothing in the app does this today; all chat is whole-table.
+- **207. Private (secret) roll:** the DM rolls behind the screen — a roll that happens, is recorded for the DM, and is not shown to the players.
+- **208. Encounter builder:** price a fight for this party (party levels + enemy stats + the book's difficulty math) before running it. Eats from the enemy catalog (205); better built after the catalog exists.
+- **209. DM notebook:** a DM-only notes home for the campaign (what's behind the door, what the NPC is hiding) — the site has no DM-only scratch space today.
+- **210. Session recap draft:** the co-pilot drafts the "last time on..." recap from the Campaign Log for the DM to approve and post.
+
+Rick's sequencing note (given to Nathan the same night, his to overrule): whisper + secret roll first (agreed — simplest, no dependencies, unlock play patterns a digital table cannot fake); then the catalog (205), because the co-pilot (202) and the encounter builder (208) both eat from it; then the co-pilot + house rules (202/203); then the encounter builder; notebook and recap last (recap gets better as the Log gets richer — items 7 and 8 already enriched it).
+
+**Order AGREED (Nathan, 2026-12-21 ~23:58 PT):** he accepted Rick's sequencing. The DM toolbox builds in this order: (1) whisper + secret roll (206/207), (2) the catalog (205), (3) co-pilot + house rules (202/203), (4) encounter builder (208), (5) notebook + recap (209/210). Agreement on the order only — each still starts on his word, in queue discipline with the ORDER list.
