@@ -1,0 +1,1 @@
+select u.email, pm.party_id, p.name as party from auth.users u left join public.party_members pm on pm.user_id = u.id left join public.parties p on p.id = pm.party_id where u.email in ('rig-explorer@test.local','rig-pend@test.local') order by u.email;
