@@ -1,0 +1,10 @@
+[
+{"section": "character_created", "candidate_count": 6, "candidates_hash": "7e3654ecc267ca1f6a5686c1710a00eb"},
+{"section": "level_snapshot", "candidate_count": 1, "candidates_hash": "5b008493730e4239677f2e8be978884f"},
+{"section": "gold_snapshot", "candidate_count": 0, "candidates_hash": "d41d8cd98f00b204e9800998ecf8427e"},
+{"section": "story_published", "candidate_count": 2, "candidates_hash": "02fbd0a5125e8ee2cbdd96d23422a136"},
+{"section": "table_joined", "candidate_count": 5, "candidates_hash": "a714040bc2fc76deb55ecceb84feb7b0"},
+{"section": "invite_accepted", "candidate_count": 0, "candidates_hash": "d41d8cd98f00b204e9800998ecf8427e"},
+{"section": "review_submitted", "candidate_count": 0, "candidates_hash": "d41d8cd98f00b204e9800998ecf8427e"},
+{"section": "rating_received", "candidate_count": 0, "candidates_hash": "d41d8cd98f00b204e9800998ecf8427e"}
+]
