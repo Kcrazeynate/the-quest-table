@@ -8294,13 +8294,262 @@ button.profile-save-saved,button.profile-save-saved:hover{background:#a8d5a8;col
    screen while the list scrolls under it. Fields are unchanged,
    only restyled and reordered. */
 .chat-composer {
-  position: sticky;
-  bottom: 0.5rem;
-  z-index: 5;
+  /* Fix 149: no sticky overlay. The composer is docked in normal
+     flow beneath its entries region (see the two-region layout
+     below); it never overlaps an entry. */
+  position: static;
   margin: 0.75rem 0 0;
   padding: 0.65rem 0.75rem;
   border-radius: 14px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(240, 201, 106, 0.12);
+}
+
+/* Fix 149 (RULED A, all three log surfaces): a true dock. While a
+   log tab is active (body.composer-dock-on, set by switchTab), the
+   app fills the viewport and the tab becomes two regions: the
+   entries list scrolls in its own space (flex: 1, overflow auto)
+   and the composer sits in normal flow beneath it, flex-fixed.
+   Expanding the composer's optional section grows the composer
+   region and shrinks the entries region by the same amount —
+   entries are never covered. The wide-screen dock shells
+   (#dock-board / #dock-log) hold no composer at all (posting
+   lives in these centre views) and their lists already scroll in
+   their own space (.dock-log-list), so nothing there can be
+   covered either. Quest Logs has no dock shell. */
+body.composer-dock-on #app {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+body.composer-dock-on #app > header { flex: 0 0 auto; }
+body.composer-dock-on #app > main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+body.composer-dock-on #tab-board.active,
+body.composer-dock-on #tab-log.active,
+body.composer-dock-on #tab-quests.active {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+body.composer-dock-on #tab-board > *,
+body.composer-dock-on #tab-log > *,
+body.composer-dock-on #tab-quests > * { flex: 0 0 auto; }
+body.composer-dock-on #messages-list,
+body.composer-dock-on #log-list,
+body.composer-dock-on #quests-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Fix 149 fixer (2026-12-22): the dock above held at desktop size
+   but not at phone size. Measured at 390x844 (follow-up proof):
+   the entries region landed at 0px on all three surfaces and the
+   composer ran past the viewport bottom on Campaign Log (form
+   bottom 1159 vs vh 844) and Quest Logs edit mode (963 vs 844),
+   because the fixed chrome around the flex-shrinking list exceeds
+   the panel: app header 258px, #app's 3rem bottom padding plus
+   main's 16px bottom padding reserve 64px under the panel, Turn
+   Log panel chrome ~263px + 243px composer, Campaign Log's 412px
+   .log-intro above the list + 328px composer, Quest composer
+   493px. The changes below are confined to the docked log views
+   at phone width (plus the .log-intro move, whose JS half is
+   seatLogIntro in app.js):
+   1. The reserved bottom space is reclaimed while docked (the
+      floating buttons are fixed chrome that already overlays
+      every page; the submit rows sit on the left, clear of it),
+      so the panel reaches the viewport bottom and the composer
+      docks there exactly.
+   2. The app header compacts ONLY in docked phone mode (smaller
+      mark and title, tighter padding) — it is unchanged on every
+      other tab and at desktop width.
+   3. The Campaign Log intro now lives inside #log-list (moved by
+      seatLogIntro) and scrolls away with the entries instead of
+      sitting in the fixed chrome above them.
+   4. Each composer compacts at phone width; the Quest composer
+      lays its label/field pairs out side by side in a grid.
+   5. Floor and cap: an entries region never shrinks below 110px,
+      and a composer that still cannot fit (the Campaign Log's
+      expanded optional section) shrinks and scrolls internally
+      instead of pushing past the panel — every control stays
+      reachable, the list keeps its floor, and expanding the
+      section still grows the dock / shrinks the list 1:1 until
+      the floor is reached. */
+#log-list .log-intro {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+
+/* Floor and cap, all widths: the entries list takes its height
+   from the space actually left (flex-basis 0, so a tall list's
+   content can never squeeze the composer), the composer keeps
+   its natural height, and a composer whose natural height would
+   still crowd the list out (Quest Logs' 493px form on a short
+   panel, the Campaign Log's expanded optional section) is capped
+   and scrolls internally — the list keeps an 80px floor (110px
+   at phone width, in the block below) and every composer
+   control stays reachable. Caps are sized per surface from the
+   measured fixed chrome above each list (Turn Log ~221px,
+   Campaign Log ~129px, Quest Logs ~173px) plus the floor and
+   the composer's top margin. In the collapsed state every
+   composer's natural height sits under its cap at both phone
+   sizes and at desktop height, so nothing scrolls internally
+   until a section expands. */
+body.composer-dock-on #messages-list,
+body.composer-dock-on #log-list,
+body.composer-dock-on #quests-list {
+  flex-basis: 0;
+  min-height: 80px;
+}
+body.composer-dock-on #tab-board > .chat-composer,
+body.composer-dock-on #tab-log > .chat-composer,
+body.composer-dock-on #tab-quests > .chat-composer {
+  flex: 0 0 auto;
+  overflow-y: auto;
+}
+body.composer-dock-on #message-form { max-height: calc(100% - 313px); }
+body.composer-dock-on #log-form { max-height: calc(100% - 229px); }
+body.composer-dock-on #quest-form { max-height: calc(100% - 281px); }
+
+@media (max-width: 760px) {
+  body.composer-dock-on #app { padding-bottom: 0; }
+  body.composer-dock-on #app > main { padding-bottom: 0; }
+
+  body.composer-dock-on #app > header {
+    padding: 0.55rem 0 0.45rem;
+    margin-bottom: 0;
+  }
+  body.composer-dock-on .app-logo-mark {
+    width: 46px;
+    margin-bottom: 0.1rem;
+  }
+  body.composer-dock-on #app > header h1 { font-size: 1.65rem; }
+  body.composer-dock-on #app > header .subtitle { font-size: 0.95rem; }
+  body.composer-dock-on .title-flourish {
+    margin-top: 0.3rem;
+    max-width: 220px;
+  }
+
+  body.composer-dock-on #tab-board.active,
+  body.composer-dock-on #tab-log.active,
+  body.composer-dock-on #tab-quests.active { padding-top: 0.6rem; }
+
+  body.composer-dock-on #tab-board .tab-head-row,
+  body.composer-dock-on #tab-log .tab-head-row {
+    top: 0.3rem;
+    padding: 0.35rem 0.65rem;
+    margin-bottom: 0.4rem;
+  }
+
+  body.composer-dock-on #messages-list,
+  body.composer-dock-on #log-list,
+  body.composer-dock-on #quests-list { min-height: 110px; }
+
+  body.composer-dock-on #tab-board > .chat-composer,
+  body.composer-dock-on #tab-log > .chat-composer,
+  body.composer-dock-on #tab-quests > .chat-composer {
+    margin-top: 0.5rem;
+    padding: 0.55rem 0.65rem;
+  }
+
+  body.composer-dock-on .log-filter {
+    margin: 0.35rem 0 0.5rem;
+  }
+  body.composer-dock-on .log-filter input[type="search"] {
+    padding: 0.4rem 0.7rem;
+  }
+
+  /* Turn Log chrome + composer compaction. */
+  body.composer-dock-on #tab-board > p.hint {
+    font-size: 0.86rem;
+    line-height: 1.3;
+    margin: 0.25rem 0;
+  }
+  body.composer-dock-on #live-status { margin: 0.2rem 0; }
+  body.composer-dock-on #tab-board .log-filter { flex-wrap: nowrap; }
+  body.composer-dock-on #tab-board .log-filter select { max-width: 7.5rem; }
+  body.composer-dock-on #tab-board .log-filter input[type="search"] { flex-basis: 5rem; }
+  body.composer-dock-on #message-form .composer-field label {
+    font-size: 0.72rem;
+    margin-bottom: 0.1rem;
+  }
+  body.composer-dock-on #message-form .composer-field select {
+    padding: 0.35rem 0.4rem;
+    font-size: 0.88rem;
+  }
+  body.composer-dock-on #message-form label[for="message-body"] {
+    margin: 0.35rem 0 0.15rem;
+    font-size: 0.85rem;
+  }
+  body.composer-dock-on #message-body {
+    height: 52px;
+    margin-bottom: 0.4rem;
+    padding: 0.45rem 0.6rem;
+  }
+  body.composer-dock-on #message-form .row button { padding: 0.45rem 0.8rem; }
+
+  /* Campaign Log composer compaction (its intro is in the list). */
+  body.composer-dock-on #log-form label {
+    margin: 0.35rem 0 0.15rem;
+    font-size: 0.85rem;
+  }
+  body.composer-dock-on #log-form label:first-child { margin-top: 0; }
+  body.composer-dock-on #log-form input[type="text"] { padding: 0.42rem 0.6rem; }
+  body.composer-dock-on #log-body {
+    height: 60px;
+    margin-bottom: 0.4rem;
+    padding: 0.45rem 0.6rem;
+  }
+  body.composer-dock-on #log-optional-toggle {
+    margin: 0.15rem 0 0.4rem;
+    padding: 0.4rem 0.6rem;
+  }
+  body.composer-dock-on #log-form > button[type="submit"] {
+    margin-top: 0.4rem;
+    padding: 0.45rem 0.9rem;
+  }
+
+  /* Quest Logs chrome + composer: the 493px stacked form becomes
+     label/field rows side by side, so every field stays visible
+     at its natural control size in roughly half the height. */
+  body.composer-dock-on #tab-quests > h2 { margin-bottom: 0.3rem; }
+  body.composer-dock-on #quests-hint { margin-bottom: 0.4rem; }
+  body.composer-dock-on #quests-edit-toggle { padding: 0.35rem 0.7rem; }
+  body.composer-dock-on #quest-form {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 0.6rem;
+    row-gap: 0.45rem;
+    align-items: center;
+  }
+  body.composer-dock-on #quest-form label {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+  body.composer-dock-on #quest-form input,
+  body.composer-dock-on #quest-form textarea { padding: 0.42rem 0.6rem; }
+  body.composer-dock-on #quest-description { height: 46px; }
+  body.composer-dock-on #quest-form > button[type="submit"] {
+    grid-column: 1 / -1;
+    margin-top: 0.15rem;
+    padding: 0.45rem 0.9rem;
+  }
+}
+
+/* Short phone screens (e.g. 360x740): the docked header compacts
+   one step further so the entries floor above still leaves a
+   real list on every surface. Docked log views only. */
+@media (max-width: 760px) and (max-height: 780px) {
+  body.composer-dock-on .app-logo-mark { width: 34px; }
+  body.composer-dock-on #app > header h1 { font-size: 1.45rem; }
+  body.composer-dock-on #app > header { padding: 0.4rem 0 0.35rem; }
+  body.composer-dock-on #quest-form { row-gap: 0.35rem; }
+  body.composer-dock-on #quest-description { height: 40px; }
 }
 
 /* The three small picks (Posting as / Type / Mood) sit side by side
