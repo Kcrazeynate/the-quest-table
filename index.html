@@ -6,7 +6,7 @@
 <!-- Build stamp: bumped on EVERY deploy, in lockstep with
      version.json (fix-batch 125). The new-version checker in
      app.js reads this number as the running build. -->
-<meta name="qt-build" content="511">
+<meta name="qt-build" content="512">
 <title>The Quest Table</title>
 <link rel="icon" href="assets/icon-180.png?v=2">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=2">
@@ -1279,6 +1279,12 @@
         <input type="text" id="quest-title" placeholder="Quest title">
         <label for="quest-description">Description</label>
         <textarea id="quest-description" rows="3" placeholder="What needs doing"></textarea>
+        <label for="quest-giver">Giver (optional)</label>
+        <input type="text" id="quest-giver" placeholder="Who gives this quest">
+        <label for="quest-reward-gold">Reward gold (optional)</label>
+        <input type="number" id="quest-reward-gold" min="0" step="1" placeholder="Gold each character gets">
+        <label for="quest-reward-xp">Reward XP (optional)</label>
+        <input type="number" id="quest-reward-xp" min="0" step="1" placeholder="XP each character gets">
         <button type="submit">Add quest</button>
       </form>
     </section>
@@ -2853,6 +2859,21 @@
 <!-- Heal picker (healing phase): the one list sheet the healing
      flows share — cast targets, potion givers, helpers, and the
      residue path's last-resort actor pick. -->
+<div id="quest-complete-modal" class="modal story-modal hidden" role="dialog" aria-modal="true" aria-labelledby="quest-complete-title">
+  <div class="modal-box">
+    <h2 id="quest-complete-title">Complete quest</h2>
+    <p id="quest-complete-note"></p>
+    <p id="quest-complete-warn" class="hidden"></p>
+    <p id="quest-complete-paid" class="hidden"></p>
+    <div id="quest-complete-list"></div>
+    <div class="row">
+      <button type="button" id="quest-complete-pay">Complete quest</button>
+      <button type="button" id="quest-complete-nopay">Mark done without paying</button>
+      <button type="button" id="quest-complete-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div id="heal-picker-modal" class="modal story-modal hidden" role="dialog" aria-modal="true" aria-labelledby="heal-picker-title">
   <div class="modal-box">
     <h2 id="heal-picker-title">Choose</h2>
@@ -2994,6 +3015,6 @@
   <div id="tour-card" class="hidden"></div>
 </div>
 <script src="random-class-data.js?v=1"></script>
-<script src="app.js?v=511"></script>
+<script src="app.js?v=512"></script>
 </body>
 </html>
