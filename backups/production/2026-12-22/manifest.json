@@ -1,0 +1,501 @@
+{
+  "date": "2026-12-22",
+  "exported_at": "2026-12-22T18:00:47",
+  "source": "production (lstaouwvgalwceswnwvi), public schema",
+  "tables": [
+    {
+      "table": "achievement_backfill_candidates",
+      "rows": 9,
+      "file": "achievement_backfill_candidates.json",
+      "bytes": 4237
+    },
+    {
+      "table": "achievement_backfill_freeze",
+      "rows": 1,
+      "file": "achievement_backfill_freeze.json",
+      "bytes": 141
+    },
+    {
+      "table": "achievement_backfill_freeze_sections",
+      "rows": 8,
+      "file": "achievement_backfill_freeze_sections.json",
+      "bytes": 872
+    },
+    {
+      "table": "achievement_backfill_run_log",
+      "rows": 2,
+      "file": "achievement_backfill_run_log.json",
+      "bytes": 614
+    },
+    {
+      "table": "achievement_backfill_runs",
+      "rows": 16,
+      "file": "achievement_backfill_runs.json",
+      "bytes": 3626
+    },
+    {
+      "table": "achievement_definitions",
+      "rows": 23,
+      "file": "achievement_definitions.json",
+      "bytes": 11370
+    },
+    {
+      "table": "achievement_events",
+      "rows": 69,
+      "file": "achievement_events.json",
+      "bytes": 34733
+    },
+    {
+      "table": "achievement_live_audit_log",
+      "rows": 2,
+      "file": "achievement_live_audit_log.json",
+      "bytes": 646
+    },
+    {
+      "table": "achievement_story_activations",
+      "rows": 3,
+      "file": "achievement_story_activations.json",
+      "bytes": 945
+    },
+    {
+      "table": "achievement_tracker_launch",
+      "rows": 1,
+      "file": "achievement_tracker_launch.json",
+      "bytes": 65
+    },
+    {
+      "table": "achievement_writer_pause_attestation",
+      "rows": 1,
+      "file": "achievement_writer_pause_attestation.json",
+      "bytes": 267
+    },
+    {
+      "table": "admins",
+      "rows": 1,
+      "file": "admins.json",
+      "bytes": 104
+    },
+    {
+      "table": "ai_connections",
+      "rows": 1,
+      "file": "ai_connections.json",
+      "bytes": 358
+    },
+    {
+      "table": "ai_dm_battle_heal_keys",
+      "rows": 0,
+      "file": "ai_dm_battle_heal_keys.json",
+      "bytes": 5
+    },
+    {
+      "table": "ai_dm_challenges",
+      "rows": 0,
+      "file": "ai_dm_challenges.json",
+      "bytes": 5
+    },
+    {
+      "table": "ai_dm_collection_answers",
+      "rows": 43,
+      "file": "ai_dm_collection_answers.json",
+      "bytes": 18255
+    },
+    {
+      "table": "ai_dm_collection_rounds",
+      "rows": 18,
+      "file": "ai_dm_collection_rounds.json",
+      "bytes": 15701
+    },
+    {
+      "table": "ai_dm_roll_requests",
+      "rows": 3,
+      "file": "ai_dm_roll_requests.json",
+      "bytes": 2225
+    },
+    {
+      "table": "ai_dm_state",
+      "rows": 3,
+      "file": "ai_dm_state.json",
+      "bytes": 1982
+    },
+    {
+      "table": "ai_dm_state_archive",
+      "rows": 13,
+      "file": "ai_dm_state_archive.json",
+      "bytes": 5153
+    },
+    {
+      "table": "ai_dm_state_versions",
+      "rows": 21,
+      "file": "ai_dm_state_versions.json",
+      "bytes": 32649
+    },
+    {
+      "table": "ai_dm_turns",
+      "rows": 20,
+      "file": "ai_dm_turns.json",
+      "bytes": 57802
+    },
+    {
+      "table": "ai_usage_log",
+      "rows": 28,
+      "file": "ai_usage_log.json",
+      "bytes": 6320
+    },
+    {
+      "table": "area_markers",
+      "rows": 7,
+      "file": "area_markers.json",
+      "bytes": 2169
+    },
+    {
+      "table": "background_skills",
+      "rows": 16,
+      "file": "background_skills.json",
+      "bytes": 1060
+    },
+    {
+      "table": "battle_state",
+      "rows": 7,
+      "file": "battle_state.json",
+      "bytes": 1786
+    },
+    {
+      "table": "campaign_completion_snapshots",
+      "rows": 2,
+      "file": "campaign_completion_snapshots.json",
+      "bytes": 779
+    },
+    {
+      "table": "campaign_invites",
+      "rows": 1,
+      "file": "campaign_invites.json",
+      "bytes": 412
+    },
+    {
+      "table": "campaign_members",
+      "rows": 12,
+      "file": "campaign_members.json",
+      "bytes": 2095
+    },
+    {
+      "table": "campaign_passwords",
+      "rows": 0,
+      "file": "campaign_passwords.json",
+      "bytes": 5
+    },
+    {
+      "table": "campaign_players",
+      "rows": 12,
+      "file": "campaign_players.json",
+      "bytes": 2091
+    },
+    {
+      "table": "campaign_ratings",
+      "rows": 0,
+      "file": "campaign_ratings.json",
+      "bytes": 5
+    },
+    {
+      "table": "campaigns",
+      "rows": 7,
+      "file": "campaigns.json",
+      "bytes": 3611
+    },
+    {
+      "table": "character_changes",
+      "rows": 116,
+      "file": "character_changes.json",
+      "bytes": 53522
+    },
+    {
+      "table": "character_level_ups",
+      "rows": 0,
+      "file": "character_level_ups.json",
+      "bytes": 5
+    },
+    {
+      "table": "character_map_knowledge",
+      "rows": 0,
+      "file": "character_map_knowledge.json",
+      "bytes": 5
+    },
+    {
+      "table": "character_owed_choices",
+      "rows": 2,
+      "file": "character_owed_choices.json",
+      "bytes": 835
+    },
+    {
+      "table": "characters",
+      "rows": 8,
+      "file": "characters.json",
+      "bytes": 12845
+    },
+    {
+      "table": "class_data",
+      "rows": 12,
+      "file": "class_data.json",
+      "bytes": 125002
+    },
+    {
+      "table": "combatants",
+      "rows": 6,
+      "file": "combatants.json",
+      "bytes": 2308
+    },
+    {
+      "table": "cr_xp",
+      "rows": 34,
+      "file": "cr_xp.json",
+      "bytes": 892
+    },
+    {
+      "table": "cutover_gate_state",
+      "rows": 1,
+      "file": "cutover_gate_state.json",
+      "bytes": 139
+    },
+    {
+      "table": "cutover_smoke_identities",
+      "rows": 0,
+      "file": "cutover_smoke_identities.json",
+      "bytes": 5
+    },
+    {
+      "table": "dm_animations",
+      "rows": 1,
+      "file": "dm_animations.json",
+      "bytes": 262
+    },
+    {
+      "table": "dm_events",
+      "rows": 108,
+      "file": "dm_events.json",
+      "bytes": 39923
+    },
+    {
+      "table": "encounter_budgets_2024",
+      "rows": 20,
+      "file": "encounter_budgets_2024.json",
+      "bytes": 1182
+    },
+    {
+      "table": "friend_requests",
+      "rows": 3,
+      "file": "friend_requests.json",
+      "bytes": 847
+    },
+    {
+      "table": "friendships",
+      "rows": 4,
+      "file": "friendships.json",
+      "bytes": 627
+    },
+    {
+      "table": "log_effects",
+      "rows": 60,
+      "file": "log_effects.json",
+      "bytes": 16500
+    },
+    {
+      "table": "log_entries",
+      "rows": 143,
+      "file": "log_entries.json",
+      "bytes": 151980
+    },
+    {
+      "table": "map_cells",
+      "rows": 375,
+      "file": "map_cells.json",
+      "bytes": 89625
+    },
+    {
+      "table": "map_markers",
+      "rows": 27,
+      "file": "map_markers.json",
+      "bytes": 10925
+    },
+    {
+      "table": "maps",
+      "rows": 12,
+      "file": "maps.json",
+      "bytes": 2646
+    },
+    {
+      "table": "messages",
+      "rows": 259,
+      "file": "messages.json",
+      "bytes": 235086
+    },
+    {
+      "table": "music_state",
+      "rows": 9,
+      "file": "music_state.json",
+      "bytes": 2734
+    },
+    {
+      "table": "npcs",
+      "rows": 53,
+      "file": "npcs.json",
+      "bytes": 28161
+    },
+    {
+      "table": "parties",
+      "rows": 6,
+      "file": "parties.json",
+      "bytes": 1870
+    },
+    {
+      "table": "party_discord_settings",
+      "rows": 1,
+      "file": "party_discord_settings.json",
+      "bytes": 531
+    },
+    {
+      "table": "party_kick_votes",
+      "rows": 0,
+      "file": "party_kick_votes.json",
+      "bytes": 5
+    },
+    {
+      "table": "party_locations",
+      "rows": 9,
+      "file": "party_locations.json",
+      "bytes": 2518
+    },
+    {
+      "table": "party_members",
+      "rows": 10,
+      "file": "party_members.json",
+      "bytes": 1695
+    },
+    {
+      "table": "profiles",
+      "rows": 4,
+      "file": "profiles.json",
+      "bytes": 1227
+    },
+    {
+      "table": "push_deliveries",
+      "rows": 51,
+      "file": "push_deliveries.json",
+      "bytes": 45893
+    },
+    {
+      "table": "push_sender_config",
+      "rows": 7,
+      "file": "push_sender_config.json",
+      "bytes": 617
+    },
+    {
+      "table": "push_subscriptions",
+      "rows": 3,
+      "file": "push_subscriptions.json",
+      "bytes": 1783
+    },
+    {
+      "table": "push_sweep_heartbeat",
+      "rows": 1,
+      "file": "push_sweep_heartbeat.json",
+      "bytes": 394
+    },
+    {
+      "table": "quests",
+      "rows": 10,
+      "file": "quests.json",
+      "bytes": 4712
+    },
+    {
+      "table": "rest_prompts",
+      "rows": 0,
+      "file": "rest_prompts.json",
+      "bytes": 5
+    },
+    {
+      "table": "rest_proposals",
+      "rows": 0,
+      "file": "rest_proposals.json",
+      "bytes": 5
+    },
+    {
+      "table": "rest_votes",
+      "rows": 0,
+      "file": "rest_votes.json",
+      "bytes": 5
+    },
+    {
+      "table": "rolls",
+      "rows": 529,
+      "file": "rolls.json",
+      "bytes": 148889
+    },
+    {
+      "table": "site_settings",
+      "rows": 2,
+      "file": "site_settings.json",
+      "bytes": 189
+    },
+    {
+      "table": "skill_list",
+      "rows": 18,
+      "file": "skill_list.json",
+      "bytes": 426
+    },
+    {
+      "table": "starter_ratings",
+      "rows": 2,
+      "file": "starter_ratings.json",
+      "bytes": 391
+    },
+    {
+      "table": "starters",
+      "rows": 13,
+      "file": "starters.json",
+      "bytes": 1675
+    },
+    {
+      "table": "stories",
+      "rows": 12,
+      "file": "stories.json",
+      "bytes": 195924
+    },
+    {
+      "table": "story_ratings",
+      "rows": 0,
+      "file": "story_ratings.json",
+      "bytes": 5
+    },
+    {
+      "table": "table_saved_maps",
+      "rows": 0,
+      "file": "table_saved_maps.json",
+      "bytes": 5
+    },
+    {
+      "table": "user_achievements",
+      "rows": 30,
+      "file": "user_achievements.json",
+      "bytes": 4186
+    },
+    {
+      "table": "xp_thresholds",
+      "rows": 20,
+      "file": "xp_thresholds.json",
+      "bytes": 553
+    }
+  ],
+  "table_count": 80,
+  "total_rows": 2331,
+  "definitions": {
+    "file": "definitions.sql",
+    "bytes": 556993,
+    "counts": {
+      "functions": 193,
+      "triggers": 73,
+      "rls_flags": 80,
+      "policies": 139
+    },
+    "errors": []
+  },
+  "total_bytes": 1968939
+}
