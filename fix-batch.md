@@ -1473,7 +1473,7 @@ Nathan 2026-12-20 ~12:13 PT: the Roses felt preselection is a red rose on a blac
 
 ---
 
-## 176. Settings text still says notifications only arrive 9:00 AM–9:30 PM PT (found 2026-12-20)
+## 176. Settings text still says notifications only arrive 9:00 AM–9:30 PM PT (found 2026-12-20) — SHIPPED v511
 
 Found by Rick while verifying the notification prompt gap, 2026-12-20 ~12:25 PT; Nathan: "make sure that's noted." `index.html` (Settings notifications copy, ~line 1160) reads: "Notifications only arrive between 9:00 in the morning and 9:30 at night, Pacific time. Anything that happens overnight is delivered when the window opens at 9:00." That was the VM senders' window; Nathan ruled 2026-12-18 that product pushes send immediately, 24/7, and the server-side spine has done so since Piece 2 launched. The copy is stale and understates what a player gets. Fix: reword to the 24/7 reality (no delivery window). Timing note: some sender kinds still run from the VM (09:00–21:30) until their shadow flips land, so the honest moment for the copy fix is with/after the flips — or word it without promising a window at all. Small copy fix; batch or ride with the tour build, Nathan's call.
 
@@ -1579,11 +1579,11 @@ Nathan asked whether someone joining a live level-5 game can build a level-5 cha
 
 **Achievements — RULED by Nathan 2026-12-21 ~00:42 PT: let them fire, no policing.** His reasoning: achievements are another layer of fun on the site; if someone wants to cheat to get them, oh well — collecting them all grants nothing (no reward, no power). Facts behind the point: Seasoned Adventurer fires on `level_changed` to ≥5, so a creation grant through the award door earns it at creation (and a created level-20 could never earn it later — no levelling past 20 — so suppression would delete it, not delay it); Treasure Hunter fires on `gold_gained` when the total reaches 500, so a rich typed start trips it on the first in-play gain. No suppression machinery is to be built.
 
-**Creation-screen message — INSTRUCTED by Nathan 2026-12-21 ~11:42 PT:** the character creation screen must carry a message telling the player they can bring in a higher-level character instead of starting at level one. Interim wording (true of the site today, while creation above level 1 is still manual) in substance: "Joining a game already in progress? You can set a higher starting level — fill the sheet in to match it." When this item's guided build lands, the line is replaced by the design's one-liner ("Above level 1, you'll make your level-up choices after — the site walks you through them"). The requirement was passed to the 2026-12-21 copy audit as a required addition (the screen carries no such message today — verified in the 2026-12-21 level-picker code read); the audit drafts the exact line for Nathan's ruling and it ships with the audit fixes.
+**Creation-screen message — INSTRUCTED by Nathan 2026-12-21 ~11:42 PT:** the character creation screen must carry a message telling the player they can bring in a higher-level character instead of starting at level one. Interim wording (true of the site today, while creation above level 1 is still manual) in substance: "Joining a game already in progress? You can set a higher starting level — fill the sheet in to match it." When this item's guided build lands, the line is replaced by the design's one-liner ("Above level 1, you'll make your level-up choices after — the site walks you through them"). The requirement was passed to the 2026-12-21 copy audit as a required addition (the screen carries no such message today — verified in the 2026-12-21 level-picker code read); the audit drafts the exact line for Nathan's ruling and it ships with the audit fixes. **SHIPPED in v511 (2026-12-21, copy-audit batch): the interim line is live by the Level field on the new-character form, word for word as drafted. Only this message shipped — the guided build itself (creation through the level-up door) remains open and unbuilt, exactly as designed above.**
 
 **Starting gold — open, with the standing answer:** nothing technical blocks typing a large starting gold, by design; the guard is DM approval (no new character plays until the DM approves the sheet, gold included), and wealth scales with level (5,000 GP is unremarkable at level 20), so no fixed cap is honest. Rick's offered middle path, UNRULED: a sanity note on the approval screen showing starting gold against level, so an outlandish figure stands out at review time without blocking anything.
 
-## 191. Tour step 2 (sheet step) presents its caption while the character card and sheet are off-screen below the fold (Nathan's v510 phone re-test, 2026-12-21)
+## 191. Tour step 2 (sheet step) presents its caption while the character card and sheet are off-screen below the fold (Nathan's v510 phone re-test, 2026-12-21) — SHIPPED v511
 
 **Reported by Nathan 2026-12-21 ~12:19 PT with a screenshot, during his v510 re-test (DM walk, Dragon campaign, re-run).** At "Step 2 of 11" the caption reads "This is your character's card, with your sheet open on it. Tap the card's top bar to close it, and tap again to open it any time." — but the screen shows the campaign header, Share this table, and the Invite block; the Your party section is just barely at the bottom edge, the card is not on screen, the sheet is not open in view, and no ring is visible anywhere. His report: "I'm not looking at the character sheet."
 
@@ -1609,7 +1609,7 @@ Pinned by Nathan 2026-12-17 ~08:29 PT ("pin that for a little bit later"). A sho
 
 **Skybox candidates pulled 2026-12-20 night (Rick, proactive; no build, nothing deployed):** four Poly Haven CC0 HDRIs in Nathan's ruled range (tavern or natural), 1k .hdr each downloaded to `~/workspace/proactivity/skybox-candidates/` (fireplace 1.53 MB, warm_bar 1.49 MB, cowboy_town_saloon 1.73 MB, forest_grove 1.92 MB — lazy-load size is a build-time consideration; a downscaled/converted environment may be wanted). Preview render `skybox-metals-preview.png` in the same folder: each candidate reflected in polished gold/copper/silver spheres at the site metal colours, exposure-normalised per candidate; the tray's roughness will blur this further in the real build. Candidates: 1 Fireplace (hearth, high contrast, very yellow), 2 Warm Bar (pub, cozy), 3 Cowboy Town Saloon (tavern + daylight, clearest gold/copper/silver separation in the preview), 4 Forest Grove (natural). Nathan's eye picks; build still on his word with 185. **Narrowed by Nathan 2026-12-21 ~09:26 PT: "Probably 2 or 3"** — Warm Bar or Cowboy Town Saloon; final pick is his at build time (2 is the darker, cozier pub warmth; 3 carries daylight and the clearest gold/copper/silver separation).
 
-## 192. Tour look-only steps leave the ringed control live — tapping it (the natural response to a gold ring) navigates away and derails the walk (Nathan's v510 phone re-test, 2026-12-21)
+## 192. Tour look-only steps leave the ringed control live — tapping it (the natural response to a gold ring) navigates away and derails the walk (Nathan's v510 phone re-test, 2026-12-21) — SHIPPED v511
 
 **Reported by Nathan 2026-12-21 ~12:20 PT with a screenshot, same v510 re-test as 191.** At step 5 of 11 the caption teaches the Mission Board's location ("Worth knowing where it lives") — a look-only step — but the spotlight hole passes real taps, so he tapped the ringed Mission Board entry (the tour itself has trained him that a gold ring means tap this), the app navigated to the Mission Board page, and the tour was left presenting step 5's caption over the wrong page, its walk state no longer matching where he is. His words: "Still let you tap mission board and mess up the tour."
 
@@ -1621,7 +1621,7 @@ Pinned by Nathan 2026-12-17 ~08:29 PT ("pin that for a little bit later"). A sho
 
 **Placement:** sent to the running copy-audit batch builder (same tour code) on Nathan's report, alongside 191.
 
-## 193. Tour step 8's caption covers the AI Chat panel's header — the × it tells you to close the chat with (Nathan's v510 phone re-test, 2026-12-21)
+## 193. Tour step 8's caption covers the AI Chat panel's header — the × it tells you to close the chat with (Nathan's v510 phone re-test, 2026-12-21) — SHIPPED v511
 
 **Reported by Nathan 2026-12-21 ~12:21 PT with a screenshot, same v510 re-test as 191/192.** At step 8 of 11 the AI Chat panel is open and the caption (placed at the top of the screen, above the panel in the tour's raised layer) reads "Close it with the × when you're done" — while the caption card itself covers the panel's header, where the × (and the dock button) live. The control the caption references is hidden behind the caption. His words: "Talks about closing the AI chat with the little X button but it's actually covering that little X button so you can't even see it."
 
@@ -1633,7 +1633,7 @@ Pinned by Nathan 2026-12-17 ~08:29 PT ("pin that for a little bit later"). A sho
 
 **Also from this re-test (working, for the record):** Nathan reached step 8 in this run — the two v510 (fix 190) paths carried him through steps 6 and 7, and step 8's Next/Skip are reachable with the panel open (the z-fix works). The v510 phone check is otherwise PASSED on those paths; 191, 192, and this item are the re-test's findings.
 
-## 194. Tour end card overclaims — "That's the Table" (Nathan's v510 phone re-test, 2026-12-21)
+## 194. Tour end card overclaims — "That's the Table" (Nathan's v510 phone re-test, 2026-12-21) — SHIPPED v511
 
 **Reported by Nathan 2026-12-21 ~12:22 PT, same v510 re-test.** The end card's title is "That's the Table" with the body "Everything else is in the menu, and Settings → Help explains every part in writing. You can run this tour again any time from Settings → Help." Nathan's correction: the tour is not everything in the table — it should say that's the basics, and that they should explore more on their own. (The tour module's own header comment calls v1 "The basics"; the end card's title overclaims against the design's own framing.)
 
@@ -1641,7 +1641,7 @@ Pinned by Nathan 2026-12-17 ~08:29 PT ("pin that for a little bit later"). A sho
 
 **Placement:** sent to the running copy-audit batch builder on Nathan's report, alongside 191–193; the exact words ship as Nathan rules them.
 
-## 195. A DM who also plays a character in their campaign never gets the DM tour — the tour keys off acting mode, and the mode rule puts character-holders in Player mode first (Nathan report, 2026-12-21)
+## 195. A DM who also plays a character in their campaign never gets the DM tour — the tour keys off acting mode, and the mode rule puts character-holders in Player mode first (Nathan report, 2026-12-21) — SHIPPED v511
 
 **Reported by Nathan 2026-12-21 ~12:33 PT: "I'm the DM and didn't see the DM tour."** He re-ran the tour at the Dragon table, where he is the party DM and the campaign owner — and got the player walk.
 
@@ -1651,7 +1651,7 @@ Pinned by Nathan 2026-12-17 ~08:29 PT ("pin that for a little bit later"). A sho
 
 **Placement:** sent to the running copy-audit batch builder on Nathan's report, alongside 191–194.
 
-## 196. The DM tour never points out the DM button (the wand button that opens DM controls) (Nathan report, 2026-12-21)
+## 196. The DM tour never points out the DM button (the wand button that opens DM controls) (Nathan report, 2026-12-21) — SHIPPED v511
 
 **Reported by Nathan 2026-12-21 ~12:45 PT: "The DM tour doesn't point out the DM button" — "That's a big one for the dm mode."** Verified in the shipped tour module: the DM walk is DM screen (Home DM view) → party status/approvals → own character (if any) → the shared menu groups (Mission Board, Logs, AI Chat, dice, pinning). No step targets `#dm-btn` — the floating wand button at the bottom of the screen that opens the DM controls panel (moments, map Reveal/Hide brush, DM fog, the DM bar) — or the panel itself. The DM's main tool is never pointed out in the DM's own tour. Same class as the key stop (item 8): a headline DM feature the DM walk skips.
 
@@ -1661,10 +1661,14 @@ Pinned by Nathan 2026-12-17 ~08:29 PT ("pin that for a little bit later"). A sho
 
 **Placement:** sent to the running copy-audit batch builder on Nathan's report, alongside 191–195.
 
-## 197. The player can scroll the site through the tour overlay (Nathan ruling + live report, 2026-12-21)
+## 197. The player can scroll the site through the tour overlay (Nathan ruling + live report, 2026-12-21) — SHIPPED v511
 
 **Reported and ruled by Nathan 2026-12-21 ~12:49 PT:** "The player should not be able to scroll the site through the overlay — I can right now." While the tour is up, touch-scrolling on the dimmed area scrolls the page behind it, moving the highlighted target out from under its ring and desyncing the walk from what the player sees.
 
 **Ruled behaviour:** while the tour overlay is up, the player's own scrolling of the site is locked. The tour controls the view — it scrolls programmatically under the runner-authority ruling (fix-batch 191) — and the player's scroll gestures on the overlay do nothing. The lock releases the moment the tour ends or is skipped, restoring the page exactly (including the scroll position the tour found, per the tour's existing restore-on-exit behaviour).
 
 **Placement:** sent to the running copy-audit batch builder on Nathan's report, alongside 191–196.
+
+## 198. Battle terminal check reads combatant rows a refresh can narrow (found by the item 8 build, 2026-12-21)
+
+**Found by the item 8 builder during proof (2026-12-21):** the pre-existing `battleTerminalCheck` reads the shared combatant rows the same way the item 8 log writer originally did — and `refreshCombatantList()` can swap those rows mid-sequence for a narrow select with no `side`, so the terminal check can read a battle's state from rows missing the fields it needs. The item 8 log writer was fixed during the build to read the result from tracker memory instead (defeats first logged "Battle ended" before the fix; re-proven after). The older `battleTerminalCheck` carries the same exposure, untouched by item 8. Fix direction: read from tracker memory like the item 8 writer. Not play-blocking on any observed evidence; joins the queue at the bottom.
