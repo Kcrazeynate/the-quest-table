@@ -1,0 +1,14 @@
+[
+{"role": "owner", "user_id": "b9544048-5add-48bf-b465-24cd339c5bb0", "joined_at": "2026-11-27T09:36:42.308243+00:00", "campaign_id": "a752cf4c-cbac-4ae2-bdb2-eba9e86cbb3d"},
+{"role": "player", "user_id": "3872e26d-70db-400d-a1cc-126d91e80654", "joined_at": "2026-11-28T01:12:17.592478+00:00", "campaign_id": "a752cf4c-cbac-4ae2-bdb2-eba9e86cbb3d"},
+{"role": "player", "user_id": "3872e26d-70db-400d-a1cc-126d91e80654", "joined_at": "2026-12-05T06:29:08.012417+00:00", "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae"},
+{"role": "owner", "user_id": "b9544048-5add-48bf-b465-24cd339c5bb0", "joined_at": "2026-12-06T03:18:38.865649+00:00", "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae"},
+{"role": "owner", "user_id": "b9544048-5add-48bf-b465-24cd339c5bb0", "joined_at": "2026-12-09T23:28:37.050278+00:00", "campaign_id": "9defe64d-b2a1-4834-beac-27bda1d9f3f1"},
+{"role": "owner", "user_id": "b9544048-5add-48bf-b465-24cd339c5bb0", "joined_at": "2026-12-16T05:21:47.102376+00:00", "campaign_id": "2821c18c-fdc0-4de1-bc0a-63cbaa98fe1e"},
+{"role": "owner", "user_id": "b9544048-5add-48bf-b465-24cd339c5bb0", "joined_at": "2026-12-17T18:12:48.000425+00:00", "campaign_id": "4e988101-01ec-4a9e-87fe-24a3b4f3a176"},
+{"role": "owner", "user_id": "61cedabd-e63e-4e77-8424-b93c05694091", "joined_at": "2026-12-03T15:32:18.913798+00:00", "campaign_id": "d322193f-0dc9-4100-869d-e0f9c6f25aae"},
+{"role": "player", "user_id": "61cedabd-e63e-4e77-8424-b93c05694091", "joined_at": "2026-12-17T20:36:28.986004+00:00", "campaign_id": "2821c18c-fdc0-4de1-bc0a-63cbaa98fe1e"},
+{"role": "owner", "user_id": "b9544048-5add-48bf-b465-24cd339c5bb0", "joined_at": "2026-12-20T18:01:21.152185+00:00", "campaign_id": "9755f63d-e62a-4ab1-a9b5-919f2acd14b0"},
+{"role": "player", "user_id": "61cedabd-e63e-4e77-8424-b93c05694091", "joined_at": "2026-12-20T18:01:21.152185+00:00", "campaign_id": "9755f63d-e62a-4ab1-a9b5-919f2acd14b0"},
+{"role": "owner", "user_id": "61cedabd-e63e-4e77-8424-b93c05694091", "joined_at": "2026-12-22T06:32:47.458217+00:00", "campaign_id": "be05183e-0f9f-483c-b600-411b64b7b5ae"}
+]
