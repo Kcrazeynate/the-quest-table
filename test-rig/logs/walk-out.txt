@@ -144,4 +144,4 @@ PASS No page exceptions (p2 session)
 PASS No page exceptions (pend session)
 PASS No production API traffic from any session (clone only) — all API traffic stayed on the clone; prod-host image URLs in seeded data are ignored
 
-==== WALK SUMMARY: 24/90 checks passed in 156.3s ====
+==== WALK SUMMARY: 24/90 checks passed in 152.1s ====
