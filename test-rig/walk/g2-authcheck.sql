@@ -1,0 +1,1 @@
+select email, email_confirmed_at is not null as confirmed, (encrypted_password = crypt('TestRig-2026!', encrypted_password)) as pw_matches, created_at from auth.users where email like 'rig-%@test.local' order by email;
