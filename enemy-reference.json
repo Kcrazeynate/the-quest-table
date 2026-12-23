@@ -157,8 +157,27 @@
       "dex_mod": 1,
       "hp": 11,
       "init_mod": 3,
+      "name": "Hobgoblin",
+      "note": "Pack Tactics",
+      "speed": 30
+    },
+    {
+      "ac": 18,
+      "cr": "1/2",
+      "dex_mod": 1,
+      "hp": 11,
+      "init_mod": 3,
       "name": "Hobgoblin Warrior",
       "note": "Pack Tactics",
+      "speed": 30
+    },
+    {
+      "ac": 13,
+      "cr": "1/2",
+      "dex_mod": 1,
+      "hp": 15,
+      "init_mod": 1,
+      "name": "Orc",
       "speed": 30
     },
     {
@@ -170,6 +189,25 @@
       "name": "Shadow",
       "note": "Amorphous",
       "speed": 40
+    },
+    {
+      "ac": 11,
+      "cr": "1/2",
+      "dex_mod": 0,
+      "hp": 32,
+      "init_mod": 0,
+      "name": "Thug",
+      "note": "Pack Tactics",
+      "speed": 30
+    },
+    {
+      "ac": 18,
+      "cr": "1",
+      "dex_mod": 0,
+      "hp": 33,
+      "init_mod": 0,
+      "name": "Animated Armor",
+      "speed": 25
     },
     {
       "ac": 11,
@@ -230,6 +268,24 @@
       "speed": 30
     },
     {
+      "ac": 12,
+      "cr": "1",
+      "dex_mod": 2,
+      "hp": 27,
+      "init_mod": 2,
+      "name": "Spy",
+      "speed": 30
+    },
+    {
+      "ac": 15,
+      "cr": "2",
+      "dex_mod": 3,
+      "hp": 65,
+      "init_mod": 3,
+      "name": "Bandit Captain",
+      "speed": 30
+    },
+    {
       "ac": 13,
       "cr": "2",
       "dex_mod": 0,
@@ -258,6 +314,34 @@
       "speed": 40
     },
     {
+      "ac": 8,
+      "cr": "2",
+      "dex_mod": -2,
+      "hp": 85,
+      "init_mod": -2,
+      "name": "Ogre Zombie",
+      "note": "Undead Fortitude",
+      "speed": 30
+    },
+    {
+      "ac": 14,
+      "cr": "3",
+      "dex_mod": 4,
+      "hp": 52,
+      "init_mod": 4,
+      "name": "Doppelganger",
+      "speed": 30
+    },
+    {
+      "ac": 17,
+      "cr": "3",
+      "dex_mod": 2,
+      "hp": 58,
+      "init_mod": 4,
+      "name": "Hobgoblin Captain",
+      "speed": 30
+    },
+    {
       "ac": 13,
       "cr": "3",
       "dex_mod": 1,
@@ -265,6 +349,15 @@
       "init_mod": 1,
       "name": "Owlbear",
       "speed": 40
+    },
+    {
+      "ac": 17,
+      "cr": "3",
+      "dex_mod": 1,
+      "hp": 58,
+      "init_mod": 1,
+      "name": "Veteran",
+      "speed": 30
     },
     {
       "ac": 15,
@@ -285,6 +378,24 @@
       "name": "Winter Wolf",
       "note": "Pack Tactics",
       "speed": 50
+    },
+    {
+      "ac": 20,
+      "cr": "4",
+      "dex_mod": 1,
+      "hp": 60,
+      "init_mod": 1,
+      "name": "Helmed Horror",
+      "speed": 30
+    },
+    {
+      "ac": 13,
+      "cr": "5",
+      "dex_mod": -1,
+      "hp": 105,
+      "init_mod": -1,
+      "name": "Hill Giant",
+      "speed": 40
     }
   ],
   "source": "SRD 5.2.1",
