@@ -1864,6 +1864,8 @@ Plus a custom fate the DM writes. The party wakes **injured** (low HP; exact sta
 
 **Placement RULED by Nathan (2026-12-22 ~10:37 PT):** fix 215 joins the small-fix clearing as its next group (group 3). Build and stage now; its browser proof rides the same healthy clone window the group 1 re-check (199/201) is waiting on.
 
+**SHIPPED as v517 (2026-12-22; Nathan's go ~19:26 PT).** Clone proof ALL PASS and independent checker PASS on the candidate rebased onto live v516 (package `fix-rehearsal/2026-12-22-fix215-completed-view/`, REPORT.md "PROOF + CHECKER 2026-12-22" + LAUNCH sections). App.js only: exactly 27 lines added, 0 changed/removed (in-memory `deliberateViewCampaignId` marker); no SQL, no styles.css change; stamps to 517 (version.json + qt-build meta + `app.js?v=517`; `styles.css?v=` stays 516). Both origins verified byte-for-byte at 517. Phone check still Nathan's: the staged F1 reopen check this fix was blocking — view a completed campaign, tap Reopen campaign, confirm the table comes back.
+
 ## 216 — Pop-up wording plain-language sweep (RULED by Nathan, 2026-12-22, voice call during phone checks)
 
 **Found 2026-12-22 ~10:44 PT:** clearing the staged defeat battle, Nathan hit the tracker HP write-back confirm and called it "very confusing to read… We need things simple stupid," then directed: **check ALL the pop-up wordings for the same kind of thing.** Founding example, app.js:23908 (verbatim): "Rook's HP changed during the battle. Tracker: 0. Character now: 6. Use the tracker HP? OK uses 0, Cancel keeps 6." — jargon labels ("Tracker:", "Character now:"), the choice explained twice, and the buttons (OK/Cancel) named by position instead of by what they do.
