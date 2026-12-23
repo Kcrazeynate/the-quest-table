@@ -770,6 +770,33 @@ body.light #join-voice-btn {
   pointer-events: none;
 }
 
+/* Fix 201: the unread badge on the AI Chat buttons (the menu and
+   Settings entries, and the pinned button) — the bell badge's pill,
+   anchored to the button's top-right corner. */
+[data-open-aichat],
+.pinned-btn[data-pinned="aichat"] {
+  position: relative;
+}
+
+.aichat-unread-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #d9a441;
+  color: #211910;
+  font-size: 0.75rem;
+  font-weight: bold;
+  line-height: 20px;
+  text-align: center;
+  border: 1px solid #342f27;
+  pointer-events: none;
+  z-index: 2;
+}
+
 /* Notifications popup: a floating panel anchored under the bell at
    the top right, same family as the music and AI Chat panels. One
    popup at a time; the Close button, a tap outside, or Escape
@@ -1943,6 +1970,28 @@ body.light .aichat-play.aichat-playing {
   background: var(--btn-red);
   color: #fdf3ec;
   box-shadow: inset 0 0 0 1px var(--btn-edge-danger), inset 0 0 0 3px var(--btn-line), 0 1px 3px rgba(0,0,0,0.4);
+}
+
+/* Fix 199: Campaign Settings -> Table lists the current campaign's
+   table first, then the player's other tables under this break.
+   The heading is a real divider (rule above, breathing room around)
+   and the list's cards get extra separation on this surface only,
+   so each table reads as its own place. */
+#parties-list {
+  gap: 1.25rem;
+}
+
+.parties-others-head {
+  margin: 0.5rem 0 0;
+  padding-top: 1rem;
+  border-top: 2px solid #57503f;
+  color: #f2e9d5;
+  font-size: 1.05rem;
+}
+
+body.light .parties-others-head {
+  color: #2e2010;
+  border-top-color: #b8a888;
 }
 
 /* Party member rows on the party card: one row per member, with the
@@ -8823,6 +8872,17 @@ body.light #tab-quests .chat-composer {
   background: #d9a441;
   color: #241d10;
   border-color: #f0c96a;
+}
+
+/* Fix 187: the dock grid is live only at >=1400px (see the Dock
+   zones block below and dockIsLive() in app.js). Below that width
+   the button can do nothing visible -- and a tap could silently
+   save a remembered placement -- so it is not rendered at all.
+   It returns at exactly the width where docking works. */
+@media (max-width: 1399px) {
+  .panel-dock-btn {
+    display: none;
+  }
 }
 
 /* Header alignment (v401, Nathan 2026-12-09 ~19:52 PT: "The dock
