@@ -11340,24 +11340,45 @@ function noteAchievements() {
   // Fix 144: parse a Creatures line into enemy rows. Conservative
   // rules, by design: entries split on commas or semicolons; an
   // entry may carry a leading integer count (then an optional
-  // "x"/"×"), otherwise the count is 1; a name matches ONLY on an
+  // "x"/"×"), otherwise the count is 1; a leading "and" on an
+  // entry is dropped ("..., and 2 zombies"); a name matches on an
   // exact case-insensitive trimmed match against the served
-  // enemy-reference names — no fuzzy matching, no plural
-  // stripping, no guessing. Unmatched names come back listed for
-  // hand entry. The matched row's CR is the reference CR verbatim.
+  // enemy-reference names or, failing that, when it is the plural
+  // of a reference name (trailing "s"/"es" normalization, applied
+  // to both sides) — no other fuzzy matching, no guessing.
+  // Unmatched names come back listed for hand entry. The matched
+  // row's CR is the reference CR verbatim.
+  function singularForms(name) {
+    var n = String(name || "").toLowerCase().trim();
+    var forms = [n];
+    if (n.length > 3 && n.slice(-3) === "ies") forms.push(n.slice(0, -3) + "y");
+    if (n.slice(-2) === "es") forms.push(n.slice(0, -2));
+    if (n.slice(-1) === "s") forms.push(n.slice(0, -1));
+    return forms;
+  }
   function parseCreaturesLineForFill(line, refEntries) {
-    var byLower = {};
+    var byLower = {}, byForm = {};
     (refEntries || []).forEach(function (e) {
       if (e && e.name) byLower[String(e.name).toLowerCase().trim()] = e;
+    });
+    Object.keys(byLower).forEach(function (key) {
+      singularForms(key).forEach(function (form) {
+        if (!byForm[form]) byForm[form] = byLower[key];
+      });
     });
     var matched = [], unmatched = [];
     String(line || "").split(/[,;]/).forEach(function (part) {
       var entry = part.trim();
       if (!entry) return;
+      entry = entry.replace(/^and\s+/i, "");
       var count = 1, name = entry;
       var m = entry.match(/^(\d+)\s*(?:×|x)?\s+(.+)$/i);
       if (m) { count = parseInt(m[1], 10) || 1; name = m[2].trim(); }
       var ref = byLower[name.toLowerCase()];
+      if (!ref) {
+        var forms = singularForms(name);
+        for (var i = 0; i < forms.length && !ref; i++) ref = byForm[forms[i]];
+      }
       if (ref) matched.push({ name: ref.name, count: count, cr: ref.cr });
       else unmatched.push(name);
     });
