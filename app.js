@@ -1814,7 +1814,7 @@
     var voteRows = [];
     var vRes = await db.from("party_kick_votes").select("party_id, target_user_id, voter_user_id").in("party_id", myParties.map(function (p) { return p.id; }));
     if (!vRes.error && vRes.data) voteRows = vRes.data;
-    list.innerHTML = myParties.map(function (p) {
+    var cardForParty = function (p) {
       var active = null;
       myCampaigns.forEach(function (c) { if (c.id === p.active_campaign_id) active = c; });
       // Holding state (fix 188): a completed campaign is never
@@ -1913,7 +1913,31 @@
         transferHtml +
         '<div class="actions party-leave-row"><button type="button" class="small-danger" data-party-leave="' + p.id + '">Leave party</button></div>' +
         '</div>';
-    }).join("");
+    };
+    // Fix 199 (Nathan's design, 2026-12-21): this tab is Campaign
+    // Settings, so the table the current campaign sits on leads the
+    // list as its own card (the Invite block above belongs to it);
+    // the rest of the player's tables follow under a plain break
+    // headed "Your other tables", each as its own card, so the two
+    // groups can never read as one environment. When no current
+    // table resolves, the list renders as it always has.
+    var currentTableId = tableId();
+    var currentPartyEntry = null;
+    var otherParties = [];
+    myParties.forEach(function (p) {
+      if (currentTableId && p.id === currentTableId && !currentPartyEntry) currentPartyEntry = p;
+      else otherParties.push(p);
+    });
+    if (currentPartyEntry) {
+      var partiesHtml = cardForParty(currentPartyEntry);
+      if (otherParties.length) {
+        partiesHtml += '<h4 class="parties-others-head">Your other tables</h4>' +
+          otherParties.map(cardForParty).join("");
+      }
+      list.innerHTML = partiesHtml;
+    } else {
+      list.innerHTML = myParties.map(cardForParty).join("");
+    }
     list.querySelectorAll("[data-party-invite]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         var link = INVITE_BASE_URL + "?join-party=" + encodeURIComponent(btn.dataset.partyInvite);
@@ -15675,6 +15699,89 @@ function noteAchievements() {
     btn.classList.toggle("has-new", show && aiChatHasUnseen);
     btn.title = (show && aiChatHasUnseen) ? "New messages — jump to the newest" : "Jump to the newest message";
   }
+  // Fix 201 (Nathan, 2026-12-21): the AI Chat buttons carry an
+  // unread badge, so a player working on the map or a character
+  // card can see the chat move. The chat already reloads on every
+  // messages event and on the 15-second poll; what it never kept
+  // was a record of what this device has seen. That record is
+  // per device (localStorage), one newest-seen message id per
+  // campaign. Posts after the record, from anyone but the reader,
+  // light the badge with their count; while the panel is open a
+  // load moves the record to the newest post and clears it. A
+  // device with no record yet takes the current newest post as
+  // its baseline, so the badge only fires for posts that arrive
+  // after the device first saw the chat.
+  var AICHAT_SEEN_KEY = "hub-aichat-seen";
+  var aiChatUnreadCount = 0;
+  function aiChatSeenId() {
+    try {
+      var map = JSON.parse(localStorage.getItem(AICHAT_SEEN_KEY) || "{}");
+      if (!map || !campaignId()) return null;
+      // A stored "" is a real record ("baseline taken, nothing
+      // seen yet"); only a missing key means no record at all.
+      return Object.prototype.hasOwnProperty.call(map, campaignId()) ? map[campaignId()] : null;
+    } catch (e) { return null; }
+  }
+  function aiChatStoreSeen(id) {
+    try {
+      var map = JSON.parse(localStorage.getItem(AICHAT_SEEN_KEY) || "{}");
+      if (!map || typeof map !== "object") map = {};
+      if (campaignId()) map[campaignId()] = id;
+      localStorage.setItem(AICHAT_SEEN_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
+  function aiChatPanelVisible() {
+    var panel = $("aichat-panel");
+    return !!(panel && !panel.classList.contains("hidden"));
+  }
+  function noteAiChatRows(rows) {
+    if (!rows || !rows.length) {
+      // Baseline on an empty chat too: the record exists from
+      // here on (as "nothing seen yet"), so the first post to
+      // arrive afterwards counts like any other new post.
+      if (aiChatPanelVisible() || aiChatSeenId() === null) aiChatStoreSeen("");
+      aiChatUnreadCount = 0;
+      syncAiChatBadge();
+      return;
+    }
+    var newest = rows[rows.length - 1];
+    if (aiChatPanelVisible()) {
+      aiChatStoreSeen(String(newest.id));
+      aiChatUnreadCount = 0;
+    } else {
+      var seenId = aiChatSeenId();
+      if (seenId === null) {
+        aiChatStoreSeen(String(newest.id));
+        aiChatUnreadCount = 0;
+      } else {
+        var count = 0;
+        var pastSeen = seenId === "";
+        rows.forEach(function (m) {
+          if (pastSeen && !(currentUser && m.user_id === currentUser.id)) count++;
+          if (String(m.id) === String(seenId)) pastSeen = true;
+        });
+        // If the seen post is no longer in the list, there is no
+        // honest count; show nothing rather than the whole history.
+        aiChatUnreadCount = pastSeen ? count : 0;
+      }
+    }
+    syncAiChatBadge();
+  }
+  function syncAiChatBadge() {
+    var targets = document.querySelectorAll('[data-open-aichat], #pinned-btns [data-pinned="aichat"]');
+    targets.forEach(function (btn) {
+      var badge = btn.querySelector(".aichat-unread-badge");
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "aichat-unread-badge hidden";
+        badge.setAttribute("aria-hidden", "true");
+        btn.appendChild(badge);
+      }
+      badge.textContent = aiChatUnreadCount > 9 ? "9+" : String(aiChatUnreadCount);
+      badge.classList.toggle("hidden", aiChatUnreadCount <= 0);
+    });
+  }
+
   function aiChatScrollToBottom() {
     var list = $("aichat-list");
     if (!list) return;
@@ -15744,6 +15851,7 @@ function noteAchievements() {
       aiChatSig = "";
       aiChatHasUnseen = false;
       aiChatSyncJumpBtn();
+      noteAiChatRows([]);
       list.innerHTML = '<p class="empty">No messages yet. Say hello to the DM below.</p>';
       return;
     }
@@ -15775,6 +15883,7 @@ function noteAchievements() {
     // and show the "New messages" pill instead of yanking them down.
     var newSig = res.data.length + ":" + res.data[res.data.length - 1].id;
     aiChatSig = newSig;
+    noteAiChatRows(res.data);
     if (forceBottom) {
       // v361: a forced trip to the bottom (the first open of this
       // conversation, or the reader just sent a message) wins over
@@ -35407,6 +35516,9 @@ function noteAchievements() {
         });
       });
       renderPinnedList();
+      // Fix 201: the rebuild wipes the pinned AI Chat button's
+      // unread badge span; put it back to match the current count.
+      if (typeof syncAiChatBadge === "function") syncAiChatBadge();
     }
     function renderPinnedList() {
       var list = $("pinned-list");
