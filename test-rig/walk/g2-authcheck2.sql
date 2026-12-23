@@ -1,1 +1,0 @@
-select u.email, u.banned_until, u.deleted_at, i.provider, i.provider_id, i.identity_data->>'sub' as sub, u.id as uid from auth.users u left join auth.identities i on i.user_id = u.id where u.email = 'rig-pend@test.local';

@@ -1,1 +1,0 @@
-select count(*) as n from auth.users where email='rig-pend@test.local';

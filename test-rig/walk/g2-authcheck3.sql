@@ -1,1 +1,0 @@
-select email, raw_app_meta_data, raw_user_meta_data, role, aud, is_anonymous, is_sso_user, confirmation_token, recovery_token from auth.users where email in ('rig-pend@test.local','rig-dm@test.local') order by email;

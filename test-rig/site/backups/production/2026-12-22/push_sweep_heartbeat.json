@@ -1,3 +1,0 @@
-[
-{"id": 1, "last_sweep_at": "2026-12-22T18:00:02.775+00:00", "last_sweep_detail": {"nudge": {"rounds_due": 0, "users_nudged": 0, "delivery_rows": 0, "users_failed_unstamped": 0, "users_stamped_no_subscription": 0}, "retried": 0, "considered": 0, "resent_sent": 0, "resent_failed": 0, "resent_pruned": 0, "skipped_chain_limit": 0, "skipped_already_retried": 0, "skipped_no_subscription": 0}}
-]

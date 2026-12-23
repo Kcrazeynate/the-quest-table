@@ -1,1 +1,0 @@
-select to_jsonb(u) - 'encrypted_password' as rowdata from auth.users u where email='rig-pend@test.local';

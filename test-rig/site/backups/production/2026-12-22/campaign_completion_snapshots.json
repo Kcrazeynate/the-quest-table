@@ -1,4 +1,0 @@
-[
-{"roles": {"b9544048-5add-48bf-b465-24cd339c5bb0": "dm"}, "party_id": "90f0dc2c-1658-4da1-af59-5f902aedbd56", "created_at": "2026-12-17T06:17:24.470826+00:00", "member_ids": ["b9544048-5add-48bf-b465-24cd339c5bb0"], "campaign_id": "9defe64d-b2a1-4834-beac-27bda1d9f3f1", "completed_at": "2026-12-17T06:17:24.470826+00:00", "member_count": 1},
-{"roles": {"61cedabd-e63e-4e77-8424-b93c05694091": "player", "b9544048-5add-48bf-b465-24cd339c5bb0": "dm"}, "party_id": "a03dcf2d-07db-408b-8284-806fd05fd9c0", "created_at": "2026-12-21T00:07:08.098015+00:00", "member_ids": ["61cedabd-e63e-4e77-8424-b93c05694091", "b9544048-5add-48bf-b465-24cd339c5bb0"], "campaign_id": "9755f63d-e62a-4ab1-a9b5-919f2acd14b0", "completed_at": "2026-12-21T00:07:08.098015+00:00", "member_count": 2}
-]
