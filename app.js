@@ -36,6 +36,11 @@
   var myCampaigns = [];         // campaigns rows for myMemberships
   var currentCampaign = null;   // the active campaign row { id, name }
   var currentRole = null;       // 'owner' | 'dm' | 'player' | null
+  // Fix-batch 215: the campaign the user deliberately opened during
+  // this page session, recorded by switchCampaignInPlace and honoured
+  // by resolveActiveCampaignId. In-memory only: it is always null on
+  // a fresh page load, so the sign-in restore rules never see it.
+  var deliberateViewCampaignId = null;
   var appStarted = false;       // true once initApp has run (v241: enterApp is now called from the gate too, so guard against binding the app handlers twice)
 
   // ---------- parties (Phase 4) ----------
@@ -1123,6 +1128,19 @@
   }
 
   function resolveActiveCampaignId() {
+    // Fix-batch 215: a campaign deliberately opened during this page
+    // session wins over every restore rule below — including a
+    // finished one, which the saved-id rule further down would
+    // otherwise discard as stale. The marker is in-memory only and
+    // always null on a fresh page load, so a sign-in (or a returning
+    // session) resolves exactly as it always has: a device whose
+    // saved campaign is finished still lands on the party's active
+    // campaign. Only an explicit in-session switch sets the marker.
+    if (deliberateViewCampaignId) {
+      var deliberateCampaign = null;
+      myCampaigns.forEach(function (c) { if (c.id === deliberateViewCampaignId) deliberateCampaign = c; });
+      if (deliberateCampaign) return deliberateCampaign.id;
+    }
     var saved = null;
     try { saved = localStorage.getItem(ACTIVE_CAMPAIGN_KEY); } catch (e) {}
     if (saved) {
@@ -1216,6 +1234,15 @@
   // cannot be re-read, or the new campaign is not the one resolved,
   // fall back to the old reload, which is the known-good recovery.
   async function switchCampaignInPlace(id) {
+    // Fix-batch 215: every in-place switch is a deliberate choice of
+    // exactly this campaign (each caller saves the same id via
+    // setActiveCampaign first), so record it as this session's
+    // deliberate view before the membership reload re-resolves.
+    // Without this, the resolver's finished-campaign guard discarded
+    // the choice for a completed campaign, the guard below reloaded
+    // the page, and a finished campaign's View bounced back to the
+    // party's active campaign — leaving Reopen campaign unreachable.
+    deliberateViewCampaignId = id;
     var ok = await loadMyMemberships();
     if (!ok || !currentCampaign || currentCampaign.id !== id) { location.reload(); return; }
     // Per-campaign caches: the next tab open or music read rebuilds
